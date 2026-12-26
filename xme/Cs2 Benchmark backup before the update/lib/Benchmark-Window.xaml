@@ -1,0 +1,172 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Style="{StaticResource Window}"
+        Title="CS2 Benchmark" Width="1240" Height="900" MinWidth="1060" MinHeight="640" WindowStartupLocation="CenterScreen">
+  <Grid>
+    <Image Style="{StaticResource Sky}" Source="{StaticResource Stars}" VerticalAlignment="Top"/>
+    <Image Style="{StaticResource Sky}" Source="{StaticResource Clouds}" VerticalAlignment="Bottom"/>
+
+    <Grid Margin="20">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="340"/>
+        <ColumnDefinition Width="24"/>
+        <ColumnDefinition/>
+      </Grid.ColumnDefinitions>
+
+      <!-- what to run -->
+      <Border Style="{StaticResource Card}" Padding="20,4,20,20">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Bottom">
+            <Button x:Name="Apps" Content="CLOSE BACKGROUND APPS" Margin="0,12,0,0" ToolTip="Shows what is running. You choose what to close."/>
+            <TextBlock x:Name="Problem" Foreground="{{Alert}}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+            <TextBlock x:Name="Estimate" Style="{StaticResource Note}" Margin="0,8,0,12"/>
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition/>
+                <ColumnDefinition Width="10"/>
+                <ColumnDefinition Width="92"/>
+              </Grid.ColumnDefinitions>
+              <Button x:Name="Start" Style="{StaticResource Primary}" Content="START" Height="46" FontSize="16"/>
+              <Button x:Name="Stop" Grid.Column="2" Content="STOP" IsEnabled="False" Height="46"/>
+            </Grid>
+          </StackPanel>
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="Options">
+              <TextBlock Text="Tests" Style="{StaticResource Head}"/>
+              <CheckBox x:Name="Dust2" Content="Dust2 benchmark map" IsChecked="True"/>
+              <CheckBox x:Name="Demo" Content="Demo playback"/>
+
+              <TextBlock Text="What to run" Style="{StaticResource Head}"/>
+              <RadioButton x:Name="Full" Content="Benchmark" IsChecked="True"/>
+              <StackPanel x:Name="FullOptions" Margin="28,0,0,0">
+                <StackPanel Orientation="Horizontal" Margin="0,3">
+                  <TextBlock Text="Scored runs per test" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                  <ComboBox x:Name="Runs" Width="64"/>
+                </StackPanel>
+                <CheckBox x:Name="Details" Content="LatencyMon run after them" IsChecked="True"/>
+                <CheckBox x:Name="HwEnd" Content="HWiNFO64 run at the very end" IsChecked="True"/>
+              </StackPanel>
+              <RadioButton x:Name="HwOnly" Content="Only the HWiNFO64 tests"/>
+              <TextBlock Style="{StaticResource Note}" Margin="28,0,0,0" Text="HWiNFO64 logs every sensor about ten times a second. That costs some FPS, so its runs never count."/>
+
+              <TextBlock Text="Name" Style="{StaticResource Head}"/>
+              <TextBox x:Name="Label"/>
+
+              <TextBlock Text="Dust2 resolution" Style="{StaticResource Head}"/>
+              <StackPanel Orientation="Horizontal">
+                <TextBox x:Name="Wide" Width="72" Text="1280"/>
+                <TextBlock Text="x" Style="{StaticResource Plain}" Margin="9,0" VerticalAlignment="Center"/>
+                <TextBox x:Name="High" Width="72" Text="720"/>
+              </StackPanel>
+
+              <TextBlock Text="Demo" Style="{StaticResource Head}"/>
+              <DockPanel Margin="0,0,0,4">
+                <Button x:Name="Browse" DockPanel.Dock="Right" Content="BROWSE" Height="32" Margin="8,0,0,0" Padding="12,0"/>
+                <TextBox x:Name="DemoFile"/>
+              </DockPanel>
+              <CheckBox x:Name="OwnRes" Content="Play at my own CS2 resolution" IsChecked="True"/>
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+
+      <TabControl x:Name="Tabs" Grid.Column="2">
+        <!-- The eclipse shows the progress. It stands alone until there is something in the log. -->
+        <TabItem Header="PROGRESS" AutomationProperties.Name="Progress">
+          <Grid x:Name="Stage">
+            <Grid.RowDefinitions>
+              <RowDefinition x:Name="HeroRow"/>
+              <RowDefinition x:Name="LogRow" Height="0"/>
+            </Grid.RowDefinitions>
+            <DockPanel x:Name="Hero" VerticalAlignment="Center">
+              <Image x:Name="Moon" DockPanel.Dock="Top" Stretch="None" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+              <StackPanel x:Name="HeroText" VerticalAlignment="Center">
+                <TextBlock x:Name="Status" Style="{StaticResource Title}" Text="Ready" FontSize="28" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                <Border Style="{StaticResource Card}" Padding="20,16">
+                  <StackPanel>
+                    <DockPanel x:Name="BarRow" Margin="0,0,0,12" Visibility="Collapsed">
+                      <TextBlock x:Name="Percent" DockPanel.Dock="Right" Margin="12,0,0,0" FontWeight="Bold"/>
+                      <ProgressBar x:Name="Bar" Height="4" Maximum="1" AutomationProperties.Name="Progress of all tests"/>
+                    </DockPanel>
+                    <StackPanel x:Name="Last" Margin="0,0,0,16">
+                      <UniformGrid x:Name="LastStats" Rows="1"/>
+                      <TextBlock x:Name="LastTitle" Style="{StaticResource Note}" Margin="0,8,0,0"/>
+                    </StackPanel>
+                    <TextBlock x:Name="Hint" Style="{StaticResource Note}" Text="This window minimizes itself when a test starts and comes back when all tests are done. Leave the mouse and keyboard alone meanwhile. To stop early, open this window from the taskbar and press Stop."/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </DockPanel>
+            <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,18,0,0" Padding="16,12,6,12">
+              <TextBox x:Name="Log" Style="{StaticResource LogText}" AutomationProperties.Name="Log"/>
+            </Border>
+          </Grid>
+        </TabItem>
+
+        <TabItem Header="RESULTS" AutomationProperties.Name="Results">
+          <Border Style="{StaticResource Card}" Padding="16">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <Button x:Name="OpenFolder" DockPanel.Dock="Right" Content="OPEN FOLDER"/>
+                <ComboBox x:Name="ResultTest" Width="140" HorizontalAlignment="Left"/>
+              </DockPanel>
+              <Border DockPanel.Dock="Bottom" Style="{StaticResource Inner}" Margin="0,12,0,0">
+                <Image x:Name="Graph" RenderOptions.BitmapScalingMode="HighQuality" MaxHeight="340" Stretch="Uniform"/>
+              </Border>
+              <DataGrid x:Name="ResultGrid"/>
+            </DockPanel>
+          </Border>
+        </TabItem>
+
+        <TabItem Header="COMPARE" AutomationProperties.Name="Compare">
+          <Border Style="{StaticResource Card}" Padding="16">
+            <DockPanel>
+              <WrapPanel DockPanel.Dock="Top">
+                <ComboBox x:Name="CmpWhat" Width="170" Margin="0,0,18,8"/>
+                <TextBlock Text="Before" VerticalAlignment="Center" Margin="0,0,10,8"/>
+                <ComboBox x:Name="CmpBefore" Width="170" Margin="0,0,18,8"/>
+                <TextBlock Text="After" VerticalAlignment="Center" Margin="0,0,10,8"/>
+                <ComboBox x:Name="CmpAfter" Width="170" Margin="0,0,18,8"/>
+                <StackPanel x:Name="CmpSearchBox" Orientation="Horizontal" Margin="0,0,0,8">
+                  <TextBlock Text="Search" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                  <TextBox x:Name="CmpSearch" Width="150"/>
+                </StackPanel>
+              </WrapPanel>
+              <TextBlock x:Name="CmpNote" DockPanel.Dock="Top" Style="{StaticResource Note}" Margin="0,2,0,12"/>
+              <Border DockPanel.Dock="Bottom" Style="{StaticResource Inner}" Height="350" Margin="0,12,0,0" Padding="14,10">
+                <Grid>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+                  <DockPanel>
+                    <StackPanel x:Name="CmpLegend" DockPanel.Dock="Right" Orientation="Horizontal"/>
+                    <TextBlock x:Name="CmpTitle" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                  </DockPanel>
+                  <Canvas x:Name="CmpPlot" Grid.Row="1" Margin="0,10,0,0" ClipToBounds="True" Background="Transparent"/>
+                </Grid>
+              </Border>
+              <DataGrid x:Name="CmpGrid" RowStyle="{StaticResource VerdictRow}"/>
+            </DockPanel>
+          </Border>
+        </TabItem>
+
+        <TabItem Header="HWINFO64" AutomationProperties.Name="HWiNFO64">
+          <Border Style="{StaticResource Card}" Padding="16">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <Button x:Name="OpenHw" DockPanel.Dock="Right" Content="OPEN FOLDER"/>
+                <ComboBox x:Name="HwTest" Width="260"/>
+                <TextBlock Text="Search" VerticalAlignment="Center" Margin="18,0,10,0"/>
+                <TextBox x:Name="Search" Width="190" HorizontalAlignment="Left"/>
+              </DockPanel>
+              <Border DockPanel.Dock="Bottom" Style="{StaticResource Inner}" Height="210" Margin="0,12,0,0" Padding="14,10">
+                <Grid>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+                  <TextBlock x:Name="PlotTitle" Text="Select a value to see it over time" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                  <Canvas x:Name="Plot" Grid.Row="1" Margin="0,10,0,0" ClipToBounds="True" Background="Transparent"/>
+                </Grid>
+              </Border>
+              <DataGrid x:Name="HwGrid"/>
+            </DockPanel>
+          </Border>
+        </TabItem>
+      </TabControl>
+    </Grid>
+  </Grid>
+</Window>

@@ -1,0 +1,28 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Style="{StaticResource Window}"
+        Title="Close background apps" Width="580" Height="640" MinWidth="460" MinHeight="460" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Grid>
+    <Image Style="{StaticResource Sky}" Source="{StaticResource Stars}" VerticalAlignment="Top"/>
+    <DockPanel Margin="22,18,22,22">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+        <Image Source="{StaticResource Icon}" DockPanel.Dock="Left" Width="64" Height="64" Margin="-10,-4,8,0" VerticalAlignment="Top"/>
+        <StackPanel>
+          <TextBlock x:Name="Head" Style="{StaticResource Title}" FontSize="20" TextWrapping="Wrap" Margin="0,0,0,4"/>
+          <TextBlock Style="{StaticResource Note}" Text="They come back when you press the button again or close the benchmark window. Save your work first. A background app is only ended if it ignores the request and does nothing for 10 seconds. Apps that are open on your screen are not ticked, and they are never ended by force."/>
+        </StackPanel>
+      </DockPanel>
+      <StackPanel DockPanel.Dock="Bottom">
+        <TextBlock x:Name="Kept" Style="{StaticResource Note}" Margin="0,14,0,6"/>
+        <CheckBox x:Name="Hide" IsChecked="True" Margin="0,6,0,18">
+          <TextBlock Text="Hide what stays open (minimize windows, hide icons beside the clock)" TextWrapping="Wrap"/>
+        </CheckBox>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button x:Name="Cancel" Content="CANCEL" IsCancel="True" Height="38" MinWidth="110" Margin="0,0,10,0"/>
+          <Button x:Name="Ok" Style="{StaticResource Primary}" Height="38" MinWidth="140"/>
+        </StackPanel>
+      </StackPanel>
+      <Border Style="{StaticResource Card}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="List" Margin="16,10"/></ScrollViewer>
+      </Border>
+    </DockPanel>
+  </Grid>
+</Window>
