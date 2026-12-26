@@ -7,7 +7,7 @@ $script:Session = 'XosCs2Bench'
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, System.Windows.Forms.DataVisualization
 Import-Module "$PSScriptRoot\BenchTheme.psm1" -DisableNameChecking
-if (-not ('BenchFrames' -as [type])) { Add-Type -Path "$PSScriptRoot\BenchNative.cs" -ReferencedAssemblies System.Drawing }
+if (-not ('BenchFrames' -as [type])) { Add-Type -Path "$PSScriptRoot\BenchNative.cs" -ReferencedAssemblies System.Drawing, System.Windows.Forms }
 
 # Recordings use the PC's own millisecond counter. This turns such a time into a clock time.
 function ConvertTo-ClockTime([double]$QpcMs) { [DateTime]::Now.AddMilliseconds($QpcMs - (Get-QpcMs)) }
@@ -21,6 +21,17 @@ function Get-GameInfo {
   $inf = Get-Content 'C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\steam.inf' -Raw
   $gpu = Get-CimInstance Win32_VideoController | Where-Object Name -match 'NVIDIA|AMD|Radeon|Intel' | Select-Object -First 1
   [ordered]@{ Game = [regex]::Match($inf, 'PatchVersion=(\S+)').Groups[1].Value; Driver = $gpu.DriverVersion }
+}
+
+# Puts back CS Demo Manager's settings when an earlier test was interrupted. The settings written since then are kept
+# in a dated folder, the same way HWiNFO64's are. Returns a message, or nothing.
+function Repair-CsdmSetting {
+  $cfg = "$env:USERPROFILE\.csdm\settings.json"; $backup = "$cfg.bench-backup"
+  if (-not (Test-Path -LiteralPath $backup)) { return }
+  $kept = Join-Path (Split-Path $cfg) "bench-replaced-$(Get-Date -Format 'yyyy-MM-dd_HHmmss')"; [void](New-Item -ItemType Directory $kept)
+  if (Test-Path -LiteralPath $cfg) { Copy-Item -LiteralPath $cfg $kept }
+  Move-Item -LiteralPath $backup $cfg -Force
+  "An earlier test was interrupted. Your CS Demo Manager settings from before it were put back. The ones they replaced are in $kept"
 }
 
 # ---------- checks ----------
@@ -56,8 +67,16 @@ function Assert-GameAlive($Game, $State) {
   if (-not $State.Frozen) { $State.Frozen = [Diagnostics.Stopwatch]::StartNew() }
   if ($State.Frozen.Elapsed.TotalSeconds -ge 30) { throw 'FROZEN: CS2 did not respond for 30 seconds' }
 }
+# Closes the windows of Steam once CS2 runs. Steam itself stays, because CS2 needs it, and so does its helper program: when
+# that is ended, Steam starts it again every few seconds, which cost FPS in all of 3 test runs. $State belongs to one run.
+function Close-SteamWindow($State, [string]$Mode) {
+  if ($Mode -eq 'Keep' -or $State.SteamAsked) { return }
+  $State.SteamAsked = $true; foreach ($h in @(Get-Process steamwebhelper -ErrorAction SilentlyContinue)) { [void][BenchWindow]::AskToClose($h.Id) }
+}
 # The benchmark window asks for a stop by creating this file. Stopping with an error lets every cleanup step run.
-function Assert-NotStopped { if ($env:CS2BENCH_STOP -and (Test-Path -LiteralPath $env:CS2BENCH_STOP)) { throw 'STOPPED: you stopped the test' } }
+function Assert-NotStopped { if ($env:CS2BENCH_STOP -and (Test-Path -LiteralPath $env:CS2BENCH_STOP)) { throw $(if (Test-StoppedByInput) { 'STOPPED: input was detected' } else { 'STOPPED: you stopped the test' }) } }
+# The window writes INPUT into the file when the mouse or keyboard was used. Then CS2 is ended at once.
+function Test-StoppedByInput { [bool]($env:CS2BENCH_STOP -and (Test-Path -LiteralPath $env:CS2BENCH_STOP) -and "$(Get-Content -LiteralPath $env:CS2BENCH_STOP -Raw -ErrorAction SilentlyContinue)" -match '^INPUT') }
 # Runs a test. If another window or a freeze spoiled it, it is repeated once.
 function Invoke-WithRetry([scriptblock]$Test, [string[]]$Leftovers) {
   Assert-NotStopped
@@ -177,6 +196,7 @@ function Measure-Frame([BenchFrame[]]$Frames) {
     if (-not [double]::IsNaN($f.CpuBusy + $f.GpuBusy)) { $busy++; $cpu += $f.CpuBusy; $gpu += $f.GpuBusy; if ($f.GpuBusy -gt $f.CpuBusy) { $gpuBound++ } }
   }
   [array]::Sort($ft); $lat.Sort(); $latency = $lat.ToArray(); $median = Get-Percentile $ft 0.5
+  $mean = $sum / $n; $square = 0.0; foreach ($x in $ft) { $square += ($x - $mean) * ($x - $mean) }
   $slow = 0; for ($i = $n - 1; $i -ge 0 -and $ft[$i] -gt 2.5 * $median; $i--) { $slow++ }
   $perFrame = { param($total, $digits) if ($busy) { [math]::Round($total / $busy, $digits) } else { '' } } # blank when not recorded
   $mode = $modes.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 1
@@ -185,7 +205,7 @@ function Measure-Frame([BenchFrame[]]$Frames) {
     AvgFps = [math]::Round(1000 * $n / $sum, 1); P1Fps = [math]::Round(1000 / (Get-Percentile $ft 0.99), 1)
     Low1 = [math]::Round((Get-LowFps $ft 0.01), 1); Low01 = [math]::Round((Get-LowFps $ft 0.001), 1)
     MedianMs = [math]::Round($median, 3); P99Ms = [math]::Round((Get-Percentile $ft 0.99), 3); LongestMs = [math]::Round($ft[$n - 1], 2)
-    Over5ms = $over5; Over8ms = $over8; SlowPercent = [math]::Round(100 * $slow / $n, 2)
+    Over5ms = $over5; Over8ms = $over8; SlowPercent = [math]::Round(100 * $slow / $n, 2); StdDevMs = [math]::Round([math]::Sqrt($square / $n), 3)
     CpuBusyMs = & $perFrame $cpu 3; GpuBusyMs = & $perFrame $gpu 3; GpuBoundPercent = & $perFrame (100 * $gpuBound) 1
     LatencyMs = [math]::Round((Get-Percentile $latency 0.5), 2); LatencyP99Ms = [math]::Round((Get-Percentile $latency 0.99), 2)
     PresentMode = $mode.Key; ModePercent = [math]::Round(100 * $mode.Value / $n, 1)

@@ -5,9 +5,10 @@ plugin or -insecure. Each run is a fresh game start. Leave the mouse and keyboar
   -Label "name"      name for this set of runs, e.g. "baseline" or "vbs-off"
   -Runs 3            scored runs (about 2.5 minutes each)
   -Width 1280 -Height 720   the resolution the game must run at
+  -SteamHelper Tray  what happens to Steam's windows once CS2 runs: Tray (closed) or Keep
   -SkipDetails       skip the last run, which is not scored and records LatencyMon and GPU sensors
   -CheckOnly         only check whether the test could start (used by the window)
-  -HwInfoOnly        no scored runs, only one run in which HWiNFO64 logs every sensor each 100 ms. It never counts. The
+  -HwInfoOnly        no scored runs, only one run in which HWiNFO64 logs every sensor each 250 ms. It never counts. The
                      label may already exist, so this can be added to an earlier test
   -TraceStart        also record a Windows CPU trace (start.etl) around the start of the last run
   -DryRun            check everything without starting CS2
@@ -21,6 +22,7 @@ param(
   [ValidateRange(1, 10)][int]$Runs = 3,
   [ValidateRange(640, 7680)][int]$Width = 1280,
   [ValidateRange(480, 4320)][int]$Height = 720,
+  [ValidateSet('Keep', 'Tray')][string]$SteamHelper = 'Tray',
   [switch]$SkipDetails,
   [switch]$HwInfoOnly,
   [switch]$TraceStart,
@@ -78,7 +80,11 @@ if ($DryRun) {
 # ---------- one run ----------
 function Invoke-Run([string]$Name, [switch]$Details) {
   Assert-NotStopped; $launched = $false
-  $csv = Join-Path $out "$Name.csv"; $logExisted = Test-Path $consoleLog; $log = New-LogReader $consoleLog
+  $csv = Join-Path $out "$Name.csv"; $logExisted = Test-Path $consoleLog
+  # CS2 writes its console log again from the start in every run. An old, longer log would make the reader skip the
+  # start of this run, so the 'flight' step is never seen and the run ends with 'did not start'. CS2 recreates it.
+  if ($logExisted) { Remove-Item -LiteralPath $consoleLog -ErrorAction SilentlyContinue }
+  $log = New-LogReader $consoleLog
   $trace = $Details -and $TraceStart; $tracing = $false; $game = $null; $lat = $null; $latDone = $false; $start = 0.0; $finished = $false; $recorder = $null
   $sensorTime = [Diagnostics.Stopwatch]::StartNew(); $sensorLog = if ($Details -and -not $SkipDetails -and (Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue)) { "$out\$Name-gpu.csv" }
   try {
@@ -90,7 +96,7 @@ function Invoke-Run([string]$Name, [switch]$Details) {
       Start-Sleep -Milliseconds $(if ($flight -and -not $tracing) { 500 } else { 25 }); Assert-NotStopped
       if (-not $game) { $game = Get-Process cs2 -ErrorAction SilentlyContinue | Select-Object -First 1 }
       elseif ($game.HasExited) { throw 'CS2 closed before the benchmark finished' }
-      else { Assert-GameAlive $game $watch; if (-not $flight) { Show-Game $game $watch } }
+      else { Assert-GameAlive $game $watch; if (-not $flight) { Show-Game $game $watch }; if ($game.MainWindowHandle -ne [IntPtr]::Zero) { Close-SteamWindow $watch $SteamHelper } }
       foreach ($line in Read-NewLine $log) {
         switch (Read-RunStep $line $steps) {
           'match' {
@@ -122,7 +128,7 @@ function Invoke-Run([string]$Name, [switch]$Details) {
     for ($t = 0; $launched -and -not $game -and $t -lt 60 -and -not (Get-Process cs2 -ErrorAction SilentlyContinue); $t++) { Start-Sleep -Milliseconds 500 }
     # No CS2 was running before this run, so any CS2 is ours to close.
     foreach ($g in @(Get-Process cs2 -ErrorAction SilentlyContinue)) {
-      Invoke-Safely 'closing CS2' { [void]$g.CloseMainWindow(); if (-not $g.WaitForExit(15000)) { Stop-Process -Id $g.Id -Force; [void]$g.WaitForExit(5000) } }
+      Invoke-Safely 'closing CS2' { if (-not (Test-StoppedByInput)) { [void]$g.CloseMainWindow() }; if ((Test-StoppedByInput) -or -not $g.WaitForExit(15000)) { Stop-Process -Id $g.Id -Force; [void]$g.WaitForExit(5000) } }
     }
     if ($recorder) { Invoke-Safely 'stopping the recording' { Stop-FrameRecording $recorder } }
     Invoke-Safely 'saving the console log' {
@@ -160,7 +166,7 @@ try {
   for ($i = 1; $i -le $Runs; $i++) {
     Write-Host "Run $i of $Runs ..."; $r = Invoke-RunWithRetry "run$i"; $s = $r.Stats
     $row = [ordered]@{ Label = $Label; Run = $i; Date = Get-Date -Format s; Resolution = "${Width}x$Height"; StartFrameMs = [math]::Round($r.StartFrame.FrameTime, 2) }
-    foreach ($p in $s.PSObject.Properties) { $row[$p.Name] = $p.Value }; foreach ($k in $info.Keys) { $row[$k] = $info[$k] }
+    foreach ($p in $s.PSObject.Properties) { $row[$p.Name] = $p.Value }; $row.SteamWindows = $(if ($SteamHelper -eq 'Keep') { 'open' } else { 'closed' }); foreach ($k in $info.Keys) { $row[$k] = $info[$k] }
     $row = [pscustomobject]$row; Add-ResultRow $results $row; $rows += $row
     Save-FrameTimeGraph $r.Frames "Dust2 frame time, run $i (ms)" "$out\run$i-frametime.png"
     Write-Host "  $($s.AvgFps) FPS average, $($s.Low1) 1% low, $($s.Low01) 0.1% low, longest frame $($s.LongestMs) ms, start frame $($row.StartFrameMs) ms"

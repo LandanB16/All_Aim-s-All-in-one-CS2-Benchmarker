@@ -6,6 +6,7 @@ Import-Module "$PSScriptRoot\BenchPlan.psm1" -Force -DisableNameChecking
 Import-Module "$PSScriptRoot\BenchCompare.psm1" -Force -DisableNameChecking
 Import-Module "$PSScriptRoot\BenchApps.psm1" -Force -DisableNameChecking
 Import-Module "$PSScriptRoot\BenchTheme.psm1" -Force -DisableNameChecking
+Import-Module "$PSScriptRoot\BenchDemo.psm1" -Force -DisableNameChecking
 $script:failed = 0
 function Assert([string]$Name, $Actual, $Expected) {
   if ("$Actual" -eq "$Expected") { Write-Host "ok    $Name" } else { $script:failed++; Write-Host "FAIL  $Name : got $Actual, expected $Expected" -ForegroundColor Red }
@@ -29,6 +30,7 @@ try {
   Assert 'slow share' $s.SlowPercent 1
   Assert 'CPU time per frame' $s.CpuBusyMs 1.1
   Assert 'P1 FPS' $s.P1Fps 917.4
+  Assert 'variation of the frame time' $s.StdDevMs 1.039
   Assert 'median and 99th percentile frame time' "$($s.MedianMs) $($s.P99Ms)" '1 1.09'
   Assert 'frames over 8 ms' $s.Over8ms 10
   Assert 'GPU time per frame' $s.GpuBusyMs 0.5
@@ -103,10 +105,22 @@ try {
   $n.Tries = 0; $err = ''; try { Invoke-WithRetry { $n.Tries++; [void](New-Item $env:CS2BENCH_STOP -ItemType File); throw 'FOCUS: lost' } $null } catch { $err = "$_" }
   Remove-Item "$tmp.stop"; $env:CS2BENCH_STOP = $null
   Assert 'stopping ends the test without a repeat' "$($err -match '^STOPPED') $($n.Tries)" 'True 1'
+  $env:CS2BENCH_STOP = "$tmp.stop"; [IO.File]::WriteAllText($env:CS2BENCH_STOP, 'INPUT'); $err = ''; try { Assert-NotStopped } catch { $err = "$_" }
+  $byInput = Test-StoppedByInput; [IO.File]::WriteAllText($env:CS2BENCH_STOP, ''); $byUser = Test-StoppedByInput; Remove-Item "$tmp.stop"; $env:CS2BENCH_STOP = $null
+  Assert 'the reason of a stop' "$err $byInput $byUser $(Test-StoppedByInput)" 'STOPPED: input was detected True False False'
+  # hands on the mouse and keyboard (time in ms, distance in counts)
+  $c = New-Object InputCounter 0; $c.Move(200, 90); $c.Press(900); Assert 'input, the click on Start does not count' "$($c.Moves) $($c.Presses)" '0 0'
+  $c.Move(2000, 2); $c.Move(2500, 2); Assert 'input, trembling does not count' $c.Moves 0
+  $c.Move(4000, 9); $c.Move(4900, 9); $c.Move(5800, 9); Assert 'input, one long movement is forgiven' "$($c.Moves) $($c.Exceeded)" '1 False'
+  $c.Move(6900, 9); Assert 'input, the second movement is too much' "$($c.Moves) $($c.Exceeded)" '2 True'
+  $c = New-Object InputCounter 0; $c.Press(1500); Assert 'input, one key is too much' "$($c.Presses) $($c.Exceeded)" '1 True'
+  $c = New-Object InputCounter 0; for ($i = 100; $i -le 10100; $i += 100) { $c.Move($i, 9) }; Assert 'input, hands that never rest are noticed after 10 s' $c.Moves 1
+  [BenchInput]::Start(); $before = [BenchInput]::Counter; Start-Sleep -Milliseconds 1100; [void][BenchWindow]::BringToFront([IntPtr]1); Start-Sleep -Milliseconds 200; [BenchInput]::Stop()
+  Assert 'input, a key tapped by this program does not count (hands off)' $before.Presses 0
   Assert 'recording time to clock time' ([math]::Abs(((ConvertTo-ClockTime ((Get-QpcMs) - 5000)) - [DateTime]::Now).TotalSeconds + 5) -lt 0.2) $true
   # HWiNFO64's settings for the test
   $ini = ConvertTo-LogSetting "[Settings]`r`nTheme=1`r`nSensorLogMaxTime=115`r`nSensorsTopmost=1`r`nMySensorInterval=5`r`n[LogfileSettings]`r`nCOMP_User=1`r`n"
-  Assert 'HWiNFO64 settings are replaced, others kept' ($ini -replace "`r`n", '|') '[Settings]|SensorInterval=100|SensorLogMaxTime=0|SensorsTopmost=0|SensorsOnly=1|OpenSystemSummary=0|AutoUpdate=0|Theme=1|MySensorInterval=5|[LogfileSettings]|COMP_User=1|'
+  Assert 'HWiNFO64 settings are replaced, others kept' ($ini -replace "`r`n", '|') '[Settings]|SensorInterval=250|SensorLogMaxTime=0|SensorsTopmost=0|SensorsOnly=1|OpenSystemSummary=0|AutoUpdate=0|Theme=1|MySensorInterval=5|[LogfileSettings]|COMP_User=1|'
   # a HWiNFO64 log with a comma in a name, a Yes/No value, a missing value, and one line before and after the measured part
   $hw = "$tmp-hw"; $deg = [char]0xB0
   $text = ('Date,Time,"CPU, all [' + $deg + 'C]","Limit [Yes/No]","Errors []",'), '25.12.2026,9:0:0.900,99,Yes,7,'
@@ -140,6 +154,29 @@ try {
   $bars = @([pscustomobject]@{ Percent = -8.0; Unit = 'FPS'; Verdict = 'Worse' }, [pscustomobject]@{ Percent = -100.0; Unit = ''; Verdict = 'Better' }, [pscustomobject]@{ Percent = -30.0; Unit = 'ms'; Verdict = 'Too close to call' })
   Assert 'compare, bar lengths' "$(Get-BarScale $bars) $(Get-BarShare -2 8) $(Get-BarShare -30 8) $(Get-BarScale $bars[1..2]) $(Get-BarScale @([pscustomobject]@{ Percent = 0.2; Unit = 'V'; Verdict = '' }))" '8 0.25 1 100 1'
   Assert 'compare, percent text' "$(Format-Percent 2.51)|$(Format-Percent -30.68)|$(Format-Percent 0)|$(Format-Percent 1234.5)|$(Format-Percent 74900)" '+2.5 %|-30.7 %|0.0 %|+1235 %|> 9999 %'
+  # views and suggestions
+  $view = @(Get-ScoreComparison $cmp 'old' 'new' 'Latency'); Assert 'compare, latency view' ($view.Name -join ', ') 'Latency, Longest frame, Frames over 5 ms'
+  $tip = @(Get-ScoreAdvice $view @('driver (1, then 2)')); Assert 'suggestions, other changes come first' "$($tip.Count) $($tip[0].Problem) | $($tip[1].Problem)" '2 More than your own change was different: driver (1, then 2). | More stutter. Frames over 5 ms: 0 to 2.'
+  $flat = @([pscustomobject]@{ Name = 'Latency'; Unit = 'ms'; Before = 2; After = 2.1; Verdict = 'Too close to call'; Tone = $null }); Assert 'suggestions, nothing from chance' @(Get-ScoreAdvice $flat @('x'))[0].Problem 'No clear difference between the two sets.'
+  # core speed: core 0 sleeps half the time and is fine, core 1 is awake all the time and loses 10 %
+  $core = "$tmp-core.csv"; $text = @('Date,Time,"Core 0 Clock [MHz]","Core 1 Clock [MHz]","Core Clocks (avg) [MHz]","Core 0 T0 Effective Clock [MHz]","Core 0 T1 Effective Clock [MHz]","Core 1 T0 Effective Clock [MHz]","Core 0 T0 C0 Residency [%]","Core 0 T1 C0 Residency [%]","Core 1 T0 C0 Residency [%]",')
+  for ($i = 0; $i -lt 20; $i++) { $text += "25.12.2026,9:0:$i.000,5000,5000,5000,2500,50,4500,50,1,100," }; [IO.File]::WriteAllLines($core, $text)
+  $speed = @(Get-CoreSpeed ([HwLog]::Read($core))); Remove-Item $core
+  Assert 'core stretching, sleeping is not stretching' (($speed | ForEach-Object { "$($_.Core) $($_.Percent)" }) -join ', ') 'Core 0 100, Core 1 90'
+  Assert 'core stretching, suggestion' "$((Get-StretchAdvice $speed).Problem) | $((Get-StretchAdvice $speed[0]).Problem -match '^No clock')" '1 of 2 cores are stretching. Core 1 reaches only 90.0 % of its reported clock. | True'
+  $us = [char]0xB5
+  [IO.File]::WriteAllText($cmp, "LatencyMon has been analyzing your system for  00:01:40  (hh:mm:ss) on all processors.`r`nHighest DPC routine execution time ($($us)s):              612.5`r`nDriver with highest DPC routine execution time:       nvlddmkm.sys - x`r`nDriver with highest DPC total execution time:         dxgkrnl.sys - x`r`nTotal time spent in DPCs (%)                          1.36`r`nCPU 0 DPC total execution time (s):                   0.1`r`nCPU 1 DPC total execution time (s):                   9.8`r`nCPU 2 DPC total execution time (s):                   0.1`r`nCPU 3 DPC total execution time (s):                   0.0`r`nTotal number of hard pagefaults                       37`r`n")
+  $dpc = Read-DpcReport $cmp; Assert 'DPC report' "$($dpc.Seconds) $($dpc.LongestDpc) $($dpc.LongestDriver) $($dpc.TotalDpc) $($dpc.Faults) $($dpc.TopCpu) $($dpc.TopShare) $([math]::Round($dpc.TopLoad, 1))" '100 612.5 nvlddmkm.sys 1.36 37 1 98 9.8'
+  $tip = @(Get-DpcAdvice $dpc $dpc @{ 0 = 1; 1 = 50; 2 = 20; 3 = 60 }); Assert 'DPC suggestions, not to CPU 0 and not to a busy core' "$($tip.Count) $($tip[1].Todo -match 'graphics card to CPU 2, the least busy core')" '2 True'
+  Assert 'DPC driver to device' "$(Get-DriverDevice 'NDIS.sys')|$(Get-DriverDevice 'USBXHCI.SYS')|$(Get-DriverDevice 'other.sys')" 'network adapter|USB controller|'
+  # demo rounds, 64 ticks a second: 1 pistol, 2 long but the own player dies early, 3 shorter but survived, 4 one-sided and longest
+  $game = [pscustomobject]@{ tickrate = 64; players = [pscustomobject]@{ '11' = [pscustomobject]@{ name = 'me' }; '22' = [pscustomobject]@{ name = 'other' } }
+    rounds = @(foreach ($q in (1, 'pistol', 'pistol', 100), (2, 'full', 'full', 110), (3, 'full', 'full', 90), (4, 'full', 'eco', 115)) { [pscustomobject]@{ number = $q[0]; freezeTimeEndTick = $q[0] * 10000; endTick = $q[0] * 10000 + 64 * $q[3]; teamAEconomyType = $q[1]; teamBEconomyType = $q[2]; teamAEquipmentValue = 100 * $q[0]; teamBEquipmentValue = 1 } })
+    kills = @([pscustomobject]@{ roundNumber = 2; victimSteamId = 11; tick = 20000 + 64 * 50 }) }
+  $me = Select-DemoRound $game '11' 60 10 3; Assert 'demo, a round the own player survives comes first' "$($me.Round) $($me.Own) $($me.Alive) $($me.Into) $($me.StartTick)" "3 True 60 27 $(30000 + 64 * 17)"
+  $no = Select-DemoRound $game '99' 60 10 3; Assert 'demo, without the own player the longest round' "$($no.Round) $($no.Own) $($no.PlayerName) $($no.Into)" '2 False other 47'
+  $game.rounds = @($game.rounds[0], $game.rounds[3]); $game.rounds[1].endTick = 40000 + 64 * 50; $no = Select-DemoRound $game '' 60 10 3
+  Assert 'demo, no full buy and a round that is too short' "$($no.Round) $($no.FullBuy) $($no.Into) $($no.Over)" '4 False 15 28'
   $head = '"Device","Sensor","Unit","Min","Average","Max","Readings","Column"'
   [IO.File]::WriteAllLines($cmp, @($head, '"GPU","GPU Power","W","1","100","9","5","0"', '"GPU","Out","W","1","10","9","5","1"', '"GPU","Out","W","1","20","9","5","2"', '"GPU","Gone","W","1","20","9","5","3"'))
   [IO.File]::WriteAllLines("$cmp.2", @($head, '"GPU","Out","W","1","11","9","5","0"', '"GPU","GPU Power","W","1","90","9","5","1"', '"GPU","Out","W","1","10","9","5","2"'))
@@ -153,6 +190,8 @@ try {
   $run = @(Get-RunningApp); Assert 'background apps, this program is left alone' @($run.Processes | Where-Object Id -eq $PID).Count 0
   Assert 'background apps, Windows itself always stays' @($run | Where-Object { $_.Name -in 'explorer', 'dwm', 'csrss', 'winlogon', 'sihost' -and -not $_.Keep }).Count 0
   Assert 'arguments of a program' "$(Get-ArgumentText '"C:\a b\x.exe" --min "c d"')|$(Get-ArgumentText 'C:\x.exe -a')|$(Get-ArgumentText '"C:\a b\x.exe" ')" '--min "c d"|-a|'
+  $some = @([pscustomobject]@{ Title = 'a'; Keep = $null; Processes = @([pscustomobject]@{ Id = 1 }, [pscustomobject]@{ Id = 2 }) }, [pscustomobject]@{ Title = 'b'; Keep = 'Steam'; Processes = @([pscustomobject]@{ Id = 3 }) }, [pscustomobject]@{ Title = 'c'; Keep = $null; Processes = @([pscustomobject]@{ Id = 4 }) })
+  Assert 'left windows, only apps that may be closed and show one' "$((Select-Leftover $some @(2, 3)).Title)" 'a'
   # hiding and bringing back, with an own registry key and file
   $am = Get-Module BenchApps; $real = & $am { $script:State, $script:TrayKey }; $tray = 'HKCU:\SOFTWARE\CS2BenchTrayTest'; $state = "$tmp-apps.json"
   try {
@@ -214,8 +253,8 @@ try {
   foreach ($t in 'Fire', 'Light', 'Win', 'Loss', 'Quiet') { Assert "bar $t can be seen" ((Get-Contrast $t 'Panel') -ge 3) $true }
   $err = ''; try { Expand-Theme '{{Nope}}' } catch { $err = "$_" }; Assert 'an unknown color is an error' ($err -match 'unknown color Nope') $true
   Initialize-Theme
-  foreach ($l in ('Benchmark-Window.xaml', 'ui', ''), ('Close-Apps.xaml', 'd', 'Show-AppDialog'), ('Question.xaml', 'd', 'Show-Question')) {
-    $ui = New-ThemeWindow $l[0]; $code = [IO.File]::ReadAllText("$PSScriptRoot\$(if ($l[2] -eq 'Show-Question') { 'BenchTheme.psm1' } else { 'Benchmark-Window.ps1' })")
+  foreach ($l in ('Benchmark-Window.xaml', 'ui', ''), ('Close-Apps.xaml', 'd', 'Show-AppDialog'), ('Question.xaml', 'd', 'Show-Question'), ('Question.xaml', 'd', 'Show-Notice')) {
+    $ui = New-ThemeWindow $l[0]; $code = [IO.File]::ReadAllText("$PSScriptRoot\$(if ($l[0] -eq 'Question.xaml') { 'BenchTheme.psm1' } else { 'Benchmark-Window.ps1' })")
     if ($l[2]) { $code = [regex]::Match($code, "(?ms)^function $($l[2])\b.*?^}").Value }
     $used = @([regex]::Matches($code, ('\$' + $l[1] + '\.([A-Z]\w+)')) | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
     Assert "$($l[0]) has everything its code uses" "$($used.Count -gt 2) $(@($used | Where-Object { -not $ui[$_] }) -join ' ')" 'True '

@@ -5,6 +5,8 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
+using System.Windows.Forms;
 
 /// One presented frame. Times are in milliseconds. Missing values are NaN.
 public struct BenchFrame
@@ -63,6 +65,8 @@ public static class BenchFrames
     }
 }
 
+public struct ShownWindow { public int Pid; public IntPtr Handle; public string Class; }
+
 /// Window helpers: which program has focus, and controlling LatencyMon, which has no command line.
 public static class BenchWindow
 {
@@ -84,6 +88,8 @@ public static class BenchWindow
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr result);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int what, out int value, int size);
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     const uint WM_GETTEXT = 0x0D, WM_GETTEXTLENGTH = 0x0E, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, TB_BUTTONCOUNT = 0x418, SMTO_ABORTIFHUNG = 2, WaitMs = 5000;
 
@@ -120,15 +126,37 @@ public static class BenchWindow
         EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && ClassOf(h) == cls) found = h; return true; }, IntPtr.Zero);
         return found;
     }
-    /// Asks a program to close, also when its windows are hidden. Returns how many windows were asked. Helper windows, such
-    /// as those behind an icon beside the clock, have no title or an owner. Closing one would only break the program.
-    public static int AskToClose(int pid)
+    /// Whether a window is a real one of an app. Helper windows, such as those behind an icon beside the clock, have no title
+    /// or an owner. Closing one would only break the program.
+    static bool IsAppWindow(IntPtr h)
     {
-        const uint WM_CLOSE = 0x10, GW_OWNER = 4; int asked = 0;
+        const uint GW_OWNER = 4;
+        if (GetWindow(h, GW_OWNER) != IntPtr.Zero || GetWindowTextLength(h) == 0) return false;
+        string c = ClassOf(h);
+        return !(c.StartsWith(".NET-BroadcastEventWindow") || c.StartsWith("GDI+") || c == "IME" || c == "MSCTFIME UI");
+    }
+    /// The app windows that can be seen now, without those of this program: not minimized, not empty, and not kept invisible
+    /// by Windows, as it does with sleeping Store apps.
+    public static ShownWindow[] VisibleWindows()
+    {
+        const int GWL_EXSTYLE = -20, WS_EX_TOOLWINDOW = 0x80, DWMWA_CLOAKED = 14; var found = new List<ShownWindow>(); uint own = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
         EnumWindows((h, l) =>
         {
-            uint p; GetWindowThreadProcessId(h, out p); if (p != pid || GetWindow(h, GW_OWNER) != IntPtr.Zero || GetWindowTextLength(h) == 0) return true;
-            string c = ClassOf(h); if (c.StartsWith(".NET-BroadcastEventWindow") || c.StartsWith("GDI+") || c == "IME" || c == "MSCTFIME UI") return true;
+            uint p; Rect r; int cloaked; GetWindowThreadProcessId(h, out p);
+            if (p == own || !IsWindowVisible(h) || IsIconic(h) || !IsAppWindow(h) || (GetWindowLong(h, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) != 0) return true;
+            if (!GetWindowRect(h, out r) || r.Right <= r.Left || r.Bottom <= r.Top) return true;
+            if (DwmGetWindowAttribute(h, DWMWA_CLOAKED, out cloaked, 4) == 0 && cloaked != 0) return true;
+            found.Add(new ShownWindow { Pid = (int)p, Handle = h, Class = ClassOf(h) }); return true;
+        }, IntPtr.Zero);
+        return found.ToArray();
+    }
+    /// Asks a program to close, also when its windows are hidden. Returns how many windows were asked.
+    public static int AskToClose(int pid)
+    {
+        const uint WM_CLOSE = 0x10; int asked = 0;
+        EnumWindows((h, l) =>
+        {
+            uint p; GetWindowThreadProcessId(h, out p); if (p != pid || !IsAppWindow(h)) return true;
             if (PostMessage(h, WM_CLOSE, IntPtr.Zero, IntPtr.Zero)) asked++;
             return true;
         }, IntPtr.Zero);
@@ -167,4 +195,100 @@ public static class BenchWindow
             b.Save(file);
         }
     }
+}
+
+/// Counts what the user does during a test. A movement is over when the mouse was still for a second, and fewer than 5
+/// counts are only the sensor trembling. Nothing counts until the hands have left the mouse and keyboard for a second
+/// after the start, because the click on Start itself must not end the test.
+public sealed class InputCounter
+{
+    public const int StillMs = 1000, Tremble = 5, LongestWaitMs = 10000;
+    readonly object gate = new object(); readonly long began; long last, lastMove = long.MinValue / 2; long sum; bool counted, armed; int moves, presses;
+    public InputCounter(long now) { began = now; last = now; }
+    public int Moves { get { lock (gate) return moves; } }
+    public int Presses { get { lock (gate) return presses; } }
+    /// One tolerated movement; the second one, or any key, click or turn of the wheel, ends the test.
+    public bool Exceeded { get { lock (gate) return moves >= 2 || presses >= 1; } }
+    bool Ready(long now)
+    {
+        if (!armed && (now - last >= StillMs || now - began >= LongestWaitMs)) armed = true;
+        last = now; return armed;
+    }
+    public void Move(long now, int counts)
+    {
+        lock (gate)
+        {
+            if (!Ready(now)) return;
+            if (now - lastMove >= StillMs) { sum = 0; counted = false; }
+            lastMove = now; sum += counts;
+            if (!counted && sum >= Tremble) { counted = true; moves++; }
+        }
+    }
+    public void Press(long now) { lock (gate) if (Ready(now)) presses++; }
+}
+
+/// Listens to the real mouse and keyboard with Windows' Raw Input. Unlike a hook this only gets a copy, so it cannot delay
+/// the mouse. Input made by programs has no device, and is left out: BringToFront taps the Alt key itself.
+public static class BenchInput
+{
+    [StructLayout(LayoutKind.Sequential)] struct Device { public ushort Page, Usage; public uint Flags; public IntPtr Target; }
+    [StructLayout(LayoutKind.Sequential)] struct Spot { public int X, Y; }
+    [DllImport("user32.dll", SetLastError = true)] static extern bool RegisterRawInputDevices(Device[] d, uint n, uint size);
+    [DllImport("user32.dll")] static extern uint GetRawInputData(IntPtr h, uint command, byte[] data, ref uint size, uint header);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out Spot p);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    static Thread thread; static ApplicationContext loop; static volatile InputCounter counter; static Exception problem;
+    static long Now { get { return System.Diagnostics.Stopwatch.GetTimestamp() * 1000 / System.Diagnostics.Stopwatch.Frequency; } }
+    public static InputCounter Counter { get { return counter; } }
+
+    sealed class Listener : NativeWindow
+    {
+        readonly byte[] data = new byte[256]; int oldX = int.MinValue, oldY;
+        public Listener() { CreateHandle(new CreateParams { Parent = (IntPtr)(-3) }); } // a window that only gets messages
+        protected override void WndProc(ref Message m)
+        {
+            const int WM_INPUT = 0xFF;
+            if (m.Msg == WM_INPUT) Read(m.LParam);
+            base.WndProc(ref m);
+        }
+        void Read(IntPtr input)
+        {
+            uint size = (uint)data.Length; int head = 8 + 2 * IntPtr.Size;
+            uint got = GetRawInputData(input, 0x10000003, data, ref size, (uint)head); if (got == uint.MaxValue || got < head) return;
+            if ((IntPtr.Size == 8 ? BitConverter.ToInt64(data, 8) : BitConverter.ToInt32(data, 8)) == 0) return; // made by a program
+            var c = counter; if (c == null) return;
+            if (BitConverter.ToUInt32(data, 0) == 1) { if ((BitConverter.ToUInt16(data, head + 2) & 1) == 0 && BitConverter.ToUInt16(data, head + 6) != 255) c.Press(Now); return; } // key down
+            const int Down = 0x01 | 0x04 | 0x10 | 0x40 | 0x100 | 0x400 | 0x800; // five buttons and both wheels
+            if ((BitConverter.ToUInt16(data, head + 4) & Down) != 0) { c.Press(Now); return; }
+            int x = BitConverter.ToInt32(data, head + 12), y = BitConverter.ToInt32(data, head + 16); long far;
+            if ((BitConverter.ToUInt16(data, head) & 1) != 0) { far = oldX == int.MinValue ? 0 : Math.Abs((long)x - oldX) + Math.Abs((long)y - oldY); oldX = x; oldY = y; } // tablets and remote control send places
+            else far = Math.Abs((long)x) + Math.Abs((long)y);
+            if (far > 0) c.Move(Now, (int)Math.Min(far, 100000));
+        }
+    }
+    static void Register(uint flags, IntPtr target)
+    {
+        var d = new[] { new Device { Page = 1, Usage = 2, Flags = flags, Target = target }, new Device { Page = 1, Usage = 6, Flags = flags, Target = target } };
+        if (!RegisterRawInputDevices(d, 2, (uint)Marshal.SizeOf(typeof(Device)))) throw new System.ComponentModel.Win32Exception();
+    }
+    public static void Start()
+    {
+        Stop(); counter = new InputCounter(Now); problem = null; var ready = new ManualResetEvent(false);
+        thread = new Thread(() =>
+        {
+            Listener w = null;
+            try { w = new Listener(); Register(0x100, w.Handle); loop = new ApplicationContext(); } // 0x100: also while another program is in front
+            catch (Exception e) { problem = e; }
+            ready.Set(); if (problem != null) return;
+            Application.Run(loop);
+            try { Register(1, IntPtr.Zero); } catch { }
+            w.DestroyHandle();
+        });
+        thread.IsBackground = true; thread.SetApartmentState(ApartmentState.STA); thread.Start(); ready.WaitOne();
+        if (problem != null) { thread = null; throw new InvalidOperationException("The mouse and keyboard could not be watched: " + problem.Message); }
+    }
+    /// Stops listening. The counter keeps its numbers until the next start.
+    public static void Stop() { if (thread == null) return; loop.ExitThread(); thread.Join(3000); thread = null; }
+    public static int[] Cursor() { Spot p; GetCursorPos(out p); return new[] { p.X, p.Y }; }
+    public static void MoveCursor(int x, int y) { SetCursorPos(x, y); }
 }

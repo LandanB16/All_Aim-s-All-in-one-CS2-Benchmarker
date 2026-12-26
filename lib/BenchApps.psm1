@@ -123,14 +123,32 @@ function Hide-TrayIcon {
     Set-ItemProperty $k.PSPath IsPromoted 0 -Type DWord; [IO.Path]::GetFileNameWithoutExtension("$($i.ExecutablePath)")
   }
 }
-function Hide-AppWindow($Apps) {
-  $state = Read-AppState
-  $new = @(foreach ($p in $Apps | ForEach-Object Processes) {
-      if (-not (Test-AppWindow $p) -or [HwWindow]::IsIconic($p.MainWindowHandle)) { continue }
-      [pscustomobject]@{ Id = $p.Id; Window = [long]$p.MainWindowHandle; Maximized = [HwWindow]::IsZoomed($p.MainWindowHandle) }
-    })
+# Every window that can be seen, except this program's and the parts of the desktop. Folder windows belong to them too.
+function Get-ShownWindow {
+  foreach ($w in [BenchWindow]::VisibleWindows()) {
+    $p = Get-Process -Id $w.Pid -ErrorAction SilentlyContinue; if (-not $p -or ($p.Name -eq 'explorer' -and $w.Class -ne 'CabinetWClass')) { continue }
+    [pscustomobject]@{ Id = $w.Pid; Window = [long]$w.Handle; Maximized = [HwWindow]::IsZoomed($w.Handle) }
+  }
+}
+function Hide-AppWindow {
+  $state = Read-AppState; $new = @(Get-ShownWindow)
   $state.Windows = @($state.Windows) + $new; Save-AppState $state
   foreach ($w in $new) { [HwWindow]::Minimize([IntPtr]$w.Window) }
+}
+
+# Which of these apps still show a window and may be closed. $Ids are the numbers of the processes with a window.
+function Select-Leftover($Apps, [int[]]$Ids) { $Apps | Where-Object { -not $_.Keep -and ($_.Processes | Where-Object { $Ids -contains $_.Id }) } }
+# Closes the apps whose windows could not be hidden: it asks them first and ends them after 4 seconds, also when they ask
+# to save something. What must stay open is never touched. Returns the names of the closed ones.
+function Close-LeftoverApp($Apps = (Get-RunningApp)) {
+  $ids = @(Get-ShownWindow | ForEach-Object Id); if (-not $ids) { return }
+  $left = @(Select-Leftover $Apps $ids); if (-not $left) { return }
+  $state = Read-AppState; $known = @($state.Apps | ForEach-Object Path)
+  $state.Apps = @($state.Apps) + @($left | Where-Object { $known -notcontains $_.Path } | ForEach-Object { [pscustomobject]@{ Title = $_.Title; Path = $_.Path; Starts = $_.Starts; HadWindow = $true } }); Save-AppState $state
+  foreach ($a in $left) { foreach ($p in $a.Processes) { [void][BenchWindow]::AskToClose($p.Id) } }
+  $all = @($left | ForEach-Object Processes); Wait-Ended $all 4
+  foreach ($p in $all) { if (-not $p.HasExited) { try { $p.Kill() } catch { } } }; Wait-Ended $all 3
+  $left | ForEach-Object Title
 }
 
 # ---------- bringing back ----------

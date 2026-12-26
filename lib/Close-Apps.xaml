@@ -7,13 +7,13 @@
         <Image Source="{StaticResource Icon}" DockPanel.Dock="Left" Width="64" Height="64" Margin="-10,-4,8,0" VerticalAlignment="Top"/>
         <StackPanel>
           <TextBlock x:Name="Head" Style="{StaticResource Title}" FontSize="20" TextWrapping="Wrap" Margin="0,0,0,4"/>
-          <TextBlock Style="{StaticResource Note}" Text="They come back when you press the button again or close the benchmark window. Save your work first. A background app is only ended if it ignores the request and does nothing for 10 seconds. Apps that are open on your screen are not ticked, and they are never ended by force."/>
+          <TextBlock Style="{StaticResource Note}" Text="They come back when you press the button again or close the benchmark window. Save your work first. Point at an entry to see how it is closed. With Hide ticked, an app whose window cannot be hidden is closed too, by force if needed, and its unsaved work is lost."/>
         </StackPanel>
       </DockPanel>
       <StackPanel DockPanel.Dock="Bottom">
-        <TextBlock x:Name="Kept" Style="{StaticResource Note}" Margin="0,14,0,6"/>
+        <TextBlock x:Name="Kept" Background="Transparent" Style="{StaticResource Note}" Margin="0,14,0,6"/>
         <CheckBox x:Name="Hide" IsChecked="True" Margin="0,6,0,18">
-          <TextBlock Text="Hide what stays open (minimize windows, hide icons beside the clock)" TextWrapping="Wrap"/>
+          <TextBlock Text="Hide what stays open, and close what cannot be hidden" TextWrapping="Wrap"/>
         </CheckBox>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
           <Button x:Name="Cancel" Content="CANCEL" IsCancel="True" Height="38" MinWidth="110" Margin="0,0,10,0"/>

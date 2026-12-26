@@ -8,9 +8,13 @@ For FPS numbers without a demo viewer, use Run-Dust2-Benchmark.ps1 instead.
   -UseGameResolution  play at your own CS2 resolution, fullscreen. CS Demo Manager's playback size is
                       changed for the test and put back afterwards. Without it: its own setting is used.
   -CheckOnly         only check whether the test could start (used by the window)
-  -HwInfoOnly         no scored runs, only one playback in which HWiNFO64 logs every sensor each 100 ms. It never
+  -HwInfoOnly         no scored runs, only one playback in which HWiNFO64 logs every sensor each 250 ms. It never
                       counts. The label may already exist, so this can be added to an earlier test
-  -Runs 3  -Seconds 60  -StartTick 20000  -Demo <file.dem>  -FocusPlayer <steamId>  -SkipLatencyMon
+  -Runs 3  -Seconds 60  -Demo <file.dem>  -SkipLatencyMon
+  -SteamHelper Tray   what happens to Steam's windows once CS2 runs: Tray (closed) or Keep
+  -StartTick 20000    start here. Without it: in the middle of a round in which both teams have a full buy
+  -FocusPlayer <id>   Steam ID of the player to watch. Without it: you, or somebody else if you are not in the demo
+                      Without -Demo: the newest demo on the desktop or in the downloads
   -AnalyzeOnly <csv>  only calculate the statistics of an existing recording
 
 Steam must be running. CS2 is started by CS Demo Manager with -insecure, so restart CS2 before playing online.
@@ -19,11 +23,12 @@ Leave the mouse and keyboard alone during the test: CS2 slows down when another 
 [CmdletBinding()]
 param(
   [string]$Label = (Get-Date -Format 'yyyy-MM-dd_HHmm'),
-  [string]$Demo = "$env:USERPROFILE\Desktop\Upscaler from -Opus\demos\1-fd78b0e9-ff0c-46cf-91f5-f16c36cde73a-1-1.dem\1-fd78b0e9-ff0c-46cf-91f5-f16c36cde73a-1-1.dem",
+  [string]$Demo,
   [ValidateRange(1, 10)][int]$Runs = 3,
   [ValidateRange(20, 600)][int]$Seconds = 60,
-  [ValidateRange(1, 1000000)][int]$StartTick = 20000,
+  [ValidateRange(0, 1000000)][int]$StartTick = 0,
   [string]$FocusPlayer,
+  [ValidateSet('Keep', 'Tray')][string]$SteamHelper = 'Tray',
   [switch]$UseGameResolution,
   [switch]$SkipLatencyMon,
   [switch]$HwInfoOnly,
@@ -34,7 +39,8 @@ param(
 $ErrorActionPreference = 'Stop'
 Import-Module "$PSScriptRoot\lib\BenchCommon.psm1" -Force -DisableNameChecking
 Import-Module "$PSScriptRoot\lib\BenchHwInfo.psm1" -Force -DisableNameChecking
-if ($HwInfoOnly) { $SkipLatencyMon = $true }
+Import-Module "$PSScriptRoot\lib\BenchDemo.psm1" -Force -DisableNameChecking
+if ($HwInfoOnly) { $SkipLatencyMon = $true }; if (-not $Demo) { $Demo = Get-DefaultDemo }
 
 $TickRate = 64; $WarmUp = 10; $TailSkip = 3; $LoadLimit = 240; $LoadTime = 15   # seconds, except the tick rate
 $csdm = "$env:LOCALAPPDATA\Programs\cs-demo-manager\csdm.cmd"
@@ -53,7 +59,8 @@ if ($AnalyzeOnly) {
 # ---------- checks ----------
 if (-not $CheckOnly) { Repair-HwInfoSetting | Write-Host }
 $problems = @(Get-CommonProblem $results -NeedLatencyMon:(-not $SkipLatencyMon)) + @(if ($HwInfoOnly) { Get-HwInfoProblem })
-foreach ($f in $csdm, $csdmCfg, $Demo) { if (-not (Test-Path -LiteralPath $f)) { $problems += "Not found: $f" } }
+if (-not $Demo) { $problems += 'No demo was found on the desktop or in the downloads. Choose one with -Demo' }
+foreach ($f in @($csdm, $csdmCfg, $Demo | Where-Object { $_ })) { if (-not (Test-Path -LiteralPath $f)) { $problems += "Not found: $f" } }
 if (-not (Get-Process steam -ErrorAction SilentlyContinue)) {
   if ($DryRun) { Write-Host 'Note: Steam is not running. Start it before the real test.' -ForegroundColor Yellow } else { $problems += 'Steam is not running' }
 }
@@ -75,6 +82,12 @@ elseif ($UseGameResolution -and (Test-Path $csdmCfg)) {
 if ($problems) { $problems | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }; exit 1 }
 if ($CheckOnly) { return }
 
+$pick = $null; $pov = if ($FocusPlayer) { if ($FocusPlayer -eq (Get-OwnSteamId)) { 'own' } else { 'chosen' } } else { '' }
+if (-not $StartTick) {
+  $pick = Select-DemoRound (Read-Demo $Demo) $(if ($FocusPlayer) { $FocusPlayer } else { Get-OwnSteamId }) $Seconds $WarmUp $TailSkip
+  $StartTick = $pick.StartTick; Get-DemoRoundText $pick $Seconds | Write-Host
+  if (-not $FocusPlayer) { $FocusPlayer = $pick.Player; $pov = if ($pick.Own) { 'own' } else { 'other' } }
+}
 $quitTick = $StartTick + ($WarmUp + $Seconds + $TailSkip) * $TickRate
 $watchArgs = "watch `"$Demo`" --tick $StartTick --exec `"${quitTick}:quit`""
 if ($FocusPlayer) { $watchArgs += " --focus-player $FocusPlayer" }
@@ -92,6 +105,8 @@ if ($DryRun) {
   Write-Host "Dry run finished. CS2 was not started. Test files: $tmp"; return
 }
 
+if ($FocusPlayer) { Add-DemoToManager $csdm $Demo }
+
 # ---------- one playback ----------
 # With LatencyMon, $Expected is how long CS2 ran in the previous playback. That tells when the measured part starts and ends.
 function Invoke-Playback([string]$Name, $Lat, [double]$Expected) {
@@ -106,7 +121,7 @@ function Invoke-Playback([string]$Name, $Lat, [double]$Expected) {
       Start-Sleep -Milliseconds 200; Assert-NotStopped; $e = $clock.Elapsed.TotalSeconds
       if (-not $game) { $game = Get-Process cs2 -ErrorAction SilentlyContinue | Select-Object -First 1; $gameAt = $e }
       elseif (-not $game.HasExited) {
-        Assert-GameAlive $game $watch
+        Assert-GameAlive $game $watch; if ($game.MainWindowHandle -ne [IntPtr]::Zero) { Close-SteamWindow $watch $SteamHelper }
         if ([BenchWindow]::ForegroundProcess() -eq $game.Id) { if ($null -eq $focusAt) { $focusAt = $e } }
         elseif ($null -eq $focusAt -or $e - $gameAt -lt $LoadTime) { $focusAt = $null; Show-Game $game $watch } # no harm while loading
         else {
@@ -174,7 +189,8 @@ try {
     Write-Host "Run $i of $Runs ..."; $r = Invoke-WithRetry { Invoke-Playback "run$i" $null 0 } "$out\run$i.csv"; $played = $r.Played
     $all = Read-Recording $r; $frames = Get-DemoFrame $all $Seconds $TailSkip; $s = Measure-Frame $frames; $lengths += ($all[-1].Time - $all[0].Time) / 1000
     $row = [pscustomobject]@{ Label = $Label; Run = $i; Date = (Get-Date -Format s); Demo = [IO.Path]::GetFileName($Demo); StartTick = $StartTick; Seconds = $Seconds; OwnResolution = [bool]$UseGameResolution; Resolution = $(if ($UseGameResolution) { "${w}x$h" } else { '' })
-      Frames = $s.Frames; AvgFps = $s.AvgFps; Low1 = $s.Low1; Low01 = $s.Low01; LongestMs = $s.LongestMs; Over5ms = $s.Over5ms; LatencyMs = $s.LatencyMs; PresentMode = $s.PresentMode; Game = $info.Game; Driver = $info.Driver }
+      Round = $(if ($pick) { $pick.Round } else { '' }); Pov = $pov; SteamWindows = $(if ($SteamHelper -eq 'Keep') { 'open' } else { 'closed' }); Game = $info.Game; Driver = $info.Driver }
+    foreach ($p in $s.PSObject.Properties) { if ($p.Name -ne 'Seconds') { $row | Add-Member $p.Name $p.Value } } # Seconds is the planned length
     Add-ResultRow $results $row; $rows += $row
     Save-FrameTimeGraph $frames "Frame time, run $i (ms)" "$out\frametime_run$i.png"
     Write-Host "  $($s.AvgFps) FPS average, $($s.Low1) 1% low, $($s.Low01) 0.1% low, longest frame $($s.LongestMs) ms"

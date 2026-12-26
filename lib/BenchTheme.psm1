@@ -42,4 +42,14 @@ function Show-Question($Owner, [string]$Text, [string]$Yes, [string]$No) {
   $d = New-ThemeWindow 'Question.xaml'; $d.Window.Owner = $Owner; $d.Text.Text = $Text; $d.Yes.Content = $Yes; $d.No.Content = $No
   $d.Yes.Add_Click({ $d.Window.DialogResult = $true }.GetNewClosure()); [bool]$d.Window.ShowDialog()
 }
+# A message with one button.
+function Show-Notice($Owner, [string]$Text) {
+  $d = New-ThemeWindow 'Question.xaml'; $d.Window.Owner = $Owner; $d.Text.Text = $Text; $d.No.Visibility = 'Collapsed'; $d.Yes.Content = 'OK'; $d.Yes.IsDefault = $true
+  $d.Yes.Add_Click({ $d.Window.DialogResult = $true }.GetNewClosure()); [void]$d.Window.ShowDialog()
+}
+# A message at the top of the screen that takes no focus and has no buttons. The caller closes it.
+function New-Notice([string]$Text) {
+  $d = New-ThemeWindow 'Question.xaml'; $w = $d.Window; $d.Text.Text = $Text; $d.Text.Margin = '0,0,0,4'; $d.No.Visibility = 'Collapsed'; $d.Yes.Visibility = 'Collapsed'
+  $w.WindowStyle = 'None'; $w.ShowActivated = $false; $w.Topmost = $true; $w.Focusable = $false; $w.WindowStartupLocation = 'Manual'; $w.Top = 40; $w.Left = ([Windows.SystemParameters]::PrimaryScreenWidth - 540) / 2; $w
+}
 Export-ModuleMember -Function *-*

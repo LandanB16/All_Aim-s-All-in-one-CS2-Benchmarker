@@ -1,11 +1,11 @@
 # Runs a test while HWiNFO64 logs every sensor. The free version has no command line for this, so its buttons are pressed.
-# Reading 300 sensors ten times a second costs CPU time. That is why these runs never count.
+# Reading 300 sensors four times a second costs CPU time. That is why these runs never count.
 $ErrorActionPreference = 'Stop'
 $script:Exe = 'C:\Program Files\HWiNFO64\HWiNFO64.EXE'
 $script:Ini = 'C:\Program Files\HWiNFO64\HWiNFO64.INI'
 $script:Key = 'HKCU\SOFTWARE\HWiNFO64'
 $script:Backup = "$PSScriptRoot\hwinfo-backup"
-$script:PollMs = 100
+$script:PollMs = 250
 $script:Id = @{ Mode = 2746; Start = 1; Log = 1437; Save = 1; FileName = 1001 } # numbers of HWiNFO64's controls
 
 if (-not ('HwLog' -as [type])) { Add-Type -Path "$PSScriptRoot\BenchHwInfo.cs" }
