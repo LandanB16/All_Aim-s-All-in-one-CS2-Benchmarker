@@ -1,0 +1,204 @@
+<p align="center">
+  <img src="docs/readme/hero.png" width="1000" alt="CS2 Benchmark. Measure your PC in Counter-Strike 2, change one thing, and see if it helped.">
+</p>
+
+CS2 Benchmark starts Counter-Strike 2 for you, plays the same scene several times, records every frame, and compares two setups: a driver, a Windows setting, an undervolt. You press START once and take your hands off the mouse.
+
+**[Download](https://github.com/LandanB16/All_Aim-s-All-in-one-CS2-Benchmarker/releases)** · [Step by step](#step-by-step) · [What it can do](#what-it-can-do) · [The Dust2 benchmark](#the-dust2-benchmark) · [Known limits](#known-limits) · [About me](#about-me)
+
+## Step by step
+
+### 1. Install what it needs
+
+You need Windows with Windows PowerShell 5.1 (tested on Windows 11), administrator rights, and these programs in their default folders:
+
+| Program | Needed for | Where it must be |
+|---|---|---|
+| Steam and CS2 | everything | `C:\Program Files (x86)\Steam` |
+| [CapFrameX](https://www.capframex.com/) | everything, it brings the frame recorder PresentMon 2.6.1 | `C:\Program Files\CapFrameX` |
+| [CS2 FPS BENCHMARK DUST2](https://steamcommunity.com/sharedfiles/filedetails/?id=3240880604) | the Dust2 test | subscribe to it in the Steam Workshop |
+| [CS Demo Manager](https://cs-demo-manager.com/) | the demo test | its default folder, set up once |
+| [LatencyMon](https://www.resplendence.com/latencymon) | the LatencyMon run (optional) | `C:\Program Files\LatencyMon` |
+| [HWiNFO64](https://www.hwinfo.com/) | the sensor run (optional) | `C:\Program Files\HWiNFO64`, started once and closed |
+
+### 2. Open it
+
+1. Extract the whole zip to a folder you can write to. Your results are saved there.
+2. Double-click `CS2 Benchmark.cmd` and accept the administrator prompt.
+
+If Windows blocks the files, run this in PowerShell inside the extracted folder:
+
+```powershell
+Get-ChildItem -Recurse | Unblock-File
+```
+
+### 3. Choose the test and name it
+
+Start Steam. Close CS2, LatencyMon and HWiNFO64. Then set up the left side of the window:
+
+<p><img src="docs/readme/step-setup.png" width="1000" alt="The left side of the window with six numbered settings: the tests, the number of scored runs, the name, the Dust2 resolution, close background apps, and START."></p>
+
+1. **Tests.** The Dust2 benchmark map, the same part of one of your demos, or both.
+2. **Scored runs.** Three or more, because two runs of the same setup are never exactly equal.
+3. **Name.** Call the first one `baseline`.
+4. **Resolution.** The one you play at.
+5. **Close background apps.** You choose what to close, and the same button brings it all back. Save your work first: with "Hide" ticked, an app whose window cannot be hidden is closed by force.
+6. **START.**
+
+### 4. Take your hands off
+
+<p><img src="docs/readme/step-hands.png" width="1000" alt="The question before a test starts, and the eclipse whose rim burns further as the tests progress."></p>
+
+The window hides itself while CS2 runs. One small mouse movement is forgiven. A second one, or any key, click or turn of the wheel, stops all tests and puts your settings back. That is also how you stop early: press any key.
+
+### 5. Read the result
+
+<p><img src="docs/readme/step-results.png" width="1000" alt="The Results tab with every run in a table and the average of each set in a graph."></p>
+
+| Number | What it means |
+|---|---|
+| Average FPS | All frames divided by the time they took |
+| 1% low, 0.1% low | The average FPS of the slowest 1% and 0.1% of frames, calculated like CapFrameX's "low average" |
+| Longest frame | The worst single hitch |
+| Latency | The PC latency PresentMon measures. The table shows the median |
+
+### 6. Change one thing and compare
+
+Change **one** setting, run the test again under a new name, and open COMPARE.
+
+<p><img src="docs/readme/step-compare.png" width="1000" alt="The Compare tab with the change of every value in percent, colored by better, worse or too close to call, and suggestions in plain words."></p>
+
+Green is better, red is worse. **Too close to call** means the single runs of both sets overlap, so the difference may be chance. The box above the table says in plain words what stands out and what to try next.
+
+The example compares two real sets from the same day. The evening set averaged 6.3% fewer FPS than the morning baseline. The results do not say why, so record a new baseline right before you test a change.
+
+## What it can do
+
+- **Two tests.** A fixed camera flight over Dust2, or a round from your own demo. In a demo it looks for a full-buy round and uses your own view.
+- **Numbers you can trust.** If another window takes over or CS2 freezes, that run is thrown away and repeated once.
+- **Six comparisons.** Overview, Latency, CPU and frame pacing, Core stretching, DPC and cores, and all HWiNFO64 values.
+- **Clock stretching.** It checks how much of its reported clock each core really reached, corrected for the time the core slept.
+- **Extra runs that never count.** LatencyMon and HWiNFO64 cost FPS, so they get runs of their own after the scored ones.
+- **It cleans up.** CS2's video settings, HWiNFO64 and CS Demo Manager are put back as they were, also after a run that was stopped.
+
+<p><img src="docs/readme/features-compare.png" width="1000" alt="The Latency view and the CPU and frame pacing view of the Compare tab."></p>
+
+<details>
+<summary><b>Run it without the window</b></summary>
+
+<br>
+
+Open PowerShell as administrator in the folder of the tool, with Steam open and CS2 closed.
+
+```powershell
+.\Run-Dust2-Benchmark.ps1 -Label "baseline" -Runs 3 -Width 1280 -Height 720
+```
+
+```powershell
+.\Run-CS2-Benchmark.ps1 -Label "baseline" -Demo "C:\path\to\match.dem" -UseGameResolution
+```
+
+`-DryRun` checks everything without starting CS2. `-HwInfoOnly` adds a sensor run to a set you already have. All options are explained at the top of both scripts.
+
+</details>
+
+## The Dust2 benchmark
+
+The Dust2 test uses the workshop map [CS2 FPS BENCHMARK DUST2](https://steamcommunity.com/sharedfiles/filedetails/?id=3240880604). A camera flies over the map on a fixed path, so every run shows the same scene. The tool starts the map straight from Steam, without a demo viewer or a plugin, waits for the flight, and measures the same 110 seconds each time. Every run is a fresh start of the game.
+
+These are three runs on my PC with nothing changed between them (December 25, 2026, CS2 1.42.0.2, 1280x720 fullscreen, NVIDIA driver 591.86):
+
+<p><img src="docs/readme/dust2-flight-fps.png" width="1000" alt="FPS in each second of the 110 second camera flight."></p>
+
+<p><img src="docs/readme/dust2-repeatability.png" width="1000" alt="Average FPS, 1% low and 0.1% low of the three baseline runs with their spread."></p>
+
+So with three runs, don't trust a difference under about 1% in the average and the 1% low, or under about 3% in the 0.1% low.
+
+| Baseline | Run 1 | Run 2 | Run 3 |
+|---|--:|--:|--:|
+| Average FPS | 1,090.3 | 1,090.1 | 1,086.1 |
+| 1% low | 356.9 | 354.5 | 355.1 |
+| 0.1% low | 310.7 | 306.6 | 305.6 |
+| Longest frame | 4.19 ms | 7.63 ms | 7.75 ms |
+| CPU time per frame | 0.856 ms | 0.857 ms | 0.861 ms |
+| GPU time per frame | 0.669 ms | 0.666 ms | 0.670 ms |
+| Latency, median | 2.11 ms | 2.07 ms | 2.11 ms |
+| Slow start frame (left out) | 22.94 ms | 20.62 ms | 22.36 ms |
+
+The CPU needs longer than the GPU in about 82% of these frames, so on this PC the test is limited by the CPU.
+
+### The 20 ms frame, explained
+
+Record this map with any frame time tool and you will probably find one frame of about 20 ms, while a normal one takes about 1 ms. It looks like a problem with your PC. It is almost certainly the map.
+
+<p><img src="docs/readme/dust2-start-frame.png" width="1000" alt="Every frame around the start of the camera flight. One frame takes 20.6 ms, the others about 1 ms."></p>
+
+**It is always at the same moment.** 15 of 18 older captures have it, within 0.04 seconds of each other. The other three started recording after it.
+
+<p><img src="docs/readme/dust2-same-moment.png" width="1000" alt="18 captures lined up on one clock. The slow frame is at the same moment in all 15 captures that cover it."></p>
+
+**It is the map's own script.** When the flight starts, the script prepares all 7,100 camera positions at once, with a timer for each. A CPU recording of a separate run shows where that frame goes: 83% of it is the script engine itself, and 89% with the Windows and helper code it calls. The GPU has almost nothing to do meanwhile.
+
+<p><img src="docs/readme/dust2-script-engine.png" width="1000" alt="What the main thread of CS2 did in each millisecond. During the slow frame it is almost only the script engine."></p>
+
+**It changes your score a little.** A recording that misses the frame looks better than one that catches it:
+
+<p><img src="docs/readme/dust2-with-without.png" width="1000" alt="The score of one run with and without the slow frame. The 0.1% low changes most."></p>
+
+**What to do about it:** nothing, if you use this tool. It finds the frame, reports it separately, and starts measuring half a second after it. With CapFrameX, start the capture at least one second after the camera begins to move.
+
+<details>
+<summary><b>What was ruled out</b></summary>
+
+<br>
+
+| Suspect | Evidence against it |
+|---|---|
+| GPU or graphics driver | The GPU was busy for 0.3 ms of the frame. No graphics driver code ran on CS2's main thread during it |
+| Another program or Windows | Waiting and other programs took about 1 ms of the 23.6 ms |
+| Driver interruptions (DPC) | The longest one LatencyMon saw during the flight was 0.25 ms. It may have started too late for the frame itself, but the CPU recording covers that moment |
+| HPET | It was disabled, and the frame was still in all 13 later captures that cover the moment |
+| CapFrameX | The frame is also there with CapFrameX closed |
+
+Not tested: a changed version of the map, and why the script takes three to five times longer inside CS2 than a simplified copy of it outside.
+
+</details>
+
+### The regular slow frames are something else
+
+The 1% low is about frames of 2 to 3 ms that come in step with the game tick. CS2 updates the game 64 times a second, and most of those updates cause one slower frame.
+
+<p><img src="docs/readme/dust2-tick.png" width="1000" alt="Time between slow frames. Most are one game tick, 15.6 ms, apart."></p>
+
+## Known limits
+
+- **Stopping a test by input has not yet been tested with a real mouse and keyboard in CS2.**
+- The demo test starts CS2 with `-insecure`. **Restart CS2 before you play online.**
+- With "Hide" ticked, apps whose windows cannot be hidden are closed by force. Unsaved work in them is lost.
+- LatencyMon and HWiNFO64 are controlled by clicking their buttons, so other versions may not work. Tested with LatencyMon 7.40 and HWiNFO64 8.60.
+- LatencyMon's report names only the worst driver, not all of them.
+- A CS2 update can break demo playback until CS Demo Manager is updated (tested with 3.21.1).
+
+## About me
+
+I'm **All_Aim**. I play CS2 on FACEIT in North America, and I built this to take the pain out of finding out what a PC can really do.
+
+<p><img src="docs/readme/about-player.png" width="1000" alt="All_Aim: FACEIT level 8 with 1,747 Elo, 1,351 ranked matches, 52.2% won, 1.06 average K/D, 1.07 HLTV-style rating, 3,532 hours in CS2. Best Elo 1,987."></p>
+
+<p><img src="docs/readme/about-style.png" width="1000" alt="More rounds with three or more kills, more MVP stars and more damage per round than most FACEIT players, and less utility damage."></p>
+
+Some of my clips:
+
+<p align="center">
+  <a href="https://allstar.gg/clip/68747fdcc89e4fcebe12539f"><img src="docs/readme/clip-dust2.png" width="32%" alt="Clip: AK-47 ace on Dust 2"></a>
+  <a href="https://allstar.gg/clip/6b24df4a1af3f5c2d281ca01"><img src="docs/readme/clip-ace.png" width="32%" alt="Clip: AK-47 ace, my most watched clip"></a>
+  <a href="https://allstar.gg/clip/6988f1fa4f7c28f863ea62b2"><img src="docs/readme/clip-nuke.png" width="32%" alt="Clip: AK-47 5K on Nuke"></a>
+</p>
+
+[All clips on Allstar](https://allstar.gg/u/all_aim) · [Steam](https://steamcommunity.com/id/All_Aim) · [FACEIT](https://www.faceit.com/en/players/All_Aim) · [GitHub](https://github.com/LandanB16)
+
+## About the pictures and numbers
+
+The windows are the real app with my own results loaded, run in Wine and drawn at four times the normal resolution. The benchmark numbers come from `dust2_results.csv` and a frame time report from December 25, 2026. Some curves were read off that report's graphs, and their cards say so. Player stats are from December 26, 2026 and will change.
+
+Free to use under the [MIT License](LICENSE).
