@@ -88,7 +88,7 @@ sealed class DemoTest : BenchTest
             SaveRow(new[]
             {
                 Cell("Label", request.Label), Cell("Run", Numbers.Write(i)), Cell("Date", Clock()), Cell("Demo", Path.GetFileName(request.DemoFile)), Cell("StartTick", Numbers.Write(pick.StartTick)), Cell("Seconds", Numbers.Write(t.DemoMeasured)),
-                Cell("OwnResolution", request.OwnResolution.ToString()), Cell("Resolution", size), Cell("Round", Numbers.Write(pick.Round)), Cell("Pov", pick.Own ? "own" : "other"), Cell("SteamWindows", "closed"), Cell("Game", game), Cell("Driver", driver)
+                Cell("OwnResolution", request.OwnResolution.ToString()), Cell("Resolution", size), Cell("Round", Numbers.Write(pick.Round)), Cell("Pov", pick.Own ? "own" : "other"), Cell("Player", pick.PlayerName), Cell("SteamWindows", "closed"), Cell("Game", game), Cell("Driver", driver)
             }.Concat(s.ToCells().Where(c => c.Key != nameof(FrameStats.Seconds)))); // Seconds is the planned length
             report.Scored(Summary(s));
             stop.Wait((int)(1000 * t.BetweenRuns));

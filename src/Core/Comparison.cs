@@ -62,7 +62,7 @@ public static class Comparison
     static readonly (string Column, string Name)[] Conditions =
     {
         ("Resolution", "resolution"), ("Game", "CS2 version"), ("Driver", "graphics driver"), ("Map", "map version"), ("Demo", "demo"), ("StartTick", "start of the demo part"),
-        ("Round", "demo round"), ("Pov", "point of view"), ("SteamWindows", "Steam windows"), ("Seconds", "length"), ("PresentMode", "present mode")
+        ("Round", "demo round"), ("Pov", "point of view"), ("Player", "watched player"), ("SteamWindows", "Steam windows"), ("Seconds", "length"), ("PresentMode", "present mode")
     };
     static readonly string[] MainSensors =
     {

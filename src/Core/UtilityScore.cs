@@ -23,7 +23,9 @@ public sealed record UtilityScore
     public int Score { get; init; }
     /// <summary>The tick at which the view of the player ends: the player dies, or the round is over.</summary>
     public double ViewEnds { get; init; }
-    public bool Survives => ViewEnds >= Round.To;
+    public bool Survives => Plays && ViewEnds >= Round.To;
+    /// <summary>Whether the player is in this round. Without that, there is nothing to see and no score.</summary>
+    public bool Plays { get; init; } = true;
     public double PeakSeconds(double rate) => (PeakTick - Round.From) / rate;
 
     /// <summary>All rounds in their order. Without a player, nobody's death matters.</summary>
@@ -32,6 +34,7 @@ public sealed record UtilityScore
         double mostT = match.Rounds.Max(r => r.BuyT), mostCt = match.Rounds.Max(r => r.BuyCt);
         List<UtilityScore> all = match.Rounds.Select(r =>
         {
+            if (player.Length > 0 && !r.Has(player)) return new UtilityScore { Round = r, PeakTick = r.From, ViewEnds = r.From, Plays = false };
             double ends = Math.Min(r.To, r.Deaths.TryGetValue(player, out double died) ? died : r.To); (double peak, double tick) = Hardest(r, ends);
             return new UtilityScore { Round = r, Peak = peak, PeakTick = tick, ViewEnds = ends, AtOnce = r.Effects.Where(e => peak > 0 && e.From <= tick && e.To > tick).GroupBy(e => e.Kind).OrderBy(g => g.Key).ToDictionary(g => g.Key, g => g.Count()) };
         }).ToList();
@@ -39,7 +42,8 @@ public sealed record UtilityScore
         double Share(double value, double best) => best > 0 ? value / best : 0;
         return all.Select(s =>
         {
-            double[] others = all.Where(o => o != s).Select(o => o.Peak).OrderBy(v => v).ToArray(); double normal = others.Length == 0 ? 0 : (others[(others.Length - 1) / 2] + others[others.Length / 2]) / 2;
+            if (!s.Plays) return s;
+            double[] others = all.Where(o => o != s && o.Plays).Select(o => o.Peak).OrderBy(v => v).ToArray(); double normal = others.Length == 0 ? 0 : (others[(others.Length - 1) / 2] + others[others.Length / 2]) / 2;
             double buys = (Share(s.Round.BuyT, mostT) + Share(s.Round.BuyCt, mostCt)) / 2;
             return s with { Score = (int)Math.Round(100 * (PeakShare * Share(s.Peak, most) + (1 - PeakShare) * buys)), TimesNormal = normal > 0 ? s.Peak / normal : null };
         }).ToList();
@@ -83,7 +87,7 @@ public sealed record UtilityScore
         return Score * (0.8 + 0.2 * seen);
     }
 
-    public static UtilityScore Best(IEnumerable<UtilityScore> rounds, double rate, int seconds, int tail) => rounds.OrderByDescending(s => s.Worth(rate, seconds, tail)).ThenBy(s => s.Round.Number).First();
+    public static UtilityScore Best(IEnumerable<UtilityScore> rounds, double rate, int seconds, int tail) => rounds.OrderByDescending(s => s.Plays).ThenByDescending(s => s.Worth(rate, seconds, tail)).ThenBy(s => s.Round.Number).First();
 
     /// <summary>Such as "5 smokes, 3 fires and 1 HE".</summary>
     public string Grenades()

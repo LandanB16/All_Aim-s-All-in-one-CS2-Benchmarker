@@ -48,9 +48,9 @@ public sealed record VideoRequest
         double Died(MatchRound r) => r.Deaths.TryGetValue(player, out double t) ? Math.Min(t, r.To) : r.To;
         IEnumerable<(double From, double To)> all = part switch
         {
-            VideoPart.Round => match.Rounds.Where(r => r.Number == round).Select(r => (r.From, r.To + Lead * rate)),
+            VideoPart.Round => match.Rounds.Where(r => r.Number == round && (player.Length == 0 || r.Has(player))).Select(r => (r.From, r.To + Lead * rate)),
             VideoPart.Kills => match.Rounds.SelectMany(r => r.Kills.Where(k => k.Killer == player).Select(k => (k.Tick - (BeforeKill - Lead) * rate, k.Tick + AfterKill * rate))),
-            VideoPart.Lives => match.Rounds.Select(r => (r.From, Died(r) + Lead * rate)),
+            VideoPart.Lives => match.Rounds.Where(r => r.Has(player)).Select(r => (r.From, Died(r) + Lead * rate)),
             _ => new[] { (match.Rounds.Min(r => r.From), match.Rounds.Max(r => r.To) + Lead * rate) }
         };
         var parts = new List<(int From, int To)>();

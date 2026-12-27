@@ -15,7 +15,7 @@ public sealed record DemoOwner(string Player, string Why)
     /// <param name="library">All demos that were read so far.</param>
     public static DemoOwner Find(DemoMatch match, IReadOnlyList<string> accounts, IReadOnlyCollection<DemoMatch> library)
     {
-        for (int i = 0; i < accounts.Count; i++) if (match.Players.ContainsKey(accounts[i])) return new DemoOwner(accounts[i], i == 0 ? "signed in to Steam" : "another Steam account on this PC");
+        for (int i = 0; i < accounts.Count; i++) if (match.Players.ContainsKey(accounts[i])) return new DemoOwner(accounts[i], i == 0 ? "the Steam account that was used last" : "another Steam account on this PC");
         if (match.Recorder.Length > 0)
         {
             string[] same = match.Players.Where(p => p.Value == match.Recorder).Select(p => p.Key).ToArray(); // names are not unique
@@ -35,7 +35,7 @@ public enum DemoPart
 {
     /// <summary>The round with the most grenades at once, or the one that was chosen.</summary>
     Utility,
-    /// <summary>The longest round in which both sides could buy everything. The tests did this before.</summary>
+    /// <summary>A long round in which both sides could buy everything, if possible one that the own player lives through. The tests did this before.</summary>
     FullBuy
 }
 

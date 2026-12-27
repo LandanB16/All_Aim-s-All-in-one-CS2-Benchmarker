@@ -15,6 +15,13 @@ public sealed class DemoTests
     static readonly DemoMatch Real = DemoMatch.From((Json.Map)Json.Parse(File.ReadAllText(RealMatch))!);
     static string Player(int n) => Real.Players.First(p => p.Value == $"Player {n}").Key;
 
+    /// <summary>
+    /// A match of 14 rounds from the test data of CS Demo Manager's analyzer, reduced to what is read here and with other names. Player 4 left it after round 6, and
+    /// the sides change after round 12.
+    /// </summary>
+    static readonly Json.Map LeftData = (Json.Map)Json.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Data", "left-match.json")))!;
+    static readonly DemoMatch Left = DemoMatch.From(LeftData); static readonly string Gone = Left.Players.First(p => p.Value == "Player 4").Key;
+
     static Effect E(Grenade kind, double from, double to) => new(kind, 64 * from, 64 * to);
     /// <summary>Times in seconds. The freeze time ends at 0.</summary>
     static MatchRound R(int number, double length, int buyT, int buyCt, params Effect[] effects) => new() { Number = number, From = 0, To = 64 * length, BuyT = buyT, BuyCt = buyCt, EconomyT = "full", EconomyCt = "semi", Effects = effects };
@@ -99,6 +106,59 @@ public sealed class DemoTests
         Assert.Throws<InvalidDataException>(() => DemoRound.SelectUtility(Real, "", false, 77, 60, 10, 3));
     }
 
+    [Fact]
+    public void Somebody_who_has_left_is_in_no_later_round()
+    {
+        Assert.All(Left.Rounds, r => Assert.Equal(r.Number <= 6, r.Has(Gone))); Assert.All(Left.Rounds, r => Assert.Equal(r.Number <= 6 ? 10 : 9, Left.Players.Keys.Count(r.Has))); Assert.All(Real.Rounds, r => Assert.True(r.Has("anybody"))); // nothing is known about who was there
+        List<UtilityScore> all = UtilityScore.Rate(Left, Gone); Assert.All(all.Skip(6), s => Assert.Equal((false, 0, 0.0, false), (s.Plays, s.Score, s.Peak, s.Survives))); Assert.InRange(UtilityScore.Best(all, 64, 60, 3).Round.Number, 1, 6);
+        Assert.Equal(all.Take(6).Select(s => s.Peak).OrderByDescending(p => p).First(), all.Max(s => s.Peak)); Assert.All(all.Take(6), s => Assert.True(s.TimesNormal is > 0 or null || s.Peak == 0));
+        DemoRound own = DemoRound.SelectUtility(Left, Gone, true, 0, 60, 10, 3); Assert.InRange(own.Round, 1, 6); Assert.Equal(Gone, own.Player);
+        DemoRound later = DemoRound.SelectUtility(Left, Gone, true, 9, 60, 10, 3); Assert.NotEqual(Gone, later.Player); Assert.False(later.Own); Assert.Contains("Player 4 is not in this round, so it is seen from the view of " + later.PlayerName, string.Join("\n", later.Describe(60)));
+        Assert.All(Left.Rounds.Where(r => r.Number > 6), r => Assert.NotEqual(Gone, DemoRound.SelectUtility(Left, "", false, r.Number, 60, 10, 3).Player));
+        List<(int From, int To)> lives = VideoRequest.PartsOf(Left, VideoPart.Lives, 0, Gone); Assert.Equal(6, lives.Count); Assert.Empty(VideoRequest.PartsOf(Left, VideoPart.Round, 9, Gone));
+        DemoMatch again = DemoMatch.FromJson((Json.Map)Json.Parse(Left.ToJson().ToText())!); Assert.All(again.Rounds, r => Assert.Equal(r.Number <= 6, r.Has(Gone))); Assert.Equal((77823, 77823), (Left.LastTick, again.LastTick));
+    }
+
+    /// <summary>The buys are added up from the players here, which is another way than the one of the app. In the last round the analyzer itself gives two different sums.</summary>
+    [Fact]
+    public void The_buys_belong_to_the_right_side_after_the_change()
+    {
+        Assert.Equal(14, Left.Rounds.Count);
+        foreach (MatchRound r in Left.Rounds.Where(r => r.Number < 14)) foreach ((int side, int buy) in new[] { (2, r.BuyT), (3, r.BuyCt) }) Assert.Equal(LeftData.Items("playerEconomies").Maps.Where(e => e.Number("roundNumber") == r.Number && e.Number("playerSide") == side).Sum(e => e.Number("equipmentValue")), buy);
+    }
+
+    [Fact]
+    public void Demos_that_cannot_be_used_are_refused()
+    {
+        static Json.Map With(string key, object value) { var m = (Json.Map)Json.Parse(File.ReadAllText(RealMatch))!; m[key] = value; return m; }
+        Assert.Contains("CS:GO", Assert.Throws<InvalidDataException>(() => DemoMatch.From(With("game", "CSGO"))).Message); Assert.Equal(9, DemoMatch.From(With("game", "CS2")).Rounds.Count);
+        Assert.Contains("no complete round", Assert.Throws<InvalidDataException>(() => DemoMatch.From(With("rounds", new Json.List()))).Message);
+        var kept = (Json.Map)Json.Parse(Real.ToJson().ToText())!; kept["Rounds"] = new Json.List(); Assert.Throws<FormatException>(() => DemoMatch.FromJson(kept)); // a damaged file
+    }
+
+    [Fact]
+    public void The_first_death_counts_and_loose_grenades_are_all_counted()
+    {
+        DemoMatch m = DemoMatch.From((Json.Map)Json.Parse("""
+            {"mapName":"de_test","tickrate":64,"players":{"1":{"name":"me"},"2":{"name":"other"}},"rounds":[{"number":1,"freezeTimeEndTick":0,"endTick":6400,"teamASide":2,"teamBSide":3}],
+             "kills":[{"tick":900,"roundNumber":1,"killerSteamId":"2","victimSteamId":"1"},{"tick":3000,"roundNumber":1,"killerSteamId":"2","victimSteamId":"1"}],
+             "heGrenadesExplode":[{"tick":100,"roundNumber":1,"projectileId":"0"},{"tick":110,"roundNumber":1,"projectileId":"0"},{"tick":120,"roundNumber":1,"projectileId":"7"},{"tick":120,"roundNumber":1,"projectileId":"7"}]}
+            """)!);
+        Assert.Equal(900, m.Rounds[0].Deaths["1"]); Assert.Equal(3, m.Rounds[0].Effects.Count); // who takes over a bot can die twice, and 0 is no number of a grenade
+    }
+
+    [Fact]
+    public void What_is_said_about_short_rounds_and_deaths_is_true()
+    {
+        static string Said(MatchRound r, string player, bool own) => string.Join("\n", DemoRound.SelectUtility(M(r), player, own, 0, 60, 10, 3).Describe(60));
+        MatchRound short61 = R(1, 61, 1, 1, E(Grenade.Smoke, 10, 32)), short50 = R(1, 50, 1, 1, E(Grenade.Smoke, 10, 32));
+        Assert.DoesNotContain("too short", Said(short61, "1", true)); Assert.Contains("The last 10 s are after its end", Said(short50, "1", true)); // the seconds behind the measured part do not matter
+        Dictionary<string, double> At(double s) => new() { ["1"] = 64 * s };
+        Assert.Contains("You die 48.5 s into the measured part, then CS2 shows another player", Said(short50 with { Deaths = At(48.5) }, "1", true)); Assert.DoesNotContain("die", Said(short50, "1", true));
+        Assert.Contains("Seen from the view of other. other dies 25 s into the measured part, then CS2 shows another player", Said(R(1, 100, 1, 1, E(Grenade.Smoke, 10, 32)) with { Deaths = new Dictionary<string, double> { ["2"] = 64 * 25 } }, "2", false));
+        Assert.Contains("No grenades to be seen in round 1. Score 25; T full buy", Said(R(1, 100, 1, 1), "1", true)); Assert.DoesNotContain("0 times", Said(R(1, 100, 1, 1), "1", true));
+    }
+
     // ---------- the owner ----------
 
     [Fact]
@@ -106,7 +166,7 @@ public sealed class DemoTests
     {
         DemoMatch With(string recorder, params string[] players) => new() { Recorder = recorder, Players = players.ToDictionary(p => p, p => "name " + p), Rounds = new[] { R(1, 100, 1, 1) } };
         DemoMatch demo = With("name 3", "1", "2", "3"); DemoMatch[] none = Array.Empty<DemoMatch>();
-        Assert.Equal(new DemoOwner("2", "signed in to Steam"), DemoOwner.Find(demo, new[] { "2", "1" }, none));
+        Assert.Equal(new DemoOwner("2", "the Steam account that was used last"), DemoOwner.Find(demo, new[] { "2", "1" }, none));
         Assert.Equal(new DemoOwner("1", "another Steam account on this PC"), DemoOwner.Find(demo, new[] { "9", "1" }, none));
         Assert.Equal(new DemoOwner("3", "recorded this demo"), DemoOwner.Find(demo, new[] { "9" }, none));
         DemoMatch[] library = { With("", "1", "2"), With("", "1", "4"), With("", "1", "2"), With("", "5", "6") };

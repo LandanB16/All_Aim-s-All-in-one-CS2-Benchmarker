@@ -24,6 +24,10 @@ public sealed record DemoRound
     public bool Own { get; init; }
     /// <summary>Somebody chose the watched player. Otherwise it is the one who lives longest.</summary>
     public bool Chosen { get; init; }
+    /// <summary>The chosen player, when this player is not in the round.</summary>
+    public string Missing { get; init; } = "";
+    /// <summary>Whether the watched player dies in the measured part. Null when only the rounded times are known.</summary>
+    public bool? Dies { get; init; }
     /// <summary>Why this round was chosen, when it was chosen for its grenades.</summary>
     public UtilityScore? Utility { get; init; }
 
@@ -69,20 +73,21 @@ public sealed record DemoRound
         double rate = match.TickRate; bool known = match.Players.ContainsKey(player);
         List<UtilityScore> all = UtilityScore.Rate(match, known ? player : "");
         UtilityScore best = round == 0 ? UtilityScore.Best(all, rate, seconds, tail) : all.FirstOrDefault(s => s.Round.Number == round) ?? throw new InvalidDataException($"The demo has no complete round {round}");
+        string missing = known && !best.Plays ? match.NameOf(player) : ""; known &= best.Plays;
         double from = best.Round.From, end = best.Round.To; double Until(string id) => best.Round.Deaths.TryGetValue(id, out double t) ? t : end;
-        string who = known ? player : match.Players.Keys.OrderByDescending(Until).ThenBy(id => id, StringComparer.Ordinal).FirstOrDefault() ?? "";
+        string who = known ? player : match.Players.Keys.Where(best.Round.Has).OrderByDescending(Until).ThenBy(id => id, StringComparer.Ordinal).FirstOrDefault() ?? "";
         double at = best.Window(rate, seconds, tail), to = Math.Min(end, at + seconds * rate);
         return new DemoRound
         {
             Round = best.Round.Number, FullBuy = best.Round.EconomyT == "full" && best.Round.EconomyCt == "full", Live = Math.Round((end - from) / rate, 1), Utility = best,
-            Alive = Math.Round(Math.Max(0, (Math.Min(Until(who), to) - at) / rate), 1), Over = Math.Round(Math.Max(0, at + (seconds + tail) * rate - end) / rate, 1),
-            Into = Math.Round((at - from) / rate, 1), StartTick = (int)Math.Round(Math.Max(1, at - warmUp * rate)), Player = who, PlayerName = match.NameOf(who), Own = known && own, Chosen = known
+            Alive = Math.Round(Math.Max(0, (Math.Min(Until(who), to) - at) / rate), 1), Over = Math.Round(Math.Max(0, at + seconds * rate - end) / rate, 1), Dies = Until(who) < to,
+            Into = Math.Round((at - from) / rate, 1), StartTick = (int)Math.Round(Math.Max(1, at - warmUp * rate)), Player = who, PlayerName = match.NameOf(who), Own = known && own, Chosen = known, Missing = missing
         };
     }
 
     /// <summary>Such as "5 smokes and 2 fires at once, 22 s into round 9. Score 95: 1.7 times a normal round of this match; T full buy $27,950, CT half buy $16,000".</summary>
     public string DescribeUtility(double rate) => Utility is not UtilityScore u ? "" :
-        $"{u.Grenades()} at once, {Numbers.Show(u.PeakSeconds(rate), "0")} s into round {Round}. Score {u.Score}{(u.TimesNormal is double x ? $": {Numbers.Show(x, "0.0")} times a normal round of this match" : "")}; T {UtilityScore.Economy(u.Round.EconomyT)} ${Numbers.Show(u.Round.BuyT, "#,0")}, CT {UtilityScore.Economy(u.Round.EconomyCt)} ${Numbers.Show(u.Round.BuyCt, "#,0")}";
+        $"{(u.Peak > 0 ? $"{u.Grenades()} at once, {Numbers.Show(u.PeakSeconds(rate), "0")} s into round {Round}" : $"No grenades to be seen in round {Round}")}. Score {u.Score}{(u.Peak > 0 && u.TimesNormal is double x ? $": {Numbers.Show(x, "0.0")} times a normal round of this match" : "")}; T {UtilityScore.Economy(u.Round.EconomyT)} ${Numbers.Show(u.Round.BuyT, "#,0")}, CT {UtilityScore.Economy(u.Round.EconomyCt)} ${Numbers.Show(u.Round.BuyCt, "#,0")}";
 
     public IEnumerable<string> Describe(int seconds, double rate = 64)
     {
@@ -90,7 +95,9 @@ public sealed record DemoRound
         if (Utility != null) yield return $"Demo: {DescribeUtility(rate)}. Measuring starts {N(Into)} s after the freeze time";
         else yield return $"Demo: round {Round}{(FullBuy ? ", both teams with a full buy" : ". No round has a full buy on both sides, so the one with the most equipment was taken")}. Measuring starts {N(Into)} s after the freeze time";
         if (Over > 0) yield return $"  The round is too short for the whole measured part. The last {N(Over)} s are after its end";
-        if (Own) yield return $"  Seen from your own view ({PlayerName}){(Alive < seconds - Over ? $". You die {N(Alive)} s into the measured part, then CS2 shows another player" : "")}";
-        else yield return Chosen ? $"  Seen from the view of {PlayerName}" : $"  You did not play in this demo, so it is seen from the view of {PlayerName}";
+        string Death(string who) => Dies ?? Alive < seconds - Over ? $". {who} {N(Alive)} s into the measured part, then CS2 shows another player" : "";
+        if (Own) yield return $"  Seen from your own view ({PlayerName}){Death("You die")}";
+        else if (Missing.Length > 0) yield return $"  {Missing} is not in this round, so it is seen from the view of {PlayerName}{Death($"{PlayerName} dies")}";
+        else yield return Chosen ? $"  Seen from the view of {PlayerName}{Death($"{PlayerName} dies")}" : $"  You did not play in this demo, so it is seen from the view of {PlayerName}";
     }
 }
