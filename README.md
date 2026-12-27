@@ -107,6 +107,27 @@ Choose a demo of a match you played, and the app reads it in a few seconds. It f
 
 **Leetify (optional).** With your own Leetify key in Settings, the app also names your recent match with the most grenades per round, even when its demo is not on your PC. Without a key, or with "Ask Leetify" switched off in Settings, nothing is sent to Leetify. The key is encrypted on your PC.
 
+### Pro events and their demos
+
+The page **Pro events** shows professional CS2: the LAN events that run now, what comes next, and every event since the last Major, with its matches, results, teams and players. At the end of 2026 that is the PGL Major Singapore 2026.
+
+**No key is needed.** The page shows HLTV's matches, events and results and FACEIT's website in a Chromium view inside the app (Microsoft WebView2). You move around with the app's own buttons. The view is locked to those two sites, opens no popups and hides the buttons for signing in.
+
+**Ads and cookies.** The view asks the free [AdGuard DNS](https://adguard-dns.io/) about every other address on a page and does not load those that only have ads. Your network settings stay as they are. Cookie banners are accepted for you. They are refused if cookies are blocked in the Internet Options of Windows or by a rule for Edge, or if "Do Not Track" is on there.
+
+**Getting a demo.** Open a match and press its demo download. The app saves the file, unpacks it into `C:\Demos\Pro` and reads it. If FACEIT wants you to sign in for a demo, "Open in browser" shows the page in your own browser, and the app still finds the finished download. "Add file" takes in demos that you already have.
+
+**Testing with it.** Each round gets the same score as your own demos: how much CS2 has to draw, compared with the other rounds of that match. "Test round" takes the round to the Test page, and "Record it" to the Record page. "Players" counts kills and deaths in the demo.
+
+**With free keys** you get the app's own tables instead of the web pages. "Key" asks for them:
+
+- [PandaScore](https://www.pandascore.co/) for events, teams and results. The free plan is enough and has no player statistics, which is why those are counted from the demos.
+- [FACEIT for developers](https://developers.faceit.com/) for the ten best players of every region, each with a button for the latest demo. Make an app in the App Studio, and a client side key under API Keys. FACEIT keeps demos for about a month.
+
+Both keys are encrypted on your PC.
+
+**Switches.** Under Settings, "Pro events", you can turn off the whole page, its browser, the ad filter, the answers to cookie banners and the tables.
+
 ### Record a video
 
 The Record page makes a video of a round, of all your kills, of all your rounds or of the whole match. CS2 opens, plays the demo and closes by itself, with your own graphics, crosshair, viewmodel and HUD. You can choose any cfg file and add console commands. This is no test: nothing is measured, and your results stay as they are.
@@ -287,4 +308,4 @@ Some of my clips:
 
 The windows are the real app, run in Wine. Results and Compare show my own results. The recordings on the Graphs page and the demos are made up for the pictures. The benchmark numbers come from `dust2_results.csv` and a frame time report from December 25, 2026. Some curves were read off that report's graphs, and their cards say so. Player stats are from December 26, 2026 and will change.
 
-Free to use under the [MIT License](LICENSE). The graphs are drawn with [ScottPlot](https://scottplot.net/) and [SkiaSharp](https://github.com/mono/SkiaSharp) (MIT License), and the font is [Geist](https://github.com/vercel/geist-font) (SIL Open Font License). Match data comes from [Leetify](https://leetify.com/), if you use a key.
+Free to use under the [MIT License](LICENSE). The graphs are drawn with [ScottPlot](https://scottplot.net/) and [SkiaSharp](https://github.com/mono/SkiaSharp), demos of FACEIT are unpacked with [ZstdSharp](https://github.com/oleg-st/ZstdSharp) (all MIT License), web pages are shown with [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) (BSD License), and the font is [Geist](https://github.com/vercel/geist-font) (SIL Open Font License). Match data comes from [Leetify](https://leetify.com/), [PandaScore](https://www.pandascore.co/) and [FACEIT](https://www.faceit.com/), if you use their keys.

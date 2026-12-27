@@ -43,6 +43,16 @@ partial class SettingsPage : UserControl
         UseLeetify.IsChecked = model.Settings.UseLeetify; void Asking() { model.Settings.UseLeetify = UseLeetify.IsChecked == true; model.SaveSettings(); } UseLeetify.Checked += delegate { Asking(); }; UseLeetify.Unchecked += delegate { Asking(); };
         UpdateLeetify(model); LeetifyKey.PasswordChanged += delegate { UpdateLeetify(model); }; LeetifyGet.Click += delegate { Links.Open(Leetify.KeyPage, model); }; LeetifySave.Click += async delegate { await SaveLeetify(model); };
         LeetifyRemove.Click += delegate { model.Settings.LeetifyKey = ""; model.SaveSettings(); LeetifyKey.Clear(); UpdateLeetify(model); SayLeetify("The key was removed. Leetify is not asked any more."); };
+        ShowPro(model);
+    }
+
+    /// <summary>The switches of the Pro events page. What belongs to a part that is off cannot be changed.</summary>
+    void ShowPro(AppModel model)
+    {
+        ProChoice p = model.Settings.Pro; ProShown.IsChecked = p.Shown; ProWeb.IsChecked = p.Web; ProAds.IsChecked = p.BlockAds; ProCookies.IsChecked = p.AnswerCookies; ProTables.IsChecked = p.Tables;
+        void Usable() { ProWeb.IsEnabled = ProTables.IsEnabled = ProShown.IsChecked == true; ProAds.IsEnabled = ProCookies.IsEnabled = ProWeb.IsEnabled && ProWeb.IsChecked == true; }
+        void Change() { model.UsePro(new ProChoice { Shown = ProShown.IsChecked == true, Web = ProWeb.IsChecked == true, BlockAds = ProAds.IsChecked == true, AnswerCookies = ProCookies.IsChecked == true, Tables = ProTables.IsChecked == true }); Usable(); }
+        Usable(); foreach (CheckBox b in new[] { ProShown, ProWeb, ProAds, ProCookies, ProTables }) { b.Checked += delegate { Change(); }; b.Unchecked += delegate { Change(); }; }
     }
 
     /// <summary>Connects the switch of one of our own programs. Each of them has such a line above. Without its program it cannot be switched on, and the note says why.</summary>

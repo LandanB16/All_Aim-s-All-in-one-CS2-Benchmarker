@@ -12,7 +12,7 @@ public sealed record GuideEntry(string Topic, string Page, string Title, string 
 /// <summary>What the question marks in the app say. All of it is also in one list, so it can be read and searched like a small manual.</summary>
 public static class Guide
 {
-    const string Test = "Test", Demo = "Choosing a demo", Record = "Record", Results = "Results", Graphs = "Graphs", Compare = "Compare", Sensors = "Sensors", Settings = "Settings", Values = "What the numbers mean";
+    const string Test = "Test", Demo = "Choosing a demo", Record = "Record", Pro = "Pro events", Results = "Results", Graphs = "Graphs", Compare = "Compare", Sensors = "Sensors", Settings = "Settings", Values = "What the numbers mean";
     public const string Options = "Recording options";
 
     public static readonly IReadOnlyList<GuideEntry> All = new GuideEntry[]
@@ -47,6 +47,12 @@ public static class Guide
         new("Record.Recorder", Record, "Record with", "HLAE takes the pictures out of the game and packs them at once. It needs little space, but often an update after one of CS2. CS2 itself needs no other tool in the game, but writes every picture as a file first, which is many gigabytes."),
         new("Record.Options", Record, "All recording options", "Everything else that CS Demo Manager, HLAE and FFmpeg can do: file type, codec, quality, sound, single pictures, names of players, seconds around a kill and more. What you do not change stays as it is in CS Demo Manager."),
 
+        new("Pro.Page", Pro, "Pro events", "Professional CS2: which events run, what comes next, and all matches since the last Major. The pages of HLTV are shown here. Open a match, press its demo download, and the app unpacks the demo into C:\\Demos\\Pro and rates every round. Only HLTV and FACEIT can be opened. Ads are blocked through the DNS of AdGuard, and cookies are accepted unless Windows is set to block them. With a free key you get tables of the app instead."),
+        new("Pro.Lan", Pro, "Only LAN events", "Shows only events that are played on site, at least in part. Without it, online leagues and cups are listed too. The very smallest cups are never listed."),
+        new("Pro.Score", Pro, "Rounds and players of a demo", "The same score as when you choose a demo for a test. It says how much CS2 has to draw in a round, compared with the other rounds of this match. \"Test\" takes the round to the Test page, so you can measure your PC with it. A score is no measure for how well somebody played. \"Players\" counts kills and deaths in this demo."),
+
+        new("Pro.Faceit", Pro, "Best players on FACEIT", "The ten best players of every region, from FACEIT's own ranking. \"Get demo\" looks for the last match of a player that has a demo and opens its page. Press \"Watch demo\" there, because FACEIT does not let programs download demos. The rest is done here. FACEIT keeps demos for about a month. Without a key, FACEIT's own pages are shown instead."),
+
         new("Results.Page", Results, "Results", "Every scored run. Click on a head to sort. The runs of one test are one set. Hold Ctrl to choose several runs. \"Show in graphs\" draws them, \"Copy\" puts the numbers into a spreadsheet, and \"Rename\" gives a set another name."),
         new("Results.Search", Results, "Search", "Shows only the runs whose name or note has these letters."),
         new("Results.Note", Results, "Note", "Write down what you changed before this set. It is saved by itself, and Compare shows it too."),
@@ -80,6 +86,11 @@ public static class Guide
         new("Settings.Folder", Settings, "Results and recordings", "Where all results are. \"Change\" copies them to another folder, for example on a larger drive, and uses that from then on. The old ones stay until you delete them. Copy this folder to keep your results or to take them to another PC."),
         new("Settings.File", Settings, "Your settings", "Saves graphs, views, colors, tools and recording options to one file, and loads them again on this or another PC. Keys, folders, the last demo and the size of the window are not in it, because they belong to one PC."),
         new("Settings.Leetify", Settings, "Leetify key", "Optional. Leetify knows how many grenades your last matches had, so the hardest demos are found faster. Your Steam ID is sent for that. Without a key nothing is sent."),
+        new("Settings.Pro", Settings, "Pro events page", "The page with professional matches, FACEIT and pro demos. Off takes it out of the navigation, closes its browser and asks nobody anything. Demos that you already have stay on this PC."),
+        new("Settings.ProWeb", Settings, "Browser on the page", "A Chromium view that only opens HLTV and FACEIT. Off never starts it. Then you need a key for the tables, or you add demos from a file. It is always closed when you leave the page, so it never runs beside a test."),
+        new("Settings.ProAds", Settings, "Block ads", "The free DNS of AdGuard is asked about every address on a page outside of the site itself, and those with ads are not loaded. AdGuard sees these addresses. The network settings of Windows do not change."),
+        new("Settings.ProCookies", Settings, "Answer cookie banners", "Presses accept on cookie banners. If cookies are blocked in the Internet Options of Windows or by a rule for Edge, or if Do Not Track is on there, it presses reject. Off leaves every banner to you."),
+        new("Settings.ProTables", Settings, "Tables with your own keys", "With a free key of PandaScore or FACEIT, the page shows tables of the app instead of the web pages. Off keeps your keys, but nothing is sent to these two and the web pages are shown."),
         new("Settings.Updates", Settings, "Updates", "Asks GitHub whether there is a newer version. It only happens when you press the button, and nothing is installed by itself."),
 
         new("Value.Average", Values, "Average FPS", "How many frames came each second over the whole test. Higher is better. It says little about stutter."),
