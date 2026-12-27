@@ -67,6 +67,9 @@ public sealed record DemoMatch
         Json.Map names = data.Child("players") ?? new Json.Map();
         ILookup<int, Json.Map> At(string list) => data.Items(list).Maps.ToLookup(x => (int)(x.Number("roundNumber") ?? 0));
         ILookup<int, Json.Map> smokes = At("smokesStart"), gone = At("grenadeProjectilesDestroy"), he = At("heGrenadesExplode"), flashes = At("flashbangsExplode"), decoys = At("decoysStart"), kills = At("kills"), economies = At("playerEconomies");
+        // who takes part in a round leaves some trace in it. These lists are only used for that
+        (string List, string[] Who)[] traces = { ("shots", new[] { "playerSteamId" }), ("damages", new[] { "attackerSteamId", "victimSteamId" }), ("playersBuy", new[] { "playerSteamId" }), ("playersFlashed", new[] { "flashedSteamId", "flasherSteamId" }), ("grenadeProjectilesDestroy", new[] { "throwerSteamId" }), ("kills", new[] { "killerSteamId", "victimSteamId", "assisterSteamId" }) };
+        bool traced = data.Items("shots").Maps.Any() && data.Items("damages").Maps.Any(); var active = traces.SelectMany(t => data.Items(t.List).Maps.SelectMany(x => t.Who.Select(w => ((int)(x.Number("roundNumber") ?? 0), x.Id(w))))).ToLookup(x => x.Item1, x => x.Item2);
 
         var rounds = new List<MatchRound>();
         foreach (Json.Map round in data.Items("rounds").Maps.Where(x => x.Number("endTick") > x.Number("freezeTimeEndTick")))
@@ -80,7 +83,10 @@ public sealed record DemoMatch
                     if (killer.Length > 0 && killer != "0" && killer != victim) killed.Add((killer, tick));
                 }
             // the list of buys is not always complete, but who kills or dies was there too
-            var present = new HashSet<string>(economies[n].Select(e => e.Id("steamId"))); if (present.Count > 0) { present.UnionWith(deaths.Keys); present.UnionWith(killed.Select(k => k.Item1)); }
+            var present = new HashSet<string>(economies[n].Select(e => e.Id("steamId")));
+            // who has left during the time to buy is still in the list of this round, but does nothing in it and is not in the next one
+            if (traced && economies[n + 1].Any()) present.ExceptWith(present.Where(id => !active[n].Contains(id) && economies[n + 1].All(e => e.Id("steamId") != id)).ToList());
+            if (present.Count > 0) { present.UnionWith(deaths.Keys); present.UnionWith(killed.Select(k => k.Item1)); }
             int Buy(string team) => (int)(round.Number($"{team}EquipmentValue") ?? 0); string Kind(string team) => round.Text($"{team}EconomyType") ?? "";
             rounds.Add(new MatchRound
             {

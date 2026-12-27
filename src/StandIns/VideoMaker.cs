@@ -23,6 +23,7 @@ static class VideoMaker
     static readonly string Csgo = Path.Combine(Program.Home, @"steamapps\common\Counter-Strike Global Offensive\game\csgo"), Settings = Path.Combine(Program.Home, @"cfg\cfg"), Running = Path.Combine(Program.Home, "recording-now.txt");
     static void DeletePictures() { foreach (string f in new[] { Path.Combine(Csgo, @"csdm\movie"), Path.Combine(Csgo, "movie") }) if (Directory.Exists(f)) Directory.Delete(f, true); }
 
+    static byte[]? shortFilm;
     static readonly string Info = Path.Combine(Csgo, "gameinfo.gi");
     static void AddPlugin()
     {
@@ -56,6 +57,8 @@ static class VideoMaker
         if (File.Exists(graphics)) File.Copy(graphics, Path.Combine(Program.Home, "graphics-in-use.txt"), true);
         foreach (string f in new[] { graphics, Path.Combine(Program.Home, @"userdata\1\730\local\cfg\cs2_video.txt") }) { Directory.CreateDirectory(Path.GetDirectoryName(f)); File.WriteAllText(f, "other"); } // CS2 can save another resolution
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(graphics), "cs2_user_convars_0_slot0.vcfg"), "cl_drawhud 0"); // and it saves what the video has changed
+        string cloud = Path.Combine(Program.Home, @"userdata\1\730\remote"); if (Directory.Exists(cloud)) foreach (string f in Directory.GetFiles(cloud)) File.WriteAllText(f, "volume 1"); // perhaps in the cloud of Steam too
+        if (Program.Behaves("closed early")) shortFilm = new byte[] { 0, 0, 0, 8, (byte)'f', (byte)'t', (byte)'y', (byte)'p', 0, 0, 0, 36, (byte)'m', (byte)'o', (byte)'o', (byte)'v', 0, 0, 0, 28, (byte)'m', (byte)'v', (byte)'h', (byte)'d', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 232, 0, 0, 15, 160 }; // 4 seconds
         if (Program.Behaves("no steam")) return Fail("Failed to start the game, make sure Steam is running and you are connected.");
         if (Program.Behaves("hlae error")) // it shows an error in the window of CS2 and leaves it open, so the plugin cannot be removed
         {
@@ -68,7 +71,7 @@ static class VideoMaker
         }
         for (int i = 0; i < parts.Count; i++)
         {
-            Say($"Converting sequence #{parts[i]["number"]} ({i + 1}/{parts.Count})..."); File.WriteAllText(Part(i), "film"); Thread.Sleep(Program.Behaves("long video") ? 700 : Program.Behaves("slow film") ? 4000 : 50);
+            Say($"Converting sequence #{parts[i]["number"]} ({i + 1}/{parts.Count})..."); if (shortFilm != null) File.WriteAllBytes(Part(i), shortFilm); else File.WriteAllText(Part(i), "film"); Thread.Sleep(Program.Behaves("long video") ? 700 : Program.Behaves("slow film") ? 4000 : 50);
             if (Program.Behaves("no film")) return Fail("FFmpeg returned an error.\r\nframe= 1 fps=0.0\r\nConversion failed!");
         }
         if (parts.Count > 1 && (bool)all["concatenateSequences"])

@@ -73,7 +73,7 @@ sealed class DemoTest : BenchTest
     {
         string all = $"watch \"{demo}\" --tick {pick.StartTick} --exec \"{quit}:quit\"{(pick.Player.Length > 0 ? $" --focus-player {pick.Player}" : "")}";
         // CS2 knows a player by a number that is one more than the one in the demo. With these two commands CS Demo Manager shows a player too
-        return pick.ViewTick > 0 && data.Child("players")?.Child(pick.Player)?.Number("userId") is double user ? $"{all} --exec \"{pick.ViewTick}:spec_mode 1\" --exec \"{pick.ViewTick}:spec_player {Numbers.Write(user + 1)}\"" : all;
+        return data.Child("players")?.Child(pick.Player)?.Number("userId") is double user ? all + string.Concat(pick.ViewTicks.Select(t => $" --exec \"{t}:spec_mode 1\" --exec \"{t}:spec_player {Numbers.Write(user + 1)}\"")) : all;
     }
 
     bool RunDemo(string size)
@@ -198,7 +198,7 @@ sealed class DemoTest : BenchTest
             for (int i = 0; i < 30 && !player.WaitForExit(1000); i++) Programs.KillAll("cs2");
             if (!player.HasExited) { Programs.KillChildren(player); Programs.Kill(player); }
             for (int i = 0; i < 15 && manager.PluginIsInstalled(); i++) Thread.Sleep(1000);
-            if (manager.PluginIsInstalled()) throw new InvalidOperationException("its plugin is still installed in CS2. Play any demo in CS Demo Manager and close CS2 normally, which removes it");
+            if (!manager.RemovePlugin(at.Times.PluginHeld)) throw new InvalidOperationException("its plugin is still installed in CS2. Play any demo in CS Demo Manager and close CS2 normally, which removes it");
         });
     }
 }

@@ -30,9 +30,14 @@ namespace Cs2Benchmark.App.Dialogs;
 /// </summary>
 sealed class DemosDialog : Dialog
 {
-    internal sealed class DemoLine
+    internal sealed class DemoLine : INotifyPropertyChanged
     {
-        public DemoLine(FileInfo file, double? drop) { File = file; Drop = drop; }
+        public DemoLine(FileInfo file, double? drop) { File = file; Drop = drop; string? where = EngineChecks.DemoPathProblem(file.FullName); Misplaced = where != null; Problem = where != null ? where + "." : ""; }
+        public event PropertyChangedEventHandler? PropertyChanged;
+        /// <summary>Shows what is new in the same row.</summary>
+        public void Refresh() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(""));
+        /// <summary>CS2 cannot play a demo from this folder.</summary>
+        public bool Misplaced { get; }
         public FileInfo File { get; } public string Map { get; private set; } = "?"; public double? Drop { get; }
         public DemoMatch? Match { get; private set; } public DemoOwner Owner { get; private set; } = DemoOwner.Nobody; public UtilityScore? Best { get; private set; } public string Problem { get; set; } = ""; public bool Reading { get; set; }
 
@@ -53,7 +58,7 @@ sealed class DemosDialog : Dialog
         public double Share { get; set; }
         public int Round => Best is { Peak: > 0 } b ? b.Round.Number : 0;
         public string RoundText => Round > 0 ? $"{Round}" : "";
-        public string AtOnce => Problem.Length > 0 ? "Could not be read" : Reading ? "Reading ..." : Best == null ? "Not read yet" : Best.Peak > 0 ? Best.Grenades() : "No grenades";
+        public string AtOnce => Misplaced ? "Move this demo first" : Problem.Length > 0 ? "Could not be read" : Reading ? "Reading ..." : Best == null ? "Not read yet" : Best.Peak > 0 ? Best.Grenades() : "No grenades";
         /// <summary>For the mouse: the whole text, or why there is none.</summary>
         public string About => Problem.Length > 0 ? Problem : AtOnce;
         public string Measured => Drop is double d ? Numbers.ShowPercent(-d) : "Not tested";
@@ -62,7 +67,8 @@ sealed class DemosDialog : Dialog
     }
 
     readonly AppModel model; readonly CancellationTokenSource stop = new(); List<DemoLine> lines = new(); DemoMatch? shownMatch; string shownPlayer = ""; List<UtilityScore> shownScores = new(); bool looking = true; readonly DataGrid demos = new(), rounds = new(); readonly TextBlock head, about, progress, roundHead, leetify = new();
-    readonly ProgressBar bar = new() { Height = 4, Maximum = 1, Margin = new Thickness(0, 0, 0, 12) }; readonly Button use; readonly DockPanel leetifyRow = new() { Margin = new Thickness(0, 14, 0, 0) }; bool byUser, filling; int round;
+    readonly ProgressBar bar = new() { Height = 4, Maximum = 1, Margin = new Thickness(0, 0, 0, 12) }; readonly Button use; readonly DockPanel leetifyRow = new() { Margin = new Thickness(0, 14, 0, 0) }; bool byUser, touched, filling; int round;
+    readonly StackPanel empty = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24), Visibility = Visibility.Collapsed }; readonly Border roundsCard; readonly Button showFile; readonly RowDefinition roundsRow;
 
     /// <summary>The demo that the user wants.</summary>
     public string? Chosen => ((DemoLine?)demos.SelectedItem)?.File.FullName;
@@ -70,13 +76,13 @@ sealed class DemosDialog : Dialog
     public int ChosenRound => round;
     /// <summary>Done when every demo was read.</summary>
     internal Task Reading { get; private set; } = Task.CompletedTask;
-    internal IReadOnlyList<DemoLine> Lines => lines; internal DataGrid Demos => demos; internal DataGrid Rounds => rounds; internal Button Use => use;
+    internal IReadOnlyList<DemoLine> Lines => lines; internal DataGrid Demos => demos; internal DataGrid Rounds => rounds; internal Button Use => use; internal Button ShowFile => showFile;
     internal TextBlock LeetifyText => leetify;
 
     /// <param name="forVideo">The demo is for a video and not for a test.</param>
     public DemosDialog(Window owner, AppModel model, bool forVideo) : base(owner)
     {
-        this.model = model; Title = "Suggest a demo"; Width = 1100; Height = 740; MaxHeight = SystemParameters.WorkArea.Height; MaxWidth = SystemParameters.WorkArea.Width;
+        this.model = model; Title = "Suggest a demo"; Width = 1100; Height = Math.Max(740, Math.Min(960, SystemParameters.WorkArea.Height * 0.8)); MaxHeight = SystemParameters.WorkArea.Height; MaxWidth = SystemParameters.WorkArea.Width;
         head = Text("", "Title", new Thickness(0, 0, 0, 6)); head.FontSize = 19; AutomationProperties.SetLiveSetting(head, AutomationLiveSetting.Polite);
         about = Text(forVideo ? "The demo with the most smokes, fires and explosions at once comes first." : "Many smokes, fires and explosions at once cost the most FPS. The demo with the most in one round comes first. This is an estimate.", "Note", new Thickness(0, 0, 0, 14));
         progress = Text("", "Note", new Thickness(0, 0, 0, 6)); roundHead = Text("Choose a demo to see its rounds", "Head", new Thickness(0, 16, 0, 8));
@@ -101,13 +107,17 @@ sealed class DemosDialog : Dialog
         // a click on the demo that is already chosen changes nothing, but it says that the user wants this one
         demos.PreviewMouseLeftButtonDown += (_, e) => { if (Tables.RowOf(e.OriginalSource) != null) byUser = true; }; demos.PreviewKeyDown += (_, e) => { if (e.Key == Key.Space && demos.SelectedItem != null) byUser = true; };
 
-        Button cancel = Answer("Cancel", false); cancel.IsCancel = true; use = Answer("Use this demo", true); use.MinWidth = 150; use.Click += delegate { DialogResult = true; };
-        BuildLeetify(); var foot = new DockPanel { Margin = new Thickness(0, 18, 0, 0) }; StackPanel answers = Row(cancel, use); DockPanel.SetDock(answers, Dock.Right); foot.Children.Add(answers); foot.Children.Add(new Border());
+        // the rows keep their places while the user is in the table, though more demos are read
+        demos.PreviewMouseDown += delegate { touched = true; }; demos.PreviewMouseWheel += delegate { touched = true; }; demos.PreviewKeyDown += delegate { touched = true; };
+
+        Button cancel = Answer("Cancel", false); cancel.IsCancel = true; use = Answer("Use this demo", true); use.MinWidth = 150; use.Click += delegate { if (NoDemos) { looking = true; Show(""); Reading = ReadAll(); } else DialogResult = true; };
+        empty.Children.Add(new TextBlock { Style = Look.Style("EmptyTitle"), Text = "How to get a demo" }); empty.Children.Add(new TextBlock { Style = Look.Style("EmptyText"), Text = "In CS2, open Watch, then Your Matches, and download a match. FACEIT and other sites have the demo on the page of the match." });
+        BuildLeetify(); var foot = new DockPanel { Margin = new Thickness(0, 18, 0, 0) }; StackPanel answers = Row(cancel, use); DockPanel.SetDock(answers, Dock.Right); foot.Children.Add(answers); showFile = Answer("Show in folder", false); showFile.Margin = default; showFile.HorizontalAlignment = HorizontalAlignment.Left; showFile.Click += delegate { if (Chosen is string file) Links.ShowFile(file, model); }; foot.Children.Add(showFile);
 
         var all = new Grid { Margin = new Thickness(26, 22, 26, 24) }; int row = 0;
         void Add(UIElement e, GridLength high) { all.RowDefinitions.Add(new RowDefinition { Height = high }); Grid.SetRow(e, row++); all.Children.Add(e); }
-        Border Card(UIElement e) => new() { Style = Look.Style("Inner"), Padding = new Thickness(1), Child = e };
-        Add(head, GridLength.Auto); Add(about, GridLength.Auto); Add(progress, GridLength.Auto); Add(bar, GridLength.Auto); Add(Card(demos), new GridLength(1.1, GridUnitType.Star)); Add(roundHead, GridLength.Auto); Add(Card(rounds), new GridLength(1, GridUnitType.Star)); Add(leetifyRow, GridLength.Auto); Add(foot, GridLength.Auto);
+        Border Card(UIElement e) => new() { Style = Look.Style("Inner"), Padding = new Thickness(1), Child = e }; roundsCard = Card(rounds); var first = new Grid(); first.Children.Add(demos); first.Children.Add(empty);
+        Add(head, GridLength.Auto); Add(about, GridLength.Auto); Add(progress, GridLength.Auto); Add(bar, GridLength.Auto); Add(Card(first), new GridLength(1.1, GridUnitType.Star)); Add(roundHead, GridLength.Auto); Add(roundsCard, new GridLength(1, GridUnitType.Star)); roundsRow = all.RowDefinitions[row - 1]; Add(leetifyRow, GridLength.Auto); Add(foot, GridLength.Auto);
         Content = Framed(all); Closed += delegate { stop.Cancel(); }; Loaded += delegate { Reading = ReadAll(); }; Show("");
     }
 
@@ -120,11 +130,11 @@ sealed class DemosDialog : Dialog
         {
             Dictionary<string, double> drops = DemoDrops.Measured(model.Table(TestKind.Demo)); lines = await Task.Run(() => library.Files().Select(f => new DemoLine(f, drops.TryGetValue(f.Name, out double d) ? d : null)).ToList()); // a folder can be on a slow network
             if (stop.IsCancellationRequested) return; looking = false; Show("");
-            await Task.Run(() => { foreach (DemoLine l in lines) if (library.Known(l.File.FullName) is DemoMatch m) l.Take(m, library.OwnerOf(m)); else l.Guess(DemoLibrary.MapOf(l.File.FullName)); });
+            await Task.Run(() => { foreach (DemoLine l in lines) if (l.Misplaced) l.Guess(DemoLibrary.MapOf(l.File.FullName)); else if (library.Known(l.File.FullName) is DemoMatch m) l.Take(m, library.OwnerOf(m)); else l.Guess(DemoLibrary.MapOf(l.File.FullName)); });
             if (stop.IsCancellationRequested) return; Show("");
             // Leetify already knows how many grenades were thrown, so the most promising demos are read first. It is not waited for longer than a moment
             Task<IReadOnlyList<LeetifyMatch>> asked = AskLeetify(); if (!library.CanRead) { Show("CS Demo Manager is needed to read demos. It was not found."); await asked; return; }
-            await Task.WhenAny(asked, Task.Delay(1500)); List<DemoLine> left = lines.Where(l => l.Match == null).ToList(); int all = left.Count;
+            await Task.WhenAny(asked, Task.Delay(1500)); List<DemoLine> left = lines.Where(l => l.Match == null && !l.Misplaced).ToList(); int all = left.Count;
             double Promise(DemoLine l) => asked.Status == TaskStatus.RanToCompletion ? LeetifyMatch.Of(asked.Result, l.Map, l.File.LastWriteTimeUtc)?.PerRound ?? 0 : 0;
             while (left.Count > 0 && !stop.IsCancellationRequested)
             {
@@ -136,21 +146,23 @@ sealed class DemosDialog : Dialog
                     for (int n = 0; n < nobody.Length; n++) if (now[n].IsKnown) nobody[n].Take(nobody[n].Match!, now[n]); // who is in most demos is only known after a few of them
                 }
                 catch (OperationCanceledException) { return; }
-                catch (Exception e) { l.Problem = $"This demo could not be read: {e.Message}"; } // the others can still be compared
+                catch (Exception e) { l.Problem = DemoPicker.Why(e); } // the others can still be compared
                 finally { l.Reading = false; }
             }
-            await asked; if (!stop.IsCancellationRequested) Show("");
+            await asked; if (!stop.IsCancellationRequested) { touched = false; Show(""); if (demos.SelectedItem is object kept) demos.ScrollIntoView(kept); } // now in the right order
         }
         catch (Exception e) when (Errors.OfFile(e)) { Show($"The demos could not be compared: {e.Message}"); }
     }
 
-    /// <summary>Shows the demos in their order. The first one is chosen until the user chooses another.</summary>
+    bool NoDemos => !looking && lines.Count == 0;
+
+    /// <summary>Shows the demos in their order. The first one is chosen until the user chooses another. While the user is in the table, the rows only get their new values.</summary>
     void Show(string text, double? done = null)
     {
         double most = Math.Max(1, lines.Count > 0 ? lines.Max(l => l.Peak) : 1); foreach (DemoLine l in lines) l.Share = Math.Max(0, l.Peak) / most;
         List<DemoLine> order = lines.OrderByDescending(l => l.Peak).ThenByDescending(l => l.Written).ToList(); DemoLine? best = order.FirstOrDefault(l => l.Peak > 0); var chosen = (DemoLine?)demos.SelectedItem;
-        filling = true; Tables.Refill(demos, order); demos.SelectedItem = byUser && chosen != null ? chosen : best ?? order.FirstOrDefault(); filling = false;
-        progress.Text = text; progress.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; bar.Visibility = done != null ? Visibility.Visible : Visibility.Collapsed; bar.Value = done ?? 0;
+        filling = true; bool stay = touched && demos.Items.Count == lines.Count, typing = demos.IsKeyboardFocusWithin; if (stay) foreach (DemoLine l in lines) l.Refresh(); else Tables.Refill(demos, order); demos.SelectedItem = byUser && chosen != null ? chosen : best ?? order.FirstOrDefault(); filling = false; if (typing && !stay && demos.SelectedItem is object here) { demos.ScrollIntoView(here); demos.CurrentCell = new DataGridCellInfo(here, demos.Columns[0]); demos.Focus(); } // the keyboard stays in the table
+        empty.Visibility = NoDemos ? Visibility.Visible : Visibility.Collapsed; demos.Visibility = roundsCard.Visibility = NoDemos ? Visibility.Collapsed : Visibility.Visible; roundsRow.Height = new GridLength(NoDemos ? 0 : 1, GridUnitType.Star); progress.Text = text; progress.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; bar.Visibility = done != null ? Visibility.Visible : Visibility.Collapsed; bar.Value = done ?? 0;
         Look.Tell(head, looking ? "Looking for demos ..." : lines.Count == 0 ? "No demos were found on this PC" : best == null ? $"{lines.Count} {(lines.Count == 1 ? "demo" : "demos")} on this PC" : $"{(done != null ? "So far the hardest" : "Suggested")}: {best.MapName} from {best.Date}, with {best.Best!.Grenades()} at once");
         roundHead.Visibility = lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed; if (!looking && lines.Count == 0) about.Text = "Demos are looked for on the desktop, in the downloads, in the replays folder of CS2, and in the folders you have set up in CS Demo Manager.";
         ShowRounds();
@@ -169,7 +181,7 @@ sealed class DemosDialog : Dialog
     /// <summary>Says what is used when the user presses the button.</summary>
     void ShowChoice()
     {
-        var l = (DemoLine?)demos.SelectedItem; use.IsEnabled = l is { Problem.Length: 0 }; use.Content = round > 0 ? $"Use round {round}" : "Use this demo";
+        var l = (DemoLine?)demos.SelectedItem; use.IsEnabled = NoDemos || l is { Problem.Length: 0 }; showFile.Visibility = l is { Misplaced: true } ? Visibility.Visible : Visibility.Collapsed; use.Content = NoDemos ? "Look again" : round > 0 ? $"Use round {round}" : "Use this demo";
         string why = l is { Match: DemoMatch m, Best: UtilityScore b } ? UtilityScore.WhyNotHighest(shownScores, b, m.TickRate, "") : "";
         roundHead.Text = l == null ? "Choose a demo to see its rounds" : l.Problem.Length > 0 ? l.Problem : l.Match == null ? $"The rounds of {l.Name} show here once it has been read" : round > 0 ? $"Rounds of {l.Name}. Round {round} is chosen." : why.Length > 0 ? $"Rounds of {l.Name}. Round {l.Best!.Round.Number} is chosen. {why}." : $"Rounds of {l.Name}. The hardest one is chosen, and you can choose another.";
     }
@@ -221,4 +233,6 @@ static class Links
         // through the desktop, so that the browser does not run as administrator like this program
         try { using (Process.Start("explorer.exe", $"\"{address}\"")) { } } catch (Win32Exception e) { model.Say($"{address} could not be opened: {e.Message}"); }
     }
+
+    public static void ShowFile(string file, AppModel model) { try { using (Process.Start("explorer.exe", $"/select,\"{file}\"")) { } } catch (Win32Exception e) { model.Say($"The folder could not be opened: {e.Message}"); } }
 }

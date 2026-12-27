@@ -5,11 +5,11 @@
 
     <!-- what to record -->
     <Border Style="{StaticResource Card}">
-      <DockPanel>
-        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="20,14,20,20">
+      <DockPanel KeyboardNavigation.TabNavigation="Local">
+        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="20,14,20,20" KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Local">
           <StackPanel>
             <TextBlock x:Name="Problem" Foreground="{StaticResource Alert}" TextWrapping="Wrap" Margin="0,0,0,10" FontSize="13" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
-            <TextBlock x:Name="Estimate" Style="{StaticResource Note}" Margin="0,0,0,12"/>
+            <TextBlock x:Name="Estimate" Style="{StaticResource Note}" Margin="0,0,0,12" AutomationProperties.LiveSetting="Polite"/>
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <Button x:Name="Start" Style="{StaticResource Primary}" Content="Record video" Height="44" FontSize="15"/>
@@ -17,7 +17,7 @@
             </Grid>
           </StackPanel>
         </Border>
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Local">
           <StackPanel x:Name="Options" Margin="20,4,20,18">
             <pages:DemoPicker x:Name="Picker"/>
 
@@ -42,9 +42,9 @@
             <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" Text="For example: cl_drawhud 0"/>
 
             <TextBlock Text="Save in" Style="{StaticResource Head}"/>
-            <DockPanel>
-              <Button x:Name="BrowseFolder" DockPanel.Dock="Right" Content="Browse" Height="32" Margin="8,0,0,0" Padding="12,0" AutomationProperties.Name="Choose the folder"/>
-              <TextBox x:Name="Folder" AutomationProperties.Name="Folder for the videos"/>
+            <DockPanel KeyboardNavigation.TabNavigation="Local">
+              <Button x:Name="BrowseFolder" TabIndex="2" DockPanel.Dock="Right" Content="Browse" Height="32" Margin="8,0,0,0" Padding="12,0" AutomationProperties.Name="Choose the folder"/>
+              <TextBox x:Name="Folder" TabIndex="1" AutomationProperties.Name="Folder for the videos"/>
             </DockPanel>
 
             <TextBlock Text="Record with" Style="{StaticResource Head}"/>
@@ -67,7 +67,7 @@
             <Path x:Name="Wrong" Style="{StaticResource Icon}" Data="{StaticResource IconProblem}" Stroke="{StaticResource Alert}" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="Collapsed"><Path.LayoutTransform><ScaleTransform ScaleX="1.3" ScaleY="1.3"/></Path.LayoutTransform></Path>
             <TextBlock x:Name="Status" Style="{StaticResource PageTitle}" Text="Record your demo" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
           </DockPanel>
-          <TextBlock x:Name="Hint" Style="{StaticResource Note}" Margin="0,6,0,0"/>
+          <TextBlock x:Name="Hint" Style="{StaticResource Note}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
           <Grid Margin="0,12,0,0">
             <ProgressBar x:Name="Bar" Height="4" Maximum="1" Visibility="Hidden" AutomationProperties.Name="Recording"/>
             <Border x:Name="Walk" Height="4" Width="110" CornerRadius="2" HorizontalAlignment="Left" Background="{StaticResource Fire}" Visibility="Hidden"/>

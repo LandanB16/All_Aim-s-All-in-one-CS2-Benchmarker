@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Cs2Benchmark.Core;
 using Microsoft.Win32;
 
@@ -62,7 +63,9 @@ sealed class DemoManager
     }
 
     /// <summary>Why CS Demo Manager cannot play a demo from this place, or null.</summary>
-    public static string? PathProblem(string demo) => demo.Any(c => c > 126) ? "CS2 can only play this demo from a folder whose path has nothing but plain Latin letters, digits and signs. Move the demo, for example to C:\\Demos" : null;
+    public static string? PathProblem(string demo) => demo.Any(c => c > 126) ? $"CS2 can only play this demo from a folder whose path has nothing but plain Latin letters, digits and signs. Move the demo, for example to {SafeFolder}" : null;
+    /// <summary>A place that works on every PC. Demos are looked for there too.</summary>
+    internal const string SafeFolder = @"C:\Demos";
 
     /// <summary>Everything the analyzer finds in a demo. It takes a few seconds and needs no database.</summary>
     public Json.Map Analyze(string demo, StopSignal stop, ProcessPriorityClass priority = ProcessPriorityClass.Normal)
@@ -80,7 +83,8 @@ sealed class DemoManager
             }
             string? file = Directory.GetFiles(folder, "*.json").FirstOrDefault();
             if (p.ExitCode != 0 || file == null) {
-                string why = $"{ReadText(output)} {ReadText(errors)}".Trim(); throw new InvalidDataException($"The demo could not be analyzed: {(why.Length > 300 ? why.Substring(0, 300) + " ..." : why)}"); // the analyzer can say very much
+                string why = ReadText(errors).Trim(); if (why.Length == 0) why = ReadText(output).Trim(); // its notes about the demo are in the output, and what went wrong is in the errors
+                throw new InvalidDataException($"The demo could not be analyzed: {(why.Length > 300 ? why.Substring(0, 300) + " ..." : why)}"); // the analyzer can say very much
             }
             return Json.Parse(File.ReadAllText(file)) as Json.Map ?? throw new InvalidDataException("The demo could not be analyzed: the result is empty");
         }
@@ -121,7 +125,18 @@ sealed class DemoManager
     /// Takes the plugin out in the way in which CS Demo Manager does it. It cannot do that itself when CS2 was still open or the PC went off. Only the line that it adds is
     /// removed, so an update of CS2 since then stays. Returns whether the plugin is gone.
     /// </summary>
-    public bool RemovePlugin()
+    /// <param name="seconds">So long it is tried again, because CS2 may still be closing.</param>
+    public bool RemovePlugin(double seconds = 0)
+    {
+        for (var t = Stopwatch.StartNew(); ; Thread.Sleep(500))
+            try { if (TakeOut()) return true; if (t.Elapsed.TotalSeconds >= seconds) return false; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && t.Elapsed.TotalSeconds < seconds) { }
+    }
+
+    /// <summary>For the start of the window: the plugin of a playback that did not end normally. Returns a message, or null when there was nothing to do.</summary>
+    public string? RepairPlugin() => PluginIsInstalled() && !Programs.IsRunning("cs2") && RemovePlugin() ? "The plugin of CS Demo Manager was still in CS2. It was removed" : null;
+
+    bool TakeOut()
     {
         string file = Path.Combine(at.DemoCsgo, "gameinfo.gi"), plugin = Path.Combine(at.DemoCsgo, "csdm"); if (!PluginIsInstalled()) return true; if (!File.Exists(file) || Programs.IsRunning("cs2")) return false;
         var signs = System.Text.Encoding.GetEncoding(28591); string text = signs.GetString(File.ReadAllBytes(file)), without = Regex.Replace(text, "Game\tcsgo/csdm\r?\n\t*", ""); /* each byte stays as it is */ if (without == text) return false;

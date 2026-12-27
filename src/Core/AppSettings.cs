@@ -33,6 +33,32 @@ public sealed record GraphSetup
 /// <summary>A saved view. The runs are kept as well, and those that still exist are shown again.</summary>
 public sealed record SavedView(string Name, GraphSetup Setup, TestKind Test, IReadOnlyList<string> Runs);
 
+/// <summary>
+/// The tests that ran last, and what the last demo test measured. Two demo tests can only be compared when they play the same demo, round and player, also when the
+/// PC was started again between them.
+/// </summary>
+public sealed record LastTest
+{
+    public bool Dust2 { get; init; } = true;
+    public bool Demo { get; init; }
+    /// <summary>The demo of the last demo test. Empty when there was none.</summary>
+    public string File { get; init; } = "";
+    public DemoPart Part { get; init; }
+    /// <summary>The round that was measured, or 0 for the full buy.</summary>
+    public int Round { get; init; }
+    public string Player { get; init; } = "";
+    public string PlayerName { get; init; } = "";
+    public bool OwnResolution { get; init; } = true;
+
+    public Json.Map ToMap() => new() { ["Dust2"] = Dust2, ["Demo"] = Demo, ["File"] = File, ["Part"] = Part.ToString(), ["Round"] = Round, ["Player"] = Player, ["PlayerName"] = PlayerName, ["OwnResolution"] = OwnResolution };
+
+    public static LastTest From(Json.Map? m) => m == null ? new() : new()
+    {
+        Dust2 = m.Flag("Dust2") ?? true, Demo = m.Flag("Demo") ?? false, File = m.Text("File") ?? "", Part = m.Text("Part") == nameof(DemoPart.FullBuy) ? DemoPart.FullBuy : DemoPart.Utility, Round = m.Number("Round") is >= 0 and < 1000 and double r ? (int)r : 0,
+        Player = m.Text("Player") ?? "", PlayerName = m.Text("PlayerName") ?? "", OwnResolution = m.Flag("OwnResolution") ?? true
+    };
+}
+
 /// <summary>Everything the user has set up. It is a file next to the results.</summary>
 public sealed class AppSettings
 {
@@ -50,6 +76,8 @@ public sealed class AppSettings
     public string LeetifyKey { get; set; } = "";
     /// <summary>What was chosen on the Record page.</summary>
     public Json.Map? Recording { get; set; }
+    /// <summary>What the last test was made with, so that the next one measures the same.</summary>
+    public LastTest Testing { get; set; } = new();
     /// <summary>The file could not be opened. It is left alone then, because saving would replace good settings with the normal ones.</summary>
     public bool Untouchable { get; private set; }
 
@@ -100,7 +128,7 @@ public sealed class AppSettings
         var colors = new Json.Map(); foreach (var c in Colors) colors[c.Key] = c.Value;
         return new Json.Map
         {
-            ["AnimatedSky"] = AnimatedSky, ["WindowWidth"] = WindowWidth, ["WindowHeight"] = WindowHeight, ["Maximized"] = Maximized, ["LeetifyKey"] = LeetifyKey, ["Recording"] = Recording, ["Graphs"] = Write(Graphs), ["Colors"] = colors,
+            ["AnimatedSky"] = AnimatedSky, ["WindowWidth"] = WindowWidth, ["WindowHeight"] = WindowHeight, ["Maximized"] = Maximized, ["LeetifyKey"] = LeetifyKey, ["Recording"] = Recording, ["Testing"] = Testing.ToMap(), ["Graphs"] = Write(Graphs), ["Colors"] = colors,
             ["Views"] = new Json.List(Views.Select(v => (object?)new Json.Map { ["Name"] = v.Name, ["Test"] = v.Test.ToString(), ["Runs"] = new Json.List(v.Runs), ["Setup"] = Write(v.Setup) }))
         }.ToText();
     }
@@ -119,7 +147,7 @@ public sealed class AppSettings
         {
             AnimatedSky = m.Flag("AnimatedSky") ?? true, Maximized = m.Flag("Maximized") ?? false,
             WindowWidth = Between(m.Number("WindowWidth"), 200, 20000), WindowHeight = Between(m.Number("WindowHeight"), 200, 20000), Graphs = ReadSetup(m.Child("Graphs")),
-            LeetifyKey = m.Text("LeetifyKey") ?? "", Recording = m.Child("Recording")
+            LeetifyKey = m.Text("LeetifyKey") ?? "", Recording = m.Child("Recording"), Testing = LastTest.From(m.Child("Testing"))
         };
         if (m.Child("Colors") is Json.Map colors) foreach (string key in colors.Keys) if (colors.Text(key) is string c && IsColor(c)) s.Colors[key] = c;
         foreach (Json.Map v in m.Items("Views").Maps)

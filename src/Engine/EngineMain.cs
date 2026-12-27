@@ -73,7 +73,9 @@ public static class EngineChecks
         using TestMark? mark = TestMark.Take(wait); if (mark == null) { said.Add("An earlier test still runs. Wait until it has ended, then open this window again"); return said; }
         Step("putting back your CS2 video settings", new VideoSettings(at).Repair);
         Step("putting back the settings of CS Demo Manager's CS2", new RecordingSettings(at).Repair);
+        Step("putting back your own CS2 settings", new RecordingSettings(at, true).Repair);
         Step("looking after an interrupted recording", () => DemoVideo.Repair(at));
+        Step("removing the plugin of CS Demo Manager from CS2", new DemoManager(at).RepairPlugin);
         Step("putting back your HWiNFO64 settings", new HwInfo(at, report).Repair);
         Step("putting back your CS Demo Manager settings", new DemoManager(at).Repair);
         return said;

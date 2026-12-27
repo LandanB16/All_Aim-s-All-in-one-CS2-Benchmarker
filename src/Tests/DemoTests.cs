@@ -136,8 +136,10 @@ public sealed class DemoTests
     [Fact]
     public void A_playback_that_begins_before_the_round_goes_back_to_the_player()
     {
-        MatchRound r = R(1, 100, 1, 1, E(Grenade.Smoke, 110, 132)) with { From = 6400, To = 12800 }; DemoRound d = DemoRound.SelectUtility(M(r), "1", true, 0, 60, 10, 3); Assert.Equal((6400 - 640, 6400 - 192), (d.StartTick, d.ViewTick));
-        d = DemoRound.SelectUtility(M(r with { Effects = new[] { E(Grenade.Smoke, 150, 172) } }), "1", true, 0, 60, 10, 3); Assert.True(d.StartTick >= 6400 - 192); Assert.Equal(0, d.ViewTick);
+        MatchRound r = R(1, 100, 1, 1, E(Grenade.Smoke, 110, 132)) with { From = 6400, To = 12800 }; DemoRound d = DemoRound.SelectUtility(M(r), "1", true, 0, 60, 10, 3); Assert.Equal(6400 - 640, d.StartTick); Assert.Equal(new[] { 6400 - 192 }, d.ViewTicks);
+        d = DemoRound.SelectUtility(M(r with { Effects = new[] { E(Grenade.Smoke, 150, 172) } }), "1", true, 0, 60, 10, 3); Assert.True(d.StartTick >= 6400 - 192); Assert.Empty(d.ViewTicks);
+        // the last round is over so soon that the measuring begins before it. The player is shown from its first moment on
+        d = DemoRound.SelectUtility(M(r with { To = 6400 + 40 * 64 }) with { LastTick = 6400 + 50 * 64 }, "1", true, 0, 60, 10, 3); int measured = d.StartTick + 640; Assert.True(measured < 6400 - 192); Assert.Equal(new[] { measured, 6400 - 192 }, d.ViewTicks);
     }
 
     [Fact]
@@ -146,6 +148,22 @@ public sealed class DemoTests
         Effect[] six = Enumerable.Range(0, 6).Select(i => E(Grenade.Smoke, 5 + i, 27 + i)).ToArray(); MatchRound dies = R(1, 100, 1, 1, six) with { Deaths = new Dictionary<string, double> { ["1"] = 64 * 13 } }, safe = R(2, 100, 1, 1, six.Take(4).ToArray()), small = R(1, 14, 1, 1, six);
         string Why(string name, params MatchRound[] all) { List<UtilityScore> s = UtilityScore.Rate(M(all), "1"); return UtilityScore.WhyNotHighest(s, UtilityScore.Best(s, 64, 60, 3), 64, name); }
         Assert.Equal("Round 1 has a higher score, but you die 13 s into it", Why("", dies, safe)); Assert.Equal("Round 1 has a higher score, but me dies 13 s into it", Why("me", dies, safe)); Assert.Equal("Round 1 has a higher score, but it is over after 14 s", Why("", small, safe)); Assert.Equal("", Why("", R(1, 100, 1, 1, six), safe));
+    }
+
+    /// <summary>Who leaves while the others buy is still in the list of that round. Without a death, such a round would always look like the best one.</summary>
+    [Fact]
+    public void Who_left_at_the_beginning_of_a_round_was_not_in_it()
+    {
+        static Json.Map Data(string shots) => (Json.Map)Json.Parse($$$"""{"tickrate":64,"players":{"1":{"name":"stays"},"2":{"name":"quiet"},"3":{"name":"leaves"}},"rounds":[{"number":1,"freezeTimeEndTick":64,"endTick":6400},{"number":2,"freezeTimeEndTick":7000,"endTick":12000},{"number":3,"freezeTimeEndTick":13000,"endTick":19000}],"kills":[],"damages":[{"roundNumber":1,"attackerSteamId":"1","victimSteamId":"3"}],{{{shots}}}"playerEconomies":[{"roundNumber":1,"steamId":"1"},{"roundNumber":1,"steamId":"2"},{"roundNumber":1,"steamId":"3"},{"roundNumber":2,"steamId":"1"},{"roundNumber":2,"steamId":"2"},{"roundNumber":2,"steamId":"3"},{"roundNumber":3,"steamId":"1"},{"roundNumber":3,"steamId":"2"}]}""")!;
+        string Rounds(DemoMatch m, string id) => string.Join(" ", m.Rounds.Where(r => r.Has(id)).Select(r => r.Number)); DemoMatch match = DemoMatch.From(Data("\"shots\":[{\"roundNumber\":1,\"playerSteamId\":\"1\"}],"));
+        Assert.Equal(("1 2 3", "1 2 3", "1"), (Rounds(match, "1"), Rounds(match, "2"), Rounds(match, "3"))); Assert.Equal("1 2", Rounds(DemoMatch.From(Data("")), "3")); // without the shots nobody can tell
+    }
+
+    [Fact]
+    public void The_last_test_is_remembered()
+    {
+        var t = new LastTest { Dust2 = false, Demo = true, File = @"C:\demos\a.dem", Part = DemoPart.FullBuy, Round = 7, Player = "76561190000000001", PlayerName = "me", OwnResolution = false }; Assert.Equal(t, AppSettings.Parse(new AppSettings { Testing = t }.ToText()).Testing);
+        Assert.Equal(new LastTest(), AppSettings.Parse("{}").Testing); Assert.Equal(new LastTest(), AppSettings.Parse("{\"Testing\":{\"Round\":-4,\"Part\":\"new\"}}").Testing);
     }
 
     /// <summary>CS Demo Manager also lists who only watched or left before the first round.</summary>

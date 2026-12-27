@@ -84,6 +84,8 @@ public sealed record Installation
     public string HwInfoBackup => Path.Combine(StateFolder, "hwinfo-backup");
     public string VideoBackup => Path.Combine(StateFolder, "video-backup");
     public string RecordingBackup => Path.Combine(StateFolder, "recording-backup");
+    /// <summary>The settings of the user themselves, during a recording.</summary>
+    public string OwnBackup => Path.Combine(StateFolder, "settings-backup");
     /// <summary>An unfinished recording: where its files are, and where its video belongs.</summary>
     public string RecordingState => Path.Combine(StateFolder, "recording.json");
     /// <summary>CS Demo Manager starts CS2 with this folder for the settings of the game. It may not exist.</summary>
@@ -122,4 +124,6 @@ public sealed record Timing
     public double VideoStuck { get; init; } = 300;
     /// <summary>So long another program may hold a finished video, such as a virus scanner.</summary>
     public double FilmHeld { get; init; } = 10;
+    /// <summary>So long CS2 and the programs that look at its files get to let go of the plugin of CS Demo Manager.</summary>
+    public double PluginHeld { get; init; } = 20;
 }

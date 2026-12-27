@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Text;
 using System.Threading;
@@ -36,6 +37,7 @@ public sealed class DemoEngineTests : IDisposable
     {
         // how it is in a real demo: the field number, the length, the name, and right after it the number of the next field
         File.WriteAllBytes(tmp["a.dem"], Encoding.ASCII.GetBytes("PBDEMS2\0\x0f\0\0\0\x20\0\0\0\"\rSourceTV Demo*\tde_mirage2!/opt/srcds/cs2/csgo_v2000228/csgo8")); Assert.Equal("de_mirage", DemoLibrary.MapOf(tmp["a.dem"]));
+        File.WriteAllText(tmp["old.dem"], "HL2DEMO\0 and so on"); Assert.Contains("CS:GO", Assert.Throws<InvalidDataException>(() => new DemoLibrary(new Installation { StateFolder = tmp["state"], DemoAnalyzer = tmp["none.exe"] }).Read(tmp["old.dem"], CancellationToken.None)).Message);
         File.WriteAllText(tmp["b.dem"], "nothing"); Assert.Equal("", DemoLibrary.MapOf(tmp["b.dem"])); Assert.Equal("", DemoLibrary.MapOf(tmp["missing.dem"]));
     }
 
@@ -77,11 +79,22 @@ public sealed class DemoEngineTests : IDisposable
     [Fact]
     public void A_video_that_failed_is_never_called_ready()
     {
-        using StandIns pc = WithConfig(); pc.Folder.Write("behavior.txt", "no film"); string said = Fails(pc, Video(pc)); Assert.Contains("CS Demo Manager says: FFmpeg returned an error. You can also try to record with CS2 itself", said); Assert.DoesNotContain("frame=", said);
+        using StandIns pc = WithConfig(); pc.Folder.Write("behavior.txt", "no film"); string said = Fails(pc, Video(pc)); Assert.Contains("CS Demo Manager says: FFmpeg returned an error. After an update of CS2, HLAE often needs one too. CS Demo Manager updates it on the video page of a match. You can also try to record with CS2 itself", said); Assert.DoesNotContain("frame=", said);
         Assert.Empty(Directory.GetFileSystemEntries(pc.Folder["videos"])); pc.AssertCleanedUp(); // half a film was there
         pc.Folder.Write("behavior.txt", "stuck"); Assert.Contains("Nothing happened for", Fails(pc, Video(pc) with { Name = "stuck" })); Assert.Empty(Directory.GetFileSystemEntries(pc.Folder["videos"])); pc.AssertCleanedUp();
         pc.Folder.Write("behavior.txt", ""); VideoRequest ok = Video(pc);
         foreach ((VideoRequest r, string says) in new[] { (ok with { ConfigFile = "gone.cfg" }, "is not in the cfg folder"), (ok with { Width = 1921 }, "even numbers"), (ok with { Width = 100 }, "at least 800 x 600"), (ok with { Parts = Array.Empty<(int, int)>() }, "nothing to record"), (ok with { DemoFile = pc.Folder["gone.dem"] }, "Not found"), (ok with { DemoFile = "C:\\d\u00e9mos\\a.dem" }, "plain Latin letters"), (ok with { Parts = new[] { (1, 64 * 3_000_000) }, Recorder = VideoRecorder.Game }, "Record with HLAE") }) Assert.Contains(says, Fails(pc, r));
+    }
+
+    /// <summary>CS Demo Manager also calls a video done when CS2 was closed too early.</summary>
+    [Fact]
+    public void The_real_length_of_a_video_is_read()
+    {
+        byte[] Box(string name, params byte[][] inside) { byte[] all = inside.SelectMany(b => b).ToArray(); int n = all.Length + 8; return new[] { (byte)(n >> 24), (byte)(n >> 16), (byte)(n >> 8), (byte)n }.Concat(Encoding.ASCII.GetBytes(name)).Concat(all).ToArray(); }
+        byte[] Number(long n, int bytes) => Enumerable.Range(0, bytes).Select(i => (byte)(n >> 8 * (bytes - 1 - i))).ToArray(); byte[] head = Box("ftyp", new byte[12]), pictures = Box("mdat", new byte[5000]);
+        File.WriteAllBytes(tmp["a.mp4"], head.Concat(pictures).Concat(Box("moov", Box("free", new byte[3]), Box("mvhd", new byte[12], Number(1000, 4), Number(85_250, 4)))).ToArray()); Assert.Equal(85.25, FilmFile.Seconds(tmp["a.mp4"]));
+        File.WriteAllBytes(tmp["b.mp4"], head.Concat(Box("moov", Box("mvhd", new byte[] { 1, 0, 0, 0 }, new byte[16], Number(90_000, 4), Number(90_000L * 7200, 8)))).Concat(pictures).ToArray()); Assert.Equal(7200, FilmFile.Seconds(tmp["b.mp4"]));
+        File.WriteAllText(tmp["c.mp4"], "film"); File.WriteAllBytes(tmp["d.mp4"], head.Concat(new byte[] { 0, 0, 0, 0, 1 }).ToArray()); File.WriteAllBytes(tmp["e.mp4"], Box("moov", Box("mvhd", new byte[3]))); Assert.All(new[] { "c.mp4", "d.mp4", "e.mp4", "gone.mp4" }, f => Assert.Null(FilmFile.Seconds(tmp[f])));
     }
 
     [Fact]
@@ -115,6 +128,10 @@ public sealed class DemoEngineTests : IDisposable
         using StandIns pc = WithConfig(); string folder = pc.At.RecordingFolder, own = Path.Combine(folder, "cs2_user_keys_0_slot0.vcfg"), crosshair = Path.Combine(folder, "cs2_user_convars_0_slot0.vcfg"); Directory.CreateDirectory(folder); File.WriteAllText(own, "keys"); File.WriteAllText(crosshair, "mine");
         Record(pc, Video(pc)); Assert.Equal(new[] { crosshair, own }, Directory.GetFiles(folder).OrderBy(f => f, StringComparer.Ordinal)); Assert.Equal(("keys", "mine"), (File.ReadAllText(own), File.ReadAllText(crosshair)));
 
+        // the settings of the user themselves, also the ones in the cloud of Steam. Nothing is deleted there
+        string cloud = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(pc.VideoFile)!, @"..\..\remote\cs2_user_convars_0_slot0.vcfg")); SafeFile.WriteNew(cloud, Encoding.UTF8.GetBytes("volume 0.3")); Record(pc, Video(pc)); Assert.Equal("volume 0.3", File.ReadAllText(cloud)); Assert.Equal(StandIns.Video, File.ReadAllText(pc.VideoFile)); Assert.False(Directory.Exists(pc.At.OwnBackup));
+        var mine = new RecordingSettings(pc.At, true); mine.Keep(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(cloud)!, ".."))); File.WriteAllText(cloud, "volume 1"); string later = Path.Combine(Path.GetDirectoryName(cloud)!, "later.txt"); File.WriteAllText(later, "new"); Assert.Contains("Your own CS2 settings from before it were put back", Alone(() => Assert.Single(EngineChecks.Repair(pc.At, 1)))); Assert.Equal(("volume 0.3", "new", false), (File.ReadAllText(cloud), File.ReadAllText(later), mine.IsPending)); File.Delete(later);
+
         // the PC was switched off in the middle of a recording
         var kept = new RecordingSettings(pc.At); Assert.Null(kept.Repair()); kept.Keep(folder); File.WriteAllText(crosshair, "video"); File.Delete(own); SafeFile.WriteNew(Path.Combine(folder, "new.txt"), new byte[] { 1 });
         Assert.Contains("still have to be put back", Fails(pc, Video(pc))); Assert.Contains("from before it were put back. The ones they replaced are in", Alone(() => Assert.Single(EngineChecks.Repair(pc.At, 1))));
@@ -145,8 +162,8 @@ public sealed class DemoEngineTests : IDisposable
     [Fact]
     public void A_playback_from_before_the_round_is_told_twice_whom_to_show()
     {
-        var data = (Json.Map)Json.Parse("""{"players":{"7":{"name":"me","userId":4}}}""")!; var pick = new DemoRound { StartTick = 100, ViewTick = 500, Player = "7" };
-        Assert.Equal("watch \"a.dem\" --tick 100 --exec \"900:quit\" --focus-player 7 --exec \"500:spec_mode 1\" --exec \"500:spec_player 5\"", DemoTest.Arguments("a.dem", pick, data, 900)); Assert.EndsWith("--focus-player 7", DemoTest.Arguments("a.dem", pick with { ViewTick = 0 }, data, 900));
+        var data = (Json.Map)Json.Parse("""{"players":{"7":{"name":"me","userId":4}}}""")!; var pick = new DemoRound { StartTick = 100, ViewTicks = new[] { 400, 500 }, Player = "7" };
+        Assert.Equal("watch \"a.dem\" --tick 100 --exec \"900:quit\" --focus-player 7 --exec \"400:spec_mode 1\" --exec \"400:spec_player 5\" --exec \"500:spec_mode 1\" --exec \"500:spec_player 5\"", DemoTest.Arguments("a.dem", pick, data, 900)); Assert.EndsWith("--focus-player 7", DemoTest.Arguments("a.dem", pick with { ViewTicks = Array.Empty<int>() }, data, 900));
         Assert.EndsWith("--focus-player 7", DemoTest.Arguments("a.dem", pick, (Json.Map)Json.Parse("""{"players":{"7":{"name":"me"}}}""")!, 900)); // an older analyzer does not know the number
     }
 
@@ -154,7 +171,7 @@ public sealed class DemoEngineTests : IDisposable
     [Fact]
     public void After_an_error_of_HLAE_the_other_recorder_works_at_once()
     {
-        using StandIns pc = WithConfig(); pc.Folder.Write("behavior.txt", "hlae error"); Exception e = Assert.Throws<AggregateException>(() => Record(pc, Video(pc))).InnerException!; Assert.IsType<VideoFailedException>(e); Assert.Contains("HLAE returned an error. You can also try to record with CS2 itself", e.Message); pc.AssertCleanedUp();
+        using StandIns pc = WithConfig(); pc.Folder.Write("behavior.txt", "hlae error"); Exception e = Assert.Throws<AggregateException>(() => Record(pc, Video(pc))).InnerException!; Assert.IsType<VideoFailedException>(e); Assert.Contains("HLAE returned an error. After an update of CS2, HLAE often needs one too", e.Message); pc.AssertCleanedUp();
         pc.Folder.Write("behavior.txt", ""); Record(pc, Video(pc) with { Recorder = VideoRecorder.Game }); pc.AssertCleanedUp();
     }
 
@@ -183,6 +200,11 @@ public sealed class DemoEngineTests : IDisposable
         SafeFile.WriteNew(mine, new byte[] { 1 }); File.SetLastWriteTimeUtc(pc.At.RecordingState, DateTime.UtcNow.AddHours(-1)); Assert.Contains($"There are newer files in {Path.GetDirectoryName(mine)}", Repaired()); Assert.True(File.Exists(mine)); Assert.Equal(StandIns.Info + "new", File.ReadAllText(info)); Assert.False(Directory.Exists(Path.Combine(pc.At.Csgo, "csdm", "bin"))); Directory.Delete(Path.GetDirectoryName(mine)!, true); File.WriteAllText(info, StandIns.Info);
         // the command still runs without the window
         Left("clip.mp4", 3); using (Process self = Process.GetCurrentProcess()) { var state = (Json.Map)Json.Parse(File.ReadAllText(pc.At.RecordingState))!; state["Process"] = self.Id; state["Started"] = self.StartTime.ToUniversalTime().Ticks.ToString(Numbers.Invariant); File.WriteAllText(pc.At.RecordingState, state.ToText()); Assert.Contains("is not over yet", Repaired()); Assert.Contains("is not over yet", Fails(pc, Video(pc))); state["Started"] = "1"; File.WriteAllText(pc.At.RecordingState, state.ToText()); Assert.Contains("Its video is now here", Repaired()); }
+        // the drive for the video was taken out. The next video can be made nevertheless
+        Left("clip.mp4", 3); var gone = (Json.Map)Json.Parse(File.ReadAllText(pc.At.RecordingState))!; gone["Folder"] = @"Q:\clips"; gone["Name"] = "clip " + Guid.NewGuid().ToString("N"); File.Move(Path.Combine(work, "id", "clip.mp4"), Path.Combine(work, "id", gone.Text("Name") + ".mp4")); File.WriteAllText(pc.At.RecordingState, gone.ToText()); string saved = Path.Combine(DemoVideo.UsualFolder, gone.Text("Name") + ".mp4");
+        try { Assert.Contains($"Its video is now here: {saved}, because it could not be moved to Q:\\clips", Repaired()); Assert.True(File.Exists(saved)); } finally { File.Delete(saved); } pc.AssertCleanedUp();
+        // the plugin alone, for example after a playback in CS Demo Manager itself
+        File.WriteAllText(info, StandIns.Info.Replace("Game\tcsgo\n", "Game\tcsgo/csdm\n\t\t\tGame\tcsgo\n")); Assert.Equal("The plugin of CS Demo Manager was still in CS2. It was removed", Repaired()); Assert.Equal(StandIns.Info, File.ReadAllText(info));
         File.WriteAllText(pc.At.RecordingState, "half"); Assert.Contains("could not be found", Repaired()); Assert.False(File.Exists(pc.At.RecordingState));
     }
 

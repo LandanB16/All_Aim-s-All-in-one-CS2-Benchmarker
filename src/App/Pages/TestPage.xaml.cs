@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -32,10 +33,12 @@ partial class TestPage : UserControl
     {
         this.model = model; this.window = window; background = new BackgroundApps(model.Root); InitializeComponent();
         for (int i = 1; i <= BenchPlan.MostRuns; i++) Runs.Items.Add(i);
-        Runs.SelectedIndex = 2; Label.Text = NewName(); Picker.Connect(model, false); Picker.File = EngineChecks.NewestDemo();
+        Runs.SelectedIndex = 2; Label.Text = NewName(); Picker.Connect(model, false); LastTest last = model.Settings.Testing; Dust2.IsChecked = last.Dust2 || !last.Demo; Demo.IsChecked = last.Demo; OwnRes.IsChecked = last.OwnResolution;
+        if (File.Exists(last.File)) Picker.Restore(last); else Picker.File = EngineChecks.NewestDemo(); // the next test measures the same as the last one, so that they can be compared
+        Demo.Checked += delegate { Dispatcher.BeginInvoke(new Action(() => DemoOptions.BringIntoView(new Rect(0, 0, 1, 150))), DispatcherPriority.Loaded); }; UseLast.Click += delegate { OwnRes.IsChecked = model.Settings.Testing.OwnResolution; Picker.Restore(model.Settings.Testing); OwnRes.Focus(); }; OwnRes.Click += delegate { ShowLastUsed(); };
         foreach (CheckBox b in new[] { Dust2, Demo, Details, HwEnd }) { b.Checked += delegate { UpdateOptions(); }; b.Unchecked += delegate { UpdateOptions(); }; }
         foreach (RadioButton b in new[] { Full, HwOnly }) b.Checked += delegate { UpdateOptions(); };
-        Runs.SelectionChanged += delegate { UpdateOptions(); }; Picker.Changed += delegate { if (Picker.File != asked) ShowProblem(""); UpdateStart(); };
+        Runs.SelectionChanged += delegate { UpdateOptions(); }; Picker.Changed += delegate { if (Picker.File != asked) ShowProblem(""); UpdateStart(); ShowLastUsed(); };
         Start.Click += async delegate { await StartTests(); }; Stop.Click += delegate { Session?.Stop(); }; Apps.Click += async delegate { await CloseOrBringBack(); };
         Stage.SizeChanged += delegate { ShowMoon(); }; window.IsVisibleChanged += delegate { ShowUnseen(); }; window.StateChanged += delegate { ShowMoon(); };
         model.Said += Say; if (model.FirstProblem is string problem) Say(problem);
@@ -62,8 +65,24 @@ partial class TestPage : UserControl
     /// <summary>Start can only be pressed when there is something to test. Else the line above it says what is missing.</summary>
     void UpdateStart()
     {
-        List<PlanStep> plan = BenchPlan.Make(Chosen, model.Root); int starts = plan.Sum(s => s.Units); string missing = Demo.IsChecked != true ? "" : Picker.State switch { DemoState.None => "Choose a demo first.", DemoState.NotThere => "The demo file does not exist.", DemoState.NoManager => "The demo test needs CS Demo Manager.", DemoState.Broken => "This demo cannot be tested. Choose another one.", _ => "" };
-        Start.IsEnabled = Options.IsEnabled && plan.Count > 0 && missing.Length == 0; Estimate.Text = missing.Length > 0 ? missing : plan.Count > 0 ? $"CS2 starts {starts} {(starts == 1 ? "time" : "times")}. Takes about {Math.Ceiling(plan.Sum(s => s.Seconds) / 60)} minutes." : "Choose at least one test.";
+        List<PlanStep> plan = BenchPlan.Make(Chosen, model.Root); int starts = plan.Sum(s => s.Units); string missing = Demo.IsChecked != true ? "" : Picker.State switch { DemoState.None => "Choose a demo first.", DemoState.NotThere => "The demo file does not exist.", DemoState.NoManager => "The demo test needs CS Demo Manager.", DemoState.Broken => "This demo cannot be tested. Choose another one.", DemoState.WrongPlace => "Move this demo to another folder first.", _ => "" };
+        Start.IsEnabled = Options.IsEnabled && plan.Count > 0 && missing.Length == 0; Look.Tell(Estimate, missing.Length > 0 ? missing : plan.Count > 0 ? $"CS2 starts {starts} {(starts == 1 ? "time" : "times")}. Takes about {Math.Ceiling(plan.Sum(s => s.Seconds) / 60)} minutes." : "Choose at least one test.");
+    }
+
+    /// <summary>Says whether the demo test measures the same as the last one. Else the two cannot be compared.</summary>
+    void ShowLastUsed()
+    {
+        LastTest t = model.Settings.Testing; if (t.File.Length == 0 || Picker.State == DemoState.Reading) { LastUsed.Visibility = Visibility.Collapsed; return; }
+        DemoRound? now = Picker.Measures; bool there = File.Exists(t.File), same = Picker.File.Equals(t.File, StringComparison.OrdinalIgnoreCase) && Picker.Part.Test == t.Part && (OwnRes.IsChecked == true) == t.OwnResolution && (t.Part == DemoPart.FullBuy ? Picker.Player == t.Player : now != null && (now.Round, now.Player) == (t.Round, t.Player));
+        LastUsedText.Text = same ? "This is what your last demo test measured, so the two can be compared." : $"Your last demo test: {Path.GetFileName(t.File)}, {(t.Part == DemoPart.FullBuy ? "full buy" : $"round {t.Round}")}{(t.PlayerName.Length > 0 ? $", {t.PlayerName}" : "")}, {(t.OwnResolution ? "your own resolution" : "the resolution of CS Demo Manager")}. {(there ? "Only the same part can be compared." : "This file is not there any more.")}";
+        UseLast.Visibility = !same && there ? Visibility.Visible : Visibility.Collapsed; LastUsed.Visibility = Visibility.Visible;
+    }
+
+    void Remember(BenchOptions o)
+    {
+        LastTest t = model.Settings.Testing with { Dust2 = o.Dust2, Demo = o.Demo }; DemoRound? r = Picker.Measures;
+        if (o.Demo) t = t with { File = o.DemoFile, Part = o.DemoChoice.Part, Round = r?.Round ?? 0, Player = r?.Player ?? Picker.Player, PlayerName = r?.PlayerName ?? Picker.Match?.NameOf(Picker.Player) ?? "", OwnResolution = o.OwnResolution };
+        model.Settings.Testing = t; model.SaveSettings(); ShowLastUsed();
     }
 
     void ShowProblem(string text) { Problem.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Look.Tell(Problem, text); }
@@ -152,10 +171,10 @@ partial class TestPage : UserControl
             catch (Exception e) { problems = new() { e.Message }; }
             finally { SetBusy(false, "Ready"); }
         }
-        ShowProblem(string.Join("\n", problems)); if (problems.Count > 0) return;
+        ShowProblem(string.Join("\n", problems)); if (problems.Count > 0) { Start.Focus(); return; } // it was disabled while everything was checked
 
         if (!QuestionDialog.Ask(window, "Take your hands off the mouse and keyboard", "One small mouse movement is forgiven. The second one, or any key, click or turn of the wheel, stops all tests.\n\nThis window hides itself and comes back at the end. To stop early, press any key.", "Start", "Cancel")) return;
-        await RunTests(plan);
+        Remember(options); await RunTests(plan);
     }
 
     async Task RunTests(IReadOnlyList<PlanStep> plan)

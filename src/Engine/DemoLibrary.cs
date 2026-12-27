@@ -13,7 +13,7 @@ namespace Cs2Benchmark.Engine;
 /// <summary>The demos on this PC, and what was found in those that were already read. It can be used by several threads.</summary>
 public sealed class DemoLibrary
 {
-    const int Version = 3, MostKept = 300;
+    const int Version = 4, MostKept = 300;
     sealed record Entry(long Size, long Changed, DemoMatch Match);
 
     readonly Installation at; readonly DemoManager manager; readonly object gate = new(); Dictionary<string, Entry>? kept;
@@ -28,10 +28,10 @@ public sealed class DemoLibrary
 
     // ---------- the files ----------
 
-    /// <summary>Desktop, downloads, the demos of CS2 itself, and the folders that the user has set up in CS Demo Manager.</summary>
+    /// <summary>Desktop, downloads, C:\Demos, the demos of CS2 itself, and the folders that the user has set up in CS Demo Manager.</summary>
     IEnumerable<(string Path, bool Below)> Folders()
     {
-        foreach (string f in DemoManager.UserFolders()) yield return (f, false);
+        foreach (string f in DemoManager.UserFolders()) yield return (f, false); yield return (DemoManager.SafeFolder, false);
         yield return (at.Csgo, false); yield return (Path.Combine(at.Csgo, "replays"), false);
         Json.Map? settings = null;
         try { if (File.Exists(at.DemoManagerSettings)) settings = Json.Parse(File.ReadAllText(at.DemoManagerSettings)) as Json.Map; }
@@ -71,6 +71,8 @@ public sealed class DemoLibrary
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; } // reading the whole demo will say what is wrong
     }
 
+    static string HeadOf(string file, int length) { using var s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); var head = new byte[length]; int n = s.Read(head, 0, length); return Encoding.ASCII.GetString(head, 0, n); }
+
     // ---------- reading ----------
 
     Dictionary<string, Entry> Kept()
@@ -101,7 +103,7 @@ public sealed class DemoLibrary
     public DemoMatch Read(string file, CancellationToken stop)
     {
         stop.ThrowIfCancellationRequested(); if (Known(file) is DemoMatch known) return known;
-        var f = new FileInfo(file); if (!f.Exists) throw new FileNotFoundException($"Not found: {file}");
+        var f = new FileInfo(file); if (!f.Exists) throw new FileNotFoundException($"Not found: {file}"); if (HeadOf(file, 8).StartsWith("HL2DEMO", StringComparison.Ordinal)) throw new InvalidDataException("This is a demo of CS:GO, which CS2 cannot play"); // the analyzer would read all of it first
         using var signal = new StopSignal("CS2Benchmark-demo-" + Guid.NewGuid().ToString("N")); DemoMatch match;
         using (stop.Register(() => signal.Stop(false)))
         {

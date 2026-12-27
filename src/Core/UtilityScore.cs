@@ -94,7 +94,7 @@ public sealed record UtilityScore
         return Score * (0.8 + 0.2 * seen - Math.Max(0, 0.5 - seen));
     }
 
-    public static UtilityScore Best(IEnumerable<UtilityScore> rounds, double rate, int seconds, int tail) => rounds.OrderByDescending(s => s.Plays).ThenByDescending(s => s.Worth(rate, seconds, tail)).ThenBy(s => s.Round.Number).First();
+    public static UtilityScore Best(IEnumerable<UtilityScore> rounds, double rate, int seconds, int tail) => rounds.OrderByDescending(s => s.Plays).ThenByDescending(s => s.Worth(rate, seconds, tail)).ThenByDescending(s => s.Peak).ThenBy(s => s.Round.Number).First();
 
     /// <summary>Why the best round is not the one with the highest score, such as "Round 8 has a higher score, but you die 22 s into it". Empty when it is.</summary>
     /// <param name="name">The player, or nothing for the user.</param>

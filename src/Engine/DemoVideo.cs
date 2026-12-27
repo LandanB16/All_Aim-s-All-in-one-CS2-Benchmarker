@@ -19,6 +19,8 @@ public sealed class VideoFailedException : InvalidOperationException { public Vi
 /// </summary>
 public static class DemoVideo
 {
+    /// <summary>Where the videos go when the user has chosen nothing else.</summary>
+    public static string UsualFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "CS2");
     static readonly string[] Films = { ".mp4", ".mkv", ".avi", ".mov" };
 
     /// <summary>The cfg files of CS2 that the user can choose, autoexec.cfg first.</summary>
@@ -62,7 +64,7 @@ public static class DemoVideo
         if (r.ConfigFile.Length > 0 && !File.Exists(Path.Combine(at.DemoCsgo, "cfg", r.ConfigFile))) yield return $"{r.ConfigFile} is not in the cfg folder of CS2 any more";
         if (Programs.IsRunning("cs2")) yield return "Close CS2 first";
         if (Directory.Exists(at.VideoBackup)) yield return VideoSettings.Pending(at);
-        if (new RecordingSettings(at) is { IsPending: true } earlier) yield return earlier.Pending;
+        foreach (bool own in new[] { false, true }) if (new RecordingSettings(at, own) is { IsPending: true } earlier) yield return earlier.Pending;
         // CS Demo Manager empties these folders before and after such a recording, whatever is in them
         if (r.Recorder == VideoRecorder.Game && Filled(at) is { Count: > 0 } raw) yield return $"There are files in {string.Join(" and ", raw)}. CS Demo Manager deletes everything there when CS2 itself records. Move them to another place, or record with HLAE";
     }
@@ -97,18 +99,20 @@ public static class DemoVideo
         using TestMark? mark = TestMark.Take(5); if (mark == null) throw new InvalidOperationException("A test still runs or is being ended");
         if (Repair(at) is string earlier) { if (File.Exists(at.RecordingState)) throw new InvalidOperationException(earlier); report.Say(earlier); }
         List<string> problems = Problems(at, r).ToList(); if (problems.Count > 0) throw new InvalidOperationException(string.Join("\n", problems));
-        var game = new VideoSettings(at); var recording = new RecordingSettings(at); bool filmStays = false; string temp = Path.Combine(Path.GetTempPath(), "cs2bench_video_" + Guid.NewGuid().ToString("N")), work = "";
+        var game = new VideoSettings(at); var recording = new RecordingSettings(at); var own = new RecordingSettings(at, true); bool filmStays = false; string temp = Path.Combine(Path.GetTempPath(), "cs2bench_video_" + Guid.NewGuid().ToString("N")), work = "";
         void PutBack()
         {
             report.Safely($"putting back your CS2 video settings (copy: {at.VideoBackup})", () => { game.Restore(); });
             report.Safely($"putting back the settings of CS Demo Manager's CS2 (copy: {at.RecordingBackup})", recording.Restore);
+            report.Safely($"putting back your own CS2 settings (copy: {at.OwnBackup})", own.Restore);
         }
-        Directory.CreateDirectory(r.Folder); Directory.CreateDirectory(temp);
+        Directory.CreateDirectory(r.Folder); Directory.CreateDirectory(temp); const uint Stays = 0x80000000, Awake = 1;
         try
         {
+            Native.SetThreadExecutionState(Stays | Awake); // nobody touches the PC meanwhile, and putting a long video together takes longer than Windows waits before it sleeps
             report.Say("Adding the demo to CS Demo Manager ..."); new DemoManager(at).AddDemo(r.DemoFile, stop); CheckQueue(at, temp, stop);
             Json.Map? manager = ManagerSettings(at); string settings = SettingsFolder(at, r, manager);
-            game.Keep(); recording.Keep(settings); r = r with { OwnSettings = UseOwnSettings(at, r, settings, report), FileSettings = VideoRequest.FileSettingsOf(manager) };
+            game.Keep(); recording.Keep(settings); if (at.VideoSettings() is string mine) own.Keep(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(mine)!, "..", ".."))); r = r with { OwnSettings = UseOwnSettings(at, r, settings, report), FileSettings = VideoRequest.FileSettingsOf(manager) };
             work = WorkFolder(r); var state = new Json.Map { ["Work"] = work, ["Folder"] = r.Folder, ["Name"] = r.Name, ["Parts"] = r.Parts.Count, ["Pictures"] = r.Recorder == VideoRecorder.Game }; SafeFile.WriteNew(at.RecordingState, Encoding.UTF8.GetBytes(state.ToText()));
             Directory.CreateDirectory(work); string config = Path.Combine(temp, "video.json"); File.WriteAllText(config, r.ToConfig(work), new UTF8Encoding(false));
             Run(at, r, config, temp, work, state, stop, report, PutBack);
@@ -119,7 +123,7 @@ public static class DemoVideo
         }
         finally
         {
-            PutBack(); // if it was not done when CS2 closed
+            Native.SetThreadExecutionState(Stays); PutBack(); // if it was not done when CS2 closed
             if (work.Length > 0 && !filmStays) report.Safely($"deleting the unfinished files in {work}", () => { Delete(work, 10); SafeFile.Delete(at.RecordingState); });
             try { Delete(temp, 1); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // only temporary files stay
         }
@@ -205,11 +209,18 @@ public static class DemoVideo
         if (m?.Text("Work") is not { Length: > 0 } work || m.Text("Folder") is not { Length: > 0 } folder || m.Text("Name") is not { Length: > 0 } name) { SafeFile.Delete(at.RecordingState); return "An earlier recording was interrupted. What is left of it could not be found"; }
         DateTime last = File.GetLastWriteTimeUtc(at.RecordingState).AddMinutes(1); // it was touched each second as long as the recording ran
         if (Programs.IsRunning("cs2") || IsRunning(m)) return "An earlier recording is not over yet. Wait until CS2 is closed and the video is made, then open this window again";
-        var said = new List<string>();
+        var said = new List<string>(); if (!Directory.Exists(work) && !Directory.Exists(Path.GetPathRoot(work))) said.Add($"Its files are in {work}, and this drive is not there now");
         if (Directory.Exists(work))
         {
             string? film = Film(work, name); if (film != null && m.Number("Parts") > 1 && Path.GetFileNameWithoutExtension(film) != name) film = null; // the parts are not joined yet
-            said.Add(film == null ? "Its unfinished files were deleted" : $"Its video is now here: {Take(film, folder, name, at.Times.FilmHeld)}. Look whether it is complete"); Delete(work, 2);
+            if (film == null) said.Add("Its unfinished files were deleted");
+            else
+            {
+                string now, why = ""; try { now = Take(film, folder, name, at.Times.FilmHeld); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { now = Take(film, UsualFolder, name, 1); why = $", because it could not be moved to {folder}"; } // a drive that was taken out must not keep the next video from being made
+                said.Add($"Its video is now here: {now}{why}. Look whether it is complete");
+            }
+            Delete(work, 2);
         }
         // these folders were empty when the recording began. What is newer than the recording was made by the user
         if (m.Flag("Pictures") == true) foreach (string raw in Filled(at))
@@ -258,27 +269,27 @@ public static class DemoVideo
             while (!p.WaitForExit(0))
             {
                 stop.Wait(400); foreach (string line in lines.New()) { Tell(line); quiet.Restart(); }
-                if (look.Elapsed.TotalSeconds < 1) continue; look.Restart(); Touch(at.RecordingState); long now = Written(work, raw); if (now != before) { before = now; quiet.Restart(); }
+                if (look.Elapsed.TotalSeconds < 1) continue; bool slept = look.Elapsed.TotalSeconds > 30; look.Restart(); if (slept) quiet.Restart(); /* the time that the PC was asleep does not count */ Touch(at.RecordingState); long now = Written(work, raw); if (now != before) { before = now; quiet.Restart(); }
                 bool loads = lines.Last.StartsWith("Installing", StringComparison.OrdinalIgnoreCase); /* nothing is said during a download */ if (loads && quiet.Elapsed.TotalSeconds > 6 * at.Times.VideoStuck) throw new InvalidOperationException($"CS Demo Manager could not download a tool within {Numbers.Show(6 * at.Times.VideoStuck / 60, "0.#")} minutes. Look whether the internet works, or install the tool in the settings of CS Demo Manager");
-                if (!loads && quiet.Elapsed.TotalSeconds > at.Times.VideoStuck) throw new VideoFailedException($"Nothing happened for {Numbers.Show(at.Times.VideoStuck / 60, "0.#")} minutes, so CS2 was closed. After an update of CS2, CS Demo Manager often needs an update too. {OtherWay(r)}");
+                if (!loads && quiet.Elapsed.TotalSeconds > at.Times.VideoStuck) throw new VideoFailedException($"Nothing happened for {Numbers.Show(at.Times.VideoStuck / 60, "0.#")} minutes, so CS2 was closed. {(r.Recorder == VideoRecorder.Game ? "After an update of CS2, CS Demo Manager often needs one too. " : "")}{OtherWay(r)}");
             }
             ended = true; foreach (string line in lines.New()) Tell(line);
             if ((lines.Failure ?? (p.ExitCode != 0 ? lines.Last : null)) is string why)
             {
-                failed = true;                 string said = $"CS Demo Manager says: {(why.Length > 0 ? why.TrimEnd('.') : "it did not say why")}";
+                failed = true; string said = $"CS Demo Manager says: {(why.Length > 0 ? why.TrimEnd('.') : "it did not say why")}";
                 throw why.IndexOf("Steam", StringComparison.OrdinalIgnoreCase) >= 0 ? new InvalidOperationException(said) : new VideoFailedException($"{said}. {OtherWay(r)}"); // without Steam, no recorder works
             }
         }
         finally
         {
             if (!ended || failed && !closed) report.Safely("stopping the recording", () => Abort(p, closed)); // after an error of HLAE, CS Demo Manager leaves CS2 open
-            report.Safely("removing the plugin of CS Demo Manager from CS2", () => { var manager = new DemoManager(at); for (int i = 0; i < 15 && !ended && manager.PluginIsInstalled(); i++) Thread.Sleep(1000); if (!manager.RemovePlugin()) throw new InvalidOperationException(PluginStays); });
+            report.Safely("removing the plugin of CS Demo Manager from CS2", () => { var manager = new DemoManager(at); for (int i = 0; i < 15 && !ended && manager.PluginIsInstalled(); i++) Thread.Sleep(1000); if (!manager.RemovePlugin(at.Times.PluginHeld)) throw new InvalidOperationException(PluginStays); });
             // CS Demo Manager deletes these itself, a few seconds after a stop. They can be huge, so nobody should have to find them by chance
             if (r.Recorder == VideoRecorder.Game) { for (int i = 0; i < 75 && !ended && Filled(at).Count > 0; i++) Thread.Sleep(200); foreach (string left in Filled(at)) report.Problem($"The single pictures of the video are still in {left}. You can delete this folder"); }
         }
     }
 
-    static string OtherWay(VideoRequest r) => $"You can also try to record with {(r.Recorder == VideoRecorder.Hlae ? "CS2 itself" : "HLAE")}";
+    static string OtherWay(VideoRequest r) => r.Recorder == VideoRecorder.Hlae ? "After an update of CS2, HLAE often needs one too. CS Demo Manager updates it on the video page of a match. You can also try to record with CS2 itself" : "You can also try to record with HLAE";
 
     /// <summary>A number that changes as long as something is written.</summary>
     static long Written(string work, string[] raw)

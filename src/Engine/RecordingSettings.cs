@@ -10,19 +10,30 @@ namespace Cs2Benchmark.Engine;
 
 /// <summary>
 /// The settings that CS2 uses when CS Demo Manager starts it. They are in a folder of their own, which may not exist yet, and CS2 saves all of them when it closes: the
-/// graphics, the keys, the crosshair and the commands of a video. So the whole folder is copied before a recording and put back after it.
+/// graphics, the keys, the crosshair and the commands of a video. So the whole folder is copied before a recording and put back after it. The settings of the user
+/// themselves are copied too, because CS2 may also write to the ones that Steam keeps in its cloud. Nothing is deleted there, and only what was changed is written.
 /// </summary>
 sealed class RecordingSettings
 {
-    readonly Installation at; public RecordingSettings(Installation at) => this.at = at;
-    string Backup => at.RecordingBackup;
+    readonly Installation at; readonly bool own;
+    /// <param name="own">The settings of the user, not those of CS Demo Manager's CS2.</param>
+    public RecordingSettings(Installation at, bool own = false) { this.at = at; this.own = own; }
+    string Backup => own ? at.OwnBackup : at.RecordingBackup;
+    string Name => own ? "your own CS2 settings" : "the settings of CS Demo Manager's CS2";
+    string Start => own ? "Your own CS2 settings" : "The settings of CS Demo Manager's CS2";
+    static readonly string[] OwnParts = { Path.Combine("local", "cfg"), "remote" };
     string About => Path.Combine(Backup, "about.json");
 
-    static SortedDictionary<string, byte[]>? Files(string folder)
+    SortedDictionary<string, byte[]>? Files(string folder)
     {
         if (!Directory.Exists(folder)) return null; var all = new SortedDictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (string f in Directory.GetFiles(folder, "*", SearchOption.AllDirectories)) all[f.Substring(folder.Length).TrimStart('\\', '/')] = File.ReadAllBytes(f); return all;
+        foreach (string part in own ? OwnParts.Select(p => Path.Combine(folder, p)).Where(Directory.Exists) : new[] { folder })
+            foreach (string f in Directory.GetFiles(part, "*", SearchOption.AllDirectories)) all[f.Substring(folder.Length).TrimStart('\\', '/')] = File.ReadAllBytes(f);
+        return all;
     }
+
+    /// <summary>What was there before and is different or gone now.</summary>
+    static List<KeyValuePair<string, byte[]>> Changed(SortedDictionary<string, byte[]>? before, SortedDictionary<string, byte[]>? now) => before == null ? new() : before.Where(f => now == null || !now.TryGetValue(f.Key, out byte[]? is1) || !is1.SequenceEqual(f.Value)).ToList();
 
     static string Print(SortedDictionary<string, byte[]>? files)
     {
@@ -32,7 +43,7 @@ sealed class RecordingSettings
 
     static void Save(SortedDictionary<string, byte[]> files, string folder) { Directory.CreateDirectory(folder); foreach (var f in files) SafeFile.WriteNew(Path.Combine(folder, f.Key), f.Value); }
 
-    public string Pending => $"The settings of CS Demo Manager's CS2 from an earlier recording still have to be put back. Close this window and open it again. If that does not help, the copy is in {Backup}";
+    public string Pending => $"{Start} from an earlier recording still have to be put back. Close this window and open it again. If that does not help, the copy is in {Backup}";
     public bool IsPending => Directory.Exists(Backup);
 
     /// <summary>Copies the folder. A copy that an interrupted recording left behind is never replaced.</summary>
@@ -59,8 +70,8 @@ sealed class RecordingSettings
     public void Restore()
     {
         if (!IsPending) return; (string folder, SortedDictionary<string, byte[]>? files) = Read() ?? throw new InvalidDataException("the copy is damaged"); SortedDictionary<string, byte[]>? now = Files(folder);
-        if (now != null) foreach (string added in now.Keys.Where(f => files?.ContainsKey(f) != true)) SafeFile.Delete(Path.Combine(folder, added));
-        if (files != null) foreach (var f in files.Where(f => now == null || !now.TryGetValue(f.Key, out byte[]? is1) || !is1.SequenceEqual(f.Value))) SafeFile.WriteNew(Path.Combine(folder, f.Key), f.Value);
+        if (now != null && !own) foreach (string added in now.Keys.Where(f => files?.ContainsKey(f) != true)) SafeFile.Delete(Path.Combine(folder, added));
+        foreach (var f in Changed(files, now)) SafeFile.WriteNew(Path.Combine(folder, f.Key), f.Value);
         SafeFile.Discard(Backup);
     }
 
@@ -71,12 +82,12 @@ sealed class RecordingSettings
         if (Read() is not (string folder, var files))
         {
             string aside = $"{Backup}-damaged-{time}"; Directory.Move(Backup, aside); // it must not keep new recordings from starting
-            return $"An earlier recording was interrupted, and the copy of the settings of CS Demo Manager's CS2 was damaged by it. What is left of the copy is in {aside}";
+            return $"An earlier recording was interrupted, and the copy of {Name} was damaged by it. What is left of the copy is in {aside}";
         }
-        SortedDictionary<string, byte[]>? now = Files(folder); if (Print(now) == Print(files)) { SafeFile.Discard(Backup); return null; }
-        if (Programs.IsRunning("cs2")) return "An earlier recording was interrupted, and the settings of CS Demo Manager's CS2 still have to be put back. Close CS2, then open this window again";
-        string kept = Path.Combine(at.StateFolder, $"recording-replaced-{time}"); if (now?.Count > 0) Save(now, kept); // the user may have changed them since then
+        SortedDictionary<string, byte[]>? now = Files(folder); if (own ? Changed(files, now).Count == 0 : Print(now) == Print(files)) { SafeFile.Discard(Backup); return null; }
+        if (Programs.IsRunning("cs2")) return $"An earlier recording was interrupted, and {Name} still have to be put back. Close CS2, then open this window again";
+        string kept = Path.Combine(at.StateFolder, $"{(own ? "settings" : "recording")}-replaced-{time}"); if (now?.Count > 0) Save(now, kept); // the user may have changed them since then
         Restore();
-        return "An earlier recording was interrupted. The settings of CS Demo Manager's CS2 from before it were put back." + (now?.Count > 0 ? $" The ones they replaced are in {kept}" : "");
+        return $"An earlier recording was interrupted. {Start} from before it were put back." + (now?.Count > 0 ? $" The ones they replaced are in {kept}" : "");
     }
 }

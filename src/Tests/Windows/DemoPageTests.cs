@@ -82,6 +82,40 @@ public sealed class DemoPageTests : IDisposable
         });
     }
 
+    /// <summary>A driver is changed and the PC starts again between two tests. The second one has to measure the same demo, round and player.</summary>
+    [Fact]
+    public void The_next_demo_test_measures_the_same_as_the_last_one()
+    {
+        string file = Path.Combine(demos, "premier-mirage.dem"); var last = new LastTest { Dust2 = false, Demo = true, File = file, Round = 3, Player = "76561190000000004", PlayerName = "Player 4", OwnResolution = false }; void Set(LastTest t) { AppSettings s = AppSettings.Load(root, out _); s.Testing = t; s.Save(root); }
+        Set(last); WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root); TestPage t = w.Test; DemoPicker p = t.Picker; await Until(() => p.Match != null, "the demo of the last test"); Assert.Equal((true, false, false), (t.Demo.IsChecked == true, t.Dust2.IsChecked == true, t.OwnRes.IsChecked == true));
+            Assert.Equal((3, "76561190000000004"), (p.Measures!.Round, p.Measures.Player)); Assert.StartsWith("Round 3", p.Parts.Text); Assert.True(t.LastUsed.IsVisible); Assert.StartsWith("This is what your last demo test measured", t.LastUsedText.Text); Assert.False(t.UseLast.IsVisible);
+            p.Views.SelectedIndex = 0; Assert.StartsWith("Your last demo test: premier-mirage.dem, round 3, Player 4, the resolution of CS Demo Manager.", t.LastUsedText.Text); Assert.True(t.UseLast.IsVisible); await Task.Delay(200); t.LastUsed.BringIntoView(); await Task.Delay(200); Save((FrameworkElement)w.Content, "1-test-demo-another"); Click(t.UseLast); Assert.Equal((3, "76561190000000004", false), (p.Measures!.Round, p.Measures.Player, t.UseLast.IsVisible));
+            p.File = Path.Combine(demos, "mm-nuke.dem"); await Until(() => p.Match?.Map == "de_nuke", "another demo"); Assert.True(t.UseLast.IsVisible); Click(t.UseLast); await Until(() => p.Match?.Map == "de_mirage", "the demo of the last test"); Assert.Equal((3, false), (p.Measures!.Round, t.UseLast.IsVisible)); w.Close();
+        });
+        // the hardest round of the user was measured, so it shows as that
+        Set(last with { Round = 9, Player = "76561190000000001" }); WindowHost.Run(async () => { MainWindow w = WindowHost.Open(root); DemoPicker p = w.Test.Picker; await Until(() => p.Match != null, "the demo"); Assert.Equal(("Hardest round", "Player 1 (you)", 9), (p.Parts.Text, p.Views.Text, p.Measures!.Round)); Assert.False(w.Test.UseLast.IsVisible); w.Close(); });
+        Set(last with { File = Path.Combine(demos, "deleted.dem") }); WindowHost.Run(async () => { MainWindow w = WindowHost.Open(root); w.Test.Picker.File = file; await Until(() => w.Test.Picker.Match != null, "the demo"); Assert.EndsWith("This file is not there any more.", w.Test.LastUsedText.Text); Assert.False(w.Test.UseLast.IsVisible); w.Close(); });
+    }
+
+    /// <summary>With such a name of the Windows user, CS2 cannot play a demo from the desktop or the downloads.</summary>
+    [Fact]
+    public void A_demo_that_CS2_cannot_play_is_never_suggested()
+    {
+        string folder = Path.Combine(demos, "J\u00fcrgen"), file = Path.Combine(folder, "heavy.dem"); Directory.CreateDirectory(folder); File.WriteAllText(file, "heavy"); File.Copy(Path.Combine(demos, "premier-mirage.json"), Path.Combine(folder, "heavy.json")); foreach (string f in Directory.GetFiles(demos, "*.dem")) File.Delete(f);
+        File.WriteAllText(pc.At.DemoManagerSettings, new Json.Map { ["folders"] = new Json.List { new Json.Map { ["path"] = folder, ["includeSubFolders"] = false } } }.ToText());
+        WindowHost.Run(async () =>
+        {
+            var model = new AppModel(root, new DemoLibrary(pc.At), new Leetify("http://127.0.0.1:9")); MainWindow w = WindowHost.Open(root); DemosDialog Open() { var d = new DemosDialog(w, model, false) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false }; d.Show(); return d; }
+            DemosDialog d = Open(); await Task.Delay(100); await d.Reading; await Task.Delay(200); DemosDialog.DemoLine l = d.Lines.Single(l => l.Name == "heavy.dem"); Assert.Equal(("Move this demo first", true), (l.AtOnce, l.Match == null)); Assert.Contains(@"Move the demo, for example to C:\Demos.", l.Problem); d.Demos.SelectedItem = l; Assert.Equal((false, true), (d.Use.IsEnabled, d.ShowFile.IsVisible)); Save((FrameworkElement)d.Content, "8-demos-misplaced"); d.Close();
+            w.NavRecord.IsChecked = true; await Task.Delay(200); RecordPage r = Page(w); r.Picker.File = file; await Until(() => r.Picker.State == DemoState.WrongPlace, "the check of the folder"); Assert.Equal(("Move this demo first", "Show in folder", "Move this demo to another folder first.", false), (r.EmptyTitle.Text, r.EmptyHelp.Content, r.Estimate.Text, r.Start.IsEnabled));
+            // no demo at all
+            File.Delete(file); d = Open(); await Task.Delay(100); await d.Reading; await Task.Delay(200); if (d.Lines.Count == 0) { Assert.Equal((true, "Look again", false), (d.Use.IsEnabled, d.Use.Content, d.Demos.IsVisible)); Save((FrameworkElement)d.Content, "8-demos-none"); File.WriteAllText(Path.Combine(pc.At.Csgo, "found.dem"), "x"); Click(d.Use); await d.Reading; Assert.Equal((1, true, "Use this demo"), (d.Lines.Count, d.Demos.IsVisible, d.Use.Content)); } // a PC with demos on its desktop has some
+            d.Close(); w.Close();
+        });
+    }
+
     /// <summary>Nobody reads demos before CS Demo Manager is there. It can be installed while the window is open, and a demo can be replaced.</summary>
     [Fact]
     public void What_changed_meanwhile_is_seen_when_the_user_comes_back()
@@ -131,7 +165,7 @@ public sealed class DemoPageTests : IDisposable
             var d = new DemosDialog(w, model, false) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false }; d.Show(); await Until(() => d.Lines.Count(l => l.Match != null) == 1, "the first demo");
             Sort(d.Demos, "Date"); Sort(d.Rounds, "Score"); DemosDialog.DemoLine first = (DemosDialog.DemoLine)d.Demos.SelectedItem; Press(Row(d.Demos, first)); // it was chosen already, so no selection changes
             var head = Below<DataGridColumnHeader>(d.Demos).First(h => h.Content is "Demo"); DoubleClick(head); Assert.True(d.IsVisible); // sorting twice is no choice
-            object[] order = d.Rounds.Items.Cast<object>().ToArray(); await d.Reading; await Task.Delay(100); Assert.Same(first, d.Demos.SelectedItem); Assert.NotEqual(first.Name, d.Lines.OrderByDescending(l => l.Peak).First().Name);
+            object[] order = d.Rounds.Items.Cast<object>().ToArray(), rows = d.Demos.Items.Cast<object>().ToArray(); await Until(() => d.Lines.Count(l => l.Match != null) > 2, "more demos"); Assert.Equal(rows, d.Demos.Items.Cast<object>()); /* no row moves under the mouse */ await d.Reading; await Task.Delay(100); Assert.Same(first, d.Demos.SelectedItem); Assert.NotEqual(first.Name, d.Lines.OrderByDescending(l => l.Peak).First().Name);
             Assert.Equal("Date", Sorted(d.Demos)); Assert.Equal("Score", Sorted(d.Rounds)); Assert.Equal(order, d.Rounds.Items.Cast<object>()); Assert.Throws<InvalidOperationException>(() => DoubleClick(Row(d.Demos, first))); // only a real dialog can be answered
             d.Close(); w.Close();
         });
@@ -186,9 +220,10 @@ public sealed class DemoPageTests : IDisposable
             w.NavTest.IsChecked = true; Click(w.Test.Start); await Task.Delay(100); Assert.Contains("video is being recorded", w.Test.Problem.Text); w.NavRecord.IsChecked = true;
             await Until(() => r.Bar.Value > 0, "the second part"); Assert.Equal("Making the video file", r.Status.Text); Assert.StartsWith("Step 2 of 2", r.Hint.Text); Assert.Contains("do not start CS2", r.Estimate.Text); Assert.False(r.Bar.IsIndeterminate); Save((FrameworkElement)w.Content, "6-record-converting"); await r.Recording; await Task.Delay(100); Save((FrameworkElement)w.Content, "6-record-done"); Assert.Equal("Your video is ready", r.Status.Text); Assert.StartsWith(Path.GetFileName((string)r.Hint.ToolTip) + ", ", r.Hint.Text); Assert.EndsWith("in " + pc.Folder["videos"], r.Hint.Text); Assert.True(File.Exists((string)r.Hint.ToolTip)); Assert.Equal(pc.Folder["videos"], Path.GetDirectoryName((string)r.Hint.ToolTip)); Assert.True(r.Play.IsVisible); Assert.False(w.Model.Recording); Assert.Contains("exec autoexec\\nvolume 1", File.ReadAllText(pc.Folder["video.json"])); Assert.Contains("\\ncl_drawhud 0\"", File.ReadAllText(pc.Folder["video.json"]));
             Assert.Equal("cl_drawhud 0", AppSettings.Load(root, out _).Recording?.Text("Commands"));
-            r.Recorder.SelectedIndex = 1; Assert.Equal(("Record your demo", false, true, "Show last video"), (r.Status.Text, r.Play.IsVisible, r.ShowFile.IsVisible, r.ShowFile.Content)); Assert.Contains("GB on the drive of CS2", r.RecorderNote.Text); await Task.Delay(200); r.RecorderNote.BringIntoView(); await Task.Delay(200); Save((FrameworkElement)w.Content, "6-record-options");
+            r.Recorder.SelectedIndex = 1; Assert.Equal(("Record your demo", false, true, "Show last video"), (r.Status.Text, r.Play.IsVisible, r.ShowFile.IsVisible, r.ShowFile.Content)); Assert.Contains("GB on the drive of CS2", r.RecorderNote.Text); Assert.Equal(0, r.LogRow.Height.Value); r.Wide.Text = ""; Assert.Equal((false, "Enter the width and the height of the video."), (r.Start.IsEnabled, r.Estimate.Text)); r.Wide.Text = "1280"; Assert.True(r.Start.IsEnabled); await Task.Delay(200); r.RecorderNote.BringIntoView(); await Task.Delay(200); Save((FrameworkElement)w.Content, "6-record-options");
             pc.Folder.Write("behavior.txt", "no film"); Click(r.Start); await r.Recording; Assert.Equal("The video could not be made", r.Status.Text); Assert.Contains("FFmpeg returned an error. You can also try to record with HLAE.", r.Hint.Text); Assert.False(r.Play.IsVisible); await Task.Delay(100); Save((FrameworkElement)w.Content, "6-record-failed");
-            pc.Folder.Write("behavior.txt", ""); Assert.Equal((true, "Try with HLAE"), (r.Retry.IsVisible, r.Retry.Content)); Click(r.Retry); await r.Recording; Assert.Equal(("Your video is ready", 0, false), (r.Status.Text, r.Recorder.SelectedIndex, r.Retry.IsVisible)); w.Close();
+            pc.Folder.Write("behavior.txt", ""); Assert.Equal((true, "Try with HLAE"), (r.Retry.IsVisible, r.Retry.Content)); Click(r.Retry); await r.Recording; Assert.Equal(("Your video is ready", 0, false), (r.Status.Text, r.Recorder.SelectedIndex, r.Retry.IsVisible)); Assert.True(r.LogRow.Height.Value > 0);
+            pc.Folder.Write("behavior.txt", "closed early"); r.Picker.Parts.SelectedIndex = 0; Click(r.Start); w.NavTest.IsChecked = true; await r.Recording; Assert.Equal("Your video is not complete", r.Status.Text); Assert.StartsWith("Only 0:04 of 0:45 min were recorded. Did CS2 close too early? ", r.Hint.Text); Assert.Contains("Saved: ", w.Test.Log.Text); w.Close();
         });
         Assert.Equal(before, File.Exists(Path.Combine(root, "results.csv")) ? File.ReadAllText(Path.Combine(root, "results.csv")) : ""); // it is no test
     }

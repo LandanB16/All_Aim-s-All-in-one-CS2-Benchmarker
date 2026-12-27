@@ -22,9 +22,9 @@ public sealed record DemoRound
     public int StartTick { get; init; }
     /// <summary>
     /// CS2 is told at the start whom to show. When the playback begins before the round, this player can still be dead from the one before, and CS2 shows somebody else.
-    /// So at this tick it has to be told again. 0 when it is not needed.
+    /// So at these ticks it has to be told again: when the measuring begins, and shortly before the players can move. Empty when it is not needed.
     /// </summary>
-    public int ViewTick { get; init; }
+    public IReadOnlyList<int> ViewTicks { get; init; } = Array.Empty<int>();
     public string Player { get; init; } = "";
     public string PlayerName { get; init; } = "";
     public bool Own { get; init; }
@@ -85,7 +85,7 @@ public sealed record DemoRound
         double at = Math.Max(best.Window(rate, seconds, tail), 1 + warmUp * rate); /* the playback cannot begin before the demo */ if (match.LastTick > 0) at = Math.Min(at, match.LastTick - (seconds + tail) * rate - 2); /* the command to quit has to come before the demo is over */ double begin = Math.Max(1, at - warmUp * rate), again = from - ViewLead * rate;
         return new DemoRound
         {
-            ViewTick = again > begin ? (int)Math.Round(again) : 0, Round = best.Round.Number, FullBuy = best.Round.EconomyT == "full" && best.Round.EconomyCt == "full", Live = Math.Round((end - from) / rate, 1), Utility = best,
+            ViewTicks = again > begin ? new[] { at, again }.Where(t => t <= again).Select(t => (int)Math.Round(t)).Distinct().ToArray() : Array.Empty<int>(), Round = best.Round.Number, FullBuy = best.Round.EconomyT == "full" && best.Round.EconomyCt == "full", Live = Math.Round((end - from) / rate, 1), Utility = best,
             Alive = Math.Round(Math.Max(0, (Math.Min(Until(who), at + seconds * rate) - at) / rate), 1), Over = Math.Round(Math.Max(0, at + seconds * rate - end) / rate, 1), Dies = Until(who) < at + seconds * rate,
             Into = Math.Round((at - from) / rate, 1), StartTick = (int)Math.Round(begin), Player = who, PlayerName = match.NameOf(who), Own = known && own, Chosen = known, Missing = missing
         };

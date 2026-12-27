@@ -4,11 +4,11 @@
 
     <!-- what to run -->
     <Border Style="{StaticResource Card}">
-      <DockPanel>
-        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="20,14,20,20">
+      <DockPanel KeyboardNavigation.TabNavigation="Local">
+        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="20,14,20,20" KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Local">
           <StackPanel>
             <TextBlock x:Name="Problem" Foreground="{StaticResource Alert}" TextWrapping="Wrap" Margin="0,0,0,10" FontSize="13" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
-            <TextBlock x:Name="Estimate" Style="{StaticResource Note}" Margin="0,0,0,12"/>
+            <TextBlock x:Name="Estimate" Style="{StaticResource Note}" Margin="0,0,0,12" AutomationProperties.LiveSetting="Polite"/>
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <Button x:Name="Start" Style="{StaticResource Primary}" Content="Start" Height="44" FontSize="15"/>
@@ -17,7 +17,7 @@
             <Button x:Name="Apps" Margin="0,10,0,0" ToolTip="Shows what is running. You choose what to close."/>
           </StackPanel>
         </Border>
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Local">
           <StackPanel x:Name="Options" Margin="20,4,20,18">
             <TextBlock Text="Tests" Style="{StaticResource Head}"/>
             <CheckBox x:Name="Dust2" Content="Dust2 benchmark map" IsChecked="True"/>
@@ -50,6 +50,10 @@
 
             <StackPanel x:Name="DemoOptions">
               <pages:DemoPicker x:Name="Picker"/>
+              <StackPanel x:Name="LastUsed" Visibility="Collapsed">
+                <TextBlock x:Name="LastUsedText" Style="{StaticResource Note}" Margin="0,8,0,0"/>
+                <Button x:Name="UseLast" Content="Use it again" Height="32" Margin="0,8,0,0" HorizontalAlignment="Left"/>
+              </StackPanel>
               <CheckBox x:Name="OwnRes" Content="Play at my own CS2 resolution" IsChecked="True" Margin="0,10,0,0"/>
               <TextBlock Style="{StaticResource Note}" Margin="29,2,0,0" Text="Off: the resolution set in CS Demo Manager."/>
             </StackPanel>

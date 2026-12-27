@@ -13,6 +13,7 @@ static class Native
     [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
 
     // ---------- windows ----------
+    [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint what);
     [DllImport("user32.dll")] public static extern bool EnumWindows(WindowCallback callback, IntPtr parameter);
     [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, WindowCallback callback, IntPtr parameter);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
