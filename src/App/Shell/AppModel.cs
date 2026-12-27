@@ -7,6 +7,15 @@ using Cs2Benchmark.Core;
 
 namespace Cs2Benchmark.App.Shell;
 
+static class Errors
+{
+    /// <summary>
+    /// Whether this is what a file can cause: it is gone, open somewhere else or damaged. Such an error is shown and the rest goes on. Every other one is a
+    /// mistake in this program and must not be hidden.
+    /// </summary>
+    public static bool OfFile(Exception e) => e is IOException or UnauthorizedAccessException or InvalidDataException or FormatException;
+}
+
 /// <summary>What all pages share: where the results are, the settings, the results, and the recordings that were already read.</summary>
 sealed class AppModel
 {
@@ -42,7 +51,7 @@ sealed class AppModel
     void Load(TestKind test)
     {
         try { tables[test] = CsvTable.ReadIfThere(BenchPlan.ResultsFile(Root, test)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (Errors.OfFile(e))
         {
             tables[test] = new CsvTable(); string problem = $"Could not load the results of {test}: {e.Message}";
             if (Said == null) FirstProblem = FirstProblem == null ? problem : FirstProblem + "\n" + problem; else Say(problem);
@@ -55,7 +64,7 @@ sealed class AppModel
     public void SaveSettings()
     {
         try { Settings.Save(Root); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say($"Your settings could not be saved: {e.Message}"); }
+        catch (Exception e) when (Errors.OfFile(e)) { Say($"Your settings could not be saved: {e.Message}"); }
     }
 
     // ---------- recordings ----------

@@ -30,6 +30,7 @@ public class PictureTests
                     graphs.State.NextStutter(1); graphs.State.Point((graphs.State.From + graphs.State.To) / 2 + 0.05); await Task.Delay(500); Save("3-graphs-stutter"); graphs.State.Pick(null); graphs.State.ShowAll(); graphs.State.Point(null);
                 }
             }
+            if (Folder != null) WindowHost.Save(App.Theme.SkyPainter.Eclipse(1024, 330, 1, 4), Path.Combine(pictures, "icon.png"));
             Assert.True(new FileInfo(Path.Combine(pictures, "3-graphs.png")).Length > 50000); w.Test.Say("x"); w.Close();
         });
     }

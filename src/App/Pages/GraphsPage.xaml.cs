@@ -71,7 +71,7 @@ partial class GraphsPage : UserControl
         int turn = ++loading; ShowChips(); var data = new List<(SavedRun Run, RunData Data)>(); var problems = new List<string>(); if (chosen.Count > 0) board.Opacity = 0.55; // the last graphs stay until the new ones are there
         foreach (SavedRun run in chosen.ToList())
             try { data.Add((run, await model.Data(run))); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException) { problems.Add($"{run.Name} could not be read: {e.Message}"); }
+            catch (Exception e) when (Errors.OfFile(e)) { problems.Add($"{run.Name} could not be read: {e.Message}"); }
         if (turn != loading) return; // the user has chosen something else meanwhile
         board.Opacity = 1;
         List<string> unsure = data.Where(d => !d.Data.Certain).Select(d => d.Run.Name).ToList(); if (unsure.Count > 0) problems.Add($"The measured part of {string.Join(" and ", unsure)} could not be found for certain, because these results are from an older version. The graphs show the most likely part.");

@@ -35,6 +35,11 @@ static class WindowHost
     public static void Picture(FrameworkElement part, string file, double scale = 1)
     {
         part.UpdateLayout(); var b = new RenderTargetBitmap((int)(part.ActualWidth * scale), (int)(part.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32); b.Render(part);
-        var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(b)); Directory.CreateDirectory(Path.GetDirectoryName(file)!); using FileStream s = File.Create(file); png.Save(s);
+        Save(b, file);
+    }
+
+    public static void Save(BitmapSource picture, string file)
+    {
+        var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(picture)); Directory.CreateDirectory(Path.GetDirectoryName(file)!); using FileStream s = File.Create(file); png.Save(s);
     }
 }

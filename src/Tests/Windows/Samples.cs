@@ -6,11 +6,21 @@ namespace Cs2Benchmark.Tests.Windows;
 /// <summary>A folder with made-up results of three sets, to look at the window with.</summary>
 static class Samples
 {
-    public static void Make(string root)
+    public static void Make(string root) => Make(root, ("baseline", 1.0, 3, "2026-12-26T18"), ("undervolt -20", 1.045, 3, "2026-12-26T19"), ("driver 591.86", 0.955, 2, "2026-12-26T21"));
+
+    /// <summary>Two sets. They are made once and copied for each test, because writing half a million frames takes a while.</summary>
+    public static void Few(string root)
+    {
+        Make(few.Value.Path, ("baseline", 1.0, 3, "2026-12-26T18"), ("tuned", 1.045, 2, "2026-12-26T19"));
+        foreach (string file in Directory.GetFiles(few.Value.Path, "*", SearchOption.AllDirectories)) { string to = Path.Combine(root, file.Substring(few.Value.Path.Length + 1)); Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.Copy(file, to); }
+    }
+    static readonly Lazy<TempFolder> few = new(() => { var t = new TempFolder(); AppDomain.CurrentDomain.ProcessExit += delegate { t.Dispose(); }; return t; });
+
+    static void Make(string root, params (string, double, int, string)[] sets)
     {
         if (File.Exists(Path.Combine(root, "dust2_results.csv"))) return;
         Directory.CreateDirectory(root); int seed = 40;
-        foreach ((string label, double speed, int runs, string day) in new[] { ("baseline", 1.0, 3, "2026-12-26T18"), ("undervolt -20", 1.045, 3, "2026-12-26T19"), ("driver 591.86", 0.955, 2, "2026-12-26T21") })
+        foreach ((string label, double speed, int runs, string day) in sets)
         {
             string folder = BenchPlan.Folder(root, TestKind.Dust2, label);
             for (int run = 1; run <= runs; run++)

@@ -50,7 +50,7 @@ partial class ComparePage : UserControl
     void FillLists()
     {
         if (Look.SelectedItem == null || Which.SelectedIndex < 0) return;
-        List<string> names; try { names = Names(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { names = new(); model.Say($"The folders with the tests could not be read: {e.Message}"); }
+        List<string> names; try { names = Names(); } catch (Exception e) when (Errors.OfFile(e)) { names = new(); model.Say($"The folders with the tests could not be read: {e.Message}"); }
         string? a = Before.SelectedItem as string, b = After.SelectedItem as string; string what = $"{test} {File}"; filling = true;
         try
         {
@@ -83,12 +83,12 @@ partial class ComparePage : UserControl
         OpenGraphs.IsEnabled = new[] { a, b }.Any(l => SetOf(l)?.Runs.Any(r => r.HasRecording) == true);
         CsvTable table = model.Table(test); string? x = a != null ? Folder(a) : null, y = b != null ? Folder(b) : null; bool one = a == null || b == null || a == b;
         try { o = one ? await Task.Run(() => Alone(view, x)) : Scores ? OfScores(table, a!, b!, view) : await Task.Run(() => OfFiles(view, x!, y!)); } // reading a sensor log takes a moment
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or InvalidOperationException) { o = new(new(), new(), $"These sets could not be compared: {e.Message}"); }
+        catch (Exception e) when (Errors.OfFile(e)) { o = new(new(), new(), $"These sets could not be compared: {e.Message}"); }
         if (turn != reading) return;
         rows = o.Rows; Note.Text = o.Note; ShowAdvice(o.Advice); SearchBox.Visibility = Sensors ? Visibility.Visible : Visibility.Collapsed; Table.Columns[6].Visibility = Judged ? Visibility.Visible : Visibility.Collapsed; Table.Columns[7].Visibility = Sensors ? Visibility.Visible : Visibility.Collapsed; Content2.Visibility = one ? Visibility.Collapsed : Visibility.Visible; ShowRows();
     }
 
-    static string Report(string folder) => Directory.GetFiles(folder, "*latencymon-report.txt").First();
+    static string Report(string folder) => Directory.GetFiles(folder, "*latencymon-report.txt").FirstOrDefault() ?? throw new FileNotFoundException($"There is no LatencyMon report in {folder}");
 
     /// <summary>Reading a sensor log takes a moment, so the results are kept while the window is open.</summary>
     List<CoreSpeed> SpeedOf(string folder)

@@ -39,10 +39,22 @@ jobs:
         env:
           CS2BENCH_PICTURES: ${{ github.workspace }}\pictures
         run: dotnet test src/Tests -c Release --logger "console;verbosity=normal"
+      - name: Start the finished app
+        shell: powershell
+        run: src\Tests\Windows\Smoke.ps1 -Layout src\App\bin\Release\layout -Samples pictures\samples -Pictures pictures
       - name: Pictures of the window
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: pictures
-          path: pictures/*.png
+          path: |
+            pictures/*.png
+            pictures/*.txt
           retention-days: 14
+      - name: The finished app
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CS2 Benchmark
+          path: src/App/bin/Release/layout
+          retention-days: 30

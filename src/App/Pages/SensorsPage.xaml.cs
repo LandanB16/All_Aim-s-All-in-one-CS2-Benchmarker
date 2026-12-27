@@ -29,7 +29,7 @@ partial class SensorsPage : UserControl
     void Fill()
     {
         List<string> names; try { names = Directory.GetDirectories(model.Root).Select(d => (Name: Path.GetFileName(d), File: Path.Combine(d, "hwinfo-summary.csv"))).Where(d => File.Exists(d.File)).OrderByDescending(d => File.GetLastWriteTimeUtc(d.File)).Select(d => d.Name).ToList(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { names = new(); model.Say($"The folders with the tests could not be read: {e.Message}"); }
+        catch (Exception e) when (Errors.OfFile(e)) { names = new(); model.Say($"The folders with the tests could not be read: {e.Message}"); }
         filling = true; Tests.ItemsSource = names; if (names.Count > 0) Tests.SelectedIndex = 0; filling = false; Empty.Visibility = names.Count == 0 ? Visibility.Visible : Visibility.Collapsed; Tests.IsEnabled = Search.IsEnabled = names.Count > 0; Read();
     }
 
@@ -38,7 +38,7 @@ partial class SensorsPage : UserControl
         rows = new(); log = null; // empty first, so a damaged file never shows the values of another test
         if (Folder is string folder)
             try { rows = CsvTable.Read(Path.Combine(folder, "hwinfo-summary.csv")).Rows.Where(r => int.TryParse(r["Column"], out _)).Select(r => new Line(r["Device"], r["Sensor"], r["Unit"], r.Number("Min"), r.Number("Average"), r.Number("Max"), int.Parse(r["Column"], Numbers.Invariant))).ToList(); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { model.Say($"The sensors of {Tests.SelectedItem} could not be read: {e.Message}"); }
+            catch (Exception e) when (Errors.OfFile(e)) { model.Say($"The sensors of {Tests.SelectedItem} could not be read: {e.Message}"); }
         Filter();
     }
 
@@ -58,6 +58,6 @@ partial class SensorsPage : UserControl
             if (line.Column >= all.Values.Length) throw new InvalidDataException("The log does not have this value");
             chart.Show(Array.ConvertAll(all.Times, t => (t - all.Times[0]).TotalSeconds), all.Values[line.Column], line.Sensor, line.Unit);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (now != turn) return; chart.Clear(); log = null; PlotTitle.Text = $"The log could not be read: {e.Message}"; }
+        catch (Exception e) when (Errors.OfFile(e)) { if (now != turn) return; chart.Clear(); log = null; PlotTitle.Text = $"The log could not be read: {e.Message}"; }
     }
 }
