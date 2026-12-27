@@ -9,6 +9,12 @@
       </StackPanel>
       <ListBox x:Name="Which" Style="{StaticResource Segments}" HorizontalAlignment="Left" AutomationProperties.Name="Test"><ListBoxItem Content="Dust2"/><ListBoxItem Content="Demo"/></ListBox>
     </DockPanel>
+    <DockPanel x:Name="Tools" DockPanel.Dock="Top" Margin="0,0,0,12">
+      <TextBlock Text="Search" DockPanel.Dock="Left" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+      <TextBox x:Name="Search" DockPanel.Dock="Left" Width="190" MaxLength="60" AutomationProperties.Name="Search in names and notes" ToolTip="Looks in the names and in the notes"/>
+      <TextBlock Text="Note" DockPanel.Dock="Left" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="20,0,10,0"/>
+      <TextBox x:Name="Note" IsEnabled="False" MaxLength="200" AutomationProperties.Name="Note for the chosen set" ToolTip="Choose a run in the table, then write what you changed before this set. It is saved by itself." ToolTipService.ShowOnDisabled="True"/>
+    </DockPanel>
     <Grid>
       <Grid.RowDefinitions><RowDefinition Height="1.25*"/><RowDefinition Height="14"/><RowDefinition/></Grid.RowDefinitions>
       <Border Style="{StaticResource Card}" Padding="1"><DataGrid x:Name="Table" theme:Rounded.Radius="9" SelectionMode="Extended" BorderThickness="0" Background="Transparent" AutomationProperties.Name="All runs"/></Border>

@@ -51,7 +51,7 @@ Start Steam. Close CS2, LatencyMon and HWiNFO64. Then set up the left side of th
 2. **Scored runs.** Three or more, because two runs of the same setup are never exactly equal.
 3. **Name.** Call the first one `baseline`.
 4. **Resolution.** The one you play at.
-5. **Close background apps.** You choose what to close, and the same button brings it all back. Save your work first: with "Hide" ticked, an app whose window cannot be hidden is closed by force.
+5. **Close background apps.** You choose what to close, and the same button brings it all back. The app remembers your choice. "Hide" is off at first. Save your work before you tick it, because an app whose window cannot be hidden is then closed by force.
 6. **Start.**
 
 ### 4. Take your hands off
@@ -122,6 +122,8 @@ CS Demo Manager does the recording. The first time, it downloads the tools HLAE 
 - **Six comparisons.** Overview, Latency, CPU and frame pacing, Core stretching, DPC and cores, and all sensor values.
 - **Clock stretching.** It checks how much of its reported clock each core really reached, corrected for the time the core slept.
 - **It notices what else changed.** Each set also saves how the PC and CS2 were set up: CS2's video settings and `fps_max`, the power plan, Windows, the processor, the memory and more. Compare names every difference. The file `pc.json` stays in the folder of the set, and has no name of you or your PC in it.
+- **A warm-up run when you want one.** Tick it on the Test page, and Dust2 plays once before anything counts.
+- **Notes and a search.** On the Results page, write what you changed before a set, and find it again later.
 - **It names a run that stands out.** One disturbed run can decide a comparison, so Results and Compare point at it.
 - **Extra runs that never count.** Latency and sensors cost FPS to measure, so they get runs of their own after the scored ones.
 - **It stays out of the way.** While a test runs, its window is hidden and draws nothing.

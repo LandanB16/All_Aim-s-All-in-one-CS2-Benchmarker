@@ -206,6 +206,23 @@ public class GraphPageTests
     });
 
     [Fact]
+    public void Results_can_be_searched_and_have_notes() => OnPage(null, async (w, g, root) =>
+    {
+        w.NavResults.IsChecked = true; var p = (ResultsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; p.Which.SelectedIndex = 0; await Task.Delay(300); List<string> Shown() => p.Table.Items.OfType<ResultsPage.Line>().Select(l => l.Label).Distinct().OrderBy(l => l).ToList();
+        Assert.False(p.Note.IsEnabled); Assert.Equal(new[] { "baseline", "tuned" }, Shown()); p.Table.SelectedItem = p.Table.Items.OfType<ResultsPage.Line>().First(l => l.Label == "tuned"); Assert.True(p.Note.IsEnabled); p.Note.Text = "new BIOS";
+        p.Table.SelectedItem = p.Table.Items.OfType<ResultsPage.Line>().First(l => l.Label == "baseline"); Assert.Equal("", p.Note.Text); Assert.Equal("new BIOS", SetNote.Read(root, TestKind.Dust2, "tuned")); // changing the choice saves it
+        p.Search.Text = "bios"; Assert.Equal(new[] { "tuned" }, Shown()); p.Search.Text = "nothing like it"; Assert.Empty(Shown()); Assert.Equal(System.Windows.Visibility.Visible, p.Odd.Visibility); Assert.Null(p.EmptyHost.Child); p.Search.Text = ""; Assert.Equal(2, Shown().Count);
+    });
+
+    [Fact]
+    public void Apps_begin_as_they_were_chosen_the_last_time() => OnPage(null, (w, g, root) =>
+    {
+        Engine.RunningApp[] apps = { new() { Name = "Discord", Title = "Discord", Path = "a" }, new() { Name = "chrome", Title = "Chrome", Path = "b", HasWindow = true } };
+        var first = new App.Dialogs.CloseAppsDialog(w, apps); Assert.Equal("Discord", Assert.Single(first.Chosen).Name); Assert.False(first.HideOthers); first.Close();
+        var again = new App.Dialogs.CloseAppsDialog(w, apps, first.Choice.With(true, new Dictionary<string, bool> { ["Discord"] = false, ["chrome"] = true })); Assert.Equal("chrome", Assert.Single(again.Chosen).Name); Assert.True(again.HideOthers); again.Close(); return Task.CompletedTask;
+    });
+
+    [Fact]
     public void Sensors_begin_with_what_most_people_look_for() => OnPage(root => Directory.Move(BenchPlan.Folder(root, TestKind.Dust2, "tuned"), Path.Combine(root, "gone")), async (w, g, root) =>
     {
         w.NavSensors.IsChecked = true; var p = (SensorsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(300);

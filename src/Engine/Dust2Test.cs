@@ -45,6 +45,11 @@ sealed class Dust2Test : BenchTest
             return true;
         }
 
+        if (request.WarmUp)
+        {
+            report.Unit("Warm-up run (not scored) ...");
+            report.Say($"  {Numbers.Write(WithRetry(() => Once("warmup", false), "warmup.csv").Stats.AvgFps)} FPS average while the PC warms up"); stop.Wait((int)(1000 * at.Times.BetweenRuns));
+        }
         for (int i = 1; i <= request.Runs; i++)
         {
             report.Unit($"Run {i} of {request.Runs} ...");

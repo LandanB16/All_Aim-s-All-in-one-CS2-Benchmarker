@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Shell;
 using Cs2Benchmark.App.Theme;
+using Cs2Benchmark.Core;
 using Cs2Benchmark.Engine;
 
 namespace Cs2Benchmark.App.Dialogs;
@@ -12,13 +13,18 @@ namespace Cs2Benchmark.App.Dialogs;
 /// <summary>Shows what runs in the background. The user chooses what to close.</summary>
 sealed class CloseAppsDialog : Dialog
 {
-    readonly List<(CheckBox Box, RunningApp App)> rows = new(); readonly CheckBox hide; readonly Button ok;
+    readonly List<(CheckBox Box, RunningApp App)> rows = new(); readonly CheckBox hide; readonly Button ok; readonly AppChoice last;
 
     public IReadOnlyList<RunningApp> Chosen => rows.Where(r => r.Box.IsChecked == true).Select(r => r.App).ToList();
     public bool HideOthers => hide.IsChecked == true;
 
-    public CloseAppsDialog(Window owner, IReadOnlyList<RunningApp> apps) : base(owner)
+    /// <summary>What the next time begins with.</summary>
+    public AppChoice Choice => last.With(HideOthers, rows.Select(r => new KeyValuePair<string, bool>(r.App.Name, r.Box.IsChecked == true)));
+
+    /// <param name="last">What was chosen the last time. An app that is new begins ticked when it has no window.</param>
+    public CloseAppsDialog(Window owner, IReadOnlyList<RunningApp> apps, AppChoice? last = null) : base(owner)
     {
+        this.last = last ??= new AppChoice();
         Title = "Close background apps"; Width = 580; Height = 660; MaxHeight = SystemParameters.WorkArea.Height;
         List<RunningApp> close = apps.Where(a => a.Keep == null).OrderBy(a => a.HasWindow).ThenByDescending(a => a.Megabytes).ToList();
 
@@ -27,7 +33,7 @@ sealed class CloseAppsDialog : Dialog
         {
             var line = new DockPanel(); var size = new TextBlock { Text = Size(a.Megabytes), Style = Look.Style("Caption"), VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(size, Dock.Right);
             line.Children.Add(size); line.Children.Add(new TextBlock { Text = a.Title + (a.HasWindow ? "  (open on your screen)" : ""), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 12, 0) });
-            var box = new CheckBox { IsChecked = !a.HasWindow, Content = line, ToolTip = Tip(Describe(a)), HorizontalContentAlignment = HorizontalAlignment.Stretch }; AutomationProperties.SetName(box, a.Title);
+            var box = new CheckBox { IsChecked = last.Apps.TryGetValue(a.Name, out bool ticked) ? ticked : !a.HasWindow, Content = line, ToolTip = Tip(Describe(a)), HorizontalContentAlignment = HorizontalAlignment.Stretch }; AutomationProperties.SetName(box, a.Title);
             rows.Add((box, a)); list.Children.Add(box);
         }
         if (close.Count == 0) list.Children.Add(Text("Nothing runs that could be closed.", "Note", new Thickness(0, 6, 0, 6)));
@@ -37,8 +43,8 @@ sealed class CloseAppsDialog : Dialog
         List<string> kept = apps.Where(a => a.Keep is not null and not AppFinder.PartOfWindows and not AppFinder.Protected).Select(a => $"{a.Title} ({a.Keep})").Distinct().ToList();
         TextBlock stays = Text($"Always stays open: Windows{string.Concat(kept.Select(k => ", " + k))}.", "Note", new Thickness(0, 14, 0, 6));
         stays.ToolTip = Tip("These are never closed. Windows and drivers need theirs, Steam starts CS2, closing an anti-cheat can block you from playing, overclocking and fan tools hold your settings, and a terminal may be working on something.");
-        hide = new CheckBox { IsChecked = true, Margin = new Thickness(0, 6, 0, 4), Content = new TextBlock { Text = "Hide the windows and icons of everything that stays open", TextWrapping = TextWrapping.Wrap } };
-        TextBlock warning = Text("An app whose window cannot be hidden is closed too, by force if needed. Its unsaved work is lost.", "Note", new Thickness(28, 0, 0, 18));
+        hide = new CheckBox { IsChecked = last.Hide, Margin = new Thickness(0, 6, 0, 4), Content = new TextBlock { Text = "Hide the windows and icons of everything that stays open", TextWrapping = TextWrapping.Wrap } };
+        TextBlock warning = Text("Save your work before you turn this on. An app whose window cannot be hidden is closed too, by force if needed.", "Note", new Thickness(28, 0, 0, 18));
         hide.ToolTip = Tip("Minimizes every window you can see and moves the icons beside the clock behind the arrow. Nothing is closed by that.\n\nA window that is still visible afterwards gets a normal request to close. After 4 seconds its app is ended by force. The apps under 'Always stays open' are only minimized.");
 
         Button cancel = Answer("Cancel", false); cancel.IsCancel = true; ok = Answer("", true); ok.MinWidth = 140; ok.Click += delegate { DialogResult = true; };
@@ -51,7 +57,7 @@ sealed class CloseAppsDialog : Dialog
         Content = Framed(all); Update();
     }
 
-    void Update() { int n = Chosen.Count; ok.Content = n > 0 ? $"Close {n} {(n == 1 ? "app" : "apps")}" : "Only hide"; ok.IsEnabled = n > 0 || HideOthers; }
+    void Update() { int n = Chosen.Count; ok.Content = n > 0 ? $"Close {n} {(n == 1 ? "app" : "apps")}" : HideOthers ? "Only hide" : "Close"; ok.IsEnabled = n > 0 || HideOthers; }
 
     static string Size(long megabytes) => megabytes >= 1000 ? $"{Core.Numbers.Show(megabytes / 1000.0, "0.0")} GB" : $"{megabytes} MB";
 

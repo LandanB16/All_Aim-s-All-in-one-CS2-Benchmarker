@@ -33,10 +33,10 @@ partial class TestPage : UserControl
     {
         this.model = model; this.window = window; background = new BackgroundApps(model.Root); InitializeComponent();
         for (int i = 1; i <= BenchPlan.MostRuns; i++) Runs.Items.Add(i);
-        LastTest last = model.Settings.Testing; Runs.SelectedItem = last.Runs; (Wide.Text, High.Text) = ($"{last.Width}", $"{last.Height}"); Label.Text = NewName(); Picker.Connect(model, false); Dust2.IsChecked = last.Dust2 || !last.Demo; Demo.IsChecked = last.Demo; OwnRes.IsChecked = last.OwnResolution;
+        LastTest last = model.Settings.Testing; Runs.SelectedItem = last.Runs; (Wide.Text, High.Text) = ($"{last.Width}", $"{last.Height}"); Label.Text = NewName(); Picker.Connect(model, false); Dust2.IsChecked = last.Dust2 || !last.Demo; Demo.IsChecked = last.Demo; OwnRes.IsChecked = last.OwnResolution; WarmUp.IsChecked = last.WarmUp;
         if (File.Exists(last.File)) Picker.Restore(last); else Picker.File = EngineChecks.NewestDemo(); // the next test measures the same as the last one, so that they can be compared
         Demo.Checked += delegate { Dispatcher.BeginInvoke(new Action(() => DemoOptions.BringIntoView(new Rect(0, 0, 1, 150))), DispatcherPriority.Loaded); }; UseLast.Click += delegate { OwnRes.IsChecked = model.Settings.Testing.OwnResolution; Picker.Restore(model.Settings.Testing); OwnRes.Focus(); }; OwnRes.Click += delegate { ShowLastUsed(); };
-        foreach (CheckBox b in new[] { Dust2, Demo, Details, HwEnd }) { b.Checked += delegate { UpdateOptions(); }; b.Unchecked += delegate { UpdateOptions(); }; }
+        foreach (CheckBox b in new[] { Dust2, Demo, Details, HwEnd, WarmUp }) { b.Checked += delegate { UpdateOptions(); }; b.Unchecked += delegate { UpdateOptions(); }; }
         foreach (RadioButton b in new[] { Full, HwOnly }) b.Checked += delegate { UpdateOptions(); };
         Runs.SelectionChanged += delegate { UpdateOptions(); }; Picker.Changed += delegate { if (Picker.File != asked) ShowProblem(""); UpdateStart(); ShowLastUsed(); };
         Start.Click += async delegate { await StartTests(); }; Stop.Click += delegate { Session?.Stop(); }; Apps.Click += async delegate { await CloseOrBringBack(); };
@@ -54,13 +54,13 @@ partial class TestPage : UserControl
     internal BenchOptions Chosen => new()
     {
         Dust2 = Dust2.IsChecked == true, Demo = Demo.IsChecked == true, HwInfoOnly = HwOnly.IsChecked == true, HwInfoAtEnd = HwEnd.IsChecked == true, Details = Details.IsChecked == true, OwnResolution = OwnRes.IsChecked == true,
-        Label = Label.Text.Trim(), Runs = (int)Runs.SelectedItem, Width = Wide.Text.Trim(), Height = High.Text.Trim(), DemoFile = Picker.File, DemoChoice = Picker.Choice, Tools = model.Settings.Tools, HighPower = model.Settings.HighPower
+        Label = Label.Text.Trim(), Runs = (int)Runs.SelectedItem, Width = Wide.Text.Trim(), Height = High.Text.Trim(), DemoFile = Picker.File, DemoChoice = Picker.Choice, Tools = model.Settings.Tools, HighPower = model.Settings.HighPower, WarmUp = WarmUp.IsChecked == true
     };
 
     void UpdateOptions()
     {
         if (Runs.SelectedItem == null) return;
-        FullOptions.IsEnabled = Full.IsChecked == true; Dust2Options.Visibility = Dust2.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; DemoOptions.Visibility = Demo.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; // only what matters for the chosen tests
+        FullOptions.IsEnabled = Full.IsChecked == true; Dust2Options.Visibility = Dust2.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; WarmUp.IsEnabled = Full.IsChecked == true; DemoOptions.Visibility = Demo.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; // only what matters for the chosen tests
         ShowProblem(""); UpdateStart();
     }
 
@@ -83,7 +83,7 @@ partial class TestPage : UserControl
     /// <param name="measured">The demo test has at least one finished run. One that was stopped before leaves nothing to compare with.</param>
     internal void Remember(BenchOptions o, bool measured)
     {
-        LastTest t = model.Settings.Testing with { Dust2 = o.Dust2, Demo = o.Demo, Runs = o.Runs }; if (o.Dust2 && int.TryParse(o.Width, out int w) && int.TryParse(o.Height, out int h)) t = t with { Width = w, Height = h }; DemoRound? r = Picker.Measures;
+        LastTest t = model.Settings.Testing with { Dust2 = o.Dust2, Demo = o.Demo, Runs = o.Runs, WarmUp = o.WarmUp }; if (o.Dust2 && int.TryParse(o.Width, out int w) && int.TryParse(o.Height, out int h)) t = t with { Width = w, Height = h }; DemoRound? r = Picker.Measures;
         if (o.Demo && measured) t = t with { File = o.DemoFile, Part = o.DemoChoice.Part, Round = r?.Round ?? 0, Player = r?.Player ?? Picker.Player, PlayerName = r?.PlayerName ?? Picker.Match?.NameOf(Picker.Player) ?? "", OwnResolution = o.OwnResolution };
         model.Settings.Testing = t; model.SaveSettings(); ShowLastUsed();
     }
@@ -236,7 +236,7 @@ partial class TestPage : UserControl
         if (background.HasSomethingToBringBack) { await BringBack(); window.Activate(); return; }
         SetBusy(true, "Looking for background apps ..."); List<RunningApp> apps;
         try { apps = await Task.Run(AppFinder.Find); } catch (Exception e) { Say($"The running apps could not be listed: {e.Message}"); return; } finally { SetBusy(false, "Ready"); }
-        var d = new CloseAppsDialog(window, apps); if (d.ShowDialog() != true) return;
+        var d = new CloseAppsDialog(window, apps, model.Settings.Background); if (d.ShowDialog() != true) return; model.Settings.Background = d.Choice; model.SaveSettings();
         IReadOnlyList<RunningApp> chosen = d.Chosen; bool hide = d.HideOthers; SetBusy(true, "Closing background apps ...");
         try
         {

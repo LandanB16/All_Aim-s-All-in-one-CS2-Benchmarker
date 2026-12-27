@@ -49,6 +49,30 @@ public sealed class PlanTests : IDisposable
     }
 
     [Fact]
+    public void A_warm_up_run_is_one_more_start_of_Dust2_only()
+    {
+        using var tmp = new TempFolder(); BenchOptions both = Options with { Dust2 = true, Demo = true, Runs = 3, Details = false, HwInfoAtEnd = true, HwInfoOnly = false };
+        int[] Units(BenchOptions o) => BenchPlan.Make(o, tmp.Path).Select(s => s.Units).ToArray(); Assert.Equal(new[] { 3, 3, 1, 1 }, Units(both)); Assert.Equal(new[] { 4, 3, 1, 1 }, Units(both with { WarmUp = true }));
+        Assert.Equal(new[] { true, false, false, false }, BenchPlan.Make(both with { WarmUp = true }, tmp.Path).Select(s => EngineRequest.Parse(s.Request.ToText()).WarmUp)); Assert.False(AppSettings.Parse("{}").Testing.WarmUp); Assert.True(AppSettings.Parse(new AppSettings { Testing = new LastTest { WarmUp = true } }.ToText()).Testing.WarmUp);
+    }
+
+    [Fact]
+    public void The_apps_that_were_closed_last_are_remembered_and_hiding_is_off_at_first()
+    {
+        Assert.False(AppSettings.Parse("{}").Background.Hide); AppChoice first = new AppChoice().With(true, new Dictionary<string, bool> { ["Discord"] = false, ["chrome"] = true });
+        AppChoice read = AppSettings.Parse(new AppSettings { Background = first }.ToText()).Background; Assert.True(read.Hide); Assert.False(read.Apps["discord"]); Assert.True(read.Apps["Chrome"]);
+        AppChoice next = read.With(false, new Dictionary<string, bool> { ["Discord"] = true }); Assert.True(next.Apps["Discord"]); Assert.True(next.Apps["chrome"]); Assert.False(next.Hide); // chrome does not run today
+    }
+
+    [Fact]
+    public void A_note_belongs_to_a_set_and_can_be_found()
+    {
+        using var tmp = new TempFolder(); Assert.Equal("", SetNote.Read(tmp.Path, TestKind.Dust2, "a b")); SetNote.Write(tmp.Path, TestKind.Dust2, "a b", " new driver\r\n591.86 "); Assert.Equal("new driver  591.86", SetNote.Read(tmp.Path, TestKind.Dust2, "a b")); Assert.Equal("", SetNote.Read(tmp.Path, TestKind.Demo, "a b"));
+        SetNote.Write(tmp.Path, TestKind.Dust2, "a b", new string('x', 500)); Assert.Equal(SetNote.Longest, SetNote.Read(tmp.Path, TestKind.Dust2, "a b").Length); SetNote.Write(tmp.Path, TestKind.Dust2, "a b", "  "); Assert.Empty(System.IO.Directory.GetFiles(BenchPlan.Folder(tmp.Path, TestKind.Dust2, "a b")));
+        Assert.True(SetNote.Fits("", "x", "")); Assert.True(SetNote.Fits("DRIVER base", "baseline", "new driver")); Assert.False(SetNote.Fits("driver bios", "baseline", "new driver"));
+    }
+
+    [Fact]
     public void A_newer_release_is_known()
     {
         Release r = Release.Read("{\"tag_name\":\"v3.0.10\",\"name\":\"x\"}"); Assert.True(r.IsAbove(new Version(3, 0, 2, 0))); Assert.False(r.IsAbove(new Version(3, 0, 10, 0))); Assert.Equal("Version 3.0.10 is there. You have 3.0.2.", r.Compare(new Version(3, 0, 2, 0)));

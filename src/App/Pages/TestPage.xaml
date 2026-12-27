@@ -46,6 +46,7 @@
                 <TextBlock Text="x" Style="{StaticResource Plain}" Margin="9,0" VerticalAlignment="Center"/>
                 <TextBox x:Name="High" Width="76" Text="720" MaxLength="4" AutomationProperties.Name="Height"/>
               </StackPanel>
+              <CheckBox x:Name="WarmUp" Content="Warm-up run first (not scored)" Margin="0,10,0,0" ToolTip="The first run after a break often begins with a colder PC than the others. This plays the map once before anything counts. It takes about 3 more minutes."/>
             </StackPanel>
 
             <StackPanel x:Name="DemoOptions">

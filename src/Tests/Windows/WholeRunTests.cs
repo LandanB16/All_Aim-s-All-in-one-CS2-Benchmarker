@@ -23,6 +23,14 @@ public class WholeRunTests
         Assert.Contains("-applaunch 730 -condebug +map_workshop 3240880604 de_dust2", File.ReadAllText(pc.Folder["launches.txt"])); pc.AssertCleanedUp();
     }
 
+    [Fact]
+    public void A_warm_up_run_of_Dust2_is_played_first_and_never_counts()
+    {
+        using var pc = new StandIns(); EngineRequest request = pc.Request(TestKind.Dust2) with { Runs = 1, WarmUp = true }; Assert.True(pc.Run(request) == EngineExit.Done, pc.Log);
+        Assert.Equal("1", Assert.Single(CsvTable.Read(pc.Result("dust2_results.csv")).Rows)["Run"]); Assert.Equal(new[] { "Warm-up run (not scored) ...", "Run 1 of 1 ..." }, pc.Said.Where(m => m.Kind == MessageKind.Unit).Select(m => m.Text));
+        Assert.Equal(2, File.ReadAllLines(pc.Folder["launches.txt"]).Length); Assert.True(File.Exists(Path.Combine(request.Folder, "warmup.csv"))); Assert.Single(RunCatalog.Load(request.Root, TestKind.Dust2)[0].Runs); pc.AssertCleanedUp();
+    }
+
     static string Told(StandIns pc) => string.Join(" ", File.ReadAllLines(pc.Folder["monitor.txt"]));
 
     [Theory]

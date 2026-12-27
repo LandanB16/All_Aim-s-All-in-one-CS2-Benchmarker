@@ -11,35 +11,36 @@ Every feature has ten small questions of 10 points each: yes 10, partly 5, no 0.
 
 Scored on top of release 3.0.2.
 
-| Feature | Start | Round 1 | Round 2 | Not verified |
-|---|--:|--:|--:|--:|
-| Settings page | 60 | 60 | 60 |  |
-| Background apps | 65 | 65 | 65 | 10 |
-| Core stretching | 65 | 65 | 65 | 10 |
-| Demo test | 65 | 65 | 65 | 10 |
-| Dust2 test | 55 | 65 | 65 | 10 |
-| Sensor run | 65 | 65 | 65 | 20 |
-| Compare | 55 | 70 | 70 |  |
-| Install, update and version | 60 | 60 | 75 |  |
-| Latency run (DPC) | 70 | 70 | 70 |  |
-| Leetify | 70 | 70 | 70 | 10 |
-| Results page | 50 | 70 | 70 |  |
-| Sensors page | 55 | 55 | 70 |  |
-| Session profile (settings that are only on during a test) | 0 | 0 | 70 | 10 |
-| Advice | 65 | 75 | 75 |  |
-| Hands-off guard and stopping | 75 | 75 | 75 | 10 |
-| What else changed | 10 | 75 | 75 | 10 |
-| Demo list and hardest round | 80 | 80 | 80 |  |
-| Look and accessibility | 80 | 80 | 80 |  |
-| Record a video | 80 | 80 | 80 |  |
-| Frame recording and numbers | 85 | 85 | 85 |  |
-| Graphs | 90 | 90 | 90 |  |
-| Putting settings back | 95 | 95 | 95 |  |
-| **Average** | **63** | **69** | **73** | |
+| Feature | Start | Round 1 | Round 2 | Round 3 | Not verified |
+|---|--:|--:|--:|--:|--:|
+| Settings page | 60 | 60 | 60 | 60 |  |
+| Core stretching | 65 | 65 | 65 | 65 | 10 |
+| Demo test | 65 | 65 | 65 | 65 | 10 |
+| Sensor run | 65 | 65 | 65 | 65 | 20 |
+| Compare | 55 | 70 | 70 | 70 |  |
+| Latency run (DPC) | 70 | 70 | 70 | 70 |  |
+| Leetify | 70 | 70 | 70 | 70 | 10 |
+| Sensors page | 55 | 55 | 70 | 70 |  |
+| Session profile (settings that are only on during a test) | 0 | 0 | 70 | 70 | 10 |
+| Advice | 65 | 75 | 75 | 75 |  |
+| Dust2 test | 55 | 65 | 65 | 75 | 10 |
+| Hands-off guard and stopping | 75 | 75 | 75 | 75 | 10 |
+| Install, update and version | 60 | 60 | 75 | 75 |  |
+| What else changed | 10 | 75 | 75 | 75 | 10 |
+| Demo list and hardest round | 80 | 80 | 80 | 80 |  |
+| Look and accessibility | 80 | 80 | 80 | 80 |  |
+| Record a video | 80 | 80 | 80 | 80 |  |
+| Background apps | 65 | 65 | 65 | 85 | 10 |
+| Frame recording and numbers | 85 | 85 | 85 | 85 |  |
+| Graphs | 90 | 90 | 90 | 90 |  |
+| Results page | 50 | 70 | 70 | 90 |  |
+| Putting settings back | 95 | 95 | 95 | 95 |  |
+| **Average** | **63** | **69** | **73** | **76** | |
 
 **Round 1:** the setup of the PC is saved and compared, chance is explained, odd runs are named, results can be copied.
 **Round 2:** a power plan only during tests, the Sensors page begins with the important values, a button that looks for a new version.
-**Next, lowest first:** the Settings page, the Dust2 test (order of two setups, warm-up), unsaved work when apps are hidden, then renaming, removing and notes for sets.
+**Round 3:** hiding apps is off until it is chosen and the choice is remembered, a warm-up run for Dust2, notes and a search on the Results page.
+**Next, lowest first:** the Settings page, core stretching over time, comparing two setups in mixed order, sharing a comparison, then renaming and removing sets.
 
 ## Drivers
 
@@ -49,7 +50,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 - **A changed driver file is out** for the same reason: a change breaks its signature.
 - **Settings of the installed driver are fine** and can be put back. NVIDIA has [an interface for the profile of a game](https://docs.nvidia.com/nvapi/group__drsapi.html). That is the next part of the session profile. It needs a test on the owner's PC first.
 
-## Dust2 test: 65
+## Dust2 test: 75
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -60,7 +61,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is a recording with missing frames named? | yes | 10 | `CheckLost`, whole-run test |
 | Is the length long enough for a steady 0.1% low? | partly | 5 | 110 s; three real runs differ by 1.6% |
 | Can the order of two setups be mixed, so that slow drift of the PC does not look like a change? | no | 0 | Missing. The README shows 6.3% between a morning and an evening set |
-| Is a warm-up run offered, so that run 1 is not colder than the others? | no | 0 | Missing |
+| Is a warm-up run offered, so that run 1 is not colder than the others? | yes | 10 | A switch on the Test page, off at first, tests |
 | Is the user told when one run does not fit to the others? | yes | 10 | `RunCheck` |
 | Does it work on other PCs than the owner's (Intel, AMD graphics)? | not verified | 0 | Not tested |
 
@@ -94,7 +95,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Can the recorder work without another program? | partly | 5 | `cs2-frames` is ready, but off by default |
 | Is smoothness measured beyond single slow frames (change from frame to frame)? | no | 0 | Missing |
 
-## Results page: 70
+## Results page: 90
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -106,8 +107,8 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Can the numbers be taken to a spreadsheet? | yes | 10 | Copy |
 | Is a run that stands out pointed at? | yes | 10 | A line above the averages |
 | Can a set be renamed or removed? | no | 0 | Missing, only by hand in the CSV |
-| Can a note be written to a set (what was changed)? | no | 0 | Missing |
-| Can the history be searched? | no | 0 | Missing |
+| Can a note be written to a set (what was changed)? | yes | 10 | `note.txt` in the folder of the set, tests |
+| Can the history be searched? | yes | 10 | In names and notes, tests |
 
 ## Compare: 70
 
@@ -229,7 +230,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Do both programs agree? | partly | 5 | Same verdict, but 7 of 8 cores differ by over 1 point |
 | Is it right on a CPU with two kinds of cores? | not verified | 0 | Only made-up logs |
 
-## Background apps: 65
+## Background apps: 85
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -237,9 +238,9 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Do anti-cheat, drivers and Steam stay open? | yes | 10 | `AppFinder`, tests |
 | Does everything come back, also after a crash? | yes | 10 | Tests |
 | Is an app with a window never forced to close by its tick? | yes | 10 | `Close` |
-| Is unsaved work safe with the normal settings? | no | 0 | "Hide" is ticked at first, and it can end an app by force after 4 s |
+| Is unsaved work safe with the normal settings? | yes | 10 | "Hide" is off until it is chosen. Without it no app with a window is ended by force |
 | Do apps start again without administrator rights? | yes | 10 | `UserStart` |
-| Is the choice remembered? | no | 0 | Missing, it starts new each time |
+| Is the choice remembered? | yes | 10 | For each app, tests |
 | Does it show what costs the most? | partly | 5 | Only memory, not CPU time |
 | Is the user warned in the dialog? | yes | 10 | Yes |
 | Do Store apps come back on a real PC? | not verified | 0 | Not in the test plan of the owner |
