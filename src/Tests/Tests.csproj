@@ -27,6 +27,7 @@
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <ProjectReference Include="../Engine/Engine.csproj" />
     <ProjectReference Include="../StandIns/StandIns.csproj" />
+    <ProjectReference Include="../App/App.csproj" />
     <Reference Include="System.Windows.Forms" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>

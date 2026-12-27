@@ -42,6 +42,14 @@ public class GraphTests
     }
 
     [Fact]
+    public void A_stutter_is_never_lost_between_pixels()
+    {
+        double[] x = Enumerable.Range(0, 100000).Select(i => i / 1000.0).ToArray(), y = x.Select(_ => 1.0).ToArray(); y[77777] = 50; y[5] = double.NaN;
+        (double[] low, double[] high, double[] mean) = GraphMath.Columns(x, y, 0, 100, 700); Assert.Equal(50, high.Max()); Assert.Equal(1, low.Min()); Assert.Equal(1, mean[0]); Assert.InRange(mean.Max(), 1.3, 1.4); Assert.DoesNotContain(double.NaN, mean);
+        (low, high, _) = GraphMath.Columns(x, y, 10, 10.01, 40); Assert.Equal(11, high.Count(v => v == 1)); Assert.Equal(29, low.Count(double.IsNaN)); Assert.All(GraphMath.Columns(x, y, 5, 5, 10).High, v => Assert.True(double.IsNaN(v))); Assert.Empty(GraphMath.Columns(x, y, 0, 1, 0).Low);
+    }
+
+    [Fact]
     public void The_spread_has_every_frame()
     {
         Curve c = GraphMath.Spread(new[] { 0.1, 0.5, 0.6, 1.2, 99 }, 0.5, 2);
@@ -54,7 +62,7 @@ public class GraphTests
     {
         double[] sorted = Enumerable.Range(0, 10001).Select(i => i / 100.0).ToArray(); Curve c = GraphMath.Percentiles(sorted, 5);
         Assert.Equal(0, c.X[0]); Assert.Equal(4, c.X[^1], 2); Assert.Equal(0, c.Y[0]); Assert.Equal(90, c.Y[1], 1); Assert.Equal(99, c.Y[2], 1); Assert.Equal(99.9, c.Y[3], 1);
-        Assert.Equal(0.99, GraphMath.FromNines(GraphMath.Nines(0.99)), 9); Assert.Equal(new[] { 1.0, 2, 3, 4 }, GraphMath.NinesTicks.Skip(2).Select(t => Math.Round(t.Position, 9))); Assert.Empty(GraphMath.Percentiles(Array.Empty<double>()).X);
+        Assert.Equal(0.99, GraphMath.FromNines(GraphMath.Nines(0.99)), 9); Assert.Equal(new[] { 1.0, 2, 3, 4 }, GraphMath.NinesTicks.Skip(1).Select(t => Math.Round(t.Position, 9))); Assert.Empty(GraphMath.Percentiles(Array.Empty<double>()).X);
     }
 
     [Fact]

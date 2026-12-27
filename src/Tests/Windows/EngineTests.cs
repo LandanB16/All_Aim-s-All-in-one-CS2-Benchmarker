@@ -196,6 +196,20 @@ public sealed class EngineTests : IDisposable
         finally { Programs.KillAll(name); Thread.Sleep(300); }
     }
 
+    [Fact]
+    public void Minimized_windows_come_back()
+    {
+        string app = tmp["SomeApp.exe"]; File.Copy(StandIns.Program, app); tmp.Write("behavior.txt", ""); using Process p = StandIns.Start(app, "", tmp.Path);
+        try
+        {
+            for (int i = 0; i < 50 && WindowTools.MainWindow(p.Id) == IntPtr.Zero; i++) Thread.Sleep(100);
+            IntPtr w = WindowTools.MainWindow(p.Id); WindowTools.Minimize(w); for (int i = 0; i < 30 && !Native.IsIconic(w); i++) Thread.Sleep(100); Assert.True(Native.IsIconic(w));
+            var state = new AppState(); state.Windows.Add(new HiddenWindow(p.Id, (long)w, false)); state.Save(At.AppState); Assert.Equal(new[] { "The minimized windows are back" }, new BackgroundApps(At).BringBack());
+            for (int i = 0; i < 30 && Native.IsIconic(w); i++) Thread.Sleep(100); Assert.False(Native.IsIconic(w));
+        }
+        finally { Programs.Kill(p); p.WaitForExit(3000); Thread.Sleep(200); }
+    }
+
     // ---------- a test that was interrupted ----------
 
     [Fact]
@@ -204,9 +218,17 @@ public sealed class EngineTests : IDisposable
         string file = tmp.Write(@"steam\userdata\1\730\local\cfg\cs2_video.txt", "own"); var v = new VideoSettings(At); Assert.Null(v.Repair());
         v.Keep(); File.WriteAllText(file, "test"); Assert.True(v.Restore()); Assert.Equal("own", File.ReadAllText(file)); Assert.False(Directory.Exists(At.VideoBackup)); v.Keep(); Assert.False(v.Restore());
 
+        File.SetAttributes(file, FileAttributes.ReadOnly); for (int i = 0; i < 3; i++) { v.Keep(); Assert.False(v.Restore()); } Assert.True(File.GetAttributes(file).HasFlag(FileAttributes.ReadOnly)); Assert.Empty(Directory.GetFileSystemEntries(tmp["state"])); // some players do this on purpose
+        v.Keep(); File.SetAttributes(file, FileAttributes.Normal); File.WriteAllText(file, "test"); File.SetAttributes(file, FileAttributes.ReadOnly); Assert.True(v.Restore()); Assert.Equal("own", File.ReadAllText(file)); Assert.True(File.GetAttributes(file).HasFlag(FileAttributes.ReadOnly)); File.SetAttributes(file, FileAttributes.Normal);
+
         v.Keep(); File.WriteAllText(file, "test"); Assert.Throws<InvalidOperationException>(v.Keep); // the power went out; the next test must not take the changed file for the own one
         Assert.Contains("video settings from before it were put back", Assert.Single(EngineChecks.Repair(At, 1), m => m.Contains("video"))); Assert.Equal("own", File.ReadAllText(file)); Assert.Equal("test", File.ReadAllText(Assert.Single(Directory.GetFiles(tmp["state"], "video-replaced-*"))));
         v.Keep(); Assert.DoesNotContain(EngineChecks.Repair(At, 1), m => m.Contains("video")); Assert.False(Directory.Exists(At.VideoBackup)); // it had not changed anything yet
+        foreach (string part in new[] { "cs2_video.txt", "about.json" })
+        {
+            v.Keep(); File.WriteAllBytes(Path.Combine(At.VideoBackup, part), new byte[40]); Assert.Contains("damaged", Assert.Single(EngineChecks.Repair(At, 1), m => m.Contains("video"))); Assert.Equal("own", File.ReadAllText(file)); Assert.False(Directory.Exists(At.VideoBackup)); // a power cut; the next test can start
+            foreach (string aside in Directory.GetDirectories(tmp["state"], "video-backup-damaged-*")) Directory.Delete(aside, true);
+        }
     }
 
     [Fact]
@@ -228,6 +250,6 @@ public sealed class EngineTests : IDisposable
     [Fact]
     public void A_copy_that_was_only_half_deleted_is_not_used()
     {
-        tmp.Write("HWiNFO64.INI", "own"); tmp.Write("state/hwinfo-backup.old/HWiNFO64.INI", "half"); var hw = new HwInfo(At, report); Assert.Null(hw.Repair()); hw.UseLogSettings(); hw.RestoreSettings(); Assert.Equal("own", File.ReadAllText(tmp["HWiNFO64.INI"])); Assert.False(Directory.Exists(At.HwInfoBackup + ".old"));
+        tmp.Write("HWiNFO64.INI", "own"); tmp.Write("state/hwinfo-backup.old/HWiNFO64.INI", "half"); var hw = new HwInfo(At, report); Assert.Null(hw.Repair()); hw.UseLogSettings(); hw.RestoreSettings(); Assert.Equal("own", File.ReadAllText(tmp["HWiNFO64.INI"])); Assert.Empty(Directory.GetDirectories(tmp["state"]));
     }
 }

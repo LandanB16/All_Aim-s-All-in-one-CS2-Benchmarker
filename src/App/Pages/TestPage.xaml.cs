@@ -1,0 +1,259 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Cs2Benchmark.App.Dialogs;
+using Cs2Benchmark.App.Shell;
+using Cs2Benchmark.App.Theme;
+using Cs2Benchmark.Core;
+using Cs2Benchmark.Engine;
+
+namespace Cs2Benchmark.App.Pages;
+
+/// <summary>Chooses the tests, starts them, and shows how they go.</summary>
+partial class TestPage : UserControl
+{
+    readonly AppModel model; readonly MainWindow window; readonly BackgroundApps background; readonly StringBuilder unseen = new();
+    TestSession? session; bool busy, broughtBack; double scale = 1, moonSize, moonStep = -1, progress; bool logShown; int painting;
+
+    public UIElement MoonGlow => MoonGlowImage;
+
+    public TestPage(AppModel model, MainWindow window)
+    {
+        this.model = model; this.window = window; background = new BackgroundApps(model.Root); InitializeComponent();
+        for (int i = 1; i <= BenchPlan.MostRuns; i++) Runs.Items.Add(i);
+        Runs.SelectedIndex = 2; Label.Text = NewName(); DemoFile.Text = EngineChecks.NewestDemo();
+        foreach (CheckBox b in new[] { Dust2, Demo, Details, HwEnd }) { b.Checked += delegate { UpdateOptions(); }; b.Unchecked += delegate { UpdateOptions(); }; }
+        foreach (RadioButton b in new[] { Full, HwOnly }) b.Checked += delegate { UpdateOptions(); };
+        Runs.SelectionChanged += delegate { UpdateOptions(); };
+        Start.Click += async delegate { await StartTests(); }; Stop.Click += delegate { session?.Stop(); }; Browse.Click += delegate { ChooseDemo(); }; Apps.Click += async delegate { await CloseOrBringBack(); };
+        Stage.SizeChanged += delegate { ShowMoon(); }; window.IsVisibleChanged += delegate { ShowUnseen(); }; window.StateChanged += delegate { ShowMoon(); };
+        model.Said += Say; if (model.FirstProblem is string problem) Say(problem);
+        Arrange(Log.Text.Length > 0); UpdateOptions(); UpdateAppButton(); ShowNewest(); Loaded += async delegate { if (!broughtBack) { broughtBack = true; await Repair(); } };
+    }
+
+    static string NewName() => DateTime.Now.ToString("yyyy-MM-dd_HHmm", CultureInfo.InvariantCulture);
+
+    // ---------- settings ----------
+
+    BenchOptions Chosen => new()
+    {
+        Dust2 = Dust2.IsChecked == true, Demo = Demo.IsChecked == true, HwInfoOnly = HwOnly.IsChecked == true, HwInfoAtEnd = HwEnd.IsChecked == true, Details = Details.IsChecked == true, OwnResolution = OwnRes.IsChecked == true,
+        Label = Label.Text.Trim(), Runs = (int)Runs.SelectedItem, Width = Wide.Text.Trim(), Height = High.Text.Trim(), DemoFile = DemoFile.Text.Trim()
+    };
+
+    void UpdateOptions()
+    {
+        if (Runs.SelectedItem == null) return;
+        FullOptions.IsEnabled = Full.IsChecked == true; Dust2Options.IsEnabled = Dust2.IsChecked == true; DemoOptions.IsEnabled = Demo.IsChecked == true;
+        List<PlanStep> plan = BenchPlan.Make(Chosen, model.Root); int starts = plan.Sum(s => s.Units); ShowProblem("");
+        Estimate.Text = plan.Count > 0 ? $"CS2 starts {starts} {(starts == 1 ? "time" : "times")}. Takes about {Math.Ceiling(plan.Sum(s => s.Seconds) / 60)} minutes." : "Choose at least one test.";
+    }
+
+    void ShowProblem(string text) { Problem.Text = text; Problem.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
+
+    void ChooseDemo()
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Filter = "CS2 demo (*.dem)|*.dem" };
+        if (d.ShowDialog(window) == true) DemoFile.Text = d.FileName;
+    }
+
+    // ---------- the eclipse ----------
+
+    public void UseScreen(double scale) { this.scale = scale; moonSize = 0; ShowMoon(); }
+
+    /// <summary>
+    /// The part of its rim that burns is the progress. It is only drawn when something changed and the window can be seen, and it is calculated beside the
+    /// window.
+    /// </summary>
+    async void ShowMoon()
+    {
+        if (window.WindowState == WindowState.Minimized || !window.IsVisible || Stage.ActualHeight == 0) return;
+        double size = logShown ? 240 : Math.Round(Math.Max(240, Math.Min(520, Stage.ActualHeight - 260)) / 20) * 20, step = Math.Floor(progress * 200) / 200;
+        if (size == moonSize && step == moonStep) return;
+        moonSize = size; moonStep = step; int turn = ++painting; double density = SkyPictures.DensityFor(scale); int dots = (int)Math.Round(size * density);
+        BitmapSource picture = await Task.Run(() => SkyPainter.Eclipse(dots, dots * 0.19, step, density));
+        if (turn != painting) return; // the progress went on meanwhile
+        Moon.Width = Moon.Height = MoonGlowImage.Width = MoonGlowImage.Height = dots / density; Moon.Source = picture;
+    }
+
+    /// <summary>Without a log the eclipse stands alone in the middle. With one it moves to the left, so the log has room.</summary>
+    void UpdateStage()
+    {
+        bool log = Log.Text.Length > 0; if (log == logShown) return;
+        Arrange(log);
+    }
+
+    void Arrange(bool log)
+    {
+        logShown = log; HeroRow.Height = log ? GridLength.Auto : new GridLength(1, GridUnitType.Star); LogRow.Height = new GridLength(log ? 1 : 0, GridUnitType.Star);
+        DockPanel.SetDock(MoonBox, log ? Dock.Left : Dock.Top); Hero.HorizontalAlignment = log ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+        HeroText.MaxWidth = log ? double.PositiveInfinity : 620; HeroText.HorizontalAlignment = log ? HorizontalAlignment.Stretch : HorizontalAlignment.Center; Status.TextAlignment = log ? TextAlignment.Left : TextAlignment.Center;
+        ShowMoon();
+    }
+
+    void SetProgress(double value) { progress = value; Bar.Value = value; Percent.Text = $"{Math.Floor(value * 100):0} %"; ShowMoon(); }
+
+    /// <summary>The newest result as large numbers, like the statistics of a profile.</summary>
+    void ShowNewest()
+    {
+        LastStats.Children.Clear(); NewestScore? n = model.Newest; Last.Visibility = n != null ? Visibility.Visible : Visibility.Collapsed; if (n == null) return;
+        LastTitle.Text = $"Newest result: {n.Test}, {n.Label}, average of {n.Runs} {(n.Runs == 1 ? "run" : "runs")}";
+        foreach ((double? value, string format, string name) in new[] { (n.AvgFps, "N0", "Average FPS"), (n.Low1, "N0", "1% low"), (n.Low01, "N0", "0.1% low"), (n.LatencyMs, "0.00", "Latency (ms)") })
+        {
+            var part = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
+            part.Children.Add(new TextBlock { Style = Look.Style("Title"), FontSize = 28, Text = value is double v ? Numbers.Show(v, format) : "-" }); part.Children.Add(new TextBlock { Style = Look.Style("Note"), Text = name });
+            LastStats.Children.Add(part);
+        }
+    }
+
+    // ---------- the log ----------
+
+    /// <summary>Adds a line to the log. While the window is hidden the lines are only collected, so nothing is laid out or drawn.</summary>
+    public void Say(string text)
+    {
+        unseen.Append(text.Replace("\n", "\r\n")).Append("\r\n");
+        if (window.IsVisible || !window.IsLoaded) ShowUnseen();
+    }
+
+    void ShowUnseen()
+    {
+        if (unseen.Length > 0) { Log.AppendText(unseen.ToString()); unseen.Clear(); Log.ScrollToEnd(); UpdateStage(); }
+        if (window.IsVisible) ShowMoon();
+    }
+
+    // ---------- the tests ----------
+
+    async Task StartTests()
+    {
+        if (busy || session != null) return;
+        BenchOptions options = Chosen; List<PlanStep> plan = BenchPlan.Make(options, model.Root); List<string> problems = BenchPlan.Problems(options, model.Root);
+        if (problems.Count == 0)
+        {
+            // Every chosen test checks everything it needs now, so a problem does not show only after the first one.
+            SetBusy(true, "Checking ...");
+            try
+            {
+                foreach (string line in await Task.Run(() => EngineChecks.Repair(model.Root))) Say(line);
+                problems = await Task.Run(() => plan.SelectMany(s => EngineChecks.Problems(s.Request)).Distinct().ToList());
+            }
+            catch (Exception e) { problems = new() { e.Message }; }
+            finally { SetBusy(false, "Ready"); }
+        }
+        ShowProblem(string.Join("\n", problems)); if (problems.Count > 0) return;
+
+        if (!QuestionDialog.Ask(window, "Take your hands off the mouse and keyboard", "One small mouse movement is forgiven. The second one, or any key, click or turn of the wheel, stops all tests.\n\nThis window hides itself and comes back at the end. To stop early, press any key.", "Start", "Cancel")) return;
+        await RunTests(plan);
+    }
+
+    async Task RunTests(IReadOnlyList<PlanStep> plan)
+    {
+        session = new TestSession(plan, Dispatcher); NoticeWindow? notice = null; SessionResult? result = null; string? problem = null;
+        session.Said += Say; session.Progressed += (text, share) => { Status.Text = text; SetProgress(share); };
+        session.Warn += async () =>
+        {
+            notice = new NoticeWindow("The mouse was moved. One more movement, or any key or click, ends the test."); notice.Show();
+            await Task.Delay(3000); notice?.Close(); notice = null; // gone before CS2 starts again
+        };
+        Log.Clear(); UpdateStage(); SetRunning(true); SetProgress(0); model.Forget();
+        window.Night.Testing = true; window.Hide(); // from here on nothing in this window moves or is drawn
+        try { result = await session.Run(); }
+        catch (Exception e) { problem = e.Message; }
+        notice?.Close(); notice = null; session = null;
+
+        SetRunning(false); SetProgress(result is { Stopped: false } ? 1 : 0); Status.Text = Summary(result, problem);
+        window.Night.Testing = false; window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate();
+        model.Reload(); ShowNewest(); Label.Text = NewName();
+        if (result?.StoppedByInput != null) QuestionDialog.Tell(window, "The tests were stopped", $"Input was detected: {result.StoppedByInput}. Your settings were put back. Runs that were already finished are saved.");
+        else if (result?.Moved == true) QuestionDialog.Tell(window, "The mouse was moved once", "The tests were finished, but the log shows during which run it happened. Repeat it if its numbers look odd.");
+    }
+
+    static string Summary(SessionResult? r, string? problem)
+    {
+        if (r == null) return $"The tests could not be run: {problem}";
+        if (r.Problems.Count > 0) return $"{(r.Stopped ? "Stopped" : "Finished")}, but look at this: {string.Join(" ", r.Problems)}";
+        if (r.StoppedByInput != null) return "Stopped, because input was detected";
+        if (r.Stopped) return "Stopped. Your settings were put back";
+        return r.Failed.Count > 0 ? $"Finished, but this did not work: {string.Join("; ", r.Failed)}" : "All tests are done";
+    }
+
+    void SetRunning(bool on)
+    {
+        Options.IsEnabled = Start.IsEnabled = Apps.IsEnabled = !on; Stop.Visibility = BarRow.Visibility = on ? Visibility.Visible : Visibility.Collapsed; Last.Visibility = on ? Visibility.Collapsed : Last.Visibility;
+    }
+
+    void SetBusy(bool on, string text) { busy = on; Options.IsEnabled = Start.IsEnabled = Apps.IsEnabled = !on; Status.Text = text; Mouse.OverrideCursor = on ? Cursors.AppStarting : null; }
+
+    /// <summary>Puts back what an earlier test or a crash left behind.</summary>
+    async Task Repair()
+    {
+        try { foreach (string line in await Task.Run(() => EngineChecks.Repair(model.Root))) Say(line); } catch (Exception e) { Say($"Problem while putting back earlier settings: {e.Message}"); }
+        if (background.HasSomethingToBringBack) await BringBack();
+    }
+
+    // ---------- background apps ----------
+
+    void UpdateAppButton() => Apps.Content = background.HasSomethingToBringBack ? "Bring background apps back" : "Close background apps";
+
+    async Task CloseOrBringBack()
+    {
+        if (busy) return;
+        if (background.HasSomethingToBringBack) { await BringBack(); window.Activate(); return; }
+        SetBusy(true, "Looking for background apps ..."); List<RunningApp> apps;
+        try { apps = await Task.Run(AppFinder.Find); } catch (Exception e) { Say($"The running apps could not be listed: {e.Message}"); return; } finally { SetBusy(false, "Ready"); }
+        var d = new CloseAppsDialog(window, apps); if (d.ShowDialog() != true) return;
+        IReadOnlyList<RunningApp> chosen = d.Chosen; bool hide = d.HideOthers; SetBusy(true, "Closing background apps ...");
+        try
+        {
+            if (chosen.Count > 0)
+            {
+                (List<string> closed, List<string> open) = await Task.Run(() => background.Close(chosen));
+                if (closed.Count > 0) Say($"Closed: {string.Join(", ", closed)}");
+                if (open.Count > 0) Say($"Still open: {string.Join(", ", open)}. It may still be working or asking you to save something.");
+            }
+            if (hide)
+            {
+                (List<string> forced, List<string> icons) = await Task.Run(background.Hide);
+                if (forced.Count > 0) Say($"Closed, because the window could not be hidden: {string.Join(", ", forced)}");
+                Say($"The windows of the other apps were minimized. {(icons.Count > 0 ? $"Icons hidden beside the clock: {string.Join(", ", icons)}" : "All icons beside the clock were already hidden")}");
+            }
+        }
+        catch (Exception e) { Say($"Problem while closing the apps: {e.Message}"); }
+        finally { SetBusy(false, "Ready"); UpdateAppButton(); }
+    }
+
+    async Task BringBack()
+    {
+        SetBusy(true, "Bringing your apps back ...");
+        try { foreach (string line in await Task.Run(background.BringBack)) Say(line); }
+        catch (Exception e) { Say($"Problem while bringing the apps back: {e.Message}"); }
+        finally { SetBusy(false, "Ready"); UpdateAppButton(); }
+    }
+
+    // ---------- closing the window ----------
+
+    bool closing;
+
+    /// <summary>The window may only close when no test runs and all apps are back. If that takes a moment, it closes by itself afterwards.</summary>
+    public bool MayClose()
+    {
+        if (closing) return true;
+        if (busy) return false; // apps are just being closed, and they have to be brought back afterwards
+        if (session != null)
+        {
+            if (!window.IsVisible) window.Show(); // the question belongs to this window and would stay hidden with it
+            if (QuestionDialog.Ask(window, "A test is running", "Stop it and put your settings back?", "Stop the test", "Keep running")) session?.Stop(); else window.Hide();
+            return false;
+        }
+        if (!background.HasSomethingToBringBack) return true;
+        Dispatcher.BeginInvoke(new Action(async () => { await BringBack(); closing = true; window.Close(); }), DispatcherPriority.Background);
+        return false;
+    }
+}

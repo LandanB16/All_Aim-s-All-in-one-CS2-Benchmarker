@@ -44,6 +44,28 @@ public static class GraphMath
         return new Curve(x.ToArray(), y.ToArray());
     }
 
+    /// <summary>
+    /// Lowest, highest and average value for each column of pixels between two moments. A hundred thousand frames do not fit into a thousand pixels: drawn
+    /// one by one they would only be a solid block. Columns without a frame are NaN.
+    /// </summary>
+    public static (double[] Low, double[] High, double[] Mean) Columns(double[] seconds, double[] values, double from, double to, int columns)
+    {
+        double[] low = Empty(columns), high = Empty(columns), mean = Empty(columns); var count = new int[columns]; var sum = new double[columns];
+        if (!(to > from) || columns < 1) return (low, high, mean);
+        int i = Array.BinarySearch(seconds, from); if (i < 0) i = ~i;
+        for (; i < seconds.Length && seconds[i] <= to; i++)
+        {
+            double v = values[i]; if (double.IsNaN(v)) continue;
+            int c = Math.Min(columns - 1, (int)((seconds[i] - from) / (to - from) * columns));
+            if (count[c]++ == 0) { low[c] = high[c] = v; } else { if (v < low[c]) low[c] = v; if (v > high[c]) high[c] = v; }
+            sum[c] += v;
+        }
+        for (int c = 0; c < columns; c++) if (count[c] > 0) mean[c] = sum[c] / count[c];
+        return (low, high, mean);
+    }
+
+    static double[] Empty(int n) { var a = new double[n]; for (int i = 0; i < n; i++) a[i] = double.NaN; return a; }
+
     /// <summary>A width for the bars of the spread that people would choose, so that about <paramref name="bars"/> of them fit below <paramref name="top"/>.</summary>
     public static double NiceStep(double top, int bars)
     {
@@ -74,7 +96,7 @@ public static class GraphMath
     public static double FromNines(double position) => 1 - Math.Pow(10, -position);
 
     public static readonly (double Position, string Label)[] NinesTicks =
-        new[] { (0.0, "0"), (0.5, "50"), (0.9, "90"), (0.99, "99"), (0.999, "99.9"), (0.9999, "99.99") }.Select(t => (Nines(t.Item1), t.Item2)).ToArray();
+        new[] { (0.5, "50"), (0.9, "90"), (0.99, "99"), (0.999, "99.9"), (0.9999, "99.99") }.Select(t => (Nines(t.Item1), t.Item2)).ToArray();
 
     /// <summary>The frame time of each percentile, up to the last one that at least one whole frame stands for.</summary>
     public static Curve Percentiles(double[] sorted, int points = 240)

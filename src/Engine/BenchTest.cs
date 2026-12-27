@@ -26,7 +26,7 @@ abstract class BenchTest
     {
         var problems = new List<string>();
         if (!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) problems.Add("The benchmark needs administrator rights to record frames. Close it and start it as administrator");
-        if (Directory.Exists(at.VideoBackup)) problems.Add("Your CS2 video settings from an earlier test still have to be put back. Close this window and open it again");
+        if (Directory.Exists(at.VideoBackup)) problems.Add(VideoSettings.Pending(at));
         void Need(string file, string more = "") { if (!File.Exists(file)) problems.Add($"Not found: {file}{more}"); }
         Need(at.PresentMon, " (it comes with CapFrameX)");
         if (request.Details) Need(at.LatencyMon);

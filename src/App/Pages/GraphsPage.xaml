@@ -1,0 +1,33 @@
+<UserControl x:Class="Cs2Benchmark.App.Pages.GraphsPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel>
+    <!-- One row of choices above everything. It applies to all graphs. -->
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+      <TextBlock Text="Graphs" Style="{StaticResource PageTitle}" DockPanel.Dock="Left" Margin="0,0,20,0"/>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="All" Style="{StaticResource IconButton}" Width="34" Height="34" ToolTip="Show the whole run" AutomationProperties.Name="Show the whole run" Margin="0,0,4,0"><Path Style="{StaticResource Icon}" Data="{StaticResource IconFit}"/></Button>
+        <Button x:Name="Views" Content="Views" Margin="0,0,8,0" ToolTip="Saved views: graphs, numbers, limits and runs under one name"/>
+        <Button x:Name="Customize" Content="Customize" ToolTip="Choose graphs, numbers and limits"/>
+      </StackPanel>
+      <ListBox x:Name="Which" Style="{StaticResource Segments}" HorizontalAlignment="Left" AutomationProperties.Name="Test"><ListBoxItem Content="Dust2"/><ListBoxItem Content="Demo"/></ListBox>
+    </DockPanel>
+    <WrapPanel x:Name="Chips" DockPanel.Dock="Top" Margin="0,0,0,6"/>
+    <Border x:Name="NoteBox" DockPanel.Dock="Top" Style="{StaticResource Inner}" Padding="14,9" Margin="0,0,0,10" Visibility="Collapsed"><TextBlock x:Name="Note" Style="{StaticResource Note}" AutomationProperties.LiveSetting="Polite"/></Border>
+    <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="0,0,8,0">
+          <UniformGrid x:Name="Tiles" Rows="1" Margin="0,0,-10,12"/>
+          <Border x:Name="BoardHost"/>
+        </StackPanel>
+      </ScrollViewer>
+      <Border x:Name="InspectorHost" Grid.Column="1"/>
+      <Border x:Name="Empty" Grid.ColumnSpan="2" Style="{StaticResource Card}" Visibility="Collapsed">
+        <StackPanel VerticalAlignment="Center" Margin="30">
+          <Path Style="{StaticResource Icon}" Data="{StaticResource IconGraphs}" Stroke="{StaticResource Strong}" Width="20" Height="20" HorizontalAlignment="Center"><Path.LayoutTransform><ScaleTransform ScaleX="2.4" ScaleY="2.4"/></Path.LayoutTransform></Path>
+          <TextBlock x:Name="EmptyTitle" Style="{StaticResource EmptyTitle}"/>
+          <TextBlock x:Name="EmptyText" Style="{StaticResource EmptyText}"/>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</UserControl>

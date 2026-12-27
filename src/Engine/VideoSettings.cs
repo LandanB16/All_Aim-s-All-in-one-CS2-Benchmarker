@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using Cs2Benchmark.Core;
 
 namespace Cs2Benchmark.Engine;
 
@@ -10,30 +12,42 @@ namespace Cs2Benchmark.Engine;
 /// </summary>
 sealed class VideoSettings
 {
-    const string Name = "cs2_video.txt", PathName = "path.txt";
     readonly Installation at;
     public VideoSettings(Installation at) => this.at = at;
 
-    string Copy => Path.Combine(at.VideoBackup, Name);
+    string Copy => Path.Combine(at.VideoBackup, "cs2_video.txt");
+    string About => Path.Combine(at.VideoBackup, "about.json");
+    static string Print(byte[] content) { using var sha = SHA256.Create(); return BitConverter.ToString(sha.ComputeHash(content)).Replace("-", ""); }
 
-    /// <summary>Copies the settings. A copy that an interrupted test left behind is put back first and never replaced.</summary>
+    /// <summary>Copies the settings. A copy that an interrupted test left behind is never replaced.</summary>
     public void Keep()
     {
-        if (Directory.Exists(at.VideoBackup)) throw new InvalidOperationException("Your CS2 video settings from an earlier test still have to be put back. Close this window and open it again");
+        if (Directory.Exists(at.VideoBackup)) throw new InvalidOperationException(Pending(at));
         string? file = at.VideoSettings(); if (file == null) return;
-        string fresh = at.VideoBackup + ".new"; if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
-        Directory.CreateDirectory(fresh); File.Copy(file, Path.Combine(fresh, Name)); File.WriteAllText(Path.Combine(fresh, PathName), file);
+        string fresh = at.VideoBackup + ".new"; if (Directory.Exists(fresh)) SafeFile.Discard(fresh);
+        byte[] content = File.ReadAllBytes(file); Directory.CreateDirectory(fresh); SafeFile.Write(Path.Combine(fresh, Path.GetFileName(Copy)), content);
+        SafeFile.Write(Path.Combine(fresh, Path.GetFileName(About)), System.Text.Encoding.UTF8.GetBytes(new Json.Map { ["File"] = file, ["Print"] = Print(content) }.ToText()));
         Directory.Move(fresh, at.VideoBackup); // from here on the copy is complete
     }
+
+    public static string Pending(Installation at) => $"Your CS2 video settings from an earlier test still have to be put back. Close this window and open it again. If that does not help, the copy is in {at.VideoBackup}";
+
+    /// <summary>The copy, or null when a power cut has damaged it.</summary>
+    (string File, byte[] Content)? Read()
+    {
+        try { byte[] content = File.ReadAllBytes(Copy); return Json.Parse(File.ReadAllText(About)) is Json.Map m && m.Text("File") is { Length: > 0 } file && m.Text("Print") == Print(content) ? (file, content) : null; }
+        catch (Exception e) when (e is FormatException or FileNotFoundException) { return null; }
+    }
+
+    static bool IsSame(string file, byte[] content) => File.Exists(file) && File.ReadAllBytes(file).SequenceEqual(content);
 
     /// <summary>Puts the settings back. Returns whether CS2 had changed them.</summary>
     public bool Restore()
     {
         if (!Directory.Exists(at.VideoBackup)) return false;
-        string file = File.ReadAllText(Path.Combine(at.VideoBackup, PathName)); byte[] original = File.ReadAllBytes(Copy);
-        bool changed = !File.Exists(file) || !File.ReadAllBytes(file).SequenceEqual(original);
-        if (changed) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllBytes(file, original); }
-        Finished.Delete(at.VideoBackup);
+        (string file, byte[] content) = Read() ?? throw new InvalidDataException("the copy is damaged");
+        bool changed = !IsSame(file, content); if (changed) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); SafeFile.Write(file, content); }
+        SafeFile.Discard(at.VideoBackup);
         return changed;
     }
 
@@ -41,22 +55,15 @@ sealed class VideoSettings
     public string? Repair()
     {
         if (!Directory.Exists(at.VideoBackup)) return null;
+        if (Read() is not (string file, byte[] content))
+        {
+            string aside = $"{at.VideoBackup}-damaged-{DateTime.Now:yyyy-MM-dd_HHmmss}"; Directory.Move(at.VideoBackup, aside); // it must not keep new tests from starting
+            return $"An earlier test was interrupted, and the copy of your CS2 video settings was damaged by it. Check your resolution in CS2. What is left of the copy is in {aside}";
+        }
+        if (IsSame(file, content)) { SafeFile.Discard(at.VideoBackup); return null; }
         if (Programs.IsRunning("cs2")) return "An earlier test was interrupted, and your own CS2 video settings still have to be put back. Close CS2, then open this window again";
-        string file = File.ReadAllText(Path.Combine(at.VideoBackup, PathName)), kept = Path.Combine(at.StateFolder, $"video-replaced-{DateTime.Now:yyyy-MM-dd_HHmmss}.txt");
-        if (File.Exists(file)) File.Copy(file, kept, true); // the user may have changed them since then
-        if (Restore()) return $"An earlier test was interrupted. Your CS2 video settings from before it were put back. The ones they replaced are in {kept}";
-        File.Delete(kept); return null;
-    }
-}
-
-static class Finished
-{
-    /// <summary>
-    /// Deletes a copy that is not needed any more. It gets another name first: if deleting stops halfway, the rest is never taken for a complete copy.
-    /// </summary>
-    public static void Delete(string folder)
-    {
-        string old = folder + ".old"; if (Directory.Exists(old)) Directory.Delete(old, true);
-        Directory.Move(folder, old); Directory.Delete(old, true);
+        string kept = Path.Combine(at.StateFolder, $"video-replaced-{DateTime.Now:yyyy-MM-dd_HHmmss}.txt"); bool any = File.Exists(file); if (any) SafeFile.Copy(file, kept); // the user may have changed them since then
+        Restore();
+        return "An earlier test was interrupted. Your CS2 video settings from before it were put back." + (any ? $" The ones they replaced are in {kept}" : "");
     }
 }

@@ -1,0 +1,19 @@
+<Project>
+  <!-- Puts the finished app together the way it is delivered: the program alone in its folder, and everything it needs in "bin". -->
+  <PropertyGroup>
+    <LayoutDir Condition="'$(LayoutDir)' == ''">$(MSBuildThisFileDirectory)bin/$(Configuration)/layout/</LayoutDir>
+  </PropertyGroup>
+  <Target Name="Layout" AfterTargets="Build">
+    <ItemGroup>
+      <LayoutProgram Include="$(OutDir)CS2 Benchmark.exe;$(OutDir)CS2 Benchmark.exe.config" />
+      <LayoutLibrary Include="$(OutDir)*.dll" />
+      <LayoutNative Include="$(OutDir)x64/lib*.dll" />
+      <LayoutLicense Include="$(MSBuildThisFileDirectory)Licenses/*.txt" />
+    </ItemGroup>
+    <RemoveDir Directories="$(LayoutDir)" />
+    <Copy SourceFiles="@(LayoutProgram)" DestinationFolder="$(LayoutDir)" />
+    <Copy SourceFiles="@(LayoutLibrary)" DestinationFolder="$(LayoutDir)bin" />
+    <Copy SourceFiles="@(LayoutNative)" DestinationFolder="$(LayoutDir)bin/x64" />
+    <Copy SourceFiles="@(LayoutLicense)" DestinationFolder="$(LayoutDir)bin/licenses" />
+  </Target>
+</Project>

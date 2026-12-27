@@ -36,4 +36,13 @@ jobs:
           git checkout --quiet ${{ github.sha }}
       - name: Checks
         shell: pwsh
+        env:
+          CS2BENCH_PICTURES: ${{ github.workspace }}\pictures
         run: dotnet test src/Tests -c Release --logger "console;verbosity=normal"
+      - name: Pictures of the window
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: pictures/*.png
+          retention-days: 14

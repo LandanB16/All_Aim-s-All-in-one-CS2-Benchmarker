@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Cs2Benchmark.Core;
+
+namespace Cs2Benchmark.App.Shell;
+
+/// <summary>What all pages share: where the results are, the settings, the results, and the recordings that were already read.</summary>
+sealed class AppModel
+{
+    const int KeptRuns = 10; // about 7 MB each
+    readonly Dictionary<TestKind, CsvTable> tables = new(); readonly Dictionary<TestKind, List<RunSet>> sets = new();
+    readonly List<(string Key, Task<RunData> Data)> kept = new();
+
+    public string Root { get; }
+    public AppSettings Settings { get; }
+    /// <summary>There are new results.</summary>
+    public event Action? ResultsChanged;
+    /// <summary>Something that belongs into the log.</summary>
+    public event Action<string>? Said;
+    /// <summary>Another page wants to show these runs in the graphs.</summary>
+    public event Action<TestKind, IReadOnlyList<SavedRun>>? GraphsWanted;
+
+    public AppModel(string root)
+    {
+        Root = root; Settings = AppSettings.Load(root, out string? problem); FirstProblem = problem;
+        foreach (TestKind test in new[] { TestKind.Dust2, TestKind.Demo }) Load(test);
+    }
+
+    /// <summary>What went wrong before anybody could listen.</summary>
+    public string? FirstProblem { get; private set; }
+
+    public CsvTable Table(TestKind test) => tables[test];
+    public IReadOnlyList<RunSet> Sets(TestKind test) => sets[test];
+    public NewestScore? Newest => ResultFile.Newest(tables.Select(t => new KeyValuePair<string, CsvTable>(t.Key.ToString(), t.Value)));
+    public void Say(string text) => Said?.Invoke(text);
+    public void ShowInGraphs(TestKind test, IEnumerable<SavedRun> runs) => GraphsWanted?.Invoke(test, runs.ToList());
+
+    /// <summary>One damaged file must not keep the rest of the window from working.</summary>
+    void Load(TestKind test)
+    {
+        try { tables[test] = CsvTable.ReadIfThere(BenchPlan.ResultsFile(Root, test)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            tables[test] = new CsvTable(); string problem = $"Could not load the results of {test}: {e.Message}";
+            if (Said == null) FirstProblem = FirstProblem == null ? problem : FirstProblem + "\n" + problem; else Say(problem);
+        }
+        sets[test] = RunCatalog.From(tables[test], Root, test);
+    }
+
+    public void Reload() { foreach (TestKind test in tables.Keys.ToList()) Load(test); ResultsChanged?.Invoke(); }
+
+    public void SaveSettings()
+    {
+        try { Settings.Save(Root); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say($"Your settings could not be saved: {e.Message}"); }
+    }
+
+    // ---------- recordings ----------
+
+    /// <summary>Reads a recording beside the window. The last ones are kept.</summary>
+    public Task<RunData> Data(SavedRun run)
+    {
+        int i = kept.FindIndex(k => k.Key == run.Key && !k.Data.IsFaulted);
+        (string, Task<RunData> Data) entry = i >= 0 ? kept[i] : (run.Key, Task.Run(() => RunData.Load(run)));
+        if (i >= 0) kept.RemoveAt(i);
+        kept.Add(entry); while (kept.Count > KeptRuns) kept.RemoveAt(0);
+        return entry.Data;
+    }
+
+    /// <summary>Lets go of all recordings, so a test has the memory.</summary>
+    public void Forget() => kept.Clear();
+}

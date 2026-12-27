@@ -105,11 +105,15 @@ sealed class DemoManager
         try { Json.Parse(changed); return changed; } catch (FormatException) { return null; }
     }
 
-    public void UseSettings(string changed) { File.Copy(at.DemoManagerSettings, at.DemoManagerBackup); File.WriteAllText(at.DemoManagerSettings, changed); }
+    public void UseSettings(string changed) 
+    {
+        string fresh = at.DemoManagerBackup + ".new"; SafeFile.Copy(at.DemoManagerSettings, fresh); File.Move(fresh, at.DemoManagerBackup); // the copy only gets its name when it is complete
+        SafeFile.Write(at.DemoManagerSettings, new System.Text.UTF8Encoding(false).GetBytes(changed));
+    }
 
     public void RestoreSettings()
     {
-        File.Copy(at.DemoManagerBackup, at.DemoManagerSettings, true);
+        SafeFile.Copy(at.DemoManagerBackup, at.DemoManagerSettings);
         if (!File.ReadAllBytes(at.DemoManagerSettings).SequenceEqual(File.ReadAllBytes(at.DemoManagerBackup))) throw new IOException("the file is different from the copy");
         File.Delete(at.DemoManagerBackup);
     }
@@ -122,8 +126,8 @@ sealed class DemoManager
     {
         if (!File.Exists(at.DemoManagerBackup)) return null;
         string kept = Path.Combine(Path.GetDirectoryName(at.DemoManagerSettings)!, $"bench-replaced-{DateTime.Now:yyyy-MM-dd_HHmmss}"); Directory.CreateDirectory(kept);
-        if (File.Exists(at.DemoManagerSettings)) { File.Copy(at.DemoManagerSettings, Path.Combine(kept, "settings.json"), true); File.Delete(at.DemoManagerSettings); }
-        File.Move(at.DemoManagerBackup, at.DemoManagerSettings);
+        if (File.Exists(at.DemoManagerSettings)) SafeFile.Copy(at.DemoManagerSettings, Path.Combine(kept, "settings.json"));
+        RestoreSettings();
         return $"An earlier test was interrupted. Your CS Demo Manager settings from before it were put back. The ones they replaced are in {kept}";
     }
 }

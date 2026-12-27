@@ -57,12 +57,12 @@ sealed class HwInfo
     {
         RestoreSettings();
         string fresh = at.HwInfoBackup + ".new";
-        if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
-        Directory.CreateDirectory(fresh); File.Copy(at.HwInfoSettings, Path.Combine(fresh, "HWiNFO64.INI"));
+        if (Directory.Exists(fresh)) SafeFile.Discard(fresh);
+        Directory.CreateDirectory(fresh); SafeFile.Copy(at.HwInfoSettings, Path.Combine(fresh, "HWiNFO64.INI"));
         bool hasKey = HasKey();
         if (hasKey) Reg($"export \"HKCU\\{at.HwInfoKey}\" \"{Path.Combine(fresh, "HWiNFO64.reg")}\" /y");
         Directory.Move(fresh, at.HwInfoBackup); // from here on the copy is complete
-        File.WriteAllText(at.HwInfoSettings, ForLogging(File.ReadAllText(at.HwInfoSettings, Ansi)), Ansi);
+        SafeFile.Write(at.HwInfoSettings, Ansi.GetBytes(ForLogging(File.ReadAllText(at.HwInfoSettings, Ansi))));
         if (hasKey && HasKey(@"\Sensors")) Reg($"delete \"HKCU\\{at.HwInfoKey}\\Sensors\" /f");
     }
 
@@ -70,11 +70,11 @@ sealed class HwInfo
     internal void RestoreSettings()
     {
         if (!Directory.Exists(at.HwInfoBackup)) return;
-        File.Copy(Path.Combine(at.HwInfoBackup, "HWiNFO64.INI"), at.HwInfoSettings, true);
+        SafeFile.Copy(Path.Combine(at.HwInfoBackup, "HWiNFO64.INI"), at.HwInfoSettings);
         string saved = Path.Combine(at.HwInfoBackup, "HWiNFO64.reg");
         if (HasKey()) Reg($"delete \"HKCU\\{at.HwInfoKey}\" /f");
         if (File.Exists(saved)) Reg($"import \"{saved}\"");
-        Finished.Delete(at.HwInfoBackup);
+        SafeFile.Discard(at.HwInfoBackup);
     }
 
     /// <summary>
@@ -86,7 +86,7 @@ sealed class HwInfo
         if (!Directory.Exists(at.HwInfoBackup)) return null;
         if (IsOpen) return "An earlier test was interrupted, and your own HWiNFO64 settings still have to be put back. Close HWiNFO64 first";
         string kept = Path.Combine(at.StateFolder, $"hwinfo-replaced-{DateTime.Now:yyyy-MM-dd_HHmmss}"); Directory.CreateDirectory(kept);
-        if (File.Exists(at.HwInfoSettings)) File.Copy(at.HwInfoSettings, Path.Combine(kept, "HWiNFO64.INI"), true);
+        if (File.Exists(at.HwInfoSettings)) SafeFile.Copy(at.HwInfoSettings, Path.Combine(kept, "HWiNFO64.INI"));
         if (HasKey()) Reg($"export \"HKCU\\{at.HwInfoKey}\" \"{Path.Combine(kept, "HWiNFO64.reg")}\" /y");
         RestoreSettings();
         return $"An earlier test was interrupted. Your HWiNFO64 settings from before it were put back. The ones they replaced are in {kept}";

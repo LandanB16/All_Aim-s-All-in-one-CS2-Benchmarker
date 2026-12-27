@@ -47,7 +47,7 @@ public static class EngineMain
             return test.Run() ? EngineExit.Done : EngineExit.ExtraRunFailed;
         }
         catch (StoppedException) { return EngineExit.Stopped; }
-        catch (Exception e) { report.Error(e.Message); BenchTest.SaveError(request.Folder, e); return EngineExit.Failed; }
+        catch (Exception e) { report.Error(e.Message); BenchTest.SaveError(Directory.Exists(request.Folder) ? request.Folder : at.StateFolder, e); return EngineExit.Failed; }
     }
 }
 

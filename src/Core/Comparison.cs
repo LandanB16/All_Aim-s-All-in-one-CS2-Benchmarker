@@ -77,22 +77,21 @@ public static class Comparison
     public static List<ComparedValue> OfScores(CsvTable table, string before, string after, string view = OverviewView)
     {
         if (!ScoreViews.TryGetValue(view, out string[]? columns)) throw new ArgumentException($"'{view}' does not show numbers of the results file", nameof(view));
-        List<CsvTable.Row> a = ResultFile.Runs(table, before), b = ResultFile.Runs(table, after);
-        var result = new List<ComparedValue>();
-        foreach (string column in columns)
-        {
-            Stat stat = Stats.First(s => s.Column == column);
-            List<double> va = Values(a, column), vb = Values(b, column);
-            if (va.Count == 0 || vb.Count == 0) continue;
-            double ma = va.Average(), mb = vb.Average();
-            string verdict = ma == mb ? "Same"
-                : va.Max() >= vb.Min() && vb.Max() >= va.Min() ? TooClose
-                : stat.HigherIsBetter is not bool higher ? "Changed"
-                : (mb > ma) == higher ? "Better" : "Worse";
-            if (verdict is "Better" or "Worse" && Math.Min(va.Count, vb.Count) < 2) verdict += " (one run only)";
-            result.Add(new ComparedValue(stat.Name, stat.Unit, ma, mb, verdict));
-        }
-        return result;
+        return columns.Select(column => OfScore(table, before, after, column)).Where(v => v != null).Select(v => v!).ToList();
+    }
+
+    /// <summary>One number of the results file, or null when one of the sets does not have it.</summary>
+    public static ComparedValue? OfScore(CsvTable table, string before, string after, string column)
+    {
+        Stat stat = Stats.First(s => s.Column == column); List<double> va = Values(ResultFile.Runs(table, before), column), vb = Values(ResultFile.Runs(table, after), column);
+        if (va.Count == 0 || vb.Count == 0) return null;
+        double ma = va.Average(), mb = vb.Average();
+        string verdict = ma == mb ? "Same"
+            : va.Max() >= vb.Min() && vb.Max() >= va.Min() ? TooClose
+            : stat.HigherIsBetter is not bool higher ? "Changed"
+            : (mb > ma) == higher ? "Better" : "Worse";
+        if (verdict is "Better" or "Worse" && Math.Min(va.Count, vb.Count) < 2) verdict += " (one run only)";
+        return new ComparedValue(stat.Name, stat.Unit, ma, mb, verdict);
     }
 
     static List<double> Values(IEnumerable<CsvTable.Row> rows, string column) => rows.Select(r => ValueOf(r, column)).Where(v => v != null).Select(v => v!.Value).ToList();
