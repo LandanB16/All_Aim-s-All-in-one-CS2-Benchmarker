@@ -17,12 +17,15 @@ namespace Cs2Benchmark.Tests.Windows;
 /// <summary>Stands in for PandaScore. It only knows one key.</summary>
 sealed class PretendPandaScore : IDisposable
 {
-    readonly HttpListener server = new(); public string Address { get; } = $"http://127.0.0.1:{49500 + Process.GetCurrentProcess().Id % 9000}"; public List<string> Asked { get; } = new();
+    readonly HttpListener server = new(); public string Address { get; } = $"http://127.0.0.1:{FreePort()}"; public List<string> Asked { get; } = new();
     /// <summary>What is answered to a question that has this text in it.</summary>
     public Dictionary<string, string> Answers { get; } = new();
 
     /// <summary>Pages for a browser, which has no key. A file is one that is downloaded.</summary>
     public Dictionary<string, (string? Html, byte[]? File)> Pages { get; } = new();
+
+    /// <summary>Windows gives one that no other program uses.</summary>
+    static int FreePort() { var l = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0); l.Start(); int port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop(); return port; }
 
     public PretendPandaScore()
     {
@@ -86,6 +89,17 @@ public sealed class ProDemoTests : IDisposable
         Assert.Equal(new[] { "1-a.dem.zst", "1-b.dem.gz" }, demos.Fresh(DateTime.UtcNow.AddMinutes(-1)).Select(f => f.Name).OrderBy(n => n)); string made = Assert.Single(demos.ImportAs(zst, _ => "2026-12-25-faceit-donk666-mirage.dem", CancellationToken.None)); Assert.EndsWith("2026-12-25-faceit-donk666-mirage.dem", made); Assert.Equal(demo, File.ReadAllBytes(made)); Assert.Equal(demo, File.ReadAllBytes(Assert.Single(demos.Import(gz, null, CancellationToken.None))));
         File.WriteAllText(broken, "this is something else"); File.WriteAllBytes(cut, File.ReadAllBytes(zst).Take((int)new FileInfo(zst).Length / 2).ToArray()); foreach (string f in new[] { broken, cut }) Assert.Equal($"{Path.GetFileName(f)} is damaged. Download it again", Assert.Throws<InvalidOperationException>(() => demos.Import(f, null, CancellationToken.None)).Message); Assert.Equal(2, Directory.GetFileSystemEntries(at.ProDemos).Length);
     }
+
+    [Fact]
+    public async Task Ads_are_known_by_the_answer_of_the_DNS()
+    {
+        using var server = new PretendPandaScore(); server.Pages["/resolve"] = ("{\"Status\":0,\"Answer\":[{\"data\":\"0.0.0.0\"}]}", null); using var ads = new AdFilter(server.Address + "/resolve"); Assert.True(await ads.Blocks("ads.example")); Assert.False(await ads.Blocks("127.0.0.1")); server.Pages.Clear(); Assert.True(await ads.Blocks("ads.example")); Assert.False(await ads.Blocks("other.example")); // no answer is no reason to block
+        Assert.False(AdFilter.IsBlocked("{\"Answer\":[{\"data\":\"104.18.41.212\"}]}")); Assert.False(AdFilter.IsBlocked("{\"Status\":3}"));
+    }
+
+    [Theory]
+    [InlineData(0, "", true)] [InlineData(1, "", true)] [InlineData(3, "", false)] [InlineData(5, "", false)] [InlineData(101, "IE6-P3PSettings/V1: nopolicy=r session=a", true)] [InlineData(101, "IE6-P3PSettings/V1: always=a", false)]
+    public void Cookies_are_refused_when_Windows_blocks_them(int template, string text, bool refused) { Assert.Equal(refused, CookieChoice.Rejects(template, text)); CookieChoice.Blocked(); /* can be asked on every PC */ }
 
     [Fact]
     public async Task FACEIT_is_asked_with_the_key_and_the_newest_match_with_a_demo_is_taken()

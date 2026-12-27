@@ -17,7 +17,7 @@ namespace Cs2Benchmark.App.Pages;
 
 /// <summary>
 /// Shows a public page of HLTV or FACEIT with the browser that belongs to Windows. The user reads and clicks in it as in any browser: the app reads nothing out of the
-/// pages and presses nothing on them. It stays on these sites, has no second window and no buttons for signing in, and the app has the buttons to move around. A demo that the user downloads there is handed on. It only runs while it can be seen, so nothing of it is beside a test.
+/// pages, and only answers their question about cookies. Ads are not loaded. It stays on these sites, has no second window and no buttons for signing in, and the app has the buttons to move around. A demo that the user downloads there is handed on. It only runs while it can be seen, so nothing of it is beside a test.
 /// </summary>
 sealed class WebPane : Border
 {
@@ -25,7 +25,7 @@ sealed class WebPane : Border
     /// <param name="Site">Nothing else can be opened.</param>
     internal sealed record Place(string Id, string Address, string Site);
 
-    readonly string data, downloads; readonly Dictionary<string, string> last = new(); readonly Grid host = new(); readonly TextBlock where = new() { Style = Look.Style("Note"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis }, note = new() { Style = Look.Style("EmptyText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24) };
+    readonly string data, downloads; readonly AdFilter ads; readonly Func<bool> cookiesBlocked; readonly Dictionary<string, string> last = new(); readonly Grid host = new(); readonly TextBlock where = new() { Style = Look.Style("Note"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis }, note = new() { Style = Look.Style("EmptyText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24) };
     WebView2? view; Place? place; CoreWebView2DownloadOperation? running; bool starting;
     internal Button Back { get; } = Small("Back"); internal Button Forward { get; } = Small("Forward"); internal Button Outside { get; } = Small("Open in browser"); internal Button Size { get; } = Small("Larger");
 
@@ -43,10 +43,14 @@ sealed class WebPane : Border
 
     static Button Small(string text) => new() { Content = text, Height = 28, FontSize = 12, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 8, 0) };
 
-    /// <param name="data">The folder for cookies and sign-ins.</param>
-    public WebPane(string data, string downloads)
+    /// <summary>How many files with ads were not loaded.</summary>
+    internal int AdsBlocked { get; private set; }
+
+    /// <param name="data">The folder for cookies.</param>
+    /// <param name="cookiesBlocked">Cookies are refused then, else they are accepted.</param>
+    public WebPane(string data, string downloads, AdFilter ads, Func<bool> cookiesBlocked)
     {
-        this.data = data; this.downloads = downloads; Style = Look.Style("Card"); Padding = new Thickness(1); AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
+        this.data = data; this.downloads = downloads; this.ads = ads; this.cookiesBlocked = cookiesBlocked; Style = Look.Style("Card"); Padding = new Thickness(1); AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
         var line = new DockPanel { Margin = new Thickness(12, 8, 4, 8) }; DockPanel.SetDock(line, Dock.Top); DockPanel.SetDock(Back, Dock.Left); DockPanel.SetDock(Forward, Dock.Left); DockPanel.SetDock(Size, Dock.Right); DockPanel.SetDock(Outside, Dock.Right); foreach (UIElement e in new UIElement[] { Back, Forward, Size, Outside, where }) line.Children.Add(e);
         var all = new DockPanel(); all.Children.Add(line); all.Children.Add(host); host.Children.Add(note); Child = all; Back.IsEnabled = Forward.IsEnabled = false; Back.Click += delegate { if (Browser?.CanGoBack == true) Browser.GoBack(); }; Forward.Click += delegate { if (Browser?.CanGoForward == true) Browser.GoForward(); }; Outside.Click += delegate { if (place != null) Leaving?.Invoke(Now(place)); };
         IsVisibleChanged += delegate { if (IsVisible) Wake(); else Rest(); };
@@ -68,7 +72,7 @@ sealed class WebPane : Border
         try
         {
             if (Loader() is string loader) CoreWebView2Environment.SetLoaderDllFolderPath(loader);
-            host.Children.Add(fresh); await fresh.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, data)); Prepare(fresh.CoreWebView2); await fresh.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(HideSignIn); view = fresh; note.Text = "";
+            host.Children.Add(fresh); await fresh.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, data)); Prepare(fresh.CoreWebView2); await fresh.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(HideSignIn); await fresh.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(AnswerCookies.Replace("ACCEPT", cookiesBlocked() ? "false" : "true")); view = fresh; note.Text = "";
         }
         catch (Exception e) when (e is WebView2RuntimeNotFoundException or DllNotFoundException) { Failed(fresh, "Pages cannot be shown here, because the WebView2 runtime of Microsoft is missing on this PC. \"Open in browser\" works without it."); }
         catch (Exception e) when (Gone(e)) { Failed(fresh, $"The page cannot be shown here: {e.Message} \"Open in browser\" works too."); }
@@ -101,8 +105,33 @@ sealed class WebPane : Border
         b.NewWindowRequested += (_, e) => { e.Handled = true; if (!e.IsUserInitiated) return; if (Allowed(e.Uri)) b.Navigate(e.Uri); else Refused(e.Uri); }; // there is never a second window
         b.SourceChanged += delegate { if (place is not Place p || !At(b.Source, p.Site)) return; last[p.Id] = b.Source; Moved?.Invoke(p, b.Source); }; b.DocumentTitleChanged += delegate { where.Text = b.DocumentTitle; };
         b.ProcessFailed += (_, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Dispatcher.BeginInvoke(new Action(() => { Close(); if (IsVisible) Wake(); })); };
-        b.DownloadStarting += (_, e) => Start(e);
+        b.DownloadStarting += (_, e) => Start(e); b.AddWebResourceRequestedFilter("http*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All); b.WebResourceRequested += (_, e) => Filter(b, e);
     }
+
+    async void Filter(CoreWebView2 b, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        try
+        {
+            string address = e.Request.Uri; if (place is Place p && At(address, p.Site) || !Uri.TryCreate(address, UriKind.Absolute, out Uri? u)) return;
+            using CoreWebView2Deferral wait = e.GetDeferral(); if (!await ads.Blocks(u.Host)) return; e.Response = b.Environment.CreateWebResourceResponse(null, 403, "Blocked", ""); AdsBlocked++;
+        }
+        catch (Exception x) when (Gone(x)) { } // the page was closed meanwhile
+    }
+
+    /// <summary>Presses the button of the usual cookie banners, or one that says the same in a part of the page that is about cookies.</summary>
+    const string AnswerCookies = """
+        (() => {
+          const accept = ACCEPT, done = new WeakSet(); let due = 0;
+          const known = accept ? '#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll, #CybotCookiebotDialogBodyButtonAccept, #onetrust-accept-btn-handler, #didomi-notice-agree-button, .fc-cta-consent' : '#CybotCookiebotDialogBodyButtonDecline, #onetrust-reject-all-handler, #didomi-notice-disagree-button, .fc-cta-do-not-consent';
+          const words = accept ? /^(accept|allow|agree|i agree|i accept|got it)( to)?( all)?( cookies)?$/i : /^((reject|decline|deny|refuse)( all)?( cookies)?|(use |only )*(strictly )?necessary( cookies)?( only)?)$/i;
+          const answer = () => {
+            due = 0; const about = '[id*=cookie i], [class*=cookie i], [id*=consent i], [class*=consent i]';
+            const all = [...document.querySelectorAll(known), ...[...document.querySelectorAll('button, a, [role=button]')].filter(e => words.test((e.textContent || '').trim()) && e.closest(about))];
+            const button = all.find(e => !done.has(e) && e.getClientRects().length > 0); if (button) { done.add(button); button.click(); }
+          };
+          new MutationObserver(() => { if (!due) due = setTimeout(answer, 200); }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] }); document.addEventListener('DOMContentLoaded', answer);
+        })();
+        """;
 
     /// <summary>Only the site itself, and the files of demos, which are on other computers.</summary>
     bool Allowed(string address) => place is Place p && !IsSignIn(address) && (At(address, p.Site) || Uri.TryCreate(address, UriKind.Absolute, out Uri? u) && u.Scheme == "https" && ProDemos.IsDemo(u.AbsolutePath));

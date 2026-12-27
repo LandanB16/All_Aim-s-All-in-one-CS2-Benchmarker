@@ -47,7 +47,11 @@ public sealed record Installation
     /// <summary>The public pages that the user can look at in the app.</summary>
     public string Hltv { get; init; } = "https://www.hltv.org";
     public string FaceitSite { get; init; } = "https://www.faceit.com";
-    /// <summary>The cookies and sign-ins of those pages.</summary>
+    /// <summary>The DNS that says which computers only have ads.</summary>
+    public string AdDns { get; init; } = "https://dns.adguard-dns.com/resolve";
+    /// <summary>Whether the user does not want cookies.</summary>
+    public Func<bool> CookiesBlocked { get; init; } = CookieChoice.Blocked;
+    /// <summary>The cookies of those pages.</summary>
     public string WebData => Path.Combine(StateFolder, "web");
     /// <summary>Windows' own program that unpacks files, and another one that knows more kinds of them.</summary>
     public string Tar { get; init; } = Path.Combine(Environment.SystemDirectory, "tar.exe");

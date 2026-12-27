@@ -134,7 +134,7 @@ partial class ProPage : UserControl
 
     void ConnectWeb()
     {
-        WebHost.Child = web = new WebPane(model.At.WebData, model.ProDemos.DownloadFolder); web.Leaving += address => { OpenPage(address); if (ProFiles.OfPage(address) is not { } fits) return; wanted.RemoveAll(w => w.Id == address); wanted.Add(new(address, "", fits, demo => NewName(demo, demo), DateTime.UtcNow)); look.Start(); Say("Download the demo in your browser. When it is done, it is unpacked and shown here."); }; web.Said += (text, problem) => { taken = ""; Say(text, problem); }; web.Size.Click += delegate { large = !large; ShowArea(); };
+        WebHost.Child = web = new WebPane(model.At.WebData, model.ProDemos.DownloadFolder, new AdFilter(model.At.AdDns), model.At.CookiesBlocked); web.Leaving += address => { OpenPage(address); if (ProFiles.OfPage(address) is not { } fits) return; wanted.RemoveAll(w => w.Id == address); wanted.Add(new(address, "", fits, demo => NewName(demo, demo), DateTime.UtcNow)); look.Start(); Say("Download the demo in your browser. When it is done, it is unpacked and shown here."); }; web.Said += (text, problem) => { taken = ""; Say(text, problem); }; web.Size.Click += delegate { large = !large; ShowArea(); };
         web.Moved += (p, address) => { if (p.Id == "faceit" && model.Settings.FaceitPage != address) { model.Settings.FaceitPage = address; model.SaveSettings(); } };
         web.Downloaded += file => { string name = Path.GetFileName(file); Taking = TakeNext(file, new(file, name, _ => true, demo => NewName(name, demo), DateTime.UtcNow)); };
     }

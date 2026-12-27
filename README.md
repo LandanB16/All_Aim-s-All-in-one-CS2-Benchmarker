@@ -113,6 +113,8 @@ The page **Pro events** shows professional CS2: the LAN events that run now, wha
 
 **No key is needed.** The page shows HLTV's matches, events and results and FACEIT's website in a Chromium view inside the app (Microsoft WebView2). You move around with the app's own buttons. The view is locked to those two sites, opens no popups and hides the buttons for signing in.
 
+**Ads and cookies.** The view asks the free [AdGuard DNS](https://adguard-dns.io/) about every other address on a page and does not load those that only have ads. Your network settings stay as they are. Cookie banners are accepted for you. They are refused if cookies are blocked in the Internet Options of Windows or by a rule for Edge, or if "Do Not Track" is on there.
+
 **Getting a demo.** Open a match and press its demo download. The app saves the file, unpacks it into `C:\Demos\Pro` and reads it. If FACEIT wants you to sign in for a demo, "Open in browser" shows the page in your own browser, and the app still finds the finished download. "Add file" takes in demos that you already have.
 
 **Testing with it.** Each round gets the same score as your own demos: how much CS2 has to draw, compared with the other rounds of that match. "Test round" takes the round to the Test page, and "Record it" to the Record page. "Players" counts kills and deaths in the demo.
