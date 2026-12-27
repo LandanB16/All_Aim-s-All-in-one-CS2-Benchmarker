@@ -71,7 +71,7 @@ partial class ProPage : UserControl
         Matches.SelectionChanged += delegate { if (!filling) { taken = ""; ChooseDemoOfMatch(); ShowDemoState(); } }; Demos.SelectionChanged += delegate { if (!filling) StartReading(); }; Rounds.SelectionChanged += delegate { if (!filling) ShowRound(); };
         Refresh.Click += delegate { if (OnWeb) { web.Home(); return; } if (OnFaceit) { Ranking.Refresh(); return; } model.PandaScore.Forget(); Asking = LoadEvents(); }; GetDemo.Click += delegate { if (!OnFaceit) AskForDemo(); else if (Ranking.Chosen is FaceitPlayer p) Asking = AskForDemo(p); }; AddFile.Click += delegate { ChooseFile(); }; TestIt.Click += delegate { Use(false); }; RecordIt.Click += delegate { Use(true); };
         ChangeKey.Click += delegate { (OnFaceit ? Ranking.Key : key).Change(); };
-        look.Tick += delegate { LookForDownloads(); }; IsVisibleChanged += delegate { if (IsVisible) Resume(); else Rest(); }; model.ToolsChanged += delegate { read = null; if (IsVisible) StartReading(); }; ShowArea(); ShowOther();
+        look.Tick += delegate { LookForDownloads(); }; IsVisibleChanged += delegate { if (IsVisible) Resume(); else Rest(); }; model.ProChanged += delegate { web.Stop(); key.Again(); Ranking.Key.Again(); Ranking.Again(); ShowArea(); }; model.ToolsChanged += delegate { read = null; if (IsVisible) StartReading(); }; ShowArea(); ShowOther();
     }
 
     void ShowOther() { ShowEvents(); Asking = LoadMatches(); }
@@ -113,7 +113,7 @@ partial class ProPage : UserControl
     void Connect()
     {
         KeyHost.Child = key = new KeyForm("PandaScore", "Connect PandaScore to see events", "Events, teams and results come from PandaScore. Its free plan is enough and asks for no credit card. Make an account, copy your access token and paste it here. It is encrypted on this PC. Do not give it to anybody else.",
-            () => model.Settings.PandaScoreKey, hidden =>
+            () => model.Settings.Pro.Tables ? model.Settings.PandaScoreKey : "", hidden =>
             {
                 asking?.Cancel(); turn++; model.Settings.PandaScoreKey = hidden; model.SaveSettings(); if (hidden.Length > 0) return; model.PandaScore.Forget(); loaded = false; events = new(); matches = new(); ShowOther();
             }, k => model.PandaScore.Events(k, ProMajor.Last(DateTime.UtcNow).Begin, CancellationToken.None), () => OpenPage(PandaScore.KeyPage));
@@ -124,7 +124,9 @@ partial class ProPage : UserControl
     bool OnFaceit => Times.SelectedIndex == 3;
     KeyForm KeyNow => OnFaceit ? Ranking.Key : key;
     /// <summary>Without a key there are the public pages.</summary>
-    bool OnWeb => KeyNow.Key.Length == 0 && !KeyNow.Open;
+    bool OnWeb => model.Settings.Pro.Web && KeyNow.Key.Length == 0 && !KeyNow.Open;
+    /// <summary>The user wants neither the pages nor the tables.</summary>
+    bool Off => !model.Settings.Pro.Web && !model.Settings.Pro.Tables;
 
     WebPane.Place PlaceNow()
     {
@@ -134,7 +136,7 @@ partial class ProPage : UserControl
 
     void ConnectWeb()
     {
-        WebHost.Child = web = new WebPane(model.At.WebData, model.ProDemos.DownloadFolder, new AdFilter(model.At.AdDns), model.At.CookiesBlocked); web.Leaving += address => { OpenPage(address); if (ProFiles.OfPage(address) is not { } fits) return; wanted.RemoveAll(w => w.Id == address); wanted.Add(new(address, "", fits, demo => NewName(demo, demo), DateTime.UtcNow)); look.Start(); Say("Download the demo in your browser. When it is done, it is unpacked and shown here."); }; web.Said += (text, problem) => { taken = ""; Say(text, problem); }; web.Size.Click += delegate { large = !large; ShowArea(); };
+        WebHost.Child = web = new WebPane(model.At.WebData, model.ProDemos.DownloadFolder, new AdFilter(model.At.AdDns), model.At.CookiesBlocked, () => model.Settings.Pro); web.Leaving += address => { OpenPage(address); if (ProFiles.OfPage(address) is not { } fits) return; wanted.RemoveAll(w => w.Id == address); wanted.Add(new(address, "", fits, demo => NewName(demo, demo), DateTime.UtcNow)); look.Start(); Say("Download the demo in your browser. When it is done, it is unpacked and shown here."); }; web.Said += (text, problem) => { taken = ""; Say(text, problem); }; web.Size.Click += delegate { large = !large; ShowArea(); };
         web.Moved += (p, address) => { if (p.Id == "faceit" && model.Settings.FaceitPage != address) { model.Settings.FaceitPage = address; model.SaveSettings(); } };
         web.Downloaded += file => { string name = Path.GetFileName(file); Taking = TakeNext(file, new(file, name, _ => true, demo => NewName(name, demo), DateTime.UtcNow)); };
     }
@@ -146,9 +148,9 @@ partial class ProPage : UserControl
 
     void ShowArea()
     {
-        bool ask = KeyNow.Needed, onWeb = OnWeb; if (!onWeb) large = false; Ranking.Visibility = OnFaceit && !onWeb ? Visibility.Visible : Visibility.Collapsed; KeyHost.Visibility = !OnFaceit && KeyNow.Open ? Visibility.Visible : Visibility.Collapsed; EventsArea.Visibility = !OnFaceit && !ask ? Visibility.Visible : Visibility.Collapsed;
+        bool ask = KeyNow.Needed, onWeb = OnWeb, off = Off; if (!onWeb) large = false; Ranking.Visibility = OnFaceit && !onWeb && !off ? Visibility.Visible : Visibility.Collapsed; KeyHost.Visibility = !OnFaceit && ask && !onWeb && !off ? Visibility.Visible : Visibility.Collapsed; EventsArea.Visibility = !OnFaceit && !ask ? Visibility.Visible : Visibility.Collapsed;
         Above.Height = new GridLength(onWeb ? 1.5 : 1, GridUnitType.Star); Between.Height = new GridLength(large ? 0 : 14); Below.Height = large ? new GridLength(0) : new GridLength(1.1, GridUnitType.Star); DemoArea.Visibility = large ? Visibility.Collapsed : Visibility.Visible; web.Size.Content = large ? "Smaller" : "Larger"; Refresh.Content = onWeb ? "Home" : "Refresh"; if (onWeb) web.Show(PlaceNow()); WebHost.Visibility = onWeb ? Visibility.Visible : Visibility.Collapsed;
-        Refresh.IsEnabled = ChangeKey.IsEnabled = onWeb || !ask; LanOnly.IsEnabled = !OnFaceit && !ask || onWeb && Times.SelectedIndex == 2; if (OnFaceit && IsVisible) Ranking.Load(); ShowDemoState();
+        Refresh.IsEnabled = onWeb || !ask; ChangeKey.IsEnabled = model.Settings.Pro.Tables && (onWeb || !ask); OffCard.Visibility = off ? Visibility.Visible : Visibility.Collapsed; LanOnly.IsEnabled = !OnFaceit && !ask || onWeb && Times.SelectedIndex == 2; if (OnFaceit && IsVisible) Ranking.Load(); ShowDemoState();
     }
 
     // ---------- events, matches and teams ----------
@@ -206,7 +208,7 @@ partial class ProPage : UserControl
     void ShowDemoState()
     {
         if (web.Loading) return; ProMatch? m = OnFaceit || key.Needed ? null : Match; FaceitPlayer? p = OnFaceit ? Ranking.Chosen : null; bool can = m is { Played: true } || p != null, waits = wanted.Any(w => m != null && w.Id == IdOf(m) || p != null && w.Id == IdOf(p)), busy = taking != null;
-        GetDemo.Visibility = OnWeb ? Visibility.Collapsed : Visibility.Visible; GetDemo.IsEnabled = can && !busy; AddFile.IsEnabled = !busy; GetDemo.Content = waits ? "Open it again" : p != null ? "Get latest demo" : "Get the demo"; if (busy) return; // it says itself how far it is
+        GetDemo.Visibility = OnWeb || Off ? Visibility.Collapsed : Visibility.Visible; GetDemo.IsEnabled = can && !busy; AddFile.IsEnabled = !busy; GetDemo.Content = waits ? "Open it again" : p != null ? "Get latest demo" : "Get the demo"; if (busy) return; // it says itself how far it is
         Say(taken.Length > 0 ? taken : p != null ? waits ? $"Press \"Watch demo\" on the page of the match. You may have to sign in to FACEIT. When the download is done, it is unpacked and shown here." : $"{p.Name}: FACEIT does not let programs download demos. So the page of the last match opens in your browser, and the rest is done here."
             : waits ? $"Open the page of {m!.Name} on HLTV and press its demo button. When the download is done, it is unpacked and shown here." : m is { Played: true } ? $"{m.Name}: HLTV has the demo, but only lets people download it, not programs. So your browser opens, and the rest is done here." : m != null ? "There is a demo when this match is over." : OnWeb ? OnFaceit ? "Open the ranking on FACEIT, then a player and the last match. Press \"Watch demo\" there, and the demo comes here by itself. If FACEIT wants you to sign in, use \"Open in browser\" on that page." : "Open a match that is over and press its demo download. The demo comes here by itself." : "Demos that you download yourself can be added here.");
     }

@@ -34,6 +34,7 @@
 
       <!-- instead of them, as long as there is no key: the public pages. The key is only asked for when the user wants to enter one -->
       <Border x:Name="WebHost"/>
+      <Border x:Name="OffCard" Style="{StaticResource Card}"><TextBlock Style="{StaticResource EmptyText}" VerticalAlignment="Center" Margin="24" Text="The browser and the tables are turned off in the settings. Demos from a file can still be added and tested below."/></Border>
       <Border x:Name="KeyHost"/>
       <pages:FaceitView x:Name="Ranking" Visibility="Collapsed"/>
 

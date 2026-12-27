@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using Cs2Benchmark.App.Theme;
+using Cs2Benchmark.Core;
 using Cs2Benchmark.Engine;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
@@ -25,7 +26,7 @@ sealed class WebPane : Border
     /// <param name="Site">Nothing else can be opened.</param>
     internal sealed record Place(string Id, string Address, string Site);
 
-    readonly string data, downloads; readonly AdFilter ads; readonly Func<bool> cookiesBlocked; readonly Dictionary<string, string> last = new(); readonly Grid host = new(); readonly TextBlock where = new() { Style = Look.Style("Note"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis }, note = new() { Style = Look.Style("EmptyText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24) };
+    readonly string data, downloads; readonly AdFilter ads; readonly Func<bool> cookiesBlocked; readonly Func<ProChoice> choice; readonly Dictionary<string, string> last = new(); readonly Grid host = new(); readonly TextBlock where = new() { Style = Look.Style("Note"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis }, note = new() { Style = Look.Style("EmptyText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24) };
     static bool told; WebView2? view; Place? place; CoreWebView2DownloadOperation? running; bool starting;
     internal Button Back { get; } = Small("Back"); internal Button Forward { get; } = Small("Forward"); internal Button Outside { get; } = Small("Open in browser"); internal Button Size { get; } = Small("Larger");
 
@@ -48,9 +49,9 @@ sealed class WebPane : Border
 
     /// <param name="data">The folder for cookies.</param>
     /// <param name="cookiesBlocked">Cookies are refused then, else they are accepted.</param>
-    public WebPane(string data, string downloads, AdFilter ads, Func<bool> cookiesBlocked)
+    public WebPane(string data, string downloads, AdFilter ads, Func<bool> cookiesBlocked, Func<ProChoice> choice)
     {
-        this.data = data; this.downloads = downloads; this.ads = ads; this.cookiesBlocked = cookiesBlocked; Style = Look.Style("Card"); Padding = new Thickness(1); AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
+        this.data = data; this.downloads = downloads; this.ads = ads; this.cookiesBlocked = cookiesBlocked; this.choice = choice; Style = Look.Style("Card"); Padding = new Thickness(1); AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
         var line = new DockPanel { Margin = new Thickness(12, 8, 4, 8) }; DockPanel.SetDock(line, Dock.Top); DockPanel.SetDock(Back, Dock.Left); DockPanel.SetDock(Forward, Dock.Left); DockPanel.SetDock(Size, Dock.Right); DockPanel.SetDock(Outside, Dock.Right); foreach (UIElement e in new UIElement[] { Back, Forward, Size, Outside, where }) line.Children.Add(e);
         var all = new DockPanel(); all.Children.Add(line); all.Children.Add(host); host.Children.Add(note); Child = all; Back.IsEnabled = Forward.IsEnabled = false; Back.Click += delegate { if (Browser?.CanGoBack == true) Browser.GoBack(); }; Forward.Click += delegate { if (Browser?.CanGoForward == true) Browser.GoForward(); }; Outside.Click += delegate { if (place != null) Leaving?.Invoke(Now(place)); };
         IsVisibleChanged += delegate { Dispatcher.BeginInvoke(new Action(() => { if (IsVisible) Wake(); else Rest(); })); }; // not while Windows is still telling every part of the page whether it can be seen
@@ -72,7 +73,7 @@ sealed class WebPane : Border
         try
         {
             if (!told && Loader() is string loader) CoreWebView2Environment.SetLoaderDllFolderPath(loader); told = true; // a second time is an error
-            host.Children.Add(fresh); await fresh.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, data)); Prepare(fresh.CoreWebView2); await fresh.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(HideSignIn); await fresh.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(AnswerCookies.Replace("ACCEPT", cookiesBlocked() ? "false" : "true")); view = fresh; note.Text = "";
+            host.Children.Add(fresh); await fresh.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, data)); Prepare(fresh.CoreWebView2); await fresh.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(HideSignIn); if (choice().AnswerCookies) await fresh.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(AnswerCookies.Replace("ACCEPT", cookiesBlocked() ? "false" : "true")); view = fresh; note.Text = "";
         }
         catch (Exception e) when (e is WebView2RuntimeNotFoundException or DllNotFoundException) { Failed(fresh, "Pages cannot be shown here, because the WebView2 runtime of Microsoft is missing on this PC. \"Open in browser\" works without it."); }
         catch (Exception e) when (Gone(e)) { Failed(fresh, $"The page cannot be shown here: {e.Message} \"Open in browser\" works too."); }
@@ -93,6 +94,9 @@ sealed class WebPane : Border
         try { running.Pause(); await Browser!.TrySuspendAsync(); } catch (Exception e) when (Gone(e)) { Close(); }
     }
 
+    /// <summary>Closes the browser and gives up a download that waits. It starts again when it is seen.</summary>
+    public void Stop() { try { running?.Cancel(); } catch (Exception e) when (Gone(e)) { } Close(); }
+
     void Close() { if (view == null) return; host.Children.Remove(view); view.Dispose(); view = null; running = null; Back.IsEnabled = Forward.IsEnabled = false; }
 
     // ---------- what the page may do ----------
@@ -112,7 +116,7 @@ sealed class WebPane : Border
     {
         try
         {
-            string address = e.Request.Uri; if (place is Place p && At(address, p.Site) || !Uri.TryCreate(address, UriKind.Absolute, out Uri? u)) return;
+            string address = e.Request.Uri; if (!choice().BlockAds) return; if (place is Place p && At(address, p.Site) || !Uri.TryCreate(address, UriKind.Absolute, out Uri? u)) return;
             using CoreWebView2Deferral wait = e.GetDeferral(); if (!await ads.Blocks(u.Host)) return; e.Response = b.Environment.CreateWebResourceResponse(null, 403, "Blocked", ""); AdsBlocked++;
         }
         catch (Exception x) when (Gone(x)) { } // the page was closed meanwhile

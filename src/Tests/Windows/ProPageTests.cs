@@ -96,6 +96,19 @@ public sealed class ProPageTests : IDisposable
         });
     }
 
+    [Fact]
+    public void Every_part_can_be_turned_off_in_the_settings()
+    {
+        server.Pages["/resolve"] = ("{\"Answer\":[{\"data\":\"0.0.0.0\"}]}", null); server.Pages["/matches"] = ("<title>Matches</title><body><img src='http://ads.example/x.png'><div id=cookie-banner><button onclick=\"document.body.dataset.said='yes'\">Accept all</button></div>", null);
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root, pandaScore: new PandaScore(server.Address)); w.NavPro.IsChecked = true; ProPage p = Page(w); await Until(() => p.Web.Browser?.DocumentTitle == "Matches", "the page"); w.NavSettings.IsChecked = true; var s = (SettingsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Until(() => s.ProShown.IsVisible, "the settings"); s.ProShown.BringIntoView(); await Task.Delay(300); Save(w, "7-pro-settings");
+            s.ProAds.IsChecked = s.ProCookies.IsChecked = false; int ads = p.Web.AdsBlocked; w.NavPro.IsChecked = true; await Until(() => p.Web.Browser?.DocumentTitle == "Matches", "the page again"); await Task.Delay(700); Assert.Equal("null", await p.Web.Browser!.ExecuteScriptAsync("document.body.dataset.said || null")); Assert.Equal(ads, p.Web.AdsBlocked);
+            s.ProWeb.IsChecked = false; Assert.False(s.ProAds.IsEnabled); await Task.Delay(300); Assert.Null(p.Web.Browser); Assert.False(p.Web.IsVisible); Assert.True(p.PandaKey.IsVisible); s.ProTables.IsChecked = false; await Task.Delay(100); Assert.False(p.PandaKey.IsVisible); Assert.True(p.OffCard.IsVisible); Assert.True(p.AddFile.IsEnabled); Assert.False(p.ChangeKey.IsEnabled); p.Times.SelectedIndex = 3; await Task.Delay(100); Assert.True(p.OffCard.IsVisible); Assert.False(p.Ranking.IsVisible); Save(w, "7-pro-off");
+            s.ProShown.IsChecked = false; Assert.False(w.NavPro.IsVisible); Assert.False(s.ProWeb.IsEnabled); s.ProShown.IsChecked = true; Assert.True(w.NavPro.IsVisible); Assert.Empty(server.Asked); w.Close();
+        });
+    }
+
     [Theory]
     [InlineData("https://www.hltv.org/matches", true, false)] [InlineData("https://hltv.org/x", true, false)] [InlineData("https://evilhltv.org/x", false, false)] [InlineData("http://www.hltv.org/x", false, false)] [InlineData("https://www.hltv.org/login", true, true)] [InlineData("https://accounts.hltv.org/", true, true)]
     public void The_pages_stay_on_their_site(string address, bool on, bool signIn) => Assert.Equal((on, signIn), (WebPane.At(address, "https://www.hltv.org"), WebPane.IsSignIn(address)));

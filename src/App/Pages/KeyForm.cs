@@ -39,6 +39,8 @@ sealed class KeyForm : Border
     public bool Open => changing;
 
     public void Change() { changing = true; Show(""); Changed?.Invoke(); Box.Focus(); }
+    /// <summary>The settings were changed, so nothing is being entered any more.</summary>
+    public void Again() { changing = false; Box.Clear(); Show(""); }
     void Close(string note) { changing = false; Box.Clear(); Show(note); Changed?.Invoke(); }
 
     void Show(string note)

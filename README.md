@@ -126,6 +126,8 @@ The page **Pro events** shows professional CS2: the LAN events that run now, wha
 
 Both keys are encrypted on your PC.
 
+**Switches.** Under Settings, "Pro events", you can turn off the whole page, its browser, the ad filter, the answers to cookie banners and the tables.
+
 ### Record a video
 
 The Record page makes a video of a round, of all your kills, of all your rounds or of the whole match. CS2 opens, plays the demo and closes by itself, with your own graphics, crosshair, viewmodel and HUD. You can choose any cfg file and add console commands. This is no test: nothing is measured, and your results stay as they are.

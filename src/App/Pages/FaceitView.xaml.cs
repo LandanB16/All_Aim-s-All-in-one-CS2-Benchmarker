@@ -38,7 +38,7 @@ partial class FaceitView : UserControl
     public void Connect(AppModel model, Action<string> open)
     {
         this.model = model; KeyHost.Child = Key = new KeyForm("FACEIT", "Connect FACEIT to see its best players", "Sign in to FACEIT for developers with your FACEIT account, make an app in the App Studio, and make a client side key under API Keys. Paste it here. It costs nothing and is encrypted on this PC. Do not give it to anybody else.",
-            () => model.Settings.FaceitKey, key => { model.Settings.FaceitKey = key; model.SaveSettings(); loaded = false; all = Array.Empty<FaceitPlayer>(); }, key => model.Faceit.Best(key, CancellationToken.None), () => open(Faceit.KeyPage));
+            () => model.Settings.Pro.Tables ? model.Settings.FaceitKey : "", key => { model.Settings.FaceitKey = key; model.SaveSettings(); loaded = false; all = Array.Empty<FaceitPlayer>(); }, key => model.Faceit.Best(key, CancellationToken.None), () => open(Faceit.KeyPage));
         Tables.Choices(Regions); Tables.Choices(Players); Regions.Columns.Add(Tables.Column("Region", nameof(RegionLine.Name), first: true)); Regions.Columns.Add(Tables.Column("Players", nameof(RegionLine.Players), 86, true));
         var button = new FrameworkElementFactory(typeof(Button)); button.SetValue(ContentControl.ContentProperty, "Get demo"); button.SetValue(HeightProperty, 26.0); button.SetValue(FontSizeProperty, 12.0); button.SetValue(PaddingProperty, new Thickness(8, 0, 8, 0)); button.SetValue(MarginProperty, new Thickness(6, 0, 10, 0)); button.SetBinding(ToolTipProperty, new Binding(nameof(PlayerLine.Ask))); button.SetBinding(System.Windows.Automation.AutomationProperties.NameProperty, new Binding(nameof(PlayerLine.Ask)));
         button.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((s, _) => { if ((s as FrameworkElement)?.DataContext is PlayerLine l) { Players.SelectedItem = l; Wanted?.Invoke(l.Player); } }));
@@ -62,6 +62,9 @@ partial class FaceitView : UserControl
     }
 
     void Say(string text, bool problem = false) { Source.Foreground = Look.Brush(problem ? "Alert" : "Muted"); Look.Tell(Source, text); }
+
+    /// <summary>The settings were changed.</summary>
+    public void Again() => Show();
 
     void Show()
     {

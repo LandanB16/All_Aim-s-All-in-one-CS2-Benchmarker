@@ -75,6 +75,11 @@ public static class Guide
         new("Settings.Needed", Settings, "Programs that are needed", "Which programs your choices need, and whether they are there. What is missing has a button that opens its page."),
         new("Settings.Folder", Settings, "Results and recordings", "Where all results are. Copy this folder to keep them or to take them to another PC."),
         new("Settings.Leetify", Settings, "Leetify key", "Optional. Leetify knows how many grenades your last matches had, so the hardest demos are found faster. Your Steam ID is sent for that. Without a key nothing is sent."),
+        new("Settings.Pro", Settings, "Pro events page", "The page with professional matches, FACEIT and pro demos. Off takes it out of the navigation, closes its browser and asks nobody anything. Demos that you already have stay on this PC."),
+        new("Settings.ProWeb", Settings, "Browser on the page", "A Chromium view that only opens HLTV and FACEIT. Off never starts it. Then you need a key for the tables, or you add demos from a file. It is always closed when you leave the page, so it never runs beside a test."),
+        new("Settings.ProAds", Settings, "Block ads", "The free DNS of AdGuard is asked about every address on a page outside of the site itself, and those with ads are not loaded. AdGuard sees these addresses. The network settings of Windows do not change."),
+        new("Settings.ProCookies", Settings, "Answer cookie banners", "Presses accept on cookie banners. If cookies are blocked in the Internet Options of Windows or by a rule for Edge, or if Do Not Track is on there, it presses reject. Off leaves every banner to you."),
+        new("Settings.ProTables", Settings, "Tables with your own keys", "With a free key of PandaScore or FACEIT, the page shows tables of the app instead of the web pages. Off keeps your keys, but nothing is sent to these two and the web pages are shown."),
         new("Settings.Updates", Settings, "Updates", "Asks GitHub whether there is a newer version. It only happens when you press the button, and nothing is installed by itself."),
 
         new("Value.Average", Values, "Average FPS", "How many frames came each second over the whole test. Higher is better. It says little about stutter."),

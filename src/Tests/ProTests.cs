@@ -80,6 +80,12 @@ public sealed class ProTests
     }
 
     [Fact]
+    public void Every_part_of_the_page_can_be_off()
+    {
+        var off = new ProChoice { Shown = false, Web = false, BlockAds = false, AnswerCookies = false, Tables = false }; Assert.Equal(off, AppSettings.Parse(new AppSettings { Pro = off }.ToText()).Pro); Assert.Equal(new ProChoice(), AppSettings.Parse("{}").Pro);
+    }
+
+    [Fact]
     public void The_demo_of_a_page_is_known_by_its_name()
     {
         Func<string, bool> hltv = ProFiles.OfPage("https://www.hltv.org/matches/2380000/furia-vs-natus-vincere-pgl-major-singapore-2026")!, faceit = ProFiles.OfPage("https://www.faceit.com/en/cs2/room/1-0f0e0d0c-1111-2222-3333-444455556666/scoreboard")!;

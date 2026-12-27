@@ -120,6 +120,8 @@ sealed class AppModel
 
     /// <summary>Another program measures from now on. Pages that name it have to say so.</summary>
     public event Action? ToolsChanged;
+    public event Action? ProChanged;
+    public void UsePro(ProChoice pro) { Settings.Pro = pro; SaveSettings(); ProChanged?.Invoke(); }
     public void Use(OwnTools tools) { Settings.Tools = tools; SaveSettings(); ToolsChanged?.Invoke(); }
 
     // ---------- recordings ----------
