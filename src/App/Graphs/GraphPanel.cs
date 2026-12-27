@@ -33,7 +33,7 @@ sealed class GraphPanel : Border
 
     public GraphPanel(PanelSetting setting, GraphState state, UIElement graph)
     {
-        this.state = state; Setting = setting; Graph = graph; Style = Look.Style("Inner"); CornerRadius = new CornerRadius(8); if (graph is TimeChart t) t.Readout += ShowReadout;
+        this.state = state; Setting = setting; Graph = graph; Style = Look.Style("Card"); CornerRadius = new CornerRadius(8); if (graph is TimeChart t) t.Readout += ShowReadout;
         var grip = new Path { Style = Look.Style("Icon"), Data = Look.Icon("Grip"), StrokeThickness = 2, Opacity = 0.55, Margin = new Thickness(2, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center };
         title = new TextBlock { Text = PanelText.Title(setting.Kind), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
         var menu = new Button { Style = Look.Style("IconButton"), Content = new Path { Style = Look.Style("Icon"), Data = Look.Icon("More"), StrokeThickness = 2.2 }, ToolTip = "Size, place and more", VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(menu, $"Menu of {title.Text}"); menu.Click += delegate { OpenMenu(menu); };
@@ -93,14 +93,17 @@ sealed class GraphPanel : Border
     const double Sharp = 2;
     void Draw(string file)
     {
-        const double Foot = 34; var all = new Rect(0, 0, ActualWidth, ActualHeight + Foot); var copy = new DrawingVisual();
+        const double Row = 26; var names = new List<(ShownRun Run, FormattedText Text, Point At)>(); double x = 16, y = ActualHeight + 17;
+        foreach (ShownRun r in state.Runs)
+        {
+            var name = new FormattedText(r.Name, Numbers.Invariant, FlowDirection.LeftToRight, new Typeface((FontFamily)Application.Current.FindResource("Text"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), 13, Look.Brush("Ink"), Sharp) { MaxTextWidth = Math.Max(40, ActualWidth - 50), MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
+            if (x > 16 && x + 15 + name.Width > ActualWidth - 16) { x = 16; y += Row; } names.Add((r, name, new Point(x, y))); x += name.Width + 40;
+        }
+        var all = new Rect(0, 0, ActualWidth, y + 17); var copy = new DrawingVisual();
         using (DrawingContext c = copy.RenderOpen())
         {
-            c.DrawRectangle(Look.Brush("Void"), null, all); c.DrawRectangle(new VisualBrush(this) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, ActualWidth, ActualHeight)); double x = 16, y = ActualHeight + Foot / 2;
-            foreach (ShownRun r in state.Runs)
-            {
-                var name = new FormattedText(r.Name, Numbers.Invariant, FlowDirection.LeftToRight, new Typeface((FontFamily)Application.Current.FindResource("Text"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), 13, Look.Brush("Ink"), Sharp); c.DrawEllipse(Look.Frozen(r.Color), null, new Point(x + 4, y), 4.5, 4.5); c.DrawText(name, new Point(x + 15, y - name.Height / 2)); x += name.Width + 40;
-            }
+            c.DrawRectangle(Look.Brush("Void"), null, all); c.DrawRectangle(new VisualBrush(this) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, ActualWidth, ActualHeight));
+            foreach ((ShownRun r, FormattedText name, Point at) in names) { c.DrawEllipse(Look.Frozen(r.Color), null, new Point(at.X + 4, at.Y), 4.5, 4.5); c.DrawText(name, new Point(at.X + 15, at.Y - name.Height / 2)); }
         }
         var picture = new RenderTargetBitmap((int)(all.Width * Sharp), (int)(all.Height * Sharp), 96 * Sharp, 96 * Sharp, PixelFormats.Pbgra32); picture.Render(copy);
         var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(picture)); using FileStream s = File.Create(file); png.Save(s);

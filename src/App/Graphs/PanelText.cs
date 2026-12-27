@@ -11,7 +11,7 @@ static class PanelText
     };
 
     /// <summary>What the numbers at the left are.</summary>
-    public static string Unit(PanelKind kind) => kind switch { PanelKind.FrameTime or PanelKind.CpuGpu or PanelKind.Latency or PanelKind.Percentiles => "ms", PanelKind.Fps or PanelKind.Averages => "FPS", PanelKind.Spread => "% of frames", _ => "" };
+    public static string Unit(PanelKind kind) => kind switch { PanelKind.CpuGpu => "ms, GPU dashed", PanelKind.FrameTime or PanelKind.Latency or PanelKind.Percentiles => "ms", PanelKind.Fps or PanelKind.Averages => "FPS", PanelKind.Spread => "% of frames", _ => "" };
 
     public static string About(PanelKind kind) => kind switch
     {

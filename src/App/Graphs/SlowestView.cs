@@ -27,7 +27,7 @@ sealed class SlowestView : UserControl
         grid.SelectionChanged += delegate { if (!filling && grid.SelectedItem is Entry e) state.GoTo(e.Frame); };
         void Again() { if (grid.SelectedItem is Entry e) state.GoTo(e.Frame); } // the row is already chosen, but the graphs show something else by now
         grid.PreviewMouseLeftButtonUp += (_, e) => { for (var o = e.OriginalSource as DependencyObject; o != null; o = o is Visual ? VisualTreeHelper.GetParent(o) : null) if (o is DataGridRow) { Again(); return; } }; grid.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; Again(); } };
-        Loaded += delegate { state.RunsChanged += Fill; state.LimitsChosen += Fill; state.PickedChanged += Mark; Fill(); }; Unloaded += delegate { state.RunsChanged -= Fill; state.LimitsChosen -= Fill; state.PickedChanged -= Mark; };
+        Loaded += delegate { state.RunsChanged += Fill; state.LimitsChosen += Fill; state.PickedChanged += Mark; Fill(); }; Unloaded += delegate { state.RunsChanged -= Fill; state.LimitsChosen -= Fill; state.PickedChanged -= Mark; filling = true; grid.ItemsSource = null; filling = false; };
     }
 
     void Fill()

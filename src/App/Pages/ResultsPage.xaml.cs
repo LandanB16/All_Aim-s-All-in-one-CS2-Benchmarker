@@ -16,15 +16,17 @@ namespace Cs2Benchmark.App.Pages;
 partial class ResultsPage : UserControl
 {
     /// <summary>A line of the table.</summary>
-    public sealed record Line(SavedRun Run, string Label, double? Number, string Date, string Resolution, double? AvgFps, double? Low1, double? Low01, double? LongestMs, double? LatencyMs);
+    public sealed record Line(SavedRun Run, string Label, double? Number, string Date, string Day, string Resolution, double? AvgFps, double? Low1, double? Low01, double? LongestMs, double? LatencyMs);
 
     readonly AppModel model; readonly AveragesView averages = new(); TestKind test;
 
     public ResultsPage(AppModel model)
     {
         this.model = model; InitializeComponent(); AverageHost.Child = averages;
-        Table.Columns.Add(Tables.Column("Name", nameof(Line.Label), first: true)); Table.Columns.Add(Tables.Column("Run", nameof(Line.Number), 62, true)); Table.Columns.Add(Tables.Column("Date", nameof(Line.Date), 160)); Table.Columns.Add(Tables.Column("Resolution", nameof(Line.Resolution), 110));
-        foreach ((string head, string property, double width, string format) in new[] { ("Average FPS", nameof(Line.AvgFps), 116, "#,0.0"), ("1% low", nameof(Line.Low1), 92, "#,0.0"), ("0.1% low", nameof(Line.Low01), 96, "#,0.0"), ("Longest (ms)", nameof(Line.LongestMs), 116, "0.00"), ("Latency (ms)", nameof(Line.LatencyMs), 116, "0.00") }) Table.Columns.Add(Tables.Column(head, property, width, true, null, format));
+        DataGridColumn Add(DataGridColumn c) { Table.Columns.Add(c); return c; }
+        Add(Tables.Column("Name", nameof(Line.Label), first: true, tip: true)).MinWidth = 130; Add(Tables.Column("Run", nameof(Line.Number), 54, true)); DataGridColumn date = Add(Tables.Column("Date", nameof(Line.Date), 150)), day = Add(Tables.Column("Date", nameof(Line.Day), 112, sort: nameof(Line.Date))), resolution = Add(Tables.Column("Resolution", nameof(Line.Resolution), 110));
+        void Fit() { double wide = Table.ActualWidth; resolution.Visibility = wide < 940 ? Visibility.Collapsed : Visibility.Visible; date.Visibility = wide < 820 ? Visibility.Collapsed : Visibility.Visible; day.Visibility = wide < 820 ? Visibility.Visible : Visibility.Collapsed; } Table.SizeChanged += delegate { Fit(); }; Fit(); // the name is worth more than the year
+        foreach ((string head, string property, double width, string format) in new[] { ("Average FPS", nameof(Line.AvgFps), 106, "#,0.0"), ("1% low", nameof(Line.Low1), 80, "#,0.0"), ("0.1% low", nameof(Line.Low01), 86, "#,0.0"), ("Longest (ms)", nameof(Line.LongestMs), 108, "0.00"), ("Latency (ms)", nameof(Line.LatencyMs), 108, "0.00") }) Add(Tables.Column(head, property, width, true, null, format));
         Which.SelectionChanged += delegate { test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; Fill(); };
         Table.SelectionChanged += delegate { OpenGraphs.IsEnabled = Chosen.Any(r => r.HasRecording); }; Table.MouseDoubleClick += (_, e) => { if (e.OriginalSource is DependencyObject o && RowOf(o) != null) Open(Chosen); }; Table.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && Chosen.Count > 0) { e.Handled = true; Open(Chosen); } };
         OpenGraphs.Click += delegate { Open(Chosen); }; averages.Chosen += set => Open(set.Runs); OpenFolder.Click += delegate { Folders.Open(model.Root, model); }; model.ResultsChanged += Fill;
@@ -46,7 +48,7 @@ partial class ResultsPage : UserControl
     void Fill()
     {
         IReadOnlyList<RunSet> sets = model.Sets(test);
-        Table.ItemsSource = sets.SelectMany(s => s.Runs).OrderByDescending(r => r.Row["Date"], System.StringComparer.Ordinal).Select(r => new Line(r, r.Label, r.Row.Number("Run"), ShortDate(r.Row["Date"]), r.Row["Resolution"], r.Row.Number("AvgFps"), r.Row.Number("Low1"), r.Row.Number("Low01"), r.Row.Number("LongestMs"), r.Row.Number("LatencyMs"))).ToList();
+        Table.ItemsSource = sets.SelectMany(s => s.Runs).OrderByDescending(r => r.Row["Date"], System.StringComparer.Ordinal).Select(r => new Line(r, r.Label, r.Row.Number("Run"), ShortDate(r.Row["Date"]), ShortDate(r.Row["Date"]) is { Length: 16 } full ? full.Substring(5) : "", r.Row["Resolution"], r.Row.Number("AvgFps"), r.Row.Number("Low1"), r.Row.Number("Low01"), r.Row.Number("LongestMs"), r.Row.Number("LatencyMs"))).ToList();
         averages.Show(sets, s => model.ColorOf(test, s.Label)); EmptyHost.Child = sets.Count > 0 ? null : new EmptyCard("Results", $"There are no {test} results yet", "Every scored run appears here. Start with a test named baseline, change one thing on your PC, and run it again under a new name.", model.GoToTest);
     }
 }

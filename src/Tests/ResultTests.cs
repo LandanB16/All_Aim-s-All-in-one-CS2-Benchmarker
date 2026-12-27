@@ -115,13 +115,15 @@ public sealed class ResultTests : IDisposable
     public void The_answer_fits_into_one_line()
     {
         Assert.Equal("Average of 2 runs before and 1 after. Use at least 3 runs each for a reliable answer.", Comparison.Note(Sets, "old", "one"));
-        Assert.Equal("new is faster, but not in everything: +20.0% average FPS, \u221263.3% longest frame", Comparison.Headline(Comparison.OfScores(Sets, "old", "new"), "new")); Assert.Equal("one is slower: \u221214.3% average FPS, +100.0% longest frame", Comparison.Headline(Comparison.OfScores(Sets, "old", "one"), "one"));
+        Assert.Equal("new is faster: average FPS +20.0%, longest frame \u221263.3%", Comparison.Headline(Comparison.OfScores(Sets, "old", "new"), "new")); Assert.Equal("one is slower: average FPS \u221214.3%, longest frame +100.0%", Comparison.Headline(Comparison.OfScores(Sets, "old", "one"), "one"));
         Assert.Equal("No clear difference", Comparison.Headline(new[] { new ComparedValue("Average FPS", "FPS", 1, 2, Comparison.TooClose) }, "x")); Assert.Equal("x has more slow frames", Comparison.Headline(new[] { new ComparedValue("Frames over 5 ms", "", 0, 2, "Worse") }, "x")); Assert.Null(Comparison.Headline(Array.Empty<ComparedValue>(), "x"));
+        ComparedValue Of(string name, string unit, double before, double after, string verdict) => new(name, unit, before, after, verdict); var mixed = new[] { Of("Average FPS", "FPS", 100, 90, "Worse"), Of("CPU time per frame", "ms", 2, 1, "Better"), Of("Longest frame", "ms", 9, 8, "Better"), Of("Latency", "ms", 9, 9.1, Comparison.TooClose) };
+        Assert.Equal("x is slower: average FPS \u221210.0%", Comparison.Headline(mixed, "x")); Assert.Equal("Better: CPU time per frame, longest frame.", Comparison.Exceptions(mixed)); Assert.Null(Comparison.Exceptions(mixed.Take(1).ToList()));
     }
 
     [Fact]
     public void Values_have_as_many_digits_as_somebody_can_use() =>
-        Assert.Equal("1,211.7|0.769|2.470|71.27|5,180|0.00|\u221259.1|+0.037|0", string.Join("|", Numbers.ShowValue(1211.733, "FPS"), Numbers.ShowValue(0.7694, "ms"), Numbers.ShowValue(2.47, "ms"), Numbers.ShowValue(71.271, "W"), Numbers.ShowValue(5180.4, "MHz"), Numbers.ShowValue(0, "ms"), Numbers.ShowDifference(-59.133, 1200, "FPS"), Numbers.ShowDifference(0.0371, 0.8, "ms"), Numbers.ShowDifference(0, 5, "ms")));
+        Assert.Equal("1,211.7|0.769|2.470|71.27|5,180|0.000|\u221259.1|+0.037|0", string.Join("|", Numbers.ShowValue(1211.733, "FPS"), Numbers.ShowValue(0.7694, "ms"), Numbers.ShowValue(2.47, "ms"), Numbers.ShowValue(71.271, "W"), Numbers.ShowValue(5180.4, "MHz"), Numbers.ShowValue(0, "ms"), Numbers.ShowDifference(-59.133, 1200, "FPS"), Numbers.ShowDifference(0.0371, 0.8, "ms"), Numbers.ShowDifference(0, 5, "ms")));
 
     [Fact]
     public void The_newest_result()

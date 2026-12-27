@@ -20,9 +20,9 @@ public class LookTests
     public void Text_and_marks_can_be_seen() => WindowHost.Run(() =>
     {
         foreach ((string text, string back) in new[] { ("Ink", "Panel"), ("Ink", "Line"), ("Ink", "Hover"), ("Muted", "Raised"), ("Muted", "Card"), ("Muted", "Panel"), ("Quiet", "Card"), ("Alert", "Card"), ("Alert", "Panel"), ("Win", "Panel"), ("Void", "Fire"), ("Void", "Glow"), ("Void", "Coal") }) Assert.True(Look.Contrast(Look.Color(text), Look.Color(back)) >= 4.5, $"{text} on {back}");
-        foreach (string mark in new[] { "Fire", "Light", "Win", "Loss", "Quiet", "Set1", "Set2", "Set3", "Set4", "Set5", "Set6" }) Assert.True(Look.Contrast(Look.Color(mark), Look.Color("Panel")) >= 3, mark);
-        for (int i = 1; i <= AppModel.SetColors; i++) foreach (double shade in App.Pages.GraphsPage.Shades) Assert.True(Look.Contrast(Look.Shade(Look.Color($"Set{i}"), shade), Look.Color("Panel")) >= 3, $"run with shade {shade} of set {i}");
-        for (int i = 1; i <= AppModel.SetColors; i++) foreach (var b in App.Graphs.AveragesView.Bars) Assert.True(Look.Contrast(Look.Shade(Look.Color($"Set{i}"), b.Shade), Look.Color("Panel")) >= 3, $"{b.Name} of set {i}");
+        foreach (string mark in new[] { "Fire", "Light", "Win", "Loss", "Quiet", "Set1", "Set2", "Set3", "Set4", "Set5", "Set6" }) Assert.True(Look.Contrast(Look.Color(mark), Look.Color("Card")) >= 3, mark);
+        for (int i = 1; i <= AppModel.SetColors; i++) foreach (double shade in App.Pages.GraphsPage.Shades) Assert.True(Look.Contrast(Look.Shade(Look.Color($"Set{i}"), shade), Look.Color("Card")) >= 3, $"run with shade {shade} of set {i}");
+        for (int i = 1; i <= AppModel.SetColors; i++) foreach (var b in App.Graphs.AveragesView.Bars) Assert.True(Look.Contrast(Look.Shade(Look.Color($"Set{i}"), b.Shade), Look.Color("Card")) >= 3, $"{b.Name} of set {i}");
         Assert.Equal("#ff4b00", Look.ToHex(Look.Color("Fire"))); Assert.Equal(Look.Color("Fire"), Look.Shade(Look.Color("Fire"), 0)); Assert.Equal(System.Windows.Media.Colors.White, Look.Shade(Look.Color("Fire"), 1));
     });
 

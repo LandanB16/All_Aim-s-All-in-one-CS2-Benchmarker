@@ -56,7 +56,9 @@ sealed class GraphState
         From = from; To = from + wide; ViewChanged?.Invoke();
     }
 
-    public void ShowAll() => SetView(0, Length);
+    /// <summary>Shows everything again, in time and in height.</summary>
+    public void ShowAll() { SetView(0, Length); WholeShown?.Invoke(); }
+    public event Action? WholeShown;
     /// <summary>Zooms so that this moment stays where it is. A factor under 1 shows less time.</summary>
     public void Zoom(double around, double factor) => SetView(around - (around - From) * factor, around + (To - around) * factor);
     public void Move(double seconds) => MoveFrom(From, To, seconds);
@@ -68,7 +70,7 @@ sealed class GraphState
     public void Pick(PickedFrame? frame)
     {
         if (Equals(Picked, frame)) return;
-        Picked = frame; PickedChanged?.Invoke();
+        Picked = frame; PickedChanged?.Invoke(); if (frame == null) Point(null);
     }
 
     /// <summary>Shows a frame up close, together with what happened around it.</summary>
@@ -76,7 +78,7 @@ sealed class GraphState
     {
         double at = frame.Run.Data.Seconds[frame.Index], half = Math.Max(0.5, frame.Run.Data.FrameMs[frame.Index] / 1000 * 4);
         if (at < From || at > To || To - From > 6 * half) SetView(at - half, at + half);
-        Pick(frame);
+        Pick(frame); Point(at); // so the values of every graph are those of this moment, and the keys go on from here
     }
 
     /// <summary>All stutters of all runs, one after another in time.</summary>

@@ -47,7 +47,7 @@ sealed class ShapeChart : Chart
             : new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "#,0.##") + " ms", MinimumTickSpacing = 60 };
         MouseMove += delegate { At(Mouse.GetPosition(this)); }; MouseLeave += delegate { HideGuide(); }; LostKeyboardFocus += delegate { HideGuide(); }; MouseLeftButtonDown += delegate { Focus(); };
         KeyDown += (_, e) => { if (e.Key is not (Key.Left or Key.Right)) return; e.Handled = true; keyAt = Math.Max(0, Math.Min(right, keyAt + (e.Key == Key.Left ? -1 : 1) * (percentiles ? right / 60 : step))); At(new Point(PixelX(keyAt) + 0.5, Area.Top + Area.Height / 2)); };
-        Loaded += delegate { state.RunsChanged += Rebuild; Rebuild(); }; Unloaded += delegate { state.RunsChanged -= Rebuild; };
+        Loaded += delegate { state.RunsChanged += Rebuild; Rebuild(); }; Unloaded += delegate { state.RunsChanged -= Rebuild; Plot.Clear(); curves.Clear(); }; // a page that is not shown keeps no recordings
     }
 
     void Rebuild()
@@ -79,7 +79,7 @@ sealed class ShapeChart : Chart
         if (percentiles)
         {
             double share = GraphMath.FromNines(x); ShowGuide(p.X);
-            ShowTip(p, $"{Numbers.Show(100 * share, share < 0.9 ? "0" : share < 0.99 ? "0.0" : "0.00")} % of all frames took at most", curves.Select(c => { double ms = FrameStats.Percentile(c.Run.Data.Sorted, share); return new TipRow(c.Run.Color, c.Run.Name, Units.Ms(ms), Units.Fps(1000 / ms)); }).ToList());
+            ShowTip(p, $"{Numbers.Show(100 * share, share < 0.9 ? "0" : share < 0.99 ? "0.0" : share < 0.999 ? "0.00" : share < 0.9999 ? "0.000" : "0.0000")}% of all frames took at most", curves.Select(c => { double ms = FrameStats.Percentile(c.Run.Data.Sorted, share); return new TipRow(c.Run.Color, c.Run.Name, Units.Ms(ms), Units.Fps(1000 / ms)); }).ToList());
             return;
         }
         int i = Math.Min(curves[0].Curve.X.Length - 1, (int)(x / step)); ShowGuide(PixelX((i + 0.5) * step)); bool last = i == curves[0].Curve.X.Length - 1;

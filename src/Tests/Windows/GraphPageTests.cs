@@ -65,8 +65,9 @@ public class GraphPageTests
     [Fact]
     public void A_set_keeps_its_color() => OnPage(null, async (w, g, root) =>
     {
-        ShownRun baseline = g.State.Runs[0], tuned = g.State.Runs[1]; System.Windows.Media.Color Of(ShownRun r) => g.State.Runs.Single(x => x.Name == r.Name).Color; List<RunSet> sets = RunCatalog.Load(root, TestKind.Dust2); g.Show(TestKind.Dust2, sets.First(s => s.Label == "tuned").Runs); await g.Loading; Assert.Equal(tuned.Color, Of(tuned));
-        g.Show(TestKind.Dust2, sets.First(s => s.Label == "baseline").Runs); await g.Loading; Assert.Equal(baseline.Color, Of(baseline)); // whatever else is shown Assert.Equal(g.State.Runs.Count, g.State.Runs.Select(r => r.Color).Distinct().Count()); // its runs can be told apart
+        ShownRun baseline = g.State.Runs[0], tuned = g.State.Runs[1]; System.Windows.Media.Color Of(ShownRun r) => g.State.Runs.Single(x => x.Name == r.Name).Color; List<RunSet> sets = RunCatalog.Load(root, TestKind.Dust2); System.Windows.Media.Color set = App.Theme.Look.Color("Set1"); Assert.Equal(set, baseline.Color); Assert.NotEqual(set, tuned.Color); /* alone it has the color of the set, as on every page */ g.Show(TestKind.Dust2, sets.First(s => s.Label == "tuned").Runs); await g.Loading; Assert.All(g.State.Runs, r => Assert.NotEqual(set, r.Color));
+        g.Show(TestKind.Dust2, sets.First(s => s.Label == "baseline").Runs); await g.Loading; System.Windows.Media.Color second = Of(baseline); Assert.Equal(g.State.Runs.Count, g.State.Runs.Select(r => r.Color).Distinct().Count()); // its runs can be told apart
+        g.Show(TestKind.Dust2, sets.First(s => s.Label == "baseline").Runs.Skip(1).ToList()); await g.Loading; if (g.State.Runs.Count > 1) Assert.Equal(second, Of(baseline)); // and keep their brightness when another one goes away
     });
 
     [Fact]

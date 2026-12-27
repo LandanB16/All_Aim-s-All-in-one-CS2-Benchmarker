@@ -14,13 +14,17 @@ namespace Cs2Benchmark.App.Pages;
 /// <summary>All values that HWiNFO64 logged during a test, and how each of them went.</summary>
 partial class SensorsPage : UserControl
 {
-    public sealed record Line(string Device, string Sensor, string Unit, double? Min, double? Average, double? Max, int Column);
+    public sealed record Line(string Device, string Sensor, string Unit, double? Min, double? Average, double? Max, int Column)
+    {
+        public string Lowest => Show(Min); public string Middle => Show(Average); public string Highest => Show(Max);
+        string Show(double? v) => v is double d ? Numbers.ShowValue(d, Unit) : "";
+    }
     readonly AppModel model; readonly SensorChart chart = new(); List<Line> rows = new(); Task<HwLog>? log; int turn; bool filling;
 
     public SensorsPage(AppModel model)
     {
         this.model = model; InitializeComponent(); PlotHost.Child = chart;
-        foreach (DataGridColumn c in new[] { Tables.Column("Value", nameof(Line.Sensor), 270, first: true, tip: true), Tables.Column("Lowest", nameof(Line.Min), 104, true, compact: true), Tables.Column("Average", nameof(Line.Average), 104, true, compact: true), Tables.Column("Highest", nameof(Line.Max), 104, true, compact: true), Tables.Column("Unit", nameof(Line.Unit), 76), Tables.Column("Device", nameof(Line.Device), tip: true) }) Table.Columns.Add(c);
+        foreach (DataGridColumn c in new[] { Tables.Column("Value", nameof(Line.Sensor), 270, first: true, tip: true), Tables.Column("Lowest", nameof(Line.Lowest), 104, true, nameof(Line.Min)), Tables.Column("Average", nameof(Line.Middle), 104, true, nameof(Line.Average)), Tables.Column("Highest", nameof(Line.Highest), 104, true, nameof(Line.Max)), Tables.Column("Unit", nameof(Line.Unit), 76), Tables.Column("Device", nameof(Line.Device), tip: true) }) Table.Columns.Add(c);
         Tests.SelectionChanged += delegate { if (!filling) Read(); }; Search.TextChanged += delegate { Filter(); }; Table.SelectionChanged += delegate { ShowLine(); }; OpenFolder.Click += delegate { Folders.Open(Folder ?? model.Root, model); }; model.ResultsChanged += Fill; Fill();
     }
 

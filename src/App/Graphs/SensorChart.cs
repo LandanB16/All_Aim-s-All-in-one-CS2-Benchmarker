@@ -12,7 +12,7 @@ sealed class SensorChart : Chart
 {
     double[] x = Array.Empty<double>(), y = Array.Empty<double>(); string name = "", unit = ""; double from, to = 1; Point? pressed; double pressedFrom, keyAt = -1;
 
-    public SensorChart() : base("Card")
+    public SensorChart()
     {
         Cursor = Cursors.Cross; Plot.Axes.Bottom.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "#,0.##") + " s", MinimumTickSpacing = 60 }; Plot.Axes.Left.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "#,0.###"), MinimumTickSpacing = 26 };
         MouseWheel += (_, e) => { double at = ValueX(e.GetPosition(this).X), f = Math.Pow(0.8, e.Delta / 120.0); View(at - (at - from) * f, at + (to - at) * f); e.Handled = true; };

@@ -34,5 +34,10 @@ public static class Numbers
     /// <summary>A difference between two values, with its sign and the same digits as the values.</summary>
     public static string ShowDifference(double difference, double value, string unit) { string d = Digits(value, unit); return Show(difference, $"+{d};\u2212{d};0"); }
 
-    static string Digits(double value, string unit) => unit == "FPS" ? "#,0.0" : Math.Abs(value) switch { >= 1000 => "#,0", >= 100 => "0.0", >= 10 or 0 => "0.00", _ => "0.000" };
+    static string Digits(double value, string unit) => unit switch
+    {
+        // the same number of digits in the whole column
+        "FPS" => "#,0.0", "ms" when Math.Abs(value) < 1000 => "0.000", "%" or "" when Math.Abs(value) < 1000 => "0.00",
+        _ => Math.Abs(value) switch { >= 1000 => "#,0", >= 100 => "0.0", >= 10 or 0 => "0.00", _ => "0.000" }
+    };
 }

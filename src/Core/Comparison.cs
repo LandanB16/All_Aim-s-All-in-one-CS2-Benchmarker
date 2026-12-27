@@ -123,14 +123,23 @@ public static class Comparison
         return $"Average of {a} {(a == 1 ? "run" : "runs")} before and {b} after." + (Math.Min(a, b) < 3 ? " Use at least 3 runs each for a reliable answer." : "");
     }
 
+    /// <summary>What went the other way than the answer says. Null when nothing did.</summary>
+    public static string? Exceptions(IReadOnlyList<ComparedValue> rows)
+    {
+        Tone first = rows.FirstOrDefault(r => r.Tone != Tone.None && r.Percent != null)?.Tone ?? Tone.None; List<string> other = rows.Where(r => first != Tone.None && r.Tone != Tone.None && r.Tone != first).Select(r => Small(r.Name)).ToList();
+        return other.Count == 0 ? null : $"{(first == Tone.Win ? "Worse" : "Better")}: {string.Join(", ", other)}.";
+    }
+
+    /// <summary>A name inside of a sentence. CPU stays CPU.</summary>
+    static string Small(string name) => name.Length > 1 && char.IsUpper(name[1]) ? name : char.ToLowerInvariant(name[0]) + name.Substring(1);
+
     /// <summary>The answer in one line, for the views of the results. Null when there is nothing to compare.</summary>
     public static string? Headline(IReadOnlyList<ComparedValue> rows, string after)
     {
         if (rows.Count == 0) return null;
         List<ComparedValue> clear = rows.Where(r => r.Tone != Tone.None && r.Percent != null).ToList(); if (clear.Count == 0) return rows.Any(r => r.Tone != Tone.None) ? $"{after} has more slow frames" : "No clear difference";
-        bool fps = rows[0].Unit == "FPS"; string better = fps ? "faster" : "better", worse = fps ? "slower" : "worse"; Tone first = clear[0].Tone; bool mixed = rows.Any(r => r.Tone != Tone.None && r.Tone != first);
-        string values = string.Join(", ", clear.Where(r => r.Tone == first).OrderBy(r => r.Name switch { "Average FPS" => 0, "1% low" => 1, _ => 2 }).Take(2).Select(r => $"{Numbers.ShowPercent(r.Percent!.Value)} {char.ToLowerInvariant(r.Name[0])}{r.Name.Substring(1)}")).Replace("average fps", "average FPS");
-        return $"{after} is {(first == Tone.Win ? better : worse)}{(mixed ? ", but not in everything" : "")}: {values}";
+        bool fps = rows[0].Unit == "FPS"; Tone first = clear[0].Tone; string word = first == Tone.Win ? fps ? "faster" : "better" : fps ? "slower" : "worse";
+        return $"{after} is {word}: {string.Join(", ", clear.Where(r => r.Tone == first).OrderBy(r => r.Name switch { "Average FPS" => 0, "1% low" => 1, _ => 2 }).Take(2).Select(r => $"{Small(r.Name)} {Numbers.ShowPercent(r.Percent!.Value)}"))}";
     }
 
     /// <summary>HWiNFO64's averages. Some names appear twice for one device, so those are matched by their order.</summary>

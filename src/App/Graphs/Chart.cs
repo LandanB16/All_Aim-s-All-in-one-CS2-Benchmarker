@@ -52,18 +52,16 @@ abstract class Chart : Grid
 {
     protected static readonly Thickness Inset = new(48, 12, 16, 26); // all graphs have the same, so that their time axes stand exactly below each other
     protected readonly Plot Plot = new(); protected readonly Canvas Over = new() { ClipToBounds = false, IsHitTestVisible = false };
-    readonly SKElement drawing = new(); readonly Color back; readonly Line guide; readonly Border tip; readonly StackPanel tipRows = new();
+    readonly SKElement drawing = new(); readonly Color back = Look.Color("Card"); readonly Line guide; readonly Border tip; readonly StackPanel tipRows = new();
     double left, right = 1, bottom, top = 1;
 
-    /// <param name="surface">The color of the card it stands on.</param>
-    protected Chart(string surface = "Panel")
+    protected Chart()
     {
-        back = Look.Color(surface);
         AppFont.Register(); Background = Brushes.Transparent; Focusable = true; FocusVisualStyle = Look.Style("Focus"); ClipToBounds = true;
         // WPF scrolls to what gets the focus. After a click the page would move away under the mouse, and the click would become a drag.
         RequestBringIntoView += (_, e) => { if (Mouse.LeftButton == MouseButtonState.Pressed) e.Handled = true; };
         ScottPlot.Color C(string name) { Color c = Look.Color(name); return new ScottPlot.Color(c.R, c.G, c.B); }
-        Plot.FigureBackground.Color = Plot.DataBackground.Color = C(surface); Plot.Grid.MajorLineColor = C("Line"); Plot.Grid.MajorLineWidth = 1; Plot.Axes.Frame(false);
+        Plot.FigureBackground.Color = Plot.DataBackground.Color = C("Card"); Plot.Grid.MajorLineColor = C("Line"); Plot.Grid.MajorLineWidth = 1; Plot.Axes.Frame(false);
         Plot.Layout.Fixed(new PixelPadding((float)Inset.Left, (float)Inset.Right, (float)Inset.Bottom, (float)Inset.Top));
         foreach (IAxis a in new IAxis[] { Plot.Axes.Bottom, Plot.Axes.Left })
         {

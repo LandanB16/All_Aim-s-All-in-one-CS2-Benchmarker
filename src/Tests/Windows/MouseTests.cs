@@ -31,7 +31,7 @@ public class MouseTests
         public async Task ShiftDown() { keybd_event(Shift, 0, 0, IntPtr.Zero); await Down(); }
         public async Task Up() { mouse_event(LeftUp, 0, 0, 0, IntPtr.Zero); await Task.Delay(60); }
         public async Task Click(Point at) { await Task.Delay(600); await Move(at); await Down(); await Up(); } // the wait keeps two clicks from being a double-click
-        public async Task DoubleClick(Point at) { await Task.Delay(600); await Move(at); foreach (uint f in new[] { LeftDown, LeftUp, LeftDown, LeftUp }) mouse_event(f, 0, 0, 0, IntPtr.Zero); await Task.Delay(250); }
+        public async Task DoubleClick(Point at) { await Task.Delay(600); await Move(at); for (int i = 0; i < 2; i++) { mouse_event(LeftDown, 0, 0, 0, IntPtr.Zero); mouse_event(LeftUp, 0, 0, 0, IntPtr.Zero); await Task.Delay(180); } }
         public async Task Wheel(int clicks) { mouse_event(WheelTurn, 0, 0, clicks * 120, IntPtr.Zero); await Task.Delay(80); }
         public static async Task Key(Key key) { byte k = (byte)KeyInterop.VirtualKeyFromKey(key); keybd_event(k, 0, 0, IntPtr.Zero); keybd_event(k, 0, KeyUp, IntPtr.Zero); await Task.Delay(80); }
         /// <summary>What a screen reader is told, which is the same as the tooltip.</summary>
@@ -65,7 +65,8 @@ public class MouseTests
     [WindowsFact]
     public void A_double_click_shows_everything_and_nothing_else() => WithMouse(async (g, chart, hand) =>
     {
-        g.State.SetView(2, 4); await Task.Delay(100); await hand.DoubleClick(chart.PointOf(3, 1)); Assert.True(g.State.ShowsAll); Assert.Null(g.State.Picked);
+        foreach (double at in new[] { 3, 3.95 }) { g.State.SetView(2, 4); await Task.Delay(100); await hand.DoubleClick(chart.PointOf(at, 1)); Assert.True(g.State.ShowsAll); await Task.Delay(700); Assert.Null(g.State.Picked); } // also where the details would have pushed the graph away
+        g.State.SetView(2, 4); await Task.Delay(100); await hand.Click(chart.PointOf(3.95, 1)); await Task.Delay(700); Assert.NotNull(g.State.Picked); Assert.Equal((2, 4), (g.State.From, g.State.To)); // one click still opens them
     });
 
     [WindowsFact]
@@ -87,13 +88,16 @@ public class MouseTests
         double wide; g.State.SetView(4, 6); await Task.Delay(100); await hand.Move(chart.PointOf(5, 0.5)); await hand.Down(); await hand.Glide(-60, 0); await hand.Up(); Assert.True(g.State.From > 4.05); Assert.Equal(2, g.State.To - g.State.From, 6); Assert.Null(g.State.Picked);
         await hand.Move(chart.PointOf(5, 0.5)); await hand.ShiftDown(); await hand.Glide(0, 50); await hand.Up(); Assert.Equal(2, g.State.To - g.State.From, 6); // straight down is no part of the time
         await hand.Move(chart.PointOf(4.8, 0.5)); await hand.ShiftDown(); await hand.Glide(120, 0); await hand.Up(); keybd_event(Shift, 0, KeyUp, IntPtr.Zero); wide = g.State.To - g.State.From; Assert.InRange(g.State.From, 4.7, 4.9); Assert.True(wide < 1.5);
-        await hand.Wheel(1); Assert.True(g.State.To - g.State.From < wide); g.State.ShowAll(); await Task.Delay(100); double top = g.Scroll.VerticalOffset; await hand.Wheel(-2); Assert.True(g.Scroll.VerticalOffset > top); // nothing more to see, so the page moves
+        await hand.Wheel(1); Assert.True(g.State.To - g.State.From < wide); g.State.ShowAll(); await Task.Delay(100); double top = g.Scroll.VerticalOffset; await Task.Delay(400); await hand.Wheel(-2); Assert.True(g.Scroll.VerticalOffset > top); // nothing more to see, so the page moves
+        g.Scroll.ScrollToTop(); g.State.SetView(1, g.State.Length); await Task.Delay(400); await hand.Move(chart.PointOf(20, 0.5)); await hand.Wheel(-1); Assert.True(g.State.ShowsAll); await hand.Wheel(-1); Assert.Equal(0, g.Scroll.VerticalOffset); // but not while the same turn still zooms out
     });
 
     [WindowsFact]
     public void Keys_read_the_graph_and_close_the_menus() => WithMouse(async (g, chart, hand) =>
     {
         await hand.Move(new Point(10, -60)); await Task.Delay(200); g.State.Point(null); chart.Focus(); await Task.Delay(100); await Hand.Key(Key.Right); string first = hand.Told; Assert.Contains(g.State.Runs[0].Name, first); await Hand.Key(Key.Right); Assert.NotEqual(first, hand.Told); await Hand.Key(Key.PageDown); Assert.NotNull(g.State.Picked);
+        double at = g.State.Picked!.Run.Data.Seconds[g.State.Picked.Index]; Assert.Equal(at, g.State.Cursor); await Hand.Key(Key.Left); Assert.InRange(g.State.Cursor!.Value, g.State.From, at); await Hand.Key(Key.OemPlus); Assert.InRange(at, g.State.From, g.State.To); // the keys go on from the stutter
+        g.State.Pick(null); g.State.ShowAll(); await hand.Click(chart.PointOf(30, 0.5)); await hand.Move(new Point(10, -60)); await Task.Delay(700); Assert.Null(g.State.Cursor); g.State.Pick(null); // a graph that was clicked does not keep its tooltip
         AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(chart); Assert.Contains("Frame time", peer.GetName()); Assert.Contains("stutters over", peer.GetHelpText());
         g.Customize.Focus(); g.Customize.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await Task.Delay(300); Popup? open = OpenPopup(); Assert.NotNull(open); await Hand.Key(Key.Escape); await Task.Delay(150); Assert.False(open!.IsOpen); Assert.True(g.Customize.IsKeyboardFocused);
     });

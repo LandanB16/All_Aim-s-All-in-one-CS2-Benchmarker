@@ -55,7 +55,7 @@ sealed class Inspector : Border
         var walk = new DockPanel { Margin = new Thickness(-6, 16, -6, 0) }; Button back = IconButton("Left", "Stutter before (Page up)", () => state.NextStutter(-1)), next = IconButton("Right", "Next stutter (Page down)", () => state.NextStutter(1)); back.IsEnabled = next.IsEnabled = all.Count > 0;
         DockPanel.SetDock(back, Dock.Left); DockPanel.SetDock(next, Dock.Right); walk.Children.Add(back); walk.Children.Add(next);
         walk.Children.Add(new TextBlock { Text = at >= 0 ? $"Stutter {at + 1} of {all.Count}" : all.Count == 0 ? "No stutters" : $"{all.Count} stutters", Style = Look.Style("Caption"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }); body.Children.Add(walk);
-        AutomationProperties.SetHelpText(this, $"{p.Run.Name}, {Units.Seconds(d.Seconds)}. Took {Units.Ms(d.FrameMs)}, usual here {Units.Ms(d.UsualMs)}. CPU {Units.Ms(d.CpuMs)}, GPU {Units.Ms(d.GpuMs)}, latency {Units.Ms(d.LatencyMs)}. {d.Reason}"); (UIElementAutomationPeer.FromElement(this) ?? UIElementAutomationPeer.CreatePeerForElement(this))?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        AutomationProperties.SetName(this, $"Chosen frame: {p.Run.Name}, {Units.Seconds(d.Seconds)}. Took {Units.Ms(d.FrameMs)}, usual here {Units.Ms(d.UsualMs)}. CPU {Units.Ms(d.CpuMs)}, GPU {Units.Ms(d.GpuMs)}, latency {Units.Ms(d.LatencyMs)}. {d.Reason}"); (UIElementAutomationPeer.FromElement(this) ?? UIElementAutomationPeer.CreatePeerForElement(this))?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     static Grid Bar(string name, double value, double most, Brush brush)

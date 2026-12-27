@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Cs2Benchmark.App.Theme;
 using Cs2Benchmark.Core;
 using ScottPlot;
@@ -92,7 +94,7 @@ sealed class RunLine : IPlottable
 sealed class StutterDots : IPlottable
 {
     readonly (double X, double Y)[] at; readonly SKColor color, ring;
-    public StutterDots(IEnumerable<(double, double)> at, Color color) { this.at = at.ToArray(); this.color = color.ToSKColor(); ring = Look.Color("Panel").ToSKColor(); }
+    public StutterDots(IEnumerable<(double, double)> at, Color color) { this.at = at.ToArray(); this.color = color.ToSKColor(); ring = Look.Color("Card").ToSKColor(); }
     public bool IsVisible { get; set; } = true;
     public IAxes Axes { get; set; } = new Axes();
     public IEnumerable<LegendItem> LegendItems => Array.Empty<LegendItem>();
@@ -118,9 +120,12 @@ sealed class TimeChart : Chart
     const int MostDots = 60;
     readonly GraphState state; readonly PanelKind kind; readonly Series[] series; readonly Rectangle selection; readonly Ellipse picked; readonly LimitLine? limit; readonly bool band;
     readonly Dictionary<RunData, Curve> fps = new();
+    /// <summary>A click beside a dot waits until it cannot become a double-click any more. It opens the details, and then the graph would not be under the mouse for the second click.</summary>
+    readonly DispatcherTimer click = new() { Interval = TimeSpan.FromMilliseconds(GetDoubleClickTime()) };
+    [DllImport("user32.dll")] static extern int GetDoubleClickTime();
     readonly List<RunLine> lines = new(); readonly List<(double X, double Y, ShownRun Run, int Index)> dots = new();
     Point? pressed; double pressedFrom, pressedTo; bool selecting, moved; double shrink = 1; // how far the user has zoomed into the values
-    PickedFrame? pickedBefore; (double Bottom, double Top) axis = (0, 1);
+    PickedFrame? pickedBefore, clicked; bool byKey; Point mouse; int lastZoom = Environment.TickCount - 1000; (double Bottom, double Top) axis = (0, 1);
 
     /// <summary>The values at the mouse for the head of the panel. Empty when the mouse is somewhere else.</summary>
     public event Action<IReadOnlyList<(Color Key, string Text)>>? Readout;
@@ -140,10 +145,13 @@ sealed class TimeChart : Chart
         if (kind is PanelKind.FrameTime or PanelKind.Fps) limit = new LimitLine(Over);
         Cursor = Cursors.Cross; Plot.Axes.Bottom.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "#,0.###") + " s", MinimumTickSpacing = 60 };
         Plot.Axes.Left.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, kind == PanelKind.Fps ? "#,0" : "#,0.##"), MinimumTickSpacing = 26 };
-        MouseWheel += Wheel; MouseLeftButtonDown += Down; MouseMove += Moved; MouseLeftButtonUp += Up; MouseLeave += delegate { if (pressed == null && !IsKeyboardFocused) state.Point(null); }; LostKeyboardFocus += delegate { if (!IsMouseOver) state.Point(null); }; LostMouseCapture += delegate { Release(); }; KeyDown += Pressed;
-        Loaded += delegate { state.RunsChanged += Rebuild; state.ViewChanged += OnView; state.CursorChanged += Follow; state.PickedChanged += PlaceMarks; state.LimitsChanged += Relimit; Rebuild(); };
-        Unloaded += delegate { state.RunsChanged -= Rebuild; state.ViewChanged -= OnView; state.CursorChanged -= Follow; state.PickedChanged -= PlaceMarks; state.LimitsChanged -= Relimit; };
+        MouseWheel += Wheel; MouseLeftButtonDown += Down; MouseMove += Moved; MouseLeftButtonUp += Up; MouseLeave += delegate { if (pressed == null && !byKey) state.Point(null); }; LostKeyboardFocus += delegate { if (!IsMouseOver) state.Point(null); }; LostMouseCapture += delegate { Release(); }; KeyDown += Pressed; SizeChanged += delegate { Follow(); };
+        click.Tick += delegate { click.Stop(); if (clicked is PickedFrame f && state.Runs.Contains(f.Run)) state.Pick(f); clicked = null; };
+        Loaded += delegate { state.RunsChanged += Rebuild; state.ViewChanged += OnView; state.CursorChanged += Follow; state.PickedChanged += PlaceMarks; state.LimitsChanged += Relimit; state.WholeShown += Unshrink; Rebuild(); };
+        Unloaded += delegate { state.RunsChanged -= Rebuild; state.ViewChanged -= OnView; state.CursorChanged -= Follow; state.PickedChanged -= PlaceMarks; state.LimitsChanged -= Relimit; state.WholeShown -= Unshrink; click.Stop(); clicked = pickedBefore = null; Plot.Clear(); lines.Clear(); dots.Clear(); fps.Clear(); }; // a page that is not shown keeps no recordings
     }
+
+    void Unshrink() { shrink = 1; Redraw(); }
 
     // ---------- data ----------
 
@@ -238,9 +246,9 @@ sealed class TimeChart : Chart
         if (state.Cursor is not double at || at < state.From || at > state.To || state.Runs.Count == 0) { HideGuide(); Readout?.Invoke(Array.Empty<(Color, string)>()); return; }
         ShowGuide(PixelX(at)); bool far = state.Runs.Any(IsFar);
         Readout?.Invoke(state.Runs.Select(r => (r.Color, kind == PanelKind.CpuGpu ? string.Join(" / ", ValuesAt(r, at)).Replace(" ms /", " /") : ValuesAt(r, at)[0])).ToList());
-        if (pressed != null || (!IsMouseOver && !IsKeyboardFocused)) return;
-        Point p = IsMouseOver ? Mouse.GetPosition(this) : new Point(PixelX(at), Area.Top + Area.Height / 2);
-        if (IsMouseOver && DotNear(p) is var (x, _, run, index)) { FrameDetails d = run.Data.Details(index); ShowGuide(PixelX(x)); ShowTip(p, $"Stutter at {Units.Seconds(x)}. A click shows more", new[] { new TipRow(run.Color, run.Name, Units.Ms(d.FrameMs)) }); return; }
+        if (pressed != null || (byKey ? !IsKeyboardFocused : !IsMouseOver)) return;
+        Point p = !byKey ? Mouse.GetPosition(this) : new Point(PixelX(at), Area.Top + Area.Height / 2);
+        if (!byKey && DotNear(p) is var (x, _, run, index)) { FrameDetails d = run.Data.Details(index); ShowGuide(PixelX(x)); ShowTip(p, $"Stutter at {Units.Seconds(x)}. A click shows more", new[] { new TipRow(run.Color, run.Name, Units.Ms(d.FrameMs)) }); return; }
         ShowTip(p, Units.Seconds(at), state.Runs.Select(r => new TipRow(r.Color, r.Name, ValuesAt(r, at))).ToList(), HeadsAt(far));
     }
 
@@ -252,14 +260,15 @@ sealed class TimeChart : Chart
     {
         double factor = Math.Pow(0.8, e.Delta / 120.0);
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) { e.Handled = true; shrink = Math.Max(0.02, Math.Min(1, shrink * factor)); Redraw(); return; }
-        if (state.ShowsAll && factor > 1) return; // there is nothing more to see, so the wheel moves the page
-        e.Handled = true; state.Zoom(ValueX(Math.Max(Area.Left, Math.Min(Area.Right, e.GetPosition(this).X))), factor);
+        bool same = unchecked(Environment.TickCount - lastZoom) < 300; // the turn of the wheel that has zoomed out still goes on
+        if (state.ShowsAll && factor > 1) { if (same) { lastZoom = Environment.TickCount; e.Handled = true; } return; } // there is nothing more to see, so the wheel moves the page
+        lastZoom = Environment.TickCount; e.Handled = true; state.Zoom(ValueX(Math.Max(Area.Left, Math.Min(Area.Right, e.GetPosition(this).X))), factor);
     }
 
     void Down(object sender, MouseButtonEventArgs e)
     {
         Focus(); e.Handled = true; Point p = e.GetPosition(this);
-        if (e.ClickCount == 2) { Release(); state.Pick(pickedBefore); shrink = 1; state.ShowAll(); Redraw(); return; } // the first click of the two has chosen a frame, which nobody wanted
+        byKey = false; click.Stop(); clicked = null; if (e.ClickCount == 2) { Release(); state.Pick(pickedBefore); state.ShowAll(); return; } // the first click of the two may have chosen a dot, which nobody wanted
         pressed = p; pressedFrom = state.From; pressedTo = state.To; moved = false; pickedBefore = state.Picked; bool shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift); selecting = shift; if (limit != null) limit.Dragging = !shift && OnLimit(p) && DotNear(p) == null; CaptureMouse();
     }
 
@@ -267,7 +276,8 @@ sealed class TimeChart : Chart
 
     void Moved(object sender, MouseEventArgs e)
     {
-        Point p = e.GetPosition(this);
+        Point p = e.GetPosition(this), now = e.GetPosition(null); if (now == mouse && byKey) return; // WPF also says this when something else has moved under the mouse
+        mouse = now; byKey = false;
         if (pressed is not Point from)
         {
             Cursor = DotNear(p) != null ? Cursors.Hand : OnLimit(p) ? Cursors.SizeNS : Cursors.Cross; double? at = p.X < Area.Left || p.X > Area.Right ? null : ValueX(p.X);
@@ -289,10 +299,10 @@ sealed class TimeChart : Chart
     void Up(object sender, MouseButtonEventArgs e)
     {
         if (pressed is not Point from) return;
-        Point p = e.GetPosition(this); bool limitWasMoved = IsDraggingLimit && moved, zoom = selecting && Math.Abs(p.X - from.X) >= 6, click = !moved && !selecting; Release(); // a limit that was only clicked is a click like every other
+        Point p = e.GetPosition(this); bool limitWasMoved = IsDraggingLimit && moved, zoom = selecting && Math.Abs(p.X - from.X) >= 6, single = !moved && !selecting; Release(); // a limit that was only clicked is a click like every other
         if (limitWasMoved) { state.SetLimits(state.StutterMs, state.FpsTarget, true); Redraw(); }
         else if (zoom) { double a = ValueX(Math.Min(from.X, p.X)), b = ValueX(Math.Max(from.X, p.X)); state.SetView(Math.Max(state.From, a), Math.Min(state.To, b)); }
-        else if (click) PickNear(p);
+        else if (single) { if (DotNear(p) != null) state.Pick(Nearest(p)); else { clicked = Nearest(p); click.Start(); } }
     }
 
     void Release()
@@ -305,9 +315,9 @@ sealed class TimeChart : Chart
     /// A click takes the dot under the mouse. Beside one it takes the peak of this graph that is closest, because that is what people aim at. A point of the FPS
     /// stands for a whole second, so there it is the longest frame of that second.
     /// </summary>
-    void PickNear(Point p)
+    PickedFrame? Nearest(Point p)
     {
-        if (DotNear(p) is var (_, _, dotted, dot)) { state.Pick(new PickedFrame(dotted, dot)); return; }
+        if (DotNear(p) is var (_, _, dotted, dot)) return new PickedFrame(dotted, dot);
         double at = ValueX(p.X), reach = kind == PanelKind.Fps ? 0.5 : 6 * Pixel; PickedFrame? best = null; double nearest = double.MaxValue;
         foreach (ShownRun r in state.Runs)
             foreach (Series s in series)
@@ -315,23 +325,23 @@ sealed class TimeChart : Chart
                 int i = kind == PanelKind.Fps ? r.Data.LongestBetween(at - reach, at + reach) : r.Data.HighestBetween(s.Values(r.Data), at - reach, at + reach); if (i < 0) continue;
                 double v = kind == PanelKind.Fps ? ValueAt(r, s, at) : s.Values(r.Data)[i], away = double.IsNaN(v) ? double.MaxValue / 2 : Math.Abs(PixelY(v) - p.Y); if (away < nearest) { nearest = away; best = new PickedFrame(r, i); }
             }
-        state.Pick(best);
+        return best;
     }
 
     void Pressed(object sender, KeyEventArgs e)
     {
-        double wide = state.To - state.From, middle = state.Cursor ?? (state.From + state.To) / 2; e.Handled = true;
+        double wide = state.To - state.From, middle = state.Cursor is double c && c >= state.From && c <= state.To ? c : (state.From + state.To) / 2; bool before = byKey; byKey = true; e.Handled = true;
         switch (e.Key)
         {
             case Key.Left: if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) state.Move(-wide / 4); else state.Point(Math.Max(state.From, middle - wide / 100)); break;
             case Key.Right: if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) state.Move(wide / 4); else state.Point(Math.Min(state.To, middle + wide / 100)); break;
             case Key.Add: case Key.OemPlus: state.Zoom(middle, 0.7); break;
             case Key.Subtract: case Key.OemMinus: state.Zoom(middle, 1 / 0.7); break;
-            case Key.Home: shrink = 1; state.ShowAll(); Redraw(); break;
+            case Key.Home: state.ShowAll(); break;
             case Key.PageDown: state.NextStutter(1); break;
             case Key.PageUp: state.NextStutter(-1); break;
-            case Key.Enter: PickNear(new Point(PixelX(middle), Area.Top)); break;
-            default: e.Handled = false; break;
+            case Key.Enter: state.Pick(Nearest(new Point(PixelX(middle), Area.Top))); break;
+            default: e.Handled = false; byKey = before; break;
         }
     }
 }
@@ -343,7 +353,7 @@ sealed class LimitLine
     public LimitLine(Canvas canvas)
     {
         line = new Line { Stroke = Look.Brush("Muted"), StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 4, 3 }, SnapsToDevicePixels = true }; name = new TextBlock { FontSize = 12, Foreground = Look.Brush("Ink") };
-        back = new Border { Background = Look.Brush("Panel"), Padding = new Thickness(5, 0, 5, 1), CornerRadius = new CornerRadius(3), Child = name }; canvas.Children.Add(line); canvas.Children.Add(back); Hide();
+        back = new Border { Background = Look.Brush("CardFill"), Padding = new Thickness(5, 0, 5, 1), CornerRadius = new CornerRadius(3), Child = name }; canvas.Children.Add(line); canvas.Children.Add(back); Hide();
     }
     public double At { get; private set; }
     public bool Dragging { get; set; }
