@@ -20,7 +20,7 @@ Scored on top of release 3.0.2.
 | Dust2 test | 55 | 65 | 65 | 10 |
 | Sensor run | 65 | 65 | 65 | 20 |
 | Compare | 55 | 70 | 70 |  |
-| Install, update and version | 60 | 60 | 70 |  |
+| Install, update and version | 60 | 60 | 75 |  |
 | Latency run (DPC) | 70 | 70 | 70 |  |
 | Leetify | 70 | 70 | 70 | 10 |
 | Results page | 50 | 70 | 70 |  |
@@ -104,7 +104,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Do rows open in the graphs, also with the keyboard? | yes | 10 | Tests |
 | Does it stay fast with a long history? | yes | 10 | Virtualized, test |
 | Can the numbers be taken to a spreadsheet? | yes | 10 | Copy |
-| Is a run that stands out pointed at? | yes | 10 | a line above the averages |
+| Is a run that stands out pointed at? | yes | 10 | A line above the averages |
 | Can a set be renamed or removed? | no | 0 | Missing, only by hand in the CSV |
 | Can a note be written to a set (what was changed)? | no | 0 | Missing |
 | Can the history be searched? | no | 0 | Missing |
@@ -116,7 +116,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Does it say in one line whether it got better? | yes | 10 | `Headline`, tests |
 | Is chance kept apart from a change? | yes | 10 | Overlap of the runs, "Too close to call" |
 | Does it say how reliable "better" is with this number of runs? | yes | 10 | 3 runs each are wrong for 1 value in 10 |
-| Does it warn when a single run decides the answer? | partly | 5 | names the run, but still counts it |
+| Does it warn when a single run decides the answer? | partly | 5 | Names the run, but still counts it |
 | Are six views there, from FPS to sensors? | yes | 10 | Tests |
 | Are better and worse readable without color? | yes | 10 | Words, bars and an edge line |
 | Does a click show the frames behind a number? | yes | 10 | Tests |
@@ -134,8 +134,8 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Are power plan and power mode compared? | yes | 10 | New |
 | Are Windows build, Game Mode and GPU scheduling compared? | yes | 10 | New |
 | Are CPU, memory speed and BIOS compared? | yes | 10 | New |
-| Can older sets without this data still be compared? | partly | 5 | yes, but nothing says that it is missing |
-| Is nothing saved that says who the user is? | yes | 10 | test looks for the names of the user and the PC |
+| Can older sets without this data still be compared? | partly | 5 | Yes, but nothing says that it is missing |
+| Is nothing saved that says who the user is? | yes | 10 | Test looks for the names of the user and the PC |
 | Are settings of the graphics driver compared (NVIDIA profile)? | no | 0 | Missing |
 | Are all values read right on a real PC? | not verified | 0 | Needs one run on the owner's PC |
 
@@ -177,7 +177,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Can one search in them? | yes | 10 | Yes |
 | Is each value drawn over time? | yes | 10 | Yes |
 | Does it say which program to run when it is empty? | yes | 10 | Test |
-| Do the important values come first? | yes | 10 | clocks, temperature, power and load |
+| Do the important values come first? | yes | 10 | Clocks, temperature, power and load |
 | Are values that are too high marked? | no | 0 | Missing |
 | Can two values be laid over each other? | no | 0 | Missing |
 | Can a value be seen on the clock of the frames? | no | 0 | Missing |
@@ -349,13 +349,13 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is there a light theme or support for high contrast? | no | 0 | Missing |
 | Are other languages possible? | no | 0 | English only |
 
-## Install, update and version: 70
+## Install, update and version: 75
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Is it one folder without an installer? | yes | 10 | Zip |
-| Does the app name its real version? | partly | 5 | Fixed in release 3.0.2 |
-| Does it say when there is a newer version? | yes | 10 | a button in Settings |
+| Does the app name its real version? | yes | 10 | Fixed in release 3.0.2 |
+| Does it say when there is a newer version? | yes | 10 | A button in Settings |
 | Is it signed? | no | 0 | No, SmartScreen warns. Needs a certificate that costs money |
 | Is it built and tested on Windows for each change? | yes | 10 | Six jobs |
 | Are results of the older version taken over? | yes | 10 | Yes |
@@ -368,13 +368,13 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
-| Can a power plan be used only during a test? | not verified | 0 | a switch in Settings. The switching itself has only run against a stand-in |
+| Can a power plan be used only during a test? | not verified | 0 | A switch in Settings. The switching itself has only run against a stand-in |
 | Can a driver setting (NVIDIA profile of CS2) be used only during a test? | no | 0 | Missing |
 | Is the original saved before anything changes? | yes | 10 | `power-plan.json`, tests |
-| Does the default come back after a crash? | yes | 10 | at the next start, tests |
+| Does the default come back after a crash? | yes | 10 | At the next start, tests |
 | Does the result say which profile was on? | yes | 10 | `pc.json` names the plan, Compare too |
 | Can two profiles be compared in one go? | no | 0 | Missing |
-| Is it off until the user wants it? | yes | 10 | test |
-| Does it work without administrator tricks? | yes | 10 | the documented functions of Windows |
-| Does it stay away from the game, its files and drivers? | yes | 10 | only the power plan of Windows changes |
-| Is it tested with stand-ins? | yes | 10 | whole runs, stopped runs, a crash |
+| Is it off until the user wants it? | yes | 10 | Test |
+| Does it work without administrator tricks? | yes | 10 | The documented functions of Windows |
+| Does it stay away from the game, its files and drivers? | yes | 10 | Only the power plan of Windows changes |
+| Is it tested with stand-ins? | yes | 10 | Whole runs, stopped runs, a crash |
