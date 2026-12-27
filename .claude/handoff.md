@@ -7,15 +7,15 @@ Rewrite the PowerShell/WPF app "CS2 Benchmark" in C# with the theme kept at maxi
 Added later: find the player who runs their own demo and use their view, suggest the demo with the most performance drop, find the moment with the most utility at once and score it against the other rounds and the buys of T and CT, optionally ask Leetify, and record a demo with the own cfg settings apart from the benchmark.
 
 ## Where things stand
-- The C# version is merged into `main` with pull request https://github.com/LandanB16/All_Aim-s-All-in-one-CS2-Benchmarker/pull/4 and published as release v2.0.0. The PowerShell version stays in the repository and in release v1.1.0.
+- The C# version is merged into `main` with pull request https://github.com/LandanB16/All_Aim-s-All-in-one-CS2-Benchmarker/pull/4. The release v2.0.0 is published by the user by hand, because a cloud session may not create releases; look at the releases page whether it is there. The PowerShell version stays in the repository and in release v1.1.0.
 - All pages, the "Suggest a demo" dialog, the utility score, the owner of a demo, Leetify and the video recording are written, tested and scored (`docs/superpowers/scores.md`). The four Windows jobs are green, the parity test with the PowerShell version included.
 - The README describes the C# app, with pictures of it in `docs/readme/`.
-- The finished app is the artifact "CS2 Benchmark" of every Windows run. The zip of the release is the one that the user tested.
+- The finished app is the artifact "CS2 Benchmark" of every Windows run. The zip for the release (`CS2-Benchmark-v2.0.0.zip`) is the one that the user tested, built from commit f7b6cee.
 - The user went through a test plan on their own PC with the real CS2 and wrote "all good": a Dust2 test, a demo test, a video with HLAE and one with "CS2 itself", and CS2's own settings afterwards.
 - Not known: whether the LatencyMon and HWiNFO64 runs were part of that. Not tested: a real Leetify key, and stopping a test with a real mouse and keyboard in CS2.
 
 ## Next steps
-None are open. Ideas that were left out on purpose: the length of an incomplete MKV, a lasting log of a failed recording.
+None are open, apart from the release when it is not there yet. Ideas that were left out on purpose: the length of an incomplete MKV, a lasting log of a failed recording.
 
 ## Key files
 - `docs/superpowers/specs/2026-12-27-demo-utility-and-recording-design.md`: design of the demo features, with the facts about demos, CS Demo Manager and Leetify
@@ -51,4 +51,4 @@ None are open. Ideas that were left out on purpose: the length of an incomplete 
 None (ended for a fresh session).
 
 ## Kickoff prompt
-Read .claude/handoff.md first, then docs/superpowers/scores.md. The C# version of CS2 Benchmark is merged and released as v2.0.0. I tell you below what I want to change. Keep the four Windows jobs green, and don't change the PowerShell version.
+Read .claude/handoff.md first, then docs/superpowers/scores.md. The C# version of CS2 Benchmark is merged, and its release is v2.0.0. I tell you below what I want to change. Keep the four Windows jobs green, and don't change the PowerShell version.
