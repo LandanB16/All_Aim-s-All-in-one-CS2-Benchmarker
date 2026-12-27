@@ -21,6 +21,8 @@ public sealed class FrameStats
     public int Over8ms { get; init; }
     public double SlowPercent { get; init; }
     public double StdDevMs { get; init; }
+    /// <summary>How much a frame time differs from the one before it, on average. An uneven rhythm is felt even when no single frame is slow.</summary>
+    public double ChangeMs { get; init; }
     /// <summary>Null when the recording does not have it. The same goes for the next two.</summary>
     public double? CpuBusyMs { get; init; }
     public double? GpuBusyMs { get; init; }
@@ -36,11 +38,11 @@ public sealed class FrameStats
         if (n < 100) throw new InvalidDataException($"Only {n} frames were recorded in the measured part");
 
         var times = new double[n]; var latency = new List<double>(n); var modes = new Dictionary<string, int>();
-        double sum = 0, cpu = 0, gpu = 0; int busy = 0, gpuBound = 0, over5 = 0, over8 = 0;
+        double sum = 0, cpu = 0, gpu = 0, change = 0; int busy = 0, gpuBound = 0, over5 = 0, over8 = 0;
         for (int i = 0; i < n; i++)
         {
             Frame f = frames[i];
-            times[i] = f.FrameTime; sum += f.FrameTime;
+            times[i] = f.FrameTime; sum += f.FrameTime; if (i > 0) change += Math.Abs(f.FrameTime - frames[i - 1].FrameTime);
             modes.TryGetValue(f.Mode, out int m); modes[f.Mode] = m + 1;
             if (f.FrameTime > 5) over5++;
             if (f.FrameTime > 8) over8++;
@@ -62,7 +64,7 @@ public sealed class FrameStats
             AvgFps = Math.Round(1000 * n / sum, 1), P1Fps = Math.Round(1000 / Percentile(times, 0.99), 1),
             Low1 = Math.Round(LowFps(times, 0.01), 1), Low01 = Math.Round(LowFps(times, 0.001), 1),
             MedianMs = Math.Round(median, 3), P99Ms = Math.Round(Percentile(times, 0.99), 3), LongestMs = Math.Round(times[n - 1], 2),
-            Over5ms = over5, Over8ms = over8, SlowPercent = Math.Round(100.0 * slow / n, 2), StdDevMs = Math.Round(Math.Sqrt(square / n), 3),
+            Over5ms = over5, Over8ms = over8, SlowPercent = Math.Round(100.0 * slow / n, 2), StdDevMs = Math.Round(Math.Sqrt(square / n), 3), ChangeMs = Math.Round(change / (n - 1), 3),
             CpuBusyMs = PerFrame(cpu, 3), GpuBusyMs = PerFrame(gpu, 3), GpuBoundPercent = PerFrame(100.0 * gpuBound, 1),
             LatencyMs = Math.Round(Percentile(latency, 0.5), 2), LatencyP99Ms = Math.Round(Percentile(latency, 0.99), 2),
             PresentMode = mode.Key, ModePercent = Math.Round(100.0 * mode.Value / n, 1)
@@ -84,6 +86,9 @@ public sealed class FrameStats
         for (int i = sorted.Count - k; i < sorted.Count; i++) sum += sorted[i];
         return 1000 * k / sum;
     }
+
+    /// <summary>What the PowerShell version does not have, after the columns that both have.</summary>
+    public IEnumerable<KeyValuePair<string, string>> ToAllCells() => ToCells().Append(new(nameof(ChangeMs), Numbers.Write(ChangeMs)));
 
     /// <summary>The columns of the results file, in their order.</summary>
     public IEnumerable<KeyValuePair<string, string>> ToCells()
