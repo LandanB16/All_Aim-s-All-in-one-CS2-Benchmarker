@@ -42,7 +42,7 @@ partial class TestPage : UserControl
         Start.Click += async delegate { await StartTests(); }; Stop.Click += delegate { Session?.Stop(); }; Apps.Click += async delegate { await CloseOrBringBack(); };
         Stage.SizeChanged += delegate { ShowMoon(); }; window.IsVisibleChanged += delegate { ShowUnseen(); }; window.StateChanged += delegate { ShowMoon(); };
         void NameTools() { OwnTools t = model.Settings.Tools; Details.Content = $"{t.LatencyProgram} run after them"; HwEnd.Content = $"{t.SensorProgram} run at the very end"; HwOnly.Content = $"Only the {t.SensorProgram} tests"; HwNote.Text = $"{t.SensorProgram} costs some FPS, so its runs never count."; SizeNote.Text = $"Off: the resolution set in CS Demo Manager{(t.Demos ? ", or your own when there is none" : "")}."; }
-        NameTools(); model.ToolsChanged += delegate { NameTools(); ShowLastUsed(); };
+        NameTools(); model.ToolsChanged += delegate { NameTools(); ShowLastUsed(); UpdateOptions(); };
         model.Said += Say; if (model.FirstProblem is string problem) Say(problem);
         Arrange(Log.Text.Length > 0); UpdateOptions(); UpdateAppButton(); ShowNewest(); Loaded += async delegate { if (!broughtBack) { broughtBack = true; await Repair(); } };
     }
@@ -54,7 +54,7 @@ partial class TestPage : UserControl
     internal BenchOptions Chosen => new()
     {
         Dust2 = Dust2.IsChecked == true, Demo = Demo.IsChecked == true, HwInfoOnly = HwOnly.IsChecked == true, HwInfoAtEnd = HwEnd.IsChecked == true, Details = Details.IsChecked == true, OwnResolution = OwnRes.IsChecked == true,
-        Label = Label.Text.Trim(), Runs = (int)Runs.SelectedItem, Width = Wide.Text.Trim(), Height = High.Text.Trim(), DemoFile = Picker.File, DemoChoice = Picker.Choice, Tools = model.Settings.Tools, HighPower = model.Settings.HighPower, WarmUp = WarmUp.IsChecked == true
+        Label = Label.Text.Trim(), Runs = (int)Runs.SelectedItem, Width = Wide.Text.Trim(), Height = High.Text.Trim(), DemoFile = Picker.File, DemoChoice = Picker.Choice, Tools = model.Settings.Tools, LatencyRuns = model.Settings.LatencyRuns, HighPower = model.Settings.HighPower, WarmUp = WarmUp.IsChecked == true
     };
 
     void UpdateOptions()

@@ -24,6 +24,10 @@
       </DockPanel></Border>
 
       <Border Style="{StaticResource Row}"><DockPanel>
+        <ComboBox x:Name="LatencyRuns" DockPanel.Dock="Right" Width="230" Margin="20,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Latency runs"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Latency runs" Style="{StaticResource Name}" theme:Help.Topic="Settings.LatencyRuns"/><TextBlock Style="{StaticResource Note}" Text="How often the latency monitor measures after the scored runs, when it is ticked on the Test page. Compare uses the averages."/></StackPanel>
+      </DockPanel></Border>
+      <Border Style="{StaticResource Row}"><DockPanel>
         <ComboBox x:Name="Forgiven" DockPanel.Dock="Right" Width="230" Margin="20,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="What stops a test"/>
         <StackPanel VerticalAlignment="Center"><TextBlock Text="What stops a test" Style="{StaticResource Name}" theme:Help.Topic="Settings.Input"/><TextBlock Style="{StaticResource Note}" Text="Any key, click or turn of the wheel always stops it. This is about the mouse being moved."/></StackPanel>
       </DockPanel></Border>

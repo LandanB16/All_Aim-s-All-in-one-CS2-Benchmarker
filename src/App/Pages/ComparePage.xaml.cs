@@ -118,7 +118,8 @@ partial class ComparePage : UserControl
 
     string TestFor(string view) => view switch { Comparison.DpcView => $"the {model.Settings.Tools.LatencyProgram} test", Comparison.StretchView or Comparison.SensorView => $"the {model.Settings.Tools.SensorProgram} test", _ => "the benchmark" };
 
-    static string Report(string folder) => Directory.GetFiles(folder, "*latencymon-report.txt").FirstOrDefault() ?? throw new FileNotFoundException($"There is no report about DPCs in {folder}");
+    static string[] Reports(string folder) => Directory.GetFiles(folder, "*latencymon-report.txt") is { Length: > 0 } all ? all : throw new FileNotFoundException($"There is no report about DPCs in {folder}");
+    static DpcReport Dpcs(string folder) => DpcReport.Average(Reports(folder).Select(DpcReport.Read).ToList());
 
     /// <summary>Reading a sensor log takes a moment, so the results are kept while the window is open.</summary>
     List<CoreSpeed> SpeedOf(string folder)
@@ -137,7 +138,7 @@ partial class ComparePage : UserControl
         string note = $"There must be two different sets to compare. Run {TestFor(view)} again under another name, for example after changing a setting.";
         if (folder == null) return new(new(), new(), note);
         if (view == Comparison.StretchView) return new(new(), Advice.ForStretching(SpeedOf(folder)), note);
-        if (view == Comparison.DpcView) { DpcReport r = DpcReport.Read(Report(folder)); return new(new(), Advice.ForDpcs(r, r, HwSummary.CoreUsage(folder)), note, null, DriverDelays.Beside(Report(folder))); }
+        if (view == Comparison.DpcView) { DpcReport r = Dpcs(folder); return new(new(), Advice.ForDpcs(r, r, HwSummary.CoreUsage(folder)), note, null, DriverDelays.Beside(Reports(folder))); }
         return new(new(), new(), note);
     }
 
@@ -158,8 +159,8 @@ partial class ComparePage : UserControl
             List<CoreSpeed> before = SpeedOf(x), after = SpeedOf(y); List<ComparedValue> rows = CoreSpeed.Compare(before, after, mixed.Length == 0);
             return new(rows, Advice.ForStretching(after), mixed + (rows.Count > 0 ? "How much of its reported clock each core really reached while it was awake. Under 97 % it is stretching. The effective clock alone is lower, because cores sleep between frames." : "These logs have no clock, effective clock and C0 residency for each core, so stretching cannot be calculated."));
         }
-        DpcReport a = DpcReport.Read(Report(x)), b = DpcReport.Read(Report(y));
-        return new(DpcReport.Compare(a, b), Advice.ForDpcs(a, b, HwSummary.CoreUsage(y)), DpcReport.Note(a, b), null, DriverDelays.Beside(Report(y)) is string held ? $"In the newer set: {held}" : null);
+        DpcReport a = Dpcs(x), b = Dpcs(y);
+        return new(DpcReport.Compare(a, b), Advice.ForDpcs(a, b, HwSummary.CoreUsage(y)), DpcReport.Note(a, b), null, DriverDelays.Beside(Reports(y)) is string held ? $"In the newer set: {held}" : null);
     }
 
     // ---------- showing ----------

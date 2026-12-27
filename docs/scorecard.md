@@ -18,7 +18,7 @@ Scored on top of release 3.0.2.
 | Demo test | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 75 | 75 | 10 |
 | Sensor run | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 20 |
 | Compare | 55 | 70 | 70 | 70 | 80 | 80 | 80 | 90 | 90 |  |
-| Latency run (DPC) | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 80 | 90 |  |
+| Latency run (DPC) | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 80 | 100 |  |
 | Leetify | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 10 |
 | Sensors page | 55 | 55 | 70 | 70 | 70 | 90 | 90 | 90 | 90 |  |
 | Session profile (settings that are only on during a test) | 0 | 0 | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 10 |
@@ -44,7 +44,7 @@ Scored on top of release 3.0.2.
 **Round 5:** core stretching over time, two sensors in one graph, values near their limit are marked.
 **Round 6:** the results can be in another folder, settings can be taken to another PC, how much input stops a test can be chosen, a sound at the end.
 **Round 7:** Compare gives the range of the real change and how many runs would settle it, looks for the reason of a loss in the sensor log, marks tiny changes, and judges once more without a run that stands out. Our own demo player and latency monitor are on from the first start.
-**Round 8:** a long driver routine is shown with the frame that it held up. Every tool has a switch in Settings.
+**Round 8:** a long driver routine is shown with the frame that it held up, and up to three latency runs are averaged. Every tool has a switch in Settings.
 **Asked for by the owner in round 4:** CS2 always runs without a limit of the FPS, every recording option is in the app, recordings of CS2 itself are made in pieces, and every setting has a question mark. None of the ten questions of a feature asks for these, so they add no points. On a real PC, nobody has seen yet that `fps_max -1` removes the limit, or that the pieces are joined without a gap.
 **Next, lowest first:** the demo test, the sensor run, several latency runs, answers of Leetify, comparing two setups in mixed order.
 
@@ -191,7 +191,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is the name of the test shown as the user wrote it? | yes | 10 | `driver 591.86 (Dust2)` |
 | Is a damaged log handled? | yes | 10 | Yes, the message names it |
 
-## Latency run (DPC): 90
+## Latency run (DPC): 100
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -204,7 +204,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Are all events counted? | yes | 10 | `cs2-latency`, which is on from the first start. LatencyMon misses about half |
 | Does it work without clicking another program's buttons? | yes | 10 | With `cs2-latency`, which is on from the first start |
 | Is a long DPC shown at the frame it delayed? | yes | 10 | In words: driver, moment, length of that frame and the usual one. Only with `cs2-latency`. Tests |
-| Are several runs averaged? | no | 0 | One run each |
+| Are several runs averaged? | yes | 10 | Up to three, chosen in Settings. The highest value is told too. Tests |
 
 ## Sensor run: 65
 

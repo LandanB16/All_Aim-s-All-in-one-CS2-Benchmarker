@@ -30,7 +30,29 @@ public sealed class DpcReport
     public double? Process { get; private init; }
     public double? Faults { get; private init; }
 
+    /// <summary>How many runs these are the averages of, and the longest DPC of all of them.</summary>
+    public int Runs { get; private init; } = 1;
+    public double? HighestDpc { get; private init; }
+
     public static DpcReport Read(string file) => Parse(File.ReadAllText(file));
+
+    /// <summary>The averages of several runs. The drivers are those of the run with the highest value.</summary>
+    public static DpcReport Average(IReadOnlyList<DpcReport> all)
+    {
+        if (all.Count == 1) return all[0];
+        double? Mean(Func<DpcReport, double?> of) { double[] v = all.Select(of).OfType<double>().ToArray(); return v.Length > 0 ? v.Average() : null; } DpcReport Worst(Func<DpcReport, double?> of) => all.OrderByDescending(r => of(r) ?? -1).First();
+        List<CpuDpc> cpus = all.SelectMany(r => r.Cpus).GroupBy(c => c.Cpu).OrderBy(g => g.Key).Select(g => new CpuDpc(g.Key, g.Average(c => c.Seconds))).ToList(); int seconds = (int)Math.Round(all.Average(r => r.Seconds)); var (top, share, load) = Busiest(cpus, seconds); DpcReport longest = Worst(r => r.LongestDpc);
+        return new DpcReport
+        {
+            Program = all[0].Program, Runs = all.Count, Seconds = seconds, Cpus = cpus, TopCpu = top, TopShare = share, TopLoad = load, LongestDpc = Mean(r => r.LongestDpc), HighestDpc = longest.LongestDpc, LongestDriver = longest.LongestDriver,
+            TotalDpc = Mean(r => r.TotalDpc), TotalDriver = Worst(r => r.TotalDpc).TotalDriver, LongestIsr = Mean(r => r.LongestIsr), Process = Mean(r => r.Process), Faults = Mean(r => r.Faults)
+        };
+    }
+
+    static (int? Cpu, double Share, double Load) Busiest(IReadOnlyList<CpuDpc> cpus, int seconds)
+    {
+        double sum = cpus.Sum(c => c.Seconds); CpuDpc? top = cpus.OrderByDescending(c => c.Seconds).FirstOrDefault(); return (top?.Cpu, top != null && sum > 0 ? 100 * top.Seconds / sum : 0, top != null && seconds > 0 ? 100 * top.Seconds / seconds : 0);
+    }
 
     public static DpcReport Parse(string text)
     {
@@ -40,12 +62,11 @@ public sealed class DpcReport
         int seconds = MeasuredSeconds(text);
         List<CpuDpc> cpus = Regex.Matches(text, @"(?m)^CPU (\d+) DPC total execution time \(s\):\s*([\d.]+)").Cast<Match>()
             .Select(m => new CpuDpc(int.Parse(m.Groups[1].Value, Numbers.Invariant), Numbers.Read(m.Groups[2].Value) ?? 0)).ToList();
-        double sum = cpus.Sum(c => c.Seconds); CpuDpc? top = cpus.OrderByDescending(c => c.Seconds).FirstOrDefault();
+        var (top, share, load) = Busiest(cpus, seconds); double? longest = Number("Highest DPC routine execution time");
         return new DpcReport
         {
-            Program = ProgramOf(text), Seconds = seconds, Cpus = cpus, TopCpu = top?.Cpu,
-            TopShare = top != null && sum > 0 ? 100 * top.Seconds / sum : 0, TopLoad = top != null && seconds > 0 ? 100 * top.Seconds / seconds : 0,
-            LongestDpc = Number("Highest DPC routine execution time"), LongestDriver = Driver("Driver with highest DPC routine execution time"),
+            Program = ProgramOf(text), Seconds = seconds, Cpus = cpus, TopCpu = top, TopShare = share, TopLoad = load,
+            LongestDpc = longest, HighestDpc = longest, LongestDriver = Driver("Driver with highest DPC routine execution time"),
             TotalDpc = Number("Total time spent in DPCs"), TotalDriver = Driver("Driver with highest DPC total execution time"),
             LongestIsr = Number("Highest ISR routine execution time"), Process = Number("Highest measured interrupt to process latency"), Faults = Number("Total number of hard pagefaults")
         };
@@ -86,6 +107,7 @@ public sealed class DpcReport
     {
         string drivers = $"Longest DPC: {before.LongestDriver}, then {after.LongestDriver}. Most DPC time: {before.TotalDriver}, then {after.TotalDriver}.";
         if (before.Program != after.Program) return $"The numbers cannot be compared, because {before.Program} measured before and {after.Program} after, and {LatencyMon} misses many DPCs and ignores interrupts that are sent as messages. {drivers}";
-        return $"One {after.Program} run each, so small differences can be chance. {drivers}{(after.Program == LatencyMon ? " The report names only these drivers." : "")}";
+        string highest = after.Runs > 1 && after.HighestDpc is double h ? $"The longest DPC of all newer runs was {Numbers.Show(h, "0")} \u00B5s. " : "";
+        return $"{(before.Runs == 1 && after.Runs == 1 ? $"One {after.Program} run each" : $"Averages of {before.Runs} {after.Program} run{(before.Runs == 1 ? "" : "s")} before and {after.Runs} after")}, so small differences can be chance. {highest}{drivers}{(after.Program == LatencyMon ? " The report names only these drivers." : "")}";
     }
 }

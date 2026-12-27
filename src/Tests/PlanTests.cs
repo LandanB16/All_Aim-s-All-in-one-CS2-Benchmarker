@@ -44,6 +44,7 @@ public sealed class PlanTests : IDisposable
     [Fact]
     public void The_power_plan_of_the_tests_is_off_until_the_user_wants_it()
     {
+        Assert.Equal((1, 1, 3), (AppSettings.Parse("{}").LatencyRuns, AppSettings.Parse("""{"LatencyRuns":9}""").LatencyRuns, AppSettings.Parse(new AppSettings { LatencyRuns = 3 }.ToText()).LatencyRuns)); PlanStep more = BenchPlan.Make(Options with { LatencyRuns = 3 }, tmp.Path)[0]; Assert.Equal((Options.Runs + 3, 3), (more.Units, EngineRequest.Parse(more.Request.ToText()).LatencyRuns));
         Assert.False(AppSettings.Parse("{}").HighPower); Assert.True(AppSettings.Parse(new AppSettings { HighPower = true }.ToText()).HighPower);
         foreach (bool on in new[] { false, true }) Assert.All(BenchPlan.Make(Options with { HighPower = on }, tmp.Path), s => Assert.Equal(on, EngineRequest.Parse(s.Request.ToText()).HighPower));
     }

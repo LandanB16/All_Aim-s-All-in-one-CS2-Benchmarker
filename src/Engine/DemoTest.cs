@@ -162,16 +162,17 @@ sealed class DemoTest : BenchTest
         SayOdd(); if (spread > 15) report.Say($"  The runs differ by {Numbers.Show(spread, "0")} s in length. If CS2 was closed early, that run scored another part of the demo");
 
         bool good = true;
-        if (request.Details)
+        for (int i = 1; request.Details && i <= request.LatencyRuns; i++)
         {
-            report.Unit($"{request.Tools.LatencyProgram} run ...");
-            good = Extra(() =>
+            string name = BenchPlan.LatencyRunName(i, "latencymon"), prefix = i == 1 ? name : $"{name}-latencymon";
+            report.Unit($"{request.Tools.LatencyProgram} run{(request.LatencyRuns > 1 ? $" {i} of {request.LatencyRuns}" : "")} ...");
+            good &= Extra(() =>
             {
-                using ILatencyMonitor latency = OpenMonitor("latencymon");
+                using ILatencyMonitor latency = OpenMonitor(prefix);
                 try
                 {
-                    WithRetry(() => Play("latencymon", latency, played), "latencymon.csv"); stop.Wait(1000);
-                    latency.Save(InFolder("latencymon")); LatencyMon.CheckTime(InFolder("latencymon"), t.DemoMeasured, report);
+                    WithRetry(() => Play(name, latency, played), $"{name}.csv"); stop.Wait(1000);
+                    latency.Save(InFolder(prefix)); LatencyMon.CheckTime(InFolder(prefix), t.DemoMeasured, report);
                 }
                 finally { report.Safely($"closing {request.Tools.LatencyProgram}", latency.Close); }
             });

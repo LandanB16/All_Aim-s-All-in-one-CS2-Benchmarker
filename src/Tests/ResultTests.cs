@@ -9,17 +9,26 @@ public sealed class ResultTests : IDisposable
     readonly TempFolder tmp = new();
     public void Dispose() => tmp.Dispose();
 
+    /// <summary>The highest value is still told, because an average can hide it.</summary>
+    [Fact]
+    public void Several_latency_runs_are_averaged()
+    {
+        static DpcReport One(double longest, string driver, double cpu1) => DpcReport.Parse(FormattableString.Invariant($"CS2 Benchmark latency report\r\nCS2 Benchmark has been analyzing your system for  00:00:10  (hh:mm:ss)\r\nHighest DPC routine execution time (us):   {longest}\r\nDriver with highest DPC routine execution time:   {driver} - x\r\nCPU 0 DPC total execution time (s):   1\r\nCPU 1 DPC total execution time (s):   {cpu1}\r\n"));
+        DpcReport one = One(100, "a.sys", 0.5), both = DpcReport.Average(new[] { one, One(600, "b.sys", 5.5) }); Assert.Equal((2, 350, 600, "b.sys", 1, 75, 30), (both.Runs, both.LongestDpc, both.HighestDpc, both.LongestDriver, both.TopCpu, both.TopShare, both.TopLoad)); Assert.Same(one, DpcReport.Average(new[] { one }));
+        Assert.StartsWith("Averages of 1 cs2-latency run before and 2 after, so small differences can be chance. The longest DPC of all newer runs was 600 \u00B5s. Longest DPC: a.sys, then b.sys.", DpcReport.Note(one, both)); Assert.StartsWith("One cs2-latency run each, so small", DpcReport.Note(one, one));
+    }
+
     /// <summary>A long routine only counts when it took a good part of the extra time.</summary>
     [Fact]
     public void A_long_driver_routine_is_shown_at_the_frame_that_it_held_up()
     {
         var frames = new List<string> { "SwapChainAddress,PresentMode,CPUStartQPCTimeInMs,MsBetweenPresents" }; double t = 50000; for (int i = 0; i < 2000; i++) { double ms = i is 500 or 900 or 1500 ? 9 : 2; frames.Add(FormattableString.Invariant($"0x1,Flip,{t:0.0000},{ms}")); t += ms; }
         const string Head = "CounterMs,SecondsIn,Us,Kind,Driver,Cpu\n"; // frame 500 begins at 51000, frame 900 at 51807, frame 1500 at 53014
-        string report = tmp.Write("details-latencymon-report.txt", "CS2 Benchmark latency report\r\nCS2 Benchmark has been analyzing your system for  00:00:04  (hh:mm:ss) on all processors."); Assert.Null(DriverDelays.Beside(report)); tmp.Write("details.csv", string.Join("\n", frames) + "\n");
-        string Says(string table) { tmp.Write("details-latencymon-longest.csv", Head + table); return DriverDelays.Beside(report)!; }
+        string report = tmp.Write("details-latencymon-report.txt", "CS2 Benchmark latency report\r\nCS2 Benchmark has been analyzing your system for  00:00:04  (hh:mm:ss) on all processors."); Assert.Null(DriverDelays.Beside(new[] { report })); tmp.Write("details.csv", string.Join("\n", frames) + "\n");
+        string Says(string table) { tmp.Write("details-latencymon-longest.csv", Head + table); return DriverDelays.Beside(new[] { report })!; }
         Assert.Equal("2 of the 3 frames that took twice as long as usual had a long driver routine at the same moment. The longest: 1.0 s after the start, nvlddmkm.sys kept a core busy for 6500 \u00B5s, and the frame of that moment took 9.0 ms instead of 2.0.", Says("51001,1.001,6500,DPC,nvlddmkm.sys,4\n53013.5,3.0135,4000,ISR,ndis.sys,2\n51808,1.808,300,DPC,storport.sys,1\n50100,0.1,250,DPC,x.sys,1\n"));
         Assert.Equal("None of the 3 frames that took twice as long as usual was held up by a long driver routine, so look for another reason.", Says("50100,0.1,250,DPC,x.sys,1\n51808,1.808,300,DPC,storport.sys,1\n"));
-        Assert.Null(DriverDelays.Beside(tmp.Write("latencymon-report.txt", "LatencyMon has been analyzing your system for  00:00:04"))); Assert.Equal("No frame of this run took twice as long as usual.", DriverDelays.Say(new List<SlowFrame>()));
+        Assert.Null(DriverDelays.Beside(new[] { tmp.Write("latencymon-report.txt", "LatencyMon has been analyzing your system for  00:00:04") })); Assert.Equal("No frame of the latency run took twice as long as usual.", DriverDelays.Say(new List<SlowFrame>()));
     }
 
     static KeyValuePair<string, string>[] Cells(params (string, string)[] cells) => cells.Select(c => new KeyValuePair<string, string>(c.Item1, c.Item2)).ToArray();

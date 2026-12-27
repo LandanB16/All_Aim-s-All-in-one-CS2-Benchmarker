@@ -78,10 +78,10 @@ sealed class Dust2Test : BenchTest
         SayOdd();
 
         bool good = true;
-        if (request.Details)
+        for (int i = 1; request.Details && i <= request.LatencyRuns; i++)
         {
-            report.Unit("Detail run (not scored) ...");
-            good = Extra(() => report.Say($"  {Numbers.Write(WithRetry(() => Once("details", true), "details.csv", "details-gpu.csv").Stats.AvgFps)} FPS average with the extra tools running"));
+            string name = BenchPlan.LatencyRunName(i, "details"); report.Unit($"Detail run{(request.LatencyRuns > 1 ? $" {i} of {request.LatencyRuns}" : "")} (not scored) ...");
+            good &= Extra(() => report.Say($"  {Numbers.Write(WithRetry(() => Once(name, true), $"{name}.csv", $"{name}-gpu.csv").Stats.AvgFps)} FPS average with the extra tools running"));
         }
         report.Say($"Saved in {folder}");
         return good;

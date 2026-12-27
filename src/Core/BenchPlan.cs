@@ -17,6 +17,8 @@ public sealed record BenchOptions
     public bool HwInfoAtEnd { get; init; }
     /// <summary>One more run after the scored ones, with LatencyMon or our own program for that.</summary>
     public bool Details { get; init; }
+    /// <summary>How many of them.</summary>
+    public int LatencyRuns { get; init; } = 1;
     public OwnTools Tools { get; init; } = new();
     /// <summary>Windows uses its plan "High performance" during the tests, and that of the user again afterwards.</summary>
     public bool HighPower { get; init; }
@@ -42,6 +44,7 @@ public sealed record EngineRequest
     public int Runs { get; init; } = 3;
     public bool HwInfoOnly { get; init; }
     public bool Details { get; init; }
+    public int LatencyRuns { get; init; } = 1;
     public OwnTools Tools { get; init; } = new();
     public bool HighPower { get; init; }
     public bool WarmUp { get; init; }
@@ -56,7 +59,7 @@ public sealed record EngineRequest
 
     public string ToText() => new Json.Map
     {
-        [nameof(Root)] = Root, [nameof(Test)] = Test.ToString(), [nameof(Label)] = Label, [nameof(Runs)] = Runs, [nameof(HwInfoOnly)] = HwInfoOnly, [nameof(Details)] = Details, [nameof(Tools)] = Tools.ToMap(), [nameof(HighPower)] = HighPower, [nameof(WarmUp)] = WarmUp,
+        [nameof(Root)] = Root, [nameof(Test)] = Test.ToString(), [nameof(Label)] = Label, [nameof(Runs)] = Runs, [nameof(HwInfoOnly)] = HwInfoOnly, [nameof(Details)] = Details, [nameof(LatencyRuns)] = LatencyRuns, [nameof(Tools)] = Tools.ToMap(), [nameof(HighPower)] = HighPower, [nameof(WarmUp)] = WarmUp,
         [nameof(Width)] = Width, [nameof(Height)] = Height, [nameof(DemoFile)] = DemoFile, [nameof(OwnResolution)] = OwnResolution,
         ["DemoPart"] = DemoChoice.Part.ToString(), ["DemoRound"] = DemoChoice.Round, ["DemoPlayer"] = DemoChoice.Player, ["DemoWhy"] = DemoChoice.Why, ["DemoDecided"] = DemoChoice.Decided
     }.ToText();
@@ -73,7 +76,7 @@ public sealed record EngineRequest
         return new EngineRequest
         {
             Root = Text(nameof(Root)), Test = test, Label = Text(nameof(Label)), Runs = Number(nameof(Runs)), HwInfoOnly = Flag(nameof(HwInfoOnly)),
-            Details = Flag(nameof(Details)), Tools = OwnTools.From(m.Child(nameof(Tools))), HighPower = m.Flag(nameof(HighPower)) ?? false, WarmUp = m.Flag(nameof(WarmUp)) ?? false, Width = Number(nameof(Width)), Height = Number(nameof(Height)), DemoFile = Text(nameof(DemoFile)), OwnResolution = Flag(nameof(OwnResolution)),
+            Details = Flag(nameof(Details)), LatencyRuns = BenchPlan.LatencyRuns(m.Number(nameof(LatencyRuns))), Tools = OwnTools.From(m.Child(nameof(Tools))), HighPower = m.Flag(nameof(HighPower)) ?? false, WarmUp = m.Flag(nameof(WarmUp)) ?? false, Width = Number(nameof(Width)), Height = Number(nameof(Height)), DemoFile = Text(nameof(DemoFile)), OwnResolution = Flag(nameof(OwnResolution)),
             DemoChoice = new DemoChoice { Part = part, Round = Number("DemoRound"), Player = Text("DemoPlayer"), Why = Text("DemoWhy"), Decided = Flag("DemoDecided") }
         };
     }
@@ -92,7 +95,11 @@ public static class BenchPlan
     /// <summary>How long one start of the game with its test takes. Only used for the progress and the estimate.</summary>
     static double UnitSeconds(TestKind test) => test == TestKind.Dust2 ? 165 : 110;
 
-    public const int MostRuns = 10;
+    public const int MostRuns = 10, MostLatencyRuns = 3;
+    /// <summary>Settings and requests from before there was a choice have one.</summary>
+    public static int LatencyRuns(double? saved) => saved is >= 1 and <= MostLatencyRuns ? (int)saved.Value : 1;
+    /// <summary>What the files of a latency run begin with. The first one keeps the name that older results have.</summary>
+    public static string LatencyRunName(int run, string first) => run == 1 ? first : $"extra{run}";
     static readonly TestKind[] Tests = { TestKind.Dust2, TestKind.Demo };
 
     public static string SafeLabel(string label) => Regex.Replace(label, @"[^\w\-]", "_");
@@ -107,11 +114,11 @@ public static class BenchPlan
             if (hwinfo ? !(o.HwInfoOnly || o.HwInfoAtEnd) : o.HwInfoOnly) continue;
             foreach (TestKind test in Tests.Where(o.Includes))
             {
-                bool warm = o.WarmUp && test == TestKind.Dust2 && !hwinfo; int units = hwinfo ? 1 : o.Runs + (o.Details ? 1 : 0) + (warm ? 1 : 0);
+                bool warm = o.WarmUp && test == TestKind.Dust2 && !hwinfo; int units = hwinfo ? 1 : o.Runs + (o.Details ? o.LatencyRuns : 0) + (warm ? 1 : 0);
                 int.TryParse(o.Width, out int width); int.TryParse(o.Height, out int height);
                 var request = new EngineRequest
                 {
-                    Root = root, Test = test, Label = o.Label, Runs = o.Runs, HwInfoOnly = hwinfo, Details = o.Details && !hwinfo, Tools = o.Tools, HighPower = o.HighPower, WarmUp = warm,
+                    Root = root, Test = test, Label = o.Label, Runs = o.Runs, HwInfoOnly = hwinfo, Details = o.Details && !hwinfo, LatencyRuns = o.LatencyRuns, Tools = o.Tools, HighPower = o.HighPower, WarmUp = warm,
                     Width = width, Height = height, DemoFile = o.DemoFile, OwnResolution = o.OwnResolution, DemoChoice = o.DemoChoice
                 };
                 steps.Add(new PlanStep($"{test}, {(hwinfo ? $"{o.Tools.SensorProgram} run (not scored)" : "scored runs")}", request, units, units * UnitSeconds(test)));

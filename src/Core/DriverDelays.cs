@@ -39,18 +39,20 @@ public static class DriverDelays
 
     public static string Say(IReadOnlyList<SlowFrame> slow)
     {
-        if (slow.Count == 0) return "No frame of this run took twice as long as usual.";
+        if (slow.Count == 0) return "No frame of the latency run took twice as long as usual.";
         List<SlowFrame> held = slow.Where(s => s.ByDriver).OrderByDescending(s => s.Us).ToList(); string all = slow.Count == 1 ? "The only frame that took twice as long as usual" : $"{(held.Count == 0 ? "None" : Numbers.Write(held.Count))} of the {slow.Count} frames that took twice as long as usual";
         if (held.Count == 0) return slow.Count == 1 ? $"{all} was not held up by a long driver routine." : $"{all} was held up by a long driver routine, so look for another reason.";
         SlowFrame w = held[0]; string worst = $"{Numbers.Show(w.Seconds, "0.0")} s after the start, {w.Driver} kept a core busy for {Numbers.Show(w.Us, "0")} \u00B5s, and the frame of that moment took {Numbers.Show(w.FrameMs, "0.0")} ms instead of {Numbers.Show(w.UsualMs, "0.0")}.";
         return $"{all} had a long driver routine at the same moment. {(held.Count > 1 ? "The longest: " : "")}{worst}";
     }
 
-    /// <summary>What the files beside a report say. Null when it is from LatencyMon or when the frames of that run are gone.</summary>
-    public static string? Beside(string report)
+    /// <summary>What the files beside the reports of a set say. Null when they are from LatencyMon or when the frames of these runs are gone.</summary>
+    public static string? Beside(IEnumerable<string> reports) { List<List<SlowFrame>> all = reports.Select(In).OfType<List<SlowFrame>>().ToList(); return all.Count == 0 ? null : Say(all.SelectMany(s => s).ToList()); }
+
+    static List<SlowFrame>? In(string report)
     {
         const string End = "-report.txt", Monitor = "-latencymon"; string prefix = report.Substring(0, report.Length - End.Length), table = prefix + "-longest.csv", frames = (prefix.EndsWith(Monitor, StringComparison.Ordinal) ? prefix.Substring(0, prefix.Length - Monitor.Length) : prefix) + ".csv";
         if (!File.Exists(table) || !File.Exists(frames)) return null; int seconds = DpcReport.Read(report).Seconds; CsvTable longest = CsvTable.Read(table); if (seconds <= 0 || longest.Rows.Count == 0) return null;
-        try { Frame[] all = FrameLog.Read(frames, FrameLog.CounterTime); return Say(Of(longest, all, seconds)); } catch (InvalidDataException) { return null; } // the report is still good without it
+        try { Frame[] all = FrameLog.Read(frames, FrameLog.CounterTime); return Of(longest, all, seconds); } catch (InvalidDataException) { return null; } // the report is still good without it
     }
 }
