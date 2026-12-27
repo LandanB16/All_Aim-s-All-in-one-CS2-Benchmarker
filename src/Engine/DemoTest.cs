@@ -10,21 +10,29 @@ using Cs2Benchmark.Core;
 namespace Cs2Benchmark.Engine;
 
 /// <summary>
-/// Plays the same part of the same demo several times through CS Demo Manager, which starts CS2 with -insecure. The demo ends on a fixed tick, so
-/// the measured part is counted back from the end.
+/// Plays the same part of the same demo several times through CS Demo Manager or our own program, which start CS2 with -insecure. The demo ends on a fixed
+/// tick, so the measured part is counted back from the end.
 /// </summary>
 sealed class DemoTest : BenchTest
 {
-    readonly DemoManager manager; readonly RecordingSettings own; DemoRound pick = new(); string arguments = ""; bool copied;
+    readonly DemoManager manager; readonly RecordingSettings own; DemoRound pick = new(); string arguments = ""; (string Width, string Height) ownSize; bool copied;
 
     public DemoTest(Installation at, EngineRequest request, Reporter report, StopSignal stop) : base(at, request, report, stop) { manager = new DemoManager(at); own = new RecordingSettings(at, true); }
 
     public static IEnumerable<string> OwnProblems(Installation at, EngineRequest request)
     {
-        foreach (string f in new[] { at.DemoManager, at.DemoAnalyzer, at.DemoManagerSettings, request.DemoFile }) if (!File.Exists(f)) yield return $"Not found: {f}";
-        if (DemoManager.PathProblem(request.DemoFile) is string where) yield return where;
-        if (File.Exists(at.DemoManagerBackup)) yield return $"An earlier test was interrupted. Your original CS Demo Manager settings are in {at.DemoManagerBackup}. Close this window and open it again, which puts them back";
+        bool ours = request.Tools.Demos; // then CS Demo Manager does not have to be installed
+        foreach (string f in ours ? new[] { at.OwnDemo, request.DemoFile } : new[] { at.DemoManager, at.DemoAnalyzer, at.DemoManagerSettings, request.DemoFile }) if (!File.Exists(f)) yield return $"Not found: {f}";
+        if (DemoManager.PathProblem(request.DemoFile) is string where) yield return where; if (request.Tools.Demos && request.DemoFile.Contains(";")) yield return "The console of CS2 ends a command at a semicolon, so it cannot play a demo with one in its name or folder. Rename it";
+        if (ours && new DemoManager(at).PluginProblem is string plugin) yield return plugin;
+        if (!ours && File.Exists(at.DemoManagerBackup)) yield return $"An earlier test was interrupted. Your original CS Demo Manager settings are in {at.DemoManagerBackup}. Close this window and open it again, which puts them back";
         if (new RecordingSettings(at, true) is { IsPending: true } earlier) yield return earlier.Pending;
+        if (ours)
+        {
+            if (at.VideoSettings() == null) yield return "cs2_video.txt was not found. Start CS2 once";
+            else if (PlayerSize(at, request.OwnResolution) == null) yield return "Could not read the resolution in cs2_video.txt";
+            yield break;
+        }
         if (!request.OwnResolution) yield break;
         if (at.VideoSettings() == null) yield return "cs2_video.txt was not found";
         else if (File.Exists(at.DemoManagerSettings) && OwnSize(at) is not (_, not null)) yield return "Could not read the resolution or the CS Demo Manager playback settings";
@@ -37,9 +45,16 @@ sealed class DemoTest : BenchTest
         return ($"{w}x{h}", w.Length > 0 && h.Length > 0 ? DemoManager.WithSize(File.ReadAllText(at.DemoManagerSettings), w, h) : null);
     }
 
+    /// <summary>The size at which our own program plays: that of the user, or the one that is set in CS Demo Manager when it is wanted and there. Null when none can be read.</summary>
+    internal static (string Width, string Height)? PlayerSize(Installation at, bool ownResolution)
+    {
+        if (!ownResolution && new DemoManager(at).PlaybackSize() is (int wide, int high)) return (Numbers.Write(wide), Numbers.Write(high));
+        string video = at.VideoSettings()!, w = FileValue(video, WidthPattern), h = FileValue(video, HeightPattern); return w.Length > 0 && h.Length > 0 ? (w, h) : null;
+    }
+
     protected override bool RunAll()
     {
-        string size = ""; bool changed = false;
+        if (request.Tools.Demos) return RunWithOwnPlayer(); string size = ""; bool changed = false;
         try
         {
             if (request.OwnResolution)
@@ -57,10 +72,33 @@ sealed class DemoTest : BenchTest
         }
     }
 
+    /// <summary>
+    /// Our own program installs nothing into CS2, and nothing of CS Demo Manager is touched. CS2 gets a copy of the user's settings in a folder of its own, so
+    /// what it saves there goes away with it.
+    /// </summary>
+    bool RunWithOwnPlayer()
+    {
+        string size = $"{ownSize.Width}x{ownSize.Height}", from = Path.GetDirectoryName(at.VideoSettings()!)!; bool profile = File.Exists(at.DemoProfile);
+        try
+        {
+            DeleteSettings(at); foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) SafeFile.WriteNew(Path.Combine(at.DemoSettings, "cfg", f.Substring(from.Length).TrimStart('\\', '/')), SafeFile.Read(f));
+            report.Say($"Playback: {size} fullscreen"); return RunDemo(size);
+        }
+        finally
+        {
+            report.Safely($"deleting the settings of the playback in {at.DemoSettings}", () => DeleteSettings(at));
+            if (!profile) report.Safely($"deleting {at.DemoProfile}", () => SafeFile.Delete(at.DemoProfile)); // cs2-demo does that itself, but not when it was ended by force
+            report.Safely($"putting back your own CS2 settings (copy: {at.OwnBackup})", own.Restore);
+        }
+    }
+
+    /// <summary>The settings that our own program gives to CS2 are only a copy. It is also deleted at the next start of the window, when a test was interrupted.</summary>
+    internal static void DeleteSettings(Installation at) { if (Directory.Exists(at.DemoSettings)) SafeFile.Discard(at.DemoSettings); }
+
     protected override void Prepare()
     {
         Timing t = at.Times; int seconds = (int)Math.Ceiling(t.DemoMeasured);
-        Json.Map data = manager.Analyze(request.DemoFile, stop); DemoMatch match = DemoMatch.From(data); DemoChoice choice = request.DemoChoice;
+        Json.Map data = manager.Analyze(request.DemoFile, request.Tools, stop); DemoMatch match = DemoMatch.From(data); DemoChoice choice = request.DemoChoice;
         DemoOwner owner = choice.Decided ? new DemoOwner(choice.Why.Length > 0 ? choice.Player : "", choice.Why) : DemoOwner.Find(match, manager.Accounts(), new DemoLibrary(at).All); string player = choice.Player.Length > 0 ? choice.Player : owner.Player; bool isUser = player.Length > 0 && player == owner.Player;
         int warmUp = (int)Math.Ceiling(t.DemoWarmUp), tail = (int)Math.Ceiling(t.DemoTail), needed = warmUp + seconds + tail + 1;
         if (match.LastTick > 0 && match.LastTick < needed * match.TickRate) throw new InvalidDataException($"This demo is too short. A test needs {needed} s of it");
@@ -68,6 +106,7 @@ sealed class DemoTest : BenchTest
         foreach (string line in pick.Describe(seconds, match.TickRate)) report.Say(line);
         if (pick.Own) report.Say($"  {match.NameOf(player)} is taken for you: {owner.Why}");
         int quit = pick.StartTick + (int)((t.DemoWarmUp + t.DemoMeasured + t.DemoTail) * match.TickRate);
+        if (request.Tools.Demos) { ownSize = PlayerSize(at, request.OwnResolution) ?? throw new InvalidDataException("Could not read the resolution in cs2_video.txt"); arguments = OwnArguments(at, request.DemoFile, pick, data, match.TickRate, quit, ownSize); return; }
         arguments = Arguments(request.DemoFile, pick, data, quit);
         if (pick.Player.Length > 0) manager.AddDemo(request.DemoFile, stop);
     }
@@ -78,6 +117,11 @@ sealed class DemoTest : BenchTest
         // CS2 knows a player by a number that is one more than the one in the demo. With these two commands CS Demo Manager shows a player too
         return data.Child("players")?.Child(pick.Player)?.Number("userId") is double user ? all + string.Concat(pick.ViewTicks.Select(t => $" --exec \"{t}:spec_mode 1\" --exec \"{t}:spec_player {Numbers.Write(user + 1)}\"")) : all;
     }
+
+    /// <summary>The same for our own program. It closes the game itself, and it takes the number of a player as it is in the demo.</summary>
+    internal static string OwnArguments(Installation at, string demo, DemoRound pick, Json.Map data, double rate, int quit, (string Width, string Height) size) =>
+        $"play --demo \"{demo}\" --from {pick.StartTick} --to {quit} --rate {Numbers.Write(rate)} --game \"{at.Game}\" --settings \"{at.DemoSettings}\" --width {size.Width} --height {size.Height}"
+        + (data.Child("players")?.Child(pick.Player)?.Number("userId") is double user ? $" --player {Numbers.Write(user)}" : "") + string.Concat(pick.ViewTicks.Select(t => $" --view {t}"));
 
     bool RunDemo(string size)
     {
@@ -151,7 +195,7 @@ sealed class DemoTest : BenchTest
         try
         {
             recorder = Recorder.Start(at, request.Tools, csv);
-            player = Programs.StartHidden(at.DemoManager, arguments, output, errors);
+            player = Programs.StartHidden(request.Tools.Demos ? at.OwnDemo : at.DemoManager, arguments, output, errors);
             while (!player.HasExited)
             {
                 stop.Wait(200); double now = clock.Elapsed.TotalSeconds;
@@ -171,12 +215,12 @@ sealed class DemoTest : BenchTest
                 double played = game != null ? now - gameAt : 0;
                 if (latency != null && !measured && played >= expected - t.DemoTail) { latency.StopMeasuring(); measured = true; }
                 else if (latency != null && !measured && played >= expected - t.DemoMeasured - t.DemoTail) latency.StartOnce();
-                if (now > limit) throw new TimeoutException($"CS2 did not quit by itself within {Numbers.Write(limit)} s, so it was closed. CS Demo Manager's plugin may need an update for the current CS2 version.");
+                if (now > limit) throw new TimeoutException($"CS2 did not quit by itself within {Numbers.Write(limit)} s, so it was closed. {(request.Tools.Demos ? "cs2-demo" : "CS Demo Manager's plugin")} may need an update for the current CS2 version.");
             }
             double ended = Recorder.Counter, total = clock.Elapsed.TotalSeconds; latency?.StopMeasuring();
             // older versions of the command return 0 even when it fails, so its success message is looked for
             string said = $"{DemoManager.ReadText(output)} {DemoManager.ReadText(errors)}".Trim();
-            if (said.IndexOf("Counter-Strike closed", StringComparison.OrdinalIgnoreCase) < 0) throw new InvalidOperationException($"CS Demo Manager did not finish the playback: {said}");
+            if (said.IndexOf("Counter-Strike closed", StringComparison.OrdinalIgnoreCase) < 0) throw new InvalidOperationException($"{request.Tools.DemoProgram} did not finish the playback: {said}");
             if (focusAt == null || focusAt > total - t.DemoMeasured - t.DemoTail) throw new SpoiledRunException("CS2 was not in front during the whole measured part");
             if (game?.Tries > 0) report.Say("  CS2 started behind another window and was brought to the front");
             done = true;
@@ -195,12 +239,13 @@ sealed class DemoTest : BenchTest
     {
         if (latency != null) report.Safely($"stopping {request.Tools.LatencyProgram}", latency.StopMeasuring);
         report.Safely("closing CS2", () => Programs.KillAll("cs2"));
-        // CS Demo Manager's background program removes its plugin once the game has closed, so the whole process tree is never ended. Normally
-        // the command ends by itself now. If not, only the command itself is stopped.
-        if (player != null) report.Safely("stopping CS Demo Manager", () =>
+        // CS Demo Manager's background program removes its plugin once the game has closed, and our own program puts back what CS2 has written, so the whole
+        // process tree is never ended. Normally the command ends by itself now. If not, only the command itself is stopped.
+        if (player != null) report.Safely($"stopping {request.Tools.DemoProgram}", () =>
         {
             for (int i = 0; i < 30 && !player.WaitForExit(1000); i++) Programs.KillAll("cs2");
             if (!player.HasExited) { Programs.KillChildren(player); Programs.Kill(player); }
+            if (request.Tools.Demos) { for (int i = 0; i < 100 && Programs.IsRunning("cs2"); i++) Thread.Sleep(100); return; } // it has no plugin, but as long as CS2 is there its settings cannot be deleted
             for (int i = 0; i < 15 && manager.PluginIsInstalled(); i++) Thread.Sleep(1000);
             if (!manager.RemovePlugin(at.Times.PluginHeld)) throw new InvalidOperationException("its plugin is still installed in CS2. Play any demo in CS Demo Manager and close CS2 normally, which removes it");
         });

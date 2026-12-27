@@ -186,6 +186,59 @@ public class WholeRunTests
         File.WriteAllText(command, File.ReadAllText(command).Replace("echo Counter-Strike closed", $"copy /y \"%~dp0changed.gi\" \"{info}\" >nul\r\necho Counter-Strike closed")); Assert.True(pc.Run(pc.Request(TestKind.Demo)) == EngineExit.Done, pc.Log); pc.AssertCleanedUp();
     }
 
+    // ---------- our own player of demos. CS Demo Manager is not installed in any of these ----------
+
+    static EngineRequest OwnDemo(StandIns pc) => pc.Request(TestKind.Demo) with { Tools = new OwnTools { Demos = true } };
+    static string[] Watched(StandIns pc) => File.ReadAllLines(pc.Folder["watched.txt"]);
+
+    [Fact]
+    public void Our_own_player_takes_the_place_of_CS_Demo_Manager()
+    {
+        using StandIns pc = new StandIns("changes own").WithoutManager(); EngineRequest request = OwnDemo(pc) with { Runs = 2 }; string cloud = pc.Folder[@"userdata\1\730\remote\cs2_user_convars_0_slot0.vcfg"], keys = Path.Combine(Path.GetDirectoryName(pc.VideoFile)!, "cs2_user_keys_0_slot0.vcfg"); SafeFile.WriteNew(cloud, new byte[] { 1 }); File.WriteAllText(keys, "my keys");
+        SafeFile.WriteNew(Path.Combine(pc.At.DemoSettings, "cfg", "old.txt"), new byte[] { 1 }); /* an earlier test has left it */ Assert.True(pc.Run(request) == EngineExit.Done, pc.Log); Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(cloud)); Assert.Equal("my keys", File.ReadAllText(keys));
+        List<CsvTable.Row> rows = CsvTable.Read(pc.Result("results.csv")).Rows; Assert.Equal(2, rows.Count); CsvTable.Row row = rows[0]; Assert.Equal(("my demo.dem", "1280x720", "3", "2", "True", "me"), (row["Demo"], row["Resolution"], row["Round"], row["Seconds"], row["OwnResolution"], row["Player"]));
+        string told = $"play --demo {request.DemoFile} --from {row["StartTick"]} --to {row.Number("StartTick") + 4 * 64} --rate 64 --game {pc.At.Game} --settings {pc.At.DemoSettings} --width 1280 --height 720 --player 4"; Assert.Equal(2, Watched(pc).Length); Assert.All(Watched(pc), l => Assert.StartsWith(told, l));
+        Assert.StartsWith($"cs2_user_keys_0_slot0.vcfg: my keys\ncs2_video.txt: {StandIns.Video}", File.ReadAllText(pc.Folder["settings-in-use.txt"])); Assert.Contains("Playback: 1280x720 fullscreen", pc.Log); Assert.DoesNotContain("CS Demo Manager", pc.Log); Assert.True(RunData.Load(RunCatalog.Load(request.Root, TestKind.Demo)[0].Runs[0]).Certain); pc.AssertCleanedUp();
+    }
+
+    [Fact]
+    public void Another_window_spoils_a_demo_of_our_own_player_and_it_is_repeated()
+    {
+        using StandIns pc = new StandIns("hides in a demo").WithoutManager(); Assert.True(pc.Run(OwnDemo(pc)) == EngineExit.Done, pc.Log); Assert.Contains("Another window took over during the test. Trying once more", pc.Log); Assert.Equal(2, Watched(pc).Length); Assert.Single(CsvTable.Read(pc.Result("results.csv")).Rows); pc.AssertCleanedUp();
+    }
+
+    /// <summary>When the game is closed, it ends by itself and puts everything back. Only one that hangs is ended by force, which takes half a minute.</summary>
+    [Theory]
+    [InlineData("changes video", false)]
+    [InlineData("changes video, player hangs", true)]
+    public void A_demo_of_our_own_player_can_be_stopped(string behavior, bool byInput)
+    {
+        using StandIns pc = new StandIns(behavior).WithoutManager(); Assert.True(pc.Run(OwnDemo(pc), 1500, byInput) == EngineExit.Stopped, pc.Log); Assert.Single(Watched(pc)); Assert.False(File.Exists(pc.Result("results.csv"))); pc.AssertCleanedUp();
+    }
+
+    [Fact]
+    public void What_our_own_player_says_is_told_when_it_fails()
+    {
+        using StandIns pc = new StandIns("player fails").WithoutManager(); Assert.True(pc.Run(OwnDemo(pc)) == EngineExit.Failed, pc.Log); Assert.Contains($"Error: cs2-demo did not finish the playback: The demo plays from tick {Watched(pc)[0].Split(' ').SkipWhile(a => a != "--from").ElementAt(1)} CS2 did not play the part to its end: Host_Error", pc.Log); Assert.Single(Watched(pc)); Assert.False(File.Exists(pc.Result("results.csv"))); pc.AssertCleanedUp();
+    }
+
+    /// <summary>CS2 goes on without it then, and nobody has put away what CS2 has written into its folder.</summary>
+    [Fact]
+    public void Nothing_is_left_when_our_own_player_is_ended_by_force()
+    {
+        using StandIns pc = new StandIns("changes video").WithoutManager(); bool left = false; ThreadPool.QueueUserWorkItem(_ => { while (!Programs.IsRunning("cs2")) Thread.Sleep(50); Thread.Sleep(1500); left = File.Exists(pc.At.DemoProfile); Programs.KillAll("cs2-demo"); });
+        Assert.True(pc.Run(OwnDemo(pc)) == EngineExit.Failed, pc.Log); Assert.True(left); Assert.Contains("Error: cs2-demo did not finish the playback: The demo plays from tick", pc.Log); pc.AssertCleanedUp();
+    }
+
+    [Fact]
+    public void Our_own_player_needs_nothing_of_CS_Demo_Manager()
+    {
+        using StandIns pc = new StandIns().WithoutManager(); EngineRequest own = OwnDemo(pc); foreach (bool size in new[] { true, false }) Assert.Empty(BenchTest.Problems(pc.At, own with { OwnResolution = size })); Assert.Equal(new[] { pc.At.DemoManager, pc.At.DemoAnalyzer, pc.At.DemoManagerSettings }.Select(f => $"Not found: {f}"), BenchTest.Problems(pc.At, own with { Tools = new() }));
+        string wrong = pc.Folder["d\u00e9mo.dem"]; Assert.Equal(new[] { $"Not found: {wrong}", DemoManager.PathProblem(wrong) }, BenchTest.Problems(pc.At, own with { DemoFile = wrong })); string info = Path.Combine(pc.At.Csgo, "gameinfo.gi"); File.AppendAllText(info, " csgo/csdm"); Assert.StartsWith("The CS Demo Manager plugin is still installed in CS2", Assert.Single(BenchTest.Problems(pc.At, own))); File.WriteAllText(info, StandIns.Info);
+        File.WriteAllText(pc.VideoFile, "nothing"); Assert.Equal("Could not read the resolution in cs2_video.txt", Assert.Single(BenchTest.Problems(pc.At, own))); File.Delete(pc.VideoFile); Assert.Equal("cs2_video.txt was not found. Start CS2 once", Assert.Single(BenchTest.Problems(pc.At, own with { OwnResolution = false }))); File.WriteAllText(pc.VideoFile, StandIns.Video);
+        File.Delete(pc.At.OwnDemo); Assert.Equal($"Not found: {pc.At.OwnDemo}", Assert.Single(BenchTest.Problems(pc.At, own)));
+    }
+
     [Fact]
     public void Everything_that_is_missing_is_named_before_the_test()
     {

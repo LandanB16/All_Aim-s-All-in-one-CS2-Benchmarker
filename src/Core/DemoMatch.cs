@@ -59,7 +59,7 @@ public sealed record DemoMatch
     public bool Plays(string player) => Players.ContainsKey(player) && Rounds.Any(r => r.Has(player));
     public string NameOf(string player) => Players.TryGetValue(player, out string? name) ? name : "";
 
-    /// <summary>Reads the result of CS Demo Manager's analyzer.</summary>
+    /// <summary>Reads the result of CS Demo Manager's analyzer, or of our own program, which gives everything the same name.</summary>
     public static DemoMatch From(Json.Map data)
     {
         if (data.Text("game") is { Length: > 0 } game && !game.StartsWith("CS2", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("This is a demo of CS:GO, which CS2 cannot play");

@@ -40,6 +40,7 @@ static class Program
                 case "hwinfo64": Application.Run(new SensorMonitor()); return 0;
                 case "cs2-sensors": return CommandSensors.Run(args);
                 case "csda": return Analyzer.Run(args);
+                case "cs2-demo": return DemoPlayer.Run(args);
                 case "csdmvideo": return VideoMaker.Run(args);
                 case "someapp": Application.Run(new Form { Text = "Some app" }); return 0;
                 default: return FrameRecorder.Run(args);

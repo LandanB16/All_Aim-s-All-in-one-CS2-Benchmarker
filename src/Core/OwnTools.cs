@@ -1,6 +1,6 @@
 namespace Cs2Benchmark.Core;
 
-/// <summary>Which of our own programs take the place of an outside one. All are off until the user wants them. The last one does not exist so far.</summary>
+/// <summary>Which of our own programs take the place of an outside one. All are off until the user wants them.</summary>
 public sealed record OwnTools
 {
     /// <summary>cs2-latency instead of LatencyMon.</summary>
@@ -9,7 +9,7 @@ public sealed record OwnTools
     public bool Sensors { get; init; }
     /// <summary>cs2-frames instead of the PresentMon of CapFrameX.</summary>
     public bool Frames { get; init; }
-    /// <summary>Instead of CS Demo Manager.</summary>
+    /// <summary>cs2-demo instead of CS Demo Manager, for reading and testing demos. A video always needs CS Demo Manager.</summary>
     public bool Demos { get; init; }
 
     /// <summary>The program that measures in the extra run after the scored ones, as the texts call it.</summary>
@@ -19,6 +19,10 @@ public sealed record OwnTools
 
     /// <summary>The program that records the frames.</summary>
     public string FrameProgram => Frames ? "cs2-frames" : "PresentMon";
+    /// <summary>The program that reads the demos and plays them in a test.</summary>
+    public string DemoProgram => Demos ? "cs2-demo" : "CS Demo Manager";
+    /// <summary>What the user has to update when that program does not work. Ours comes with the app.</summary>
+    public string DemoSource => Demos ? "CS2 Benchmark, which brings cs2-demo" : "CS Demo Manager";
 
     public Json.Map ToMap() => new() { [nameof(Latency)] = Latency, [nameof(Sensors)] = Sensors, [nameof(Frames)] = Frames, [nameof(Demos)] = Demos };
 

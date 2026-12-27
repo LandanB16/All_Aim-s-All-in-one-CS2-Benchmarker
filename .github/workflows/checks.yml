@@ -60,6 +60,28 @@ jobs:
           name: cs2-frames
           path: src/Frames/bin/cs2-frames.exe
           retention-days: 30
+  demos:
+    name: Our own reader and player of demos
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - *code
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: src/Demos/go.mod
+          cache-dependency-path: src/Demos/go.sum
+      - name: Build
+        shell: cmd
+        run: src\Demos\build.cmd
+      - name: Checks
+        shell: pwsh
+        working-directory: src/Demos
+        run: go test -v ./...
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cs2-demo
+          path: src/Demos/bin/cs2-demo.exe
+          retention-days: 30
   runs:
     name: Whole runs with stand-in programs
     runs-on: windows-latest
@@ -71,7 +93,7 @@ jobs:
         run: dotnet test src/Tests -c Release -f net48 --logger "console;verbosity=normal" --filter "FullyQualifiedName~WholeRun"
   window:
     name: Window and graphs
-    needs: recorder # the finished app has it in it
+    needs: [recorder, demos] # the finished app has them in it
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -80,6 +102,10 @@ jobs:
         with:
           name: cs2-frames
           path: src/Frames/bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: cs2-demo
+          path: src/Demos/bin
       - name: Checks
         shell: pwsh
         env:

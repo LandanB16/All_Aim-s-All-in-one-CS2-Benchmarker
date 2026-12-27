@@ -166,6 +166,26 @@ public class GraphPageTests
         s.OwnSensors.IsChecked = false; Assert.Equal((new OwnTools(), Theirs), (Saved(root).Tools, OnTest()));
     });
 
+    /// <summary>Two of the programs are not built by .NET, and a virus scanner can take any of them away.</summary>
+    [Fact]
+    public void Our_own_programs_can_only_be_switched_on_when_they_are_there()
+    {
+        string tools = ""; void Put(string name) => File.WriteAllText(Path.Combine(tools, name), "");
+        OnPage(root =>
+        {
+            tools = Path.Combine(root, "tools"); Directory.CreateDirectory(tools); Put("cs2-latency.exe"); Put("cs2-demo.exe"); string At(string name) => Path.Combine(tools, name); Assert.True(new AppSettings { Tools = new OwnTools { Frames = true } }.Save(root));
+            Engine.Installation.InTests = new() { StateFolder = Path.Combine(root, "bin"), OwnLatency = At("cs2-latency.exe"), OwnSensors = At("cs2-sensors.exe"), OwnFrames = At("cs2-frames.exe"), OwnDemo = At("cs2-demo.exe") };
+        }, async (w, g, root) =>
+        {
+            w.NavSettings.IsChecked = true; var s = (SettingsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(200); string Missing(string name) => $"{name} is missing in the folder bin\\tools, so this cannot be used. Download CS2 Benchmark again.";
+            Assert.Equal((true, false, true, true), (s.OwnLatency.IsEnabled, s.OwnSensors.IsEnabled, s.OwnFrames.IsEnabled, s.OwnDemos.IsEnabled)); Assert.Equal((false, false, true, false), (s.OwnLatency.IsChecked, s.OwnSensors.IsChecked, s.OwnFrames.IsChecked, s.OwnDemos.IsChecked));
+            Assert.Equal((Missing("cs2-sensors.exe"), Missing("cs2-frames.exe")), (s.OwnSensorsNote.Text, s.OwnFramesNote.Text)); Assert.StartsWith("It replaces LatencyMon", s.OwnLatencyNote.Text); Assert.Equal("It replaces CS Demo Manager for reading and testing demos. Videos still need CS Demo Manager.", s.OwnDemosNote.Text);
+            s.OwnFrames.IsChecked = false; Assert.False(s.OwnFrames.IsEnabled); /* it was on, and could be switched off */ s.OwnDemos.IsChecked = true; Assert.Equal(new OwnTools { Demos = true }, Saved(root).Tools);
+            w.NavTest.IsChecked = true; await Task.Delay(100); Put("cs2-frames.exe"); File.Delete(Path.Combine(tools, "cs2-latency.exe")); w.NavSettings.IsChecked = true; await Task.Delay(200); Assert.Equal((false, true), (s.OwnLatency.IsEnabled, s.OwnFrames.IsEnabled)); Assert.Equal(Missing("cs2-latency.exe"), s.OwnLatencyNote.Text); Assert.StartsWith("It replaces the PresentMon of CapFrameX", s.OwnFramesNote.Text);
+            s.OwnDemos.IsChecked = false; Assert.Equal(new OwnTools(), Saved(root).Tools);
+        });
+    }
+
     [Fact]
     public void The_empty_sensors_page_names_the_program_that_is_used() => OnPage(root => { foreach (string f in Directory.GetFiles(root, "hwinfo-summary.csv", SearchOption.AllDirectories)) File.Delete(f); }, (w, g, root) =>
     {

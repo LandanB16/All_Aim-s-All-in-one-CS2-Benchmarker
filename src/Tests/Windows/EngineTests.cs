@@ -333,6 +333,13 @@ public sealed class EngineTests : IDisposable
         Assert.False(LatencyMon.CheckTime(prefix, 60, report)); Assert.Equal("Windows dropped 5000 events while cs2-latency measured, so its results are too low and are not used.", Assert.Single(said)); Assert.Empty(Directory.GetFiles(tmp.Path, "*latencymon-report.txt")); Assert.True(File.Exists(prefix + "-report-incomplete.txt"));
     }
 
+    /// <summary>The PC went off while our own program played a demo. Only a copy is left, so there is nothing to say about it.</summary>
+    [Fact]
+    public void The_settings_of_an_interrupted_playback_are_deleted()
+    {
+        string file = Path.Combine(At.DemoSettings, "cfg", "cs2_video.txt"); SafeFile.WriteNew(file, new byte[] { 1 }); File.SetAttributes(file, FileAttributes.ReadOnly); Assert.Empty(EngineChecks.Repair(At, 1)); Assert.Empty(Directory.GetFileSystemEntries(At.StateFolder)); Assert.Empty(EngineChecks.Repair(At, 1));
+    }
+
     /// <summary>With the real program, which starts nothing else. When it is ended by force, Windows goes on with its trace.</summary>
     [WindowsFact(NeedsWindows = true)]
     public void A_trace_that_a_crash_left_behind_is_ended()

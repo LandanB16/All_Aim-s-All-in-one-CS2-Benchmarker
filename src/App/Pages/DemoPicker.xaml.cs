@@ -45,14 +45,20 @@ partial class DemoPicker : UserControl
         Views.SelectionChanged += delegate { if (!filling) FillParts(); };
         Parts.SelectionChanged += delegate { if (filling) return; if (Match == null && wish != null) wish = wish with { Test = Part.Test, Video = Part.Video, Round = Part.Round, Measured = false }; Describe(); }; // what is chosen while the demo is read is newer than the wish
         Browse.Click += delegate { var d = new Microsoft.Win32.OpenFileDialog { Filter = "CS2 demo (*.dem)|*.dem" }; if (d.ShowDialog(Window.GetWindow(this)) == true) { if (d.FileName == File) ReadAgain(); else FileBox.Text = d.FileName; } };
-        ShowPlace.Click += delegate { Help(); }; Suggest.Click += delegate { if (State == DemoState.NoManager) Help(); else OpenSuggestions(); }; IsVisibleChanged += delegate { if (IsVisible) { ShowName(); LookAgain(null, EventArgs.Empty); Start(); } else Cancel(); }; FileBox.GotKeyboardFocus += delegate { ShowName(); }; FileBox.LostKeyboardFocus += delegate { ShowName(); };
+        ShowPlace.Click += delegate { Help(); }; Suggest.Click += delegate { if (ManagerMissing) Help(); else OpenSuggestions(); }; IsVisibleChanged += delegate { if (IsVisible) { ShowName(); LookAgain(null, EventArgs.Empty); Start(); } else Cancel(); }; FileBox.GotKeyboardFocus += delegate { ShowName(); }; FileBox.LostKeyboardFocus += delegate { ShowName(); };
         Loaded += delegate { if (at != null) at.Activated -= LookAgain; at = Window.GetWindow(this); if (at != null) at.Activated += LookAgain; }; Unloaded += delegate { if (at != null) at.Activated -= LookAgain; at = null; };
     }
 
     public void Connect(AppModel model, bool forVideo)
     {
         this.model = model; this.forVideo = forVideo; PartHead.Text = forVideo ? "Record" : "Measure"; AutomationProperties.SetName(Parts, PartHead.Text); Fill();
+        if (!forVideo) model.ToolsChanged += delegate { if (Match == null) ReadAgain(); }; // the other program can be there, or read what this one could not. What was read stays, because both find the same
     }
+
+    /// <summary>The program that reads the demos. A video needs CS Demo Manager anyway, so there it also reads them.</summary>
+    OwnTools Tools => forVideo ? new() : model!.Settings.Tools;
+    /// <summary>The user has to install CS Demo Manager. Our own program comes with the app.</summary>
+    bool ManagerMissing => State == DemoState.NoManager && !Tools.Demos;
 
     /// <summary>Shows only the name of the demo, or its whole path for who types in the box.</summary>
     void ShowName()
@@ -71,7 +77,7 @@ partial class DemoPicker : UserControl
     static (long, DateTime) Version(string file) { try { var f = new FileInfo(file); return f.Exists ? (f.Length, f.LastWriteTimeUtc) : default; } catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException) { return default; } }
 
     /// <summary>What helps when there is no demo to show: another demo, the program that reads them, or the folder it has to leave.</summary>
-    public void Help() { if (model == null) return; if (State == DemoState.NoManager) Links.Open(ManagerPage, model); else if (State == DemoState.WrongPlace) Links.ShowFile(File, model); else OpenSuggestions(); }
+    public void Help() { if (model == null) return; if (ManagerMissing) Links.Open(ManagerPage, model); else if (State == DemoState.WrongPlace) Links.ShowFile(File, model); else OpenSuggestions(); }
 
     /// <summary>Chooses what an earlier test measured.</summary>
     public void Restore(LastTest t) { FileBox.Text = t.File; wish = new Wish(t.Player, t.Part, VideoPart.Round, t.Round, true); if (Match != null) Fill(); else { typed.Stop(); Start(); } }
@@ -85,7 +91,7 @@ partial class DemoPicker : UserControl
     public DemoOwner Owner { get; private set; } = DemoOwner.Nobody;
     /// <summary>Why the demo could not be read. Empty when nothing went wrong.</summary>
     public string Problem { get; private set; } = "";
-    public DemoState State => Match != null ? DemoState.Ready : Problem.Length > 0 ? EngineChecks.DemoPathProblem(File) != null ? DemoState.WrongPlace : DemoState.Broken : reading != null ? DemoState.Reading : model?.Demos.CanRead == false ? DemoState.NoManager : File.Length == 0 ? DemoState.None : !System.IO.File.Exists(File) ? DemoState.NotThere : DemoState.Reading; // it is read in a moment
+    public DemoState State => Match != null ? DemoState.Ready : Problem.Length > 0 ? EngineChecks.DemoPathProblem(File) != null ? DemoState.WrongPlace : DemoState.Broken : reading != null ? DemoState.Reading : model?.Demos.CanRead(Tools) == false ? DemoState.NoManager : File.Length == 0 ? DemoState.None : !System.IO.File.Exists(File) ? DemoState.NotThere : DemoState.Reading; // it is read in a moment
     public PartItem Part => (PartItem?)Parts.SelectedItem ?? Items(new List<UtilityScore>())[0];
     /// <summary>The Steam ID of the chosen player, else of the owner. Empty when nobody is known.</summary>
     public string Player => ((PlayerItem?)Views.SelectedItem)?.Id is { Length: > 0 } id ? id : Owner.Player;
@@ -114,23 +120,23 @@ partial class DemoPicker : UserControl
 
     async Task Read(AppModel model)
     {
-        string file = File; if (file.Length == 0 || !System.IO.File.Exists(file) || !model.Demos.CanRead) { Problem = ""; Describe(); return; }
-        using var stop = new CancellationTokenSource(); reading = stop; shown = file; version = Version(file); Problem = ""; Describe();
+        string file = File; if (file.Length == 0 || !System.IO.File.Exists(file) || !model.Demos.CanRead(Tools)) { Problem = ""; Describe(); return; }
+        using var stop = new CancellationTokenSource(); reading = stop; shown = file; OwnTools tools = Tools; version = Version(file); Problem = ""; Describe();
         try
         {
             if (EngineChecks.DemoPathProblem(file) is string where) throw new NotSupportedException(where);
-            (DemoMatch match, DemoOwner owner) = await Task.Run(() => { DemoMatch m = model.Demos.Read(file, stop.Token); return (m, model.Demos.OwnerOf(m)); });
+            (DemoMatch match, DemoOwner owner) = await Task.Run(() => { DemoMatch m = model.Demos.Read(file, tools, stop.Token); return (m, model.Demos.OwnerOf(m)); });
             if (stop.IsCancellationRequested) return;
             reading = null; Match = match; Owner = owner; Fill();
         }
         catch (OperationCanceledException) { } // another demo was chosen, or a test starts
-        catch (Exception e) when (!stop.IsCancellationRequested) { reading = null; Problem = Why(e); Describe(); }
+        catch (Exception e) when (!stop.IsCancellationRequested) { reading = null; Problem = Why(e, tools); Describe(); }
         catch (Exception) { } // nobody waits for this demo any more
     }
 
     internal const string Details = " Details: ";
     /// <summary>What the user can do comes first, and what the analyzer said after it.</summary>
-    internal static string Why(Exception e) => e is NotSupportedException ? $"{e.Message}." : e is InvalidDataException or FormatException ? $"This demo could not be read. Download it again, or update CS Demo Manager.{Details}{Regex.Replace(e.Message, "^The demo could not be analyzed: ", "")}" : e.Message.StartsWith("The demo could not", StringComparison.Ordinal) ? $"{e.Message}." : $"This demo could not be read: {e.Message}";
+    internal static string Why(Exception e, OwnTools tools) => e is NotSupportedException ? $"{e.Message}." : e is InvalidDataException or FormatException ? $"This demo could not be read. Download it again, or update {tools.DemoSource}.{Details}{Regex.Replace(e.Message, "^The demo could not be analyzed: ", "")}" : e.Message.StartsWith("The demo could not", StringComparison.Ordinal) ? $"{e.Message}." : $"This demo could not be read: {e.Message}";
 
     // ---------- the lists ----------
 
@@ -161,10 +167,10 @@ partial class DemoPicker : UserControl
     {
         bool nobody = Match != null && !Owner.IsKnown && Player.Length == 0; ViewNote.Text = nobody ? "None of the players could be found as you." : ""; ViewNote.Visibility = nobody ? Visibility.Visible : Visibility.Collapsed;
         string why = Match != null && Owner.IsKnown && Player == Owner.Player ? $"This is you: {Owner.Why}" : ""; Views.ToolTip = why.Length > 0 ? why : null; AutomationProperties.SetHelpText(Views, why);
-        DemoState state = told = State; string more = ""; bool missing = state == DemoState.NoManager; Suggest.Content = missing ? "Get CS Demo Manager" : "Suggest a demo"; Suggest.ToolTip = missing ? ManagerPage : "Compares the demos on this PC and names the one that should cost the most FPS";
+        DemoState state = told = State; string more = ""; bool missing = ManagerMissing; Suggest.Content = missing ? "Get CS Demo Manager" : "Suggest a demo"; Suggest.ToolTip = missing ? ManagerPage : "Compares the demos on this PC and names the one that should cost the most FPS";
         string note = state switch
         {
-            DemoState.None => "", DemoState.NotThere => "This file does not exist.", DemoState.NoManager => "CS Demo Manager is needed to read demos. It was not found. Install it in its default folder and open it once.", DemoState.Reading => "Reading the demo ...", DemoState.Broken or DemoState.WrongPlace => Problem,
+            DemoState.None => "", DemoState.NotThere => "This file does not exist.", DemoState.NoManager => $"{Tools.DemoProgram} is needed to read demos. It was not found. {(missing ? "Install it in its default folder and open it once." : "It comes with CS2 Benchmark, so download that again.")}", DemoState.Reading => "Reading the demo ...", DemoState.Broken or DemoState.WrongPlace => Problem,
             _ => Part.Test == DemoPart.FullBuy ? "A long round in which both sides could buy everything. Choose it to compare with older results." : Chosen is UtilityScore s ? Sentence(s, out more) : ""
         };
         PartNote.Foreground = Look.Brush(state is DemoState.NotThere or DemoState.NoManager or DemoState.Broken or DemoState.WrongPlace ? "Alert" : "Muted"); PartNote.ToolTip = more.Length > 0 ? more : null; AutomationProperties.SetHelpText(PartNote, more);

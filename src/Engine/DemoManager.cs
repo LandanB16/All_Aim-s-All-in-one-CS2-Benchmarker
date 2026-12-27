@@ -10,7 +10,7 @@ using Microsoft.Win32;
 
 namespace Cs2Benchmark.Engine;
 
-/// <summary>CS Demo Manager: it plays demos in CS2, and its analyzer finds the rounds in them.</summary>
+/// <summary>CS Demo Manager: it plays demos in CS2, and its analyzer finds the rounds in them. Our own program can read them too.</summary>
 sealed class DemoManager
 {
     readonly Installation at;
@@ -65,7 +65,7 @@ sealed class DemoManager
         return last?.Groups[1].Value ?? "";
     }
 
-    /// <summary>Why CS Demo Manager cannot play a demo from this place, or null.</summary>
+    /// <summary>Why CS2 cannot play a demo from this place, or null.</summary>
     public static string? PathProblem(string demo)
     {
         if (!demo.Any(c => c > 126)) return null; bool folder = (Path.GetDirectoryName(demo) ?? "").Any(c => c > 126), name = NameIsWrong(demo);
@@ -76,15 +76,15 @@ sealed class DemoManager
     /// <summary>A place that works on every PC. Demos are looked for there too.</summary>
     internal const string SafeFolder = @"C:\Demos";
 
-    /// <summary>Everything the analyzer finds in a demo. It takes a few seconds and needs no database.</summary>
-    public Json.Map Analyze(string demo, StopSignal stop, ProcessPriorityClass priority = ProcessPriorityClass.Normal)
+    /// <summary>Everything the analyzer of CS Demo Manager or our own program finds in a demo. It takes a few seconds and needs no database.</summary>
+    public Json.Map Analyze(string demo, OwnTools tools, StopSignal stop, ProcessPriorityClass priority = ProcessPriorityClass.Normal)
     {
-        if (!File.Exists(at.DemoAnalyzer)) throw new FileNotFoundException($"Not found: {at.DemoAnalyzer}. Update CS Demo Manager");
+        string reader = at.DemoReader(tools); if (!File.Exists(reader)) throw new FileNotFoundException($"Not found: {reader}. Update {tools.DemoSource}");
         string folder = Path.Combine(Path.GetTempPath(), "cs2bench_demo_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
         try
         {
             string output = Path.Combine(folder, "out.txt"), errors = Path.Combine(folder, "err.txt");
-            using Process p = Programs.StartHidden(at.DemoAnalyzer, $"-demo-path \"{demo}\" -output \"{folder}\" -format json -minify", output, errors);
+            using Process p = Programs.StartHidden(reader, tools.Demos ? $"read --demo \"{demo}\" --output \"{Path.Combine(folder, "demo.json")}\"" : $"-demo-path \"{demo}\" -output \"{folder}\" -format json -minify", output, errors);
             if (priority != ProcessPriorityClass.Normal) try { p.PriorityClass = priority; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } // it was faster than this
             for (var t = Stopwatch.StartNew(); !p.WaitForExit(250);)
             {
@@ -123,6 +123,9 @@ sealed class DemoManager
         }
         finally { TryDelete(folder); }
     }
+
+    /// <summary>Why no test can start while the plugin of CS Demo Manager is in CS2, or null when it is not.</summary>
+    public string? PluginProblem => PluginIsInstalled() ? "The CS Demo Manager plugin is still installed in CS2. Play any demo in CS Demo Manager and close CS2 normally, which removes it" : null;
 
     /// <summary>CS Demo Manager adds a plugin to CS2 for each playback and removes it when the game has closed.</summary>
     public bool PluginIsInstalled()
@@ -176,6 +179,13 @@ sealed class DemoManager
         if (Playback.Matches(settings).Count != 1) return null;
         string changed = Playback.Replace(settings, m => $"{m.Groups[1].Value}{width}{m.Groups[2].Value}{height}{m.Groups[3].Value}\"fullscreen\"");
         try { Json.Parse(changed); return changed; } catch (FormatException) { return null; }
+    }
+
+    /// <summary>The size of the playback that is set in CS Demo Manager. Null when it is not installed or has none.</summary>
+    public (int Width, int Height)? PlaybackSize()
+    {
+        try { return File.Exists(at.DemoManagerSettings) && (Json.Parse(File.ReadAllText(at.DemoManagerSettings)) as Json.Map)?.Child("playback") is Json.Map p && p.Number("width") is >= 1 and double w && p.Number("height") is >= 1 and double h ? ((int)w, (int)h) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException) { return null; }
     }
 
     public void UseSettings(string changed) 

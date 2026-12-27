@@ -40,6 +40,17 @@ public sealed class DemoTests
         Assert.Equal(("de_mirage", 10, ""), (Real.Map, Real.Players.Count, Real.Recorder)); Assert.Equal(48, Real.Rounds.Sum(r => r.Effects.Count(e => e.Kind == Grenade.Flash))); // listed twice in the file
     }
 
+    /// <summary>The Go tests of cs2-demo check that it writes this. A player has the number 0, a list is missing, and who was in a round is only there once.</summary>
+    [Fact]
+    public void Our_own_program_is_read_like_CS_Demo_Manager()
+    {
+        var data = (Json.Map)Json.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Data", "own-demo.json")))!; DemoMatch m = DemoMatch.From(data); const string Me = "76561190000000201", Other = "76561190000000202";
+        Assert.Equal(("de_test", 64.0, 14000, "me", 2), (m.Map, m.TickRate, m.LastTick, m.Recorder, m.Rounds.Count)); Assert.Equal(new Dictionary<string, string> { [Me] = "me", [Other] = "J\u00fcrgen <3" }, m.Players); MatchRound a = m.Rounds[0], b = m.Rounds[1];
+        Assert.Equal((640.0, 6400.0, 27950, 4000, "full", "pistol"), (a.From, a.To, a.BuyT, a.BuyCt, a.EconomyT, a.EconomyCt)); Assert.Equal((5, 6, "eco", "force-buy"), (b.BuyT, b.BuyCt, b.EconomyT, b.EconomyCt)); // the sides change
+        Assert.Equal((Me, 3000.0), Assert.Single(a.Kills)); Assert.Equal(new Dictionary<string, double> { [Other] = 3000 }, a.Deaths); Assert.Equal((true, true, true, false), (a.Has(Me), a.Has(Other), b.Has(Me), b.Has(Other)));
+        Assert.Equal(new[] { new Effect(Grenade.Smoke, 1000, 2000), new Effect(Grenade.He, 1100, 1196), new Effect(Grenade.Fire, 1200, 1648) }, a.Effects); Assert.Equal(new Effect(Grenade.Flash, 8000, 8064), Assert.Single(b.Effects)); Assert.Equal(0, data.Child("players")!.Child(Other)!.Number("userId"));
+    }
+
     [Fact]
     public void A_smoke_puts_a_fire_out_and_keeps_another_one_from_burning()
     {

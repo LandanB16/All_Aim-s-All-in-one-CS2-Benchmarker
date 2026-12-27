@@ -28,7 +28,7 @@ sealed class Dust2Test : BenchTest
     public static IEnumerable<string> OwnProblems(Installation at)
     {
         foreach (string file in new[] { at.Steam, Path.Combine(at.Csgo, "steam.inf") }) if (!File.Exists(file)) yield return $"Not found: {file}";
-        if (new DemoManager(at).PluginIsInstalled()) yield return "The CS Demo Manager plugin is still installed in CS2. Play any demo in CS Demo Manager and close CS2 normally, which removes it";
+        if (new DemoManager(at).PluginProblem is string plugin) yield return plugin;
         if (!File.Exists(at.MapData)) yield return $"The map is not installed. Subscribe to it: https://steamcommunity.com/sharedfiles/filedetails/?id={Installation.MapId}";
         if (at.VideoSettings() == null) yield return "cs2_video.txt was not found. Start CS2 once";
     }

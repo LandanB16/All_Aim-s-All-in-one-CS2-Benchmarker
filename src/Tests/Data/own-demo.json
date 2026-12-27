@@ -1,0 +1,22 @@
+{
+  "game": "CS2", "mapName": "de_test", "tickrate": 64, "tickCount": 14000, "type": "POV", "clientName": "me",
+  "players": { "76561190000000201": { "name": "me", "userId": 4 }, "76561190000000202": { "name": "J\u00fcrgen <3", "userId": 0 } },
+  "rounds": [
+    { "number": 1, "freezeTimeEndTick": 640, "endTick": 6400, "teamASide": 3, "teamAEquipmentValue": 4000, "teamBEquipmentValue": 27950, "teamAEconomyType": "pistol", "teamBEconomyType": "full" },
+    { "number": 2, "freezeTimeEndTick": 7000, "endTick": 13000, "teamASide": 2, "teamAEquipmentValue": 5, "teamBEquipmentValue": 6, "teamAEconomyType": "eco", "teamBEconomyType": "force-buy" }
+  ],
+  "kills": [{ "roundNumber": 1, "tick": 3000, "killerSteamId": "76561190000000201", "victimSteamId": "76561190000000202", "assisterSteamId": "0" }],
+  "playerEconomies": [{ "roundNumber": 1, "steamId": "76561190000000201" }, { "roundNumber": 1, "steamId": "76561190000000202" }, { "roundNumber": 2, "steamId": "76561190000000201" }],
+  "shots": [{ "roundNumber": 1, "playerSteamId": "76561190000000201" }, { "roundNumber": 2, "playerSteamId": "76561190000000201" }],
+  "damages": [{ "roundNumber": 1, "attackerSteamId": "76561190000000201", "victimSteamId": "76561190000000202" }, { "roundNumber": 1, "attackerSteamId": "76561190000000202", "victimSteamId": "76561190000000201" }],
+  "playersBuy": [{ "roundNumber": 2, "playerSteamId": "76561190000000201" }],
+  "playersFlashed": [{ "roundNumber": 1, "flashedSteamId": "76561190000000202", "flasherSteamId": "76561190000000201" }],
+  "smokesStart": [{ "roundNumber": 1, "tick": 1000, "projectileId": "s1", "x": 1.5, "y": -2, "z": 64 }],
+  "heGrenadesExplode": [{ "roundNumber": 1, "tick": 1100, "projectileId": "h1", "x": 1, "y": 2, "z": 3 }],
+  "flashbangsExplode": [{ "roundNumber": 2, "tick": 8000, "projectileId": "f1", "x": 4, "y": 5, "z": 6 }],
+  "decoysStart": null,
+  "grenadeProjectilesDestroy": [
+    { "roundNumber": 1, "tick": 2000, "projectileId": "s1", "grenadeName": "Smoke Grenade", "throwerSteamId": "76561190000000201", "x": 1.5, "y": -2, "z": 64 },
+    { "roundNumber": 1, "tick": 1200, "projectileId": "m1", "grenadeName": "Molotov", "throwerSteamId": "76561190000000202", "x": 900, "y": 0, "z": 0 }
+  ]
+}

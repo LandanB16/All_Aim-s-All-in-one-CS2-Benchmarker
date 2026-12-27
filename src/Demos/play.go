@@ -170,7 +170,7 @@ func direct(p playback, port int, gone <-chan struct{}) error {
 	fmt.Printf("The demo plays from tick %d\n", at)
 	view := func() {
 		if p.player >= 0 {
-			c.send("spec_mode 1") // first the view through the eyes, or the next command can be ignored
+			c.send("spec_mode 1")                             // first the view through the eyes, or the next command can be ignored
 			c.send(fmt.Sprintf("spec_player %d", p.player+1)) // the game counts from 1
 		}
 	}
