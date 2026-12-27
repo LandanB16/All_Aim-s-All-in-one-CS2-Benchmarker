@@ -35,6 +35,7 @@ sealed class PretendPandaScore : IDisposable
             while (server.IsListening)
             {
                 HttpListenerContext c; try { c = await server.GetContextAsync(); } catch (Exception e) when (e is HttpListenerException or ObjectDisposedException) { return; }
+                if (c.Request.Url.AbsolutePath == "/favicon.ico") { c.Response.StatusCode = 404; c.Response.Close(); continue; } // browsers ask for it themselves
                 if (Pages.TryGetValue(c.Request.Url.AbsolutePath, out var page)) { byte[] all = page.File ?? Encoding.UTF8.GetBytes(page.Html!); c.Response.ContentType = page.File != null ? "application/octet-stream" : "text/html; charset=utf-8"; if (page.File != null) c.Response.AddHeader("Content-Disposition", $"attachment; filename={Path.GetFileName(c.Request.Url.AbsolutePath)}"); c.Response.ContentLength64 = all.Length; try { c.Response.OutputStream.Write(all, 0, all.Length); c.Response.Close(); } catch (HttpListenerException) { } continue; }
                 string what = Uri.UnescapeDataString(c.Request.RawUrl); lock (Asked) Asked.Add(what); c.Response.StatusCode = c.Request.Headers["Authorization"] switch { "Bearer good" => 200, "Bearer busy" => 429, "Bearer broken" => 500, _ => 401 };
                 byte[] text = Encoding.UTF8.GetBytes(Answers.Where(a => what.Contains(a.Key)).Select(a => a.Value).FirstOrDefault() ?? "[]"); c.Response.OutputStream.Write(text, 0, text.Length); c.Response.Close();

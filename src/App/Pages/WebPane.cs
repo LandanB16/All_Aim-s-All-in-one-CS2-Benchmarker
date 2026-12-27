@@ -26,7 +26,7 @@ sealed class WebPane : Border
     internal sealed record Place(string Id, string Address, string Site);
 
     readonly string data, downloads; readonly AdFilter ads; readonly Func<bool> cookiesBlocked; readonly Dictionary<string, string> last = new(); readonly Grid host = new(); readonly TextBlock where = new() { Style = Look.Style("Note"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis }, note = new() { Style = Look.Style("EmptyText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24) };
-    WebView2? view; Place? place; CoreWebView2DownloadOperation? running; bool starting;
+    static bool told; WebView2? view; Place? place; CoreWebView2DownloadOperation? running; bool starting;
     internal Button Back { get; } = Small("Back"); internal Button Forward { get; } = Small("Forward"); internal Button Outside { get; } = Small("Open in browser"); internal Button Size { get; } = Small("Larger");
 
     /// <summary>A demo was downloaded into this file.</summary>
@@ -53,7 +53,7 @@ sealed class WebPane : Border
         this.data = data; this.downloads = downloads; this.ads = ads; this.cookiesBlocked = cookiesBlocked; Style = Look.Style("Card"); Padding = new Thickness(1); AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
         var line = new DockPanel { Margin = new Thickness(12, 8, 4, 8) }; DockPanel.SetDock(line, Dock.Top); DockPanel.SetDock(Back, Dock.Left); DockPanel.SetDock(Forward, Dock.Left); DockPanel.SetDock(Size, Dock.Right); DockPanel.SetDock(Outside, Dock.Right); foreach (UIElement e in new UIElement[] { Back, Forward, Size, Outside, where }) line.Children.Add(e);
         var all = new DockPanel(); all.Children.Add(line); all.Children.Add(host); host.Children.Add(note); Child = all; Back.IsEnabled = Forward.IsEnabled = false; Back.Click += delegate { if (Browser?.CanGoBack == true) Browser.GoBack(); }; Forward.Click += delegate { if (Browser?.CanGoForward == true) Browser.GoForward(); }; Outside.Click += delegate { if (place != null) Leaving?.Invoke(Now(place)); };
-        IsVisibleChanged += delegate { if (IsVisible) Wake(); else Rest(); };
+        IsVisibleChanged += delegate { Dispatcher.BeginInvoke(new Action(() => { if (IsVisible) Wake(); else Rest(); })); }; // not while Windows is still telling every part of the page whether it can be seen
     }
 
     string Now(Place p) => last.TryGetValue(p.Id, out string? address) ? address : p.Address;
@@ -71,7 +71,7 @@ sealed class WebPane : Border
         if (place == null || starting) return; starting = true; note.Text = "Opening the page ..."; var fresh = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(20, 20, 22) }; AutomationProperties.SetName(fresh, "Web page");
         try
         {
-            if (Loader() is string loader) CoreWebView2Environment.SetLoaderDllFolderPath(loader);
+            if (!told && Loader() is string loader) CoreWebView2Environment.SetLoaderDllFolderPath(loader); told = true; // a second time is an error
             host.Children.Add(fresh); await fresh.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, data)); Prepare(fresh.CoreWebView2); await fresh.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(HideSignIn); await fresh.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(AnswerCookies.Replace("ACCEPT", cookiesBlocked() ? "false" : "true")); view = fresh; note.Text = "";
         }
         catch (Exception e) when (e is WebView2RuntimeNotFoundException or DllNotFoundException) { Failed(fresh, "Pages cannot be shown here, because the WebView2 runtime of Microsoft is missing on this PC. \"Open in browser\" works without it."); }
