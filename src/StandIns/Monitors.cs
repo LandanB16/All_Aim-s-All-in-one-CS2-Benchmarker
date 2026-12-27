@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Forms;
+
+namespace Cs2Benchmark.StandIns;
+
+static class Controls
+{
+    public delegate IntPtr Procedure(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Class { public uint Style; public Procedure Procedure; public int A, B; public IntPtr Instance, Icon, Cursor, Back; public string? Menu; public string Name; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "RegisterClassW")] static extern ushort RegisterClass(ref Class c);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "CreateWindowExW")] static extern IntPtr CreateWindowEx(uint extended, string name, string text, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr id, IntPtr instance, IntPtr p);
+    [DllImport("user32.dll", EntryPoint = "DefWindowProcW")] public static extern IntPtr Default(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetWindowTextW")] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+    static readonly List<Procedure> kept = new();
+
+    public static void Register(string name, Procedure p) { kept.Add(p); var c = new Class { Procedure = p, Name = name, Back = (IntPtr)6 }; if (RegisterClass(ref c) == 0) throw new InvalidOperationException("class " + name); }
+    /// <summary>A real control of Windows, with the class name and number the engine looks for.</summary>
+    public static IntPtr Add(IntPtr parent, string name, string text, int id, int y) => CreateWindowEx(0, name, text, 0x50000000, 10, y, 380, 30, parent, (IntPtr)id, IntPtr.Zero, IntPtr.Zero);
+    public static IntPtr Window(string name, string text) => CreateWindowEx(0, name, text, 0x10CF0000, 60, 60, 420, 300, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+    public static string Text(IntPtr h) { var s = new StringBuilder(1000); GetWindowText(h, s, 1000); return s.ToString(); }
+}
+
+/// <summary>LatencyMon: a main form with a toolbar of 16 buttons, tabs, and a report that says how long it measured.</summary>
+sealed class LatencyMonitor : ApplicationContext
+{
+    DateTime started; double seconds; readonly IntPtr memo;
+
+    public LatencyMonitor()
+    {
+        Controls.Register("TMainForm", (h, m, w, l) => { if (m == 0x10) { ExitThread(); return IntPtr.Zero; } return Controls.Default(h, m, w, l); });
+        Controls.Register("TToolBar", (h, m, w, l) =>
+        {
+            if (m == 0x418) return (IntPtr)16;
+            if (m == 0x201) { int x = (int)l & 0xFFFF; if (x == 20) started = DateTime.Now; if (x == 52) seconds = (DateTime.Now - started).TotalSeconds; }
+            return Controls.Default(h, m, w, l);
+        });
+        Controls.Register("TPageControl", Controls.Default);
+        Controls.Register("TMemo", (h, m, w, l) =>
+        {
+            if (m == 0x0E) return (IntPtr)Report().Length;
+            if (m == 0x0D) { string t = Report(); Marshal.Copy((t + "\0").ToCharArray(), 0, l, t.Length + 1); return (IntPtr)t.Length; }
+            return Controls.Default(h, m, w, l);
+        });
+        IntPtr main = Controls.Window("TMainForm", "LatencyMon"); Controls.Add(main, "TToolBar", "", 1, 10); Controls.Add(main, "TPageControl", "", 2, 50); memo = Controls.Add(main, "TMemo", "", 3, 90);
+    }
+
+    string Report() => $"LatencyMon has been analyzing your system for  00:00:{(int)Math.Ceiling(seconds):00}  (hh:mm:ss) on all processors.\r\nHighest DPC routine execution time (us):              120.5\r\nDriver with highest DPC routine execution time:       nvlddmkm.sys - x\r\n" + string.Join("\r\n", Enumerable.Range(0, 8).Select(i => $"CPU {i} DPC total execution time (s):                   0.{i}"));
+}
+
+/// <summary>HWiNFO64: the start window, the sensor window with its log button, and the window that asks for the name of the log. It writes its settings when it ends.</summary>
+sealed class SensorMonitor : ApplicationContext
+{
+    IntPtr first, sensors, save, name; StreamWriter? log; readonly System.Windows.Forms.Timer clock = new() { Interval = 40 }; readonly Random random = new(1);
+    [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
+    static string Settings => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "HWiNFO64.INI");
+
+    public SensorMonitor()
+    {
+        if (!File.ReadAllText(Settings).Contains("SensorInterval=250")) throw new InvalidOperationException("HWiNFO64 was started without the settings for the log");
+        Controls.Register("Sensors", (h, m, w, l) =>
+        {
+            if (m == 0x111 && h != IntPtr.Zero) Command(h, (int)w & 0xFFFF);
+            if (m == 0x10) { log?.Dispose(); File.WriteAllText(Settings, "[Settings]\r\nWrittenAtTheEnd=1\r\n"); ExitThread(); return IntPtr.Zero; }
+            return Controls.Default(h, m, w, l);
+        });
+        first = Controls.Window("Sensors", "HWiNFO64"); Controls.Add(first, "ComboBox", "", 2746, 10); Controls.Add(first, "Button", "Start", 1, 60);
+        clock.Tick += delegate { log?.WriteLine(DateTime.Now.ToString("d.M.yyyy,H:m:s.fff", System.Globalization.CultureInfo.InvariantCulture) + $",{4000 + random.Next(900)},{random.Next(100)},"); }; clock.Start();
+    }
+
+    void Command(IntPtr window, int id)
+    {
+        if (window == first && id == 1) { DestroyWindow(first); sensors = Controls.Window("Sensors", "Sensors"); Controls.Add(sensors, "Button", "Log", 1437, 10); }
+        else if (window == sensors && id == 1437)
+        {
+            if (log != null) { log.WriteLine(",,CPU,GPU,"); log.Dispose(); log = null; }
+            else { save = Controls.Window("Sensors", "Save"); name = Controls.Add(save, "Edit", "", 1001, 10); Controls.Add(save, "Button", "Save", 1, 60); }
+        }
+        else if (window == save && id == 1) { log = new StreamWriter(Controls.Text(name), false, Encoding.GetEncoding(1252)) { AutoFlush = true }; log.WriteLine("Date,Time,\"Core Clocks (avg) [MHz]\",\"GPU Core Load [%]\","); DestroyWindow(save); if (Program.Once("sensors crash")) Environment.Exit(3); }
+    }
+}

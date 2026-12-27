@@ -1,0 +1,173 @@
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using Cs2Benchmark.App.Graphs;
+using Cs2Benchmark.App.Pages;
+using Cs2Benchmark.App.Shell;
+using Cs2Benchmark.Core;
+
+namespace Cs2Benchmark.Tests.Windows;
+
+public class GraphPageTests
+{
+    static ShownRun Run(int seed, double seconds = 10) => new(new RunData(new SavedRun(TestKind.Dust2, "r" + seed, 1, new CsvTable.Row(), ""), Recordings.Dust2(seed, seconds: seconds, loading: 0.1).Skip(200).ToArray(), true), System.Windows.Media.Colors.Red);
+
+    // ---------- what the graphs share ----------
+
+    [Fact]
+    public void Zooming_and_moving_stay_within_the_run()
+    {
+        var s = new GraphState(); int changed = 0; s.ViewChanged += () => changed++; s.Show(new[] { Run(1) }); double all = s.Length; Assert.True(s.ShowsAll); s.Zoom(5, 0.5); Assert.Equal(2.5, s.From, 6); Assert.Equal(5 + (all - 5) / 2, s.To, 6); Assert.Equal(1, changed);
+        s.Move(1000); Assert.Equal(all, s.To, 6); s.Move(-1000); Assert.Equal(0, s.From, 6); for (int i = 0; i < 60; i++) s.Zoom(3, 0.5); Assert.InRange(s.To - s.From, 0.0199, 0.0201); Assert.InRange(3, s.From - 0.001, s.To + 0.001); s.Zoom(3, 1e9); Assert.True(s.ShowsAll); s.SetView(9, 4); Assert.True(s.To > s.From);
+        s.SetView(2, 4); s.Show(new[] { Run(1), Run(2) }); Assert.Equal((2, 4), (s.From, s.To)); s.Show(Array.Empty<ShownRun>()); Assert.True(s.To > s.From); // other runs keep the part that is shown
+    }
+
+    /// <summary>At 100 FPS every frame takes 10 ms, and that is no stutter.</summary>
+    [Fact]
+    public void The_stutter_limit_follows_a_slow_PC_until_the_user_sets_one()
+    {
+        var slow = new ShownRun(new RunData(new SavedRun(TestKind.Dust2, "slow", 1, new CsvTable.Row(), ""), Recordings.Dust2(1, speed: 0.08, seconds: 10, loading: 0.1).Skip(20).ToArray(), true), System.Windows.Media.Colors.Red);
+        var s = new GraphState(); Assert.Equal(5, s.StutterMs); s.Show(new[] { Run(1) }); Assert.Equal(5, s.StutterMs); Assert.Null(s.ChosenStutterMs); s.Show(new[] { Run(1), slow }); Assert.True(slow.Data.Median > 8); Assert.Equal(2.5 * slow.Data.Median, s.StutterMs, 0.26);
+       
+        s.SetLimits(3, null, true); Assert.Equal(3, s.StutterMs); s.Show(new[] { Run(1) }); s.SetLimits(null, 200, true); Assert.Equal(5, s.StutterMs);
+    }
+
+    [Fact]
+    public void A_run_keeps_its_shade_and_the_keyboard_its_place()
+    {
+        using var tmp = new TempFolder(); Samples.Make(tmp.Path);
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(tmp.Path); w.NavGraphs.IsChecked = true; var g = (GraphsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await g.Loading; RunSet set = w.Model.Sets(TestKind.Dust2).First(s => s.Runs.Count(r => r.HasRecording) > 1); SavedRun[] runs = set.Runs.Where(r => r.HasRecording).Take(2).ToArray();
+            g.Show(TestKind.Dust2, runs); await g.Loading; System.Windows.Media.Color second = g.State.Runs[1].Color; Assert.NotEqual(g.State.Runs[0].Color, second);
+            Button Of(int chip, int part) => (Button)((StackPanel)((Border)g.Chips.Children[chip]).Child).Children[part]; Of(0, 2).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(400);
+            Assert.Equal(second, Assert.Single(g.State.Runs).Color); Assert.Same(g.Chips.Children.OfType<Button>().Last(), System.Windows.Input.FocusManager.GetFocusedElement(w)); w.Close();
+        });
+    }
+
+    [Fact]
+    public void One_can_walk_from_stutter_to_stutter()
+    {
+        var s = new GraphState(); s.Show(new[] { Run(1), Run(2) }); s.SetLimits(2.4, null, true); IReadOnlyList<PickedFrame> all = s.Stutters(); Assert.True(all.Count > 5); double At(PickedFrame p) => p.Run.Data.Seconds[p.Index]; Assert.Equal(all.Select(At).OrderBy(t => t), all.Select(At));
+        s.NextStutter(1); Assert.Equal(all[0], s.Picked); double before = At(s.Picked!); s.NextStutter(1); Assert.True(At(s.Picked!) > before); Assert.InRange(At(s.Picked!), s.From, s.To); s.NextStutter(-1); Assert.Equal(before, At(s.Picked!)); s.NextStutter(-1); Assert.Equal(At(all[^1]), At(s.Picked!)); // around the end
+        s.Show(new[] { Run(3) }); Assert.Null(s.Picked); s.SetLimits(5000, null, true); s.NextStutter(1); Assert.Null(s.Picked);
+    }
+
+    // ---------- the page ----------
+
+    static void OnPage(Action<string>? prepare, Func<MainWindow, GraphsPage, string, Task> test)
+    {
+        using var tmp = new TempFolder(); Samples.Few(tmp.Path); prepare?.Invoke(tmp.Path);
+        WindowHost.Run(async () => { MainWindow w = WindowHost.Open(tmp.Path, 1300, 1000); try { w.NavGraphs.IsChecked = true; var g = (GraphsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await g.Loading; await Task.Delay(300); await test(w, g, tmp.Path); } finally { w.Close(); } });
+    }
+
+    static AppSettings Saved(string root) => AppSettings.Load(root, out _);
+
+    [Fact]
+    public void It_begins_with_a_typical_run_of_the_two_newest_sets() => OnPage(null, (w, g, root) =>
+    {
+        Assert.Equal(new[] { "baseline, run 2", "tuned, run 1" }, g.State.Runs.Select(r => r.Name)); Assert.NotEqual(g.State.Runs[0].Color, g.State.Runs[1].Color); Assert.Null(g.EmptyHost.Child); Assert.Equal(GraphSetup.DefaultNumbers.Count, g.Tiles.Children.Count); Assert.Equal(GraphSetup.DefaultPanels, g.Panels.Panels.Select(p => p.Setting)); return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Graphs_can_be_arranged_and_stay_that_way() => OnPage(null, async (w, g, root) =>
+    {
+        GraphPanel first = g.Panels.Panels.First(); g.Panels.Move(first, 2); await Task.Delay(300); Assert.Equal(PanelKind.FrameTime, g.Panels.Panels.ElementAt(2).Setting.Kind); Assert.Equal(PanelKind.FrameTime, Saved(root).Graphs.Panels[2].Kind); g.Panels.Move(first, -99); Assert.Same(first, g.Panels.Panels.First());
+        g.UpdateLayout(); foreach (GraphPanel p in g.Panels.Panels) { Assert.True(p.ActualWidth > 100 && p.ActualHeight > 100); } GraphPanel[] half = g.Panels.Panels.Where(p => !p.Setting.Wide).ToArray(); Assert.Equal(half[0].TranslatePoint(default, g.Panels).Y, half[1].TranslatePoint(default, g.Panels).Y, 3); Assert.True(half[1].TranslatePoint(default, g.Panels).X > half[0].ActualWidth);
+    });
+
+    [Fact]
+    public void A_saved_view_brings_everything_back() => OnPage(null, async (w, g, root) =>
+    {
+        SavedRun other = RunCatalog.Load(root, TestKind.Dust2).First(s => s.Label == "baseline").Runs[0]; var view = new SavedView("Undervolt check", new GraphSetup { Panels = new[] { new PanelSetting(PanelKind.Latency), new PanelSetting(PanelKind.Averages, false) }, Numbers = new[] { "Low1" }, FpsTarget = 400, StutterMs = 2.5 }, TestKind.Dust2, new[] { other.Key, "gone" });
+        g.UseView(view); await g.Loading; await Task.Delay(300); Assert.Equal(new[] { other.Name }, g.State.Runs.Select(r => r.Name)); Assert.Equal((2.5, 400), (g.State.StutterMs, g.State.FpsTarget)); Assert.Equal(2, g.Panels.Panels.Count()); Assert.Single(g.Tiles.Children); Assert.Equal(view.Setup.StutterMs, Saved(root).Graphs.StutterMs);
+        g.UseView(view with { Runs = new[] { "gone" } }); await g.Loading; Assert.Equal(new[] { other.Name }, g.State.Runs.Select(r => r.Name)); // the runs are gone, so the shown ones stay
+    });
+
+    [Fact]
+    public void A_set_keeps_its_color() => OnPage(null, async (w, g, root) =>
+    {
+        ShownRun baseline = g.State.Runs[0], tuned = g.State.Runs[1]; System.Windows.Media.Color Of(ShownRun r) => g.State.Runs.Single(x => x.Name == r.Name).Color; List<RunSet> sets = RunCatalog.Load(root, TestKind.Dust2); System.Windows.Media.Color set = App.Theme.Look.Color("Set1"); Assert.Equal(set, baseline.Color); Assert.NotEqual(set, tuned.Color); /* alone it has the color of the set, as on every page */ g.Show(TestKind.Dust2, sets.First(s => s.Label == "tuned").Runs); await g.Loading; Assert.All(g.State.Runs, r => Assert.NotEqual(set, r.Color));
+        g.Show(TestKind.Dust2, sets.First(s => s.Label == "baseline").Runs); await g.Loading; System.Windows.Media.Color second = Of(baseline); Assert.Equal(g.State.Runs.Count, g.State.Runs.Select(r => r.Color).Distinct().Count()); // its runs can be told apart
+        g.Show(TestKind.Dust2, sets.First(s => s.Label == "baseline").Runs.Skip(1).ToList()); await g.Loading; if (g.State.Runs.Count > 1) Assert.Equal(second, Of(baseline)); // and keep their brightness when another one goes away
+    });
+
+    [Fact]
+    public void A_damaged_or_missing_recording_does_not_stop_the_others() => OnPage(root => File.WriteAllText(Path.Combine(root, "dust2_tuned", "run1.csv"), "nonsense"), (w, g, root) =>
+    {
+        Assert.Equal(new[] { "baseline, run 2" }, g.State.Runs.Select(r => r.Name)); Assert.Equal(Visibility.Visible, g.NoteBox.Visibility); Assert.Contains("tuned, run 1 could not be read", g.Note.Text); return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Without_recordings_the_page_says_why() => OnPage(root => { foreach (string d in Directory.GetDirectories(root)) Directory.Delete(d, true); }, (w, g, root) =>
+    {
+        Assert.Contains("recordings of these runs are gone", ((EmptyCard)g.EmptyHost.Child).Title); g.Which.SelectedIndex = 1; Assert.Contains("no Demo results", ((EmptyCard)g.EmptyHost.Child).Title); return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Every_page_opens_without_any_results()
+    {
+        using var tmp = new TempFolder(); tmp.Write("results.csv", "\0\0\0"); tmp.Write("dust2_results.csv", "Label\n");
+        WindowHost.Run(async () => { MainWindow w = WindowHost.Open(tmp.Path); foreach (RadioButton b in new[] { w.NavResults, w.NavGraphs, w.NavCompare, w.NavSensors, w.NavSettings, w.NavTest }) { b.IsChecked = true; await Task.Delay(120); } Assert.DoesNotContain("Problem", w.Test.Log.Text); w.Close(); });
+    }
+
+    [Fact]
+    public void Compare_shows_both_sets_and_opens_their_runs() => OnPage(null, async (w, g, root) =>
+    {
+        w.NavCompare.IsChecked = true; var c = (ComparePage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(400); Assert.Equal(("baseline", "tuned"), (c.Before.SelectedItem, c.After.SelectedItem)); Assert.Equal(13, c.Table.Items.Count); Assert.StartsWith("tuned is faster", c.Headline.Text);
+        foreach (string view in Comparison.AllViews) { c.Look.SelectedItem = view; await Task.Delay(250); Assert.DoesNotContain("could not be compared", c.Note.Text); } c.Look.SelectedIndex = 0; await Task.Delay(200); g.State.Show(Array.Empty<ShownRun>()); c.Table.UpdateLayout(); var row = (UIElement)c.Table.ItemContainerGenerator.ContainerFromIndex(0); row.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = System.Windows.Input.Mouse.PreviewMouseUpEvent }); await g.Loading; Assert.True(w.NavGraphs.IsChecked); Assert.Equal(5, g.State.Runs.Count); // all runs behind the number
+    });
+
+    [Fact]
+    public void Compare_begins_with_a_test_that_has_two_sets() => OnPage(root => File.WriteAllLines(BenchPlan.ResultsFile(root, TestKind.Demo), new[] { "Label,Run,Date,AvgFps", "one,1,2030-01-01T10:00:00,300" }), async (w, g, root) =>
+    {
+        Assert.Equal("Demo", w.Model.Newest!.Test); w.NavCompare.IsChecked = true; await Task.Delay(300); var c = (ComparePage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; Assert.Equal(0, c.Which.SelectedIndex); Assert.True(c.Table.Items.Count > 5);
+    });
+
+    [Fact]
+    public void Results_that_disappear_do_not_break_the_graphs() => OnPage(null, async (w, g, root) =>
+    {
+        string file = BenchPlan.ResultsFile(root, TestKind.Dust2); string[] lines = File.ReadAllLines(file); File.WriteAllLines(file, lines.Where(l => !l.Contains("tuned"))); w.Model.Reload(); await g.Loading;
+        Assert.Equal(new[] { "baseline, run 2" }, g.State.Runs.Select(r => r.Name)); Assert.Equal(GraphSetup.DefaultNumbers.Count, g.Tiles.Children.Count);
+        File.WriteAllLines(file, lines.Take(1)); w.Model.Reload(); await g.Loading; Assert.Empty(g.State.Runs); Assert.NotNull(g.EmptyHost.Child);
+    });
+
+    [Fact]
+    public void Messages_are_seen_on_every_page() => OnPage(null, async (w, g, root) =>
+    {
+        w.Model.Say("The disk is full"); Assert.Equal((Visibility.Visible, "The disk is full"), (w.Notice.Visibility, w.NoticeText.Text)); Assert.Contains("The disk is full", w.Test.Log.Text); w.NavResults.IsChecked = true; Assert.True(w.Notice.IsVisible);
+        w.CloseNotice.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Assert.False(w.Notice.IsVisible); w.Model.Say("again"); w.NavTest.IsChecked = true; Assert.False(w.Notice.IsVisible); w.Model.Say("only in the log"); Assert.False(w.Notice.IsVisible); await Task.Yield();
+    });
+
+    [Fact]
+    public void A_long_history_makes_only_the_rows_that_are_seen() => WindowHost.Run(async () =>
+    {
+        int made = 0; var row = new CsvTable.Row(); row["AvgFps"] = "400"; RunSet[] sets = Enumerable.Range(0, 3000).Select(i => new RunSet(TestKind.Dust2, $"set {i}", new[] { new SavedRun(TestKind.Dust2, $"set {i}", 1, row, "") })).ToArray();
+        var view = new AveragesView(); var w = new Window { Content = view, Width = 700, Height = 500, Left = -20000, ShowActivated = false, ShowInTaskbar = false }; w.Show(); view.Show(sets, _ => { made++; return System.Windows.Media.Colors.Red; }); await Task.Delay(300); Assert.InRange(made, 5, 60); w.Close();
+    });
+
+    [Fact]
+    public void Closing_the_window_during_a_test_asks_first() => OnPage(null, async (w, g, root) =>
+    {
+        w.Test.Session = new TestSession(Array.Empty<PlanStep>(), w.Dispatcher); w.Hide(); w.Close(); await Task.Delay(500);
+        Window question = Assert.Single(w.OwnedWindows.Cast<Window>()); Assert.True(w.IsVisible); question.Close(); await Task.Delay(200); Assert.False(w.IsVisible); Assert.False(w.Test.Session.IsStopping); // the test goes on, and nothing is drawn
+        w.Test.Session = null; w.Show(); await Task.Delay(50);
+    });
+
+    [Fact]
+    public void A_test_that_cannot_start_says_everything_that_is_missing() => OnPage(null, async (w, g, root) =>
+    {
+        w.NavTest.IsChecked = true; w.Test.Label.Text = "baseline"; w.Test.Start.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(200); Assert.Contains("already used", w.Test.Problem.Text); w.Test.Label.Text = "fresh";
+        w.Test.Start.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); for (int i = 0; i < 40 && !w.Test.Problem.Text.Contains("Not found"); i++) await Task.Delay(200); Assert.Contains("PresentMon", w.Test.Problem.Text); Assert.True(w.Test.Start.IsEnabled); Assert.False(Directory.Exists(Path.Combine(root, "dust2_fresh")));
+    });
+
+    /// <summary>The window starts its own program again as the engine. It has to answer in the way the window reads.</summary>
+    [Fact]
+    public void The_program_runs_as_the_engine()
+    {
+        using var tmp = new TempFolder(); string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CS2 Benchmark.exe"), request = tmp.Write("request.json", new EngineRequest { Root = tmp.Path, Label = "x" }.ToText()); using var self = System.Diagnostics.Process.GetCurrentProcess();
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, $"--engine \"{request}\" test{Guid.NewGuid():N} {self.Id}") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = new System.Text.UTF8Encoding(false) })!; string said = p.StandardOutput.ReadToEnd(), problem = p.StandardError.ReadToEnd(); Assert.True(p.WaitForExit(20000)); Assert.True(problem.Length == 0, problem);
+        EngineMessage m = EngineMessage.Parse(said.TrimEnd().Split('\n').Last().TrimEnd('\r')); Assert.Equal((MessageKind.Error, (int)EngineExit.Failed), (m.Kind, p.ExitCode)); Assert.Contains("PresentMon", m.Text); Assert.DoesNotContain("PresentationFramework", said);
+    }
+}

@@ -1,0 +1,120 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Media;
+using Cs2Benchmark.App.Theme;
+using Cs2Benchmark.Core;
+using Cs2Benchmark.Engine;
+
+namespace Cs2Benchmark.App.Shell;
+
+static class Errors
+{
+    /// <summary>
+    /// Whether this is what a file can cause: it is gone, open somewhere else or damaged. Such an error is shown and the rest goes on. Every other one is a
+    /// mistake in this program and must not be hidden.
+    /// </summary>
+    public static bool OfFile(Exception e) => e is IOException or UnauthorizedAccessException or InvalidDataException or FormatException;
+}
+
+/// <summary>What all pages share: where the results are, the settings, the results, and the recordings that were already read.</summary>
+sealed class AppModel
+{
+    const int KeptRuns = 10; // about 7 MB each
+    readonly Dictionary<TestKind, CsvTable> tables = new(); readonly Dictionary<TestKind, List<RunSet>> sets = new();
+    readonly List<(string Key, Task<RunData> Data)> kept = new();
+
+    public string Root { get; }
+    public AppSettings Settings { get; }
+    /// <summary>There are new results.</summary>
+    public event Action? ResultsChanged;
+    /// <summary>Something the user should know. It goes into the log, and other pages show it at their bottom.</summary>
+    public event Action<string>? Said;
+    /// <summary>Another page wants to show these runs in the graphs.</summary>
+    public event Action<TestKind, IReadOnlyList<SavedRun>>? GraphsWanted;
+
+    /// <summary>The demos on this PC.</summary>
+    public DemoLibrary Demos { get; }
+    public Leetify Leetify { get; }
+    /// <summary>CS2 plays a demo for a video, so no test can start.</summary>
+    public bool Recording { get; set; }
+
+    public AppModel(string root, DemoLibrary? demos = null, Leetify? leetify = null)
+    {
+        Demos = demos ?? new DemoLibrary(root); Leetify = leetify ?? new Leetify();
+        Root = root; Settings = AppSettings.Load(root, out string? problem); FirstProblem = problem;
+        foreach (TestKind test in new[] { TestKind.Dust2, TestKind.Demo }) Load(test);
+    }
+
+    /// <summary>What went wrong before anybody could listen.</summary>
+    public string? FirstProblem { get; private set; }
+
+    public CsvTable Table(TestKind test) => tables[test];
+    public IReadOnlyList<RunSet> Sets(TestKind test) => sets[test];
+    public NewestScore? Newest => ResultFile.Newest(tables.Select(t => new KeyValuePair<string, CsvTable>(t.Key.ToString(), t.Value)));
+    public void Say(string text) => Said?.Invoke(text);
+    /// <summary>Another page wants the user to start a test.</summary>
+    public event Action? TestWanted;
+    public void GoToTest() => TestWanted?.Invoke();
+
+    public const int SetColors = 6;
+    static List<string> Palette => Enumerable.Range(1, SetColors).Select(i => Look.ToHex(Look.Color($"Set{i}"))).ToList();
+
+    /// <summary>
+    /// The color of a set. It keeps the color it got first, on every page and whatever else is shown. A new one gets the color that the fewest other sets of its
+    /// test have.
+    /// </summary>
+    public Color ColorOf(TestKind test, string label)
+    {
+        string key = AppSettings.ColorKey(test, label); if (Settings.Colors.TryGetValue(key, out string? known)) return Look.FromHex(known);
+        // the oldest set comes first, so what everything is compared with has the first color
+        foreach (string l in Enumerable.Reverse(sets[test]).Select(s => s.Label).Append(label))
+        {
+            string k = AppSettings.ColorKey(test, l); if (Settings.Colors.ContainsKey(k)) continue;
+            List<string> used = sets[test].Select(s => Settings.Colors.TryGetValue(AppSettings.ColorKey(test, s.Label), out string? c) ? c : "").ToList();
+            Settings.Colors[k] = Palette.OrderBy(p => used.Count(u => u.Equals(p, StringComparison.OrdinalIgnoreCase))).First();
+        }
+        SaveSettings(); return Look.FromHex(Settings.Colors[key]);
+    }
+
+    public void ShowInGraphs(TestKind test, IEnumerable<SavedRun> runs) => GraphsWanted?.Invoke(test, runs.ToList());
+
+    /// <summary>One damaged file must not keep the rest of the window from working.</summary>
+    void Load(TestKind test)
+    {
+        try { tables[test] = CsvTable.ReadIfThere(BenchPlan.ResultsFile(Root, test)); }
+        catch (Exception e) when (Errors.OfFile(e))
+        {
+            tables[test] = new CsvTable(); string problem = $"Could not load the results of {test}: {e.Message}";
+            if (Said == null) FirstProblem = FirstProblem == null ? problem : FirstProblem + "\n" + problem; else Say(problem);
+        }
+        sets[test] = RunCatalog.From(tables[test], Root, test);
+    }
+
+    public void Reload() { foreach (TestKind test in tables.Keys.ToList()) Load(test); ResultsChanged?.Invoke(); }
+
+    public bool SaveSettings()
+    {
+        try { if (Settings.Save(Root)) return true; Say("This was not saved, because your settings could not be read when the app started. Start it again"); }
+        catch (Exception e) when (Errors.OfFile(e)) { Say($"Your settings could not be saved: {e.Message}"); }
+        return false;
+    }
+
+    // ---------- recordings ----------
+
+    /// <summary>Reads a recording beside the window. The last ones are kept.</summary>
+    public Task<RunData> Data(SavedRun run)
+    {
+        int i = kept.FindIndex(k => k.Key == run.Key && !k.Data.IsFaulted);
+        (string, Task<RunData> Data) entry = i >= 0 ? kept[i] : (run.Key, Task.Run(() => RunData.Load(run)));
+        if (i >= 0) kept.RemoveAt(i);
+        kept.Add(entry); while (kept.Count > KeptRuns) kept.RemoveAt(0);
+        return entry.Data;
+    }
+
+    /// <summary>Lets go of all recordings, so a test has the memory.</summary>
+    public void Forget() { kept.Clear(); Forgotten?.Invoke(); }
+    public event Action? Forgotten;
+}

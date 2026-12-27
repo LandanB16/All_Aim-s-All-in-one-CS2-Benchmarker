@@ -1,0 +1,41 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using Cs2Benchmark.App.Dialogs;
+using Cs2Benchmark.App.Shell;
+using Cs2Benchmark.Engine;
+
+namespace Cs2Benchmark.App.Pages;
+
+partial class SettingsPage : UserControl
+{
+    public SettingsPage(AppModel model, MainWindow window)
+    {
+        InitializeComponent(); Sky.IsChecked = model.Settings.AnimatedSky && Motion.WindowsAllowsIt; Sky.IsEnabled = Motion.WindowsAllowsIt; Where.Text = model.Root; Where.ToolTip = model.Root; Version.Text = $"CS2 Benchmark {typeof(SettingsPage).Assembly.GetName().Version!.ToString(3)}";
+        SkyNote.Text = Motion.WindowsAllowsIt ? "Clouds drift and stars twinkle while this window is in front. It always stands still while a test runs or another program is in front." : "Animations are switched off in Windows: Settings, Accessibility, Visual effects.";
+        void Change() { model.Settings.AnimatedSky = Sky.IsChecked == true; window.UpdateMotion(); model.SaveSettings(); }
+        Sky.Checked += delegate { Change(); }; Sky.Unchecked += delegate { Change(); }; Open.Click += delegate { Folders.Open(model.Root, model); };
+        Loaded += delegate { ResetColors.IsEnabled = model.Settings.Colors.Count > 0; }; ResetColors.Click += delegate { model.Settings.Colors.Clear(); model.SaveSettings(); ResetColors.IsEnabled = false; model.Reload(); };
+        UpdateLeetify(model); LeetifyKey.PasswordChanged += delegate { UpdateLeetify(model); }; LeetifyGet.Click += delegate { Links.Open(Leetify.KeyPage, model); }; LeetifySave.Click += async delegate { await SaveLeetify(model); };
+        LeetifyRemove.Click += delegate { model.Settings.LeetifyKey = ""; model.SaveSettings(); LeetifyKey.Clear(); UpdateLeetify(model); SayLeetify("The key was removed. Leetify is not asked any more."); };
+    }
+
+    void UpdateLeetify(AppModel model) { LeetifySave.IsEnabled = LeetifyKey.Password.Trim().Length > 0; LeetifyRemove.IsEnabled = model.Settings.LeetifyKey.Length > 0; if (LeetifyKey.Password.Length == 0) SayLeetify(model.Settings.LeetifyKey.Length == 0 ? "" : Leetify.Show(model.Settings.LeetifyKey).Length > 0 ? "A key is saved." : "The saved key cannot be read, because it was saved by another Windows user or on another PC. Enter it again."); }
+
+    void SayLeetify(string text) { LeetifyNote.Text = text; LeetifyNote.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
+
+    /// <summary>Asks Leetify once, so a wrong key is noticed here and not later.</summary>
+    async Task SaveLeetify(AppModel model)
+    {
+        string key = LeetifyKey.Password.Trim(); LeetifySave.IsEnabled = false; SayLeetify("Asking Leetify ...");
+        try
+        {
+            string id = await Task.Run(() => model.Demos.OwnSteamId), says = "The key was saved. It will be tested when somebody is signed in to Steam on this PC.";
+            if (id.Length > 0) { int n = (await model.Leetify.Matches(key, id, CancellationToken.None)).Count; says = $"The key works and was saved. Leetify knows {n} of your matches."; }
+            model.Settings.LeetifyKey = Leetify.Hide(key); model.SaveSettings(); LeetifyKey.Clear(); UpdateLeetify(model); SayLeetify(says);
+        }
+        catch (InvalidOperationException e) { SayLeetify($"{e.Message}. The key was not saved."); LeetifySave.IsEnabled = true; }
+    }
+}

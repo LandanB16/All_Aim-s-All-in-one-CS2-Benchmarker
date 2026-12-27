@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using Cs2Benchmark.App.Pages;
+using Cs2Benchmark.App.Theme;
+using Cs2Benchmark.Core;
+
+namespace Cs2Benchmark.App.Shell;
+
+/// <summary>The window: its title bar, the navigation, and the night sky behind everything.</summary>
+partial class MainWindow : Window
+{
+    readonly AppModel model; readonly List<(RadioButton Button, Func<UserControl> Make)> pages; readonly Dictionary<RadioButton, AdornerDecorator> made = new();
+    internal TestPage Test { get; }
+    internal NightSky Night { get; }
+    internal AppModel Model => model;
+
+    public MainWindow(AppModel model)
+    {
+        this.model = model; InitializeComponent(); BitmapFrame icon = BitmapFrame.Create(new Uri("pack://application:,,,/CS2 Benchmark;component/Icon.ico")); Icon = icon; Mark.Source = icon.Decoder.Frames.First(f => f.PixelWidth == 48); TitleBar.Paint(this); TitleBar.OfferLayouts(this, Maximize);
+        Test = new TestPage(model, this); Night = new NightSky(this, Test.MoonGlow); Sky.Child = Night;
+        pages = new()
+        {
+            (NavTest, () => Test), (NavResults, () => new ResultsPage(model)), (NavGraphs, () => new GraphsPage(model)), (NavCompare, () => new ComparePage(model)), (NavSensors, () => new SensorsPage(model)), (NavRecord, () => new RecordPage(model, this)), (NavSettings, () => new SettingsPage(model, this))
+        };
+        foreach ((RadioButton button, _) in pages) button.Checked += delegate { Show(button); };
+        for (int i = 0; i < pages.Count; i++) { RadioButton b = pages[i].Button; InputBindings.Add(new KeyBinding(new Command(() => b.IsChecked = true), Key.D1 + i, ModifierKeys.Control)); }
+        Minimize.Click += delegate { WindowState = WindowState.Minimized; }; Maximize.Click += delegate { WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; }; CloseButton.Click += delegate { Close(); };
+        StateChanged += delegate { Fit(); }; SourceInitialized += delegate { UseScreen(VisualTreeHelper.GetDpi(this).DpiScaleX); }; DpiChanged += (_, e) => UseScreen(e.NewDpi.DpiScaleX);
+        IsVisibleChanged += delegate { double now = VisualTreeHelper.GetDpi(this).DpiScaleX; if (IsVisible && painted > 0 && now != painted) UseScreen(now); };
+        model.TestWanted += ShowTest; model.Said += Tell; CloseNotice.Click += delegate { Notice.Visibility = Visibility.Collapsed; };
+        model.GraphsWanted += (test, runs) => { NavGraphs.IsChecked = true; ((GraphsPage)made[NavGraphs].Child).Show(test, runs); };
+        Restore(); UpdateMotion(); NavTest.IsChecked = true;
+        // the mark can only move to its place when the navigation has one
+        Loaded += delegate { MovePill(pages.First(p => p.Button.IsChecked == true).Button, false); };
+    }
+
+    sealed class Command : ICommand
+    {
+        readonly Action run; public Command(Action run) => this.run = run;
+        public event EventHandler? CanExecuteChanged { add { } remove { } }
+        public bool CanExecute(object? parameter) => true;
+        public void Execute(object? parameter) => run();
+    }
+
+    // ---------- pages ----------
+
+    void Show(RadioButton button)
+    {
+        if (!made.TryGetValue(button, out AdornerDecorator? page))
+            made[button] = page = new AdornerDecorator { Style = Look.Style("Page"), Child = pages.First(p => p.Button == button).Make() };
+        foreach ((RadioButton other, _) in pages) if (other != button) other.IsChecked = false; // the settings are not in the same group
+        PageHost.Child = page; MovePill(button, true); if (page.Child == Test) Notice.Visibility = Visibility.Collapsed; // the log says it there
+    }
+
+    /// <summary>The Test page has a log. Every other page shows the newest message at its bottom until somebody closes it.</summary>
+    void Tell(string text)
+    {
+        if (NavTest.IsChecked == true) return;
+        bool saved = text.StartsWith("Saved", StringComparison.Ordinal); NoticeSign.Data = Look.Icon(saved ? "Info" : "Problem"); NoticeSign.Stroke = Look.Brush(saved ? "Muted" : "Alert"); NoticeText.Text = text; Notice.Visibility = Visibility.Visible; System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(NoticeText)?.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
+    }
+
+    internal void ShowTest() => NavTest.IsChecked = true;
+
+    void MovePill(RadioButton button, bool animate)
+    {
+        if (!button.IsLoaded) return;
+        double y = button.TranslatePoint(new Point(0, (button.ActualHeight - Pill.Height) / 2), (UIElement)Pill.Parent).Y;
+        var move = new DoubleAnimation(y, animate ? Look.Time("Calm") : new Duration(TimeSpan.Zero)) { EasingFunction = (IEasingFunction)FindResource("Soft") };
+        PillAt.BeginAnimation(TranslateTransform.YProperty, move);
+    }
+
+    // ---------- screen ----------
+
+    /// <summary>CS2 can change the resolution, and Windows then tells the hidden window about it. It paints nothing beside a test, only when it is seen again.</summary>
+    void UseScreen(double scale) { if (Night.Testing) return; painted = scale; Night.PaintAsync(scale); Test.UseScreen(scale); }
+    double painted;
+
+    /// <summary>A maximized window is larger than its screen by the size of its frame.</summary>
+    void Fit()
+    {
+        bool full = WindowState == WindowState.Maximized; Everything.Margin = full ? new Thickness(7) : default;
+        Maximize.Content = Geometry.Parse(full ? "M 0.5,2.5 H 7.5 V 9.5 H 0.5 Z M 2.5,2.5 V 0.5 H 9.5 V 7.5 H 7.5" : "M 0.5,0.5 H 9.5 V 9.5 H 0.5 Z");
+        System.Windows.Automation.AutomationProperties.SetName(Maximize, full ? "Restore" : "Maximize");
+    }
+
+    void Restore()
+    {
+        Rect area = SystemParameters.WorkArea; MinHeight = Math.Min(MinHeight, area.Height); MinWidth = Math.Min(MinWidth, area.Width); // otherwise the title bar could be outside of a small screen
+        Width = Math.Max(MinWidth, Math.Min(model.Settings.WindowWidth ?? Width, area.Width)); Height = Math.Max(MinHeight, Math.Min(model.Settings.WindowHeight ?? Height, area.Height));
+        if (model.Settings.Maximized) WindowState = WindowState.Maximized;
+    }
+
+    /// <summary>Without a graphics card that helps drawing, a moving sky would keep the processor busy, so it stands still.</summary>
+    internal void UpdateMotion() => Night.Motion = model.Settings.AnimatedSky && Motion.WindowsAllowsIt && RenderCapability.Tier >= 0x10000;
+
+    // ---------- the end ----------
+
+    internal void ReportProblem(Exception e) => model.Say($"Problem in this window: {e.Message}");
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e); if (e.Cancel) return;
+        if (made.TryGetValue(NavRecord, out AdornerDecorator? record) && !((RecordPage)record.Child).MayClose() || !Test.MayClose()) { e.Cancel = true; return; }
+        model.Settings.Maximized = WindowState == WindowState.Maximized;
+        if (WindowState == WindowState.Normal) { model.Settings.WindowWidth = Width; model.Settings.WindowHeight = Height; }
+        model.SaveSettings();
+    }
+}

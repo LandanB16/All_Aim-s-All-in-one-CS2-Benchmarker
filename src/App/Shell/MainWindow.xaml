@@ -1,0 +1,71 @@
+<Window x:Class="Cs2Benchmark.App.Shell.MainWindow" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Style="{StaticResource Window}" Title="CS2 Benchmark" Width="1320" Height="880" MinWidth="1000" MinHeight="640" WindowStartupLocation="CenterScreen">
+  <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0,1,0,0" CornerRadius="0" UseAeroCaptionButtons="False" NonClientFrameEdges="None"/></shell:WindowChrome.WindowChrome>
+  <Grid x:Name="Everything" Background="{StaticResource Void}">
+    <Border x:Name="Sky"/>
+    <!-- The sky is darker behind the navigation and the titles, so no star runs through a word -->
+    <Rectangle Width="330" HorizontalAlignment="Left" IsHitTestVisible="False" Fill="{StaticResource Void}"><Rectangle.OpacityMask><LinearGradientBrush EndPoint="1,0"><GradientStop Color="#A0000000"/><GradientStop Color="#90000000" Offset="0.45"/><GradientStop Color="#00000000" Offset="1"/></LinearGradientBrush></Rectangle.OpacityMask></Rectangle>
+    <Rectangle Height="190" VerticalAlignment="Top" IsHitTestVisible="False" Fill="{StaticResource Void}"><Rectangle.OpacityMask><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#B0000000"/><GradientStop Color="#90000000" Offset="0.6"/><GradientStop Color="#00000000" Offset="1"/></LinearGradientBrush></Rectangle.OpacityMask></Rectangle>
+    <Grid Style="{StaticResource Fade}">
+      <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition/></Grid.RowDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition x:Name="Rail" Width="204"/><ColumnDefinition/></Grid.ColumnDefinitions>
+
+      <!-- title bar -->
+      <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Margin="18,0,0,0" IsHitTestVisible="False">
+        <Image x:Name="Mark" Width="22" Height="22" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+        <TextBlock Text="CS2 Benchmark" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" Margin="10,0,0,0"/>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+        <StackPanel.Resources>
+          <Style TargetType="Button">
+            <Setter Property="Width" Value="46"/><Setter Property="Height" Value="44"/><Setter Property="Focusable" Value="False"/><Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Template"><Setter.Value>
+              <ControlTemplate TargetType="Button">
+                <Border x:Name="B" Background="Transparent"><Path x:Name="I" Data="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" Stroke="{TemplateBinding Foreground}" StrokeThickness="1" Width="10" Height="10" SnapsToDevicePixels="True"/></Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource Raised}"/></Trigger>
+                  <Trigger Property="Tag" Value="Over"><Setter TargetName="B" Property="Background" Value="{StaticResource Raised}"/></Trigger>
+                  <MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="Close"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="B" Property="Background" Value="{StaticResource CloseFill}"/></MultiTrigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </Setter.Value></Setter>
+          </Style>
+        </StackPanel.Resources>
+        <Button x:Name="Minimize" ToolTip="Minimize" AutomationProperties.Name="Minimize"><Button.Content><Geometry>M 0,5.5 H 10</Geometry></Button.Content></Button>
+        <Button x:Name="Maximize" AutomationProperties.Name="Maximize"><Button.Content><Geometry>M 0.5,0.5 H 9.5 V 9.5 H 0.5 Z</Geometry></Button.Content></Button>
+        <Button x:Name="CloseButton" Tag="Close" ToolTip="Close" AutomationProperties.Name="Close"><Button.Content><Geometry>M 0.5,0.5 L 9.5,9.5 M 9.5,0.5 L 0.5,9.5</Geometry></Button.Content></Button>
+      </StackPanel>
+
+      <!-- navigation -->
+      <Grid Grid.Row="1" Margin="12,6,8,16">
+        <StackPanel x:Name="Nav" KeyboardNavigation.DirectionalNavigation="Cycle">
+          <RadioButton x:Name="NavTest" Style="{StaticResource NavItem}" Content="Test" Tag="{StaticResource IconTest}" ToolTip="Ctrl+1" AutomationProperties.Name="Test"/>
+          <RadioButton x:Name="NavResults" Style="{StaticResource NavItem}" Content="Results" Tag="{StaticResource IconResults}" ToolTip="Ctrl+2" AutomationProperties.Name="Results"/>
+          <RadioButton x:Name="NavGraphs" Style="{StaticResource NavItem}" Content="Graphs" Tag="{StaticResource IconGraphs}" ToolTip="Ctrl+3" AutomationProperties.Name="Graphs"/>
+          <RadioButton x:Name="NavCompare" Style="{StaticResource NavItem}" Content="Compare" Tag="{StaticResource IconCompare}" ToolTip="Ctrl+4" AutomationProperties.Name="Compare"/>
+          <RadioButton x:Name="NavSensors" Style="{StaticResource NavItem}" Content="Sensors" Tag="{StaticResource IconSensors}" ToolTip="Ctrl+5" AutomationProperties.Name="Sensors"/>
+          <!-- no part of the benchmark -->
+          <Border Height="1" Background="{StaticResource Line}" Margin="10,10"/>
+          <RadioButton x:Name="NavRecord" Style="{StaticResource NavItem}" Content="Record" Tag="{StaticResource IconRecord}" ToolTip="Ctrl+6" AutomationProperties.Name="Record"/>
+        </StackPanel>
+        <RadioButton x:Name="NavSettings" Style="{StaticResource NavItem}" Content="Settings" Tag="{StaticResource IconSettings}" ToolTip="Ctrl+7" VerticalAlignment="Bottom" AutomationProperties.Name="Settings"/>
+        <!-- slides to the chosen page -->
+        <Border x:Name="Pill" Width="3" Height="18" CornerRadius="1.5" Background="{StaticResource Fire}" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"><Border.RenderTransform><TranslateTransform x:Name="PillAt"/></Border.RenderTransform></Border>
+      </Grid>
+
+      <Grid Grid.Row="1" Grid.Column="1" Margin="4,0,18,0">
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Border x:Name="PageHost"/>
+        <!-- What the log would say, for the pages without one. It has its own row, so it covers nothing. -->
+        <Border x:Name="Notice" Grid.Row="1" Style="{StaticResource Flyout}" Padding="14,6,6,6" Margin="0,0,0,18" Visibility="Collapsed">
+          <DockPanel>
+            <Path x:Name="NoticeSign" DockPanel.Dock="Left" Style="{StaticResource Icon}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Top" Margin="0,7,10,0"/>
+            <Button x:Name="CloseNotice" DockPanel.Dock="Right" Style="{StaticResource IconButton}" VerticalAlignment="Top" ToolTip="Close" AutomationProperties.Name="Close the message"><Path Style="{StaticResource Icon}" Data="{StaticResource IconClose}"/></Button>
+            <TextBlock x:Name="NoticeText" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,5,12,6" AutomationProperties.LiveSetting="Assertive"/>
+          </DockPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</Window>

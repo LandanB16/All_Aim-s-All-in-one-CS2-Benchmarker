@@ -1,0 +1,80 @@
+# Runs the checks on a real Windows PC of GitHub for every change.
+name: Checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  powershell:
+    name: PowerShell version
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      # actions/checkout cannot read this repository, because its commits have SHA-256 names
+      - name: Get the code
+        shell: pwsh
+        run: |
+          git clone --quiet https://github.com/${{ github.repository }} .
+          git fetch --quiet origin ${{ github.ref }}
+          git checkout --quiet ${{ github.sha }}
+      - name: Test-Bench.ps1
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File lib\Test-Bench.ps1
+  calculations:
+    name: Calculations and engine
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - &code
+        name: Get the code
+        shell: pwsh
+        run: |
+          git clone --quiet https://github.com/${{ github.repository }} .
+          git fetch --quiet origin ${{ github.ref }}
+          git checkout --quiet ${{ github.sha }}
+      - name: Checks
+        shell: pwsh
+        run: dotnet test src/Tests -c Release --logger "console;verbosity=normal" --filter "FullyQualifiedName!~WholeRun&FullyQualifiedName!~PageTests&FullyQualifiedName!~Look&FullyQualifiedName!~Picture&FullyQualifiedName!~Mouse"
+  runs:
+    name: Whole runs with stand-in programs
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - *code
+      - name: Checks
+        shell: pwsh
+        run: dotnet test src/Tests -c Release -f net48 --logger "console;verbosity=normal" --filter "FullyQualifiedName~WholeRun"
+  window:
+    name: Window and graphs
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - *code
+      - name: Checks
+        shell: pwsh
+        env:
+          CS2BENCH_PICTURES: ${{ github.workspace }}\pictures
+        run: dotnet test src/Tests -c Release -f net48 --logger "console;verbosity=normal" --filter "FullyQualifiedName~PageTests|FullyQualifiedName~Look|FullyQualifiedName~Picture|FullyQualifiedName~Mouse"
+      - name: Start the finished app
+        shell: powershell
+        run: src\Tests\Windows\Smoke.ps1 -Layout src\App\bin\Release\layout -Samples pictures\samples -Pictures pictures
+      - name: Pictures of the window
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: |
+            pictures/*.png
+            pictures/*.txt
+          retention-days: 14
+      - name: The finished app
+        uses: actions/upload-artifact@v4
+        with:
+          name: CS2 Benchmark
+          path: src/App/bin/Release/layout
+          retention-days: 30

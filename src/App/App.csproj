@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>CS2 Benchmark</AssemblyName>
+    <RootNamespace>Cs2Benchmark.App</RootNamespace>
+    <AssemblyTitle>CS2 Benchmark</AssemblyTitle>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Icon.ico</ApplicationIcon>
+    <StartupObject>Cs2Benchmark.App.Program</StartupObject>
+    <!-- The program stands alone in its folder, everything it needs is in "bin" beside it. See Layout.targets -->
+    <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Core.csproj" />
+    <ProjectReference Include="../Engine/Engine.csproj" />
+    <!-- ScottPlot draws into SkiaSharp's WPF element directly, so the app decides itself what the mouse does and when something is drawn. -->
+    <PackageReference Include="ScottPlot" Version="5.1.59" />
+    <PackageReference Include="SkiaSharp.Views.WPF" Version="3.119.0" />
+    <!-- Only for drawing with OpenGL, which is not used here. Without them the download is 6 MB smaller. -->
+    <PackageReference Include="OpenTK" Version="3.3.1" ExcludeAssets="runtime" />
+    <PackageReference Include="OpenTK.GLWpfControl" Version="3.3.0" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Resource Include="Fonts/*.ttf" />
+    <Resource Include="Icon.ico" />
+    <Resource Include="Pictures/*.png" />
+    <InternalsVisibleTo Include="Cs2Benchmark.Tests" />
+  </ItemGroup>
+  <Import Project="Layout.targets" />
+</Project>
