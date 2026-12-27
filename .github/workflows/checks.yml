@@ -20,6 +20,7 @@ jobs:
         shell: pwsh
         run: |
           git clone --quiet https://github.com/${{ github.repository }} .
+          git fetch --quiet origin ${{ github.ref }}
           git checkout --quiet ${{ github.sha }}
       - name: Test-Bench.ps1
         shell: cmd
@@ -34,6 +35,7 @@ jobs:
         shell: pwsh
         run: |
           git clone --quiet https://github.com/${{ github.repository }} .
+          git fetch --quiet origin ${{ github.ref }}
           git checkout --quiet ${{ github.sha }}
       - name: Checks
         shell: pwsh
