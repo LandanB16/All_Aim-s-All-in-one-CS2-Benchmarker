@@ -31,7 +31,7 @@ partial class TestPage : UserControl
 
     public TestPage(AppModel model, MainWindow window)
     {
-        this.model = model; this.window = window; background = new BackgroundApps(model.Root); InitializeComponent();
+        this.model = model; this.window = window; background = new BackgroundApps(model.Root); InitializeComponent(); Help.AddTo(this);
         for (int i = 1; i <= BenchPlan.MostRuns; i++) Runs.Items.Add(i);
         LastTest last = model.Settings.Testing; Runs.SelectedItem = last.Runs; (Wide.Text, High.Text) = ($"{last.Width}", $"{last.Height}"); Label.Text = NewName(); Picker.Connect(model, false); Dust2.IsChecked = last.Dust2 || !last.Demo; Demo.IsChecked = last.Demo; OwnRes.IsChecked = last.OwnResolution; WarmUp.IsChecked = last.WarmUp;
         if (File.Exists(last.File)) Picker.Restore(last); else Picker.File = EngineChecks.NewestDemo(); // the next test measures the same as the last one, so that they can be compared

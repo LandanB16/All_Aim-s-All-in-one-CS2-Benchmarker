@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Cs2Benchmark.App.Graphs;
 using Cs2Benchmark.App.Shell;
+using Cs2Benchmark.App.Theme;
 using Cs2Benchmark.Core;
 
 namespace Cs2Benchmark.App.Pages;
@@ -25,7 +26,7 @@ partial class SensorsPage : UserControl
 
     public SensorsPage(AppModel model)
     {
-        this.model = model; InitializeComponent(); PlotHost.Child = chart;
+        this.model = model; InitializeComponent(); Help.AddTo(this); PlotHost.Child = chart;
         foreach (DataGridColumn c in new[] { Tables.Column("Value", nameof(Line.Sensor), 260, first: true, tip: true), Tables.Column("Lowest", nameof(Line.Lowest), 96, true, nameof(Line.Min)), Tables.Column("Average", nameof(Line.Middle), 96, true, nameof(Line.Average)), Tables.Column("Highest", nameof(Line.Highest), 96, true, nameof(Line.Max)), Tables.Column("Unit", nameof(Line.Unit), 76), Tables.Column("Device", nameof(Line.Device), tip: true) }) Table.Columns.Add(c);
         Tests.SelectionChanged += delegate { if (!filling) Read(); }; Search.TextChanged += delegate { Filter(); }; Table.SelectionChanged += delegate { ShowLine(); }; OpenFolder.Click += delegate { Folders.Open(Folder ?? model.Root, model); }; model.ResultsChanged += Fill; model.ToolsChanged += ShowEmpty; Fill();
     }

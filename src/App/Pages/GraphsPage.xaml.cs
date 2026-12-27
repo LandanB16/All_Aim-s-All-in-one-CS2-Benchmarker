@@ -30,7 +30,7 @@ partial class GraphsPage : UserControl
 
     public GraphsPage(AppModel model)
     {
-        this.model = model; InitializeComponent(); BoardHost.Child = board; InspectorHost.Child = new Inspector(state);
+        this.model = model; InitializeComponent(); Help.AddTo(this); BoardHost.Child = board; InspectorHost.Child = new Inspector(state);
         GraphSetup setup = model.Settings.Graphs; state.SetLimits(setup.StutterMs, setup.FpsTarget, false); BuildBoard();
         board.Reordered += SaveSetup; state.LimitsChosen += SaveSetup; Tiles.SizeChanged += delegate { ShowChanges(); }; model.ResultsChanged += Refresh; model.Forgotten += () => { loading++; state.Show(Array.Empty<ShownRun>()); }; // a test begins and needs the memory; afterwards the results change and everything comes back
         Which.SelectionChanged += async delegate { if (!changing) { test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; ChooseTypical(); await Load(); } };

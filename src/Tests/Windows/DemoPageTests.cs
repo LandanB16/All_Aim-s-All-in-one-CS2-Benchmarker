@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -14,6 +15,7 @@ using System.Windows.Media;
 using Cs2Benchmark.App.Dialogs;
 using Cs2Benchmark.App.Pages;
 using Cs2Benchmark.App.Shell;
+using Cs2Benchmark.App.Theme;
 using Cs2Benchmark.Core;
 using Cs2Benchmark.Engine;
 using Xunit;
@@ -265,7 +267,7 @@ public sealed class DemoPageTests : IDisposable
         {
             MainWindow w = WindowHost.Open(root); w.NavRecord.IsChecked = true; await Task.Delay(1000); RecordPage r = Page(w); Save((FrameworkElement)w.Content, "6-record-empty"); Assert.False(r.Start.IsEnabled); Assert.Equal(("No demo yet", "Suggest a demo", "Choose a demo first."), (r.EmptyTitle.Text, r.EmptyHelp.Content, r.Estimate.Text));
             r.Picker.File = Path.Combine(demos, "broken.dem"); await Until(() => r.Picker.State == DemoState.Broken, "the damaged demo"); Assert.Equal(("The demo could not be read", "This demo cannot be recorded."), (r.EmptyTitle.Text, r.Estimate.Text));
-            r.Picker.File = Path.Combine(demos, "premier-mirage.dem"); await Until(() => r.Picker.Match != null, "the demo to be read"); Assert.True(r.Start.IsEnabled); Assert.Equal(("1280", "720"), (r.Wide.Text, r.High.Text)); Assert.Equal("autoexec.cfg", r.Config.SelectedItem); await Task.Delay(300); await WindowHost.TablesFit(w); Save((FrameworkElement)w.Content, "6-record");
+            r.Picker.File = Path.Combine(demos, "premier-mirage.dem"); await Until(() => r.Picker.Match != null, "the demo to be read"); Assert.True(r.Start.IsEnabled); Assert.Equal(("1280", "720"), (r.Wide.Text, r.High.Text)); Assert.Equal("autoexec.cfg", r.Config.Text); await Task.Delay(300); await WindowHost.TablesFit(w); Save((FrameworkElement)w.Content, "6-record");
             (w.Width, w.Height) = (1000, 640); await Task.Delay(300); await WindowHost.TablesFit(w); Save((FrameworkElement)w.Content, "7-smallest-record"); (w.Width, w.Height) = (1600, 1000); await Task.Delay(300); await WindowHost.TablesFit(w); Save((FrameworkElement)w.Content, "6-record-large"); (w.Width, w.Height) = (1320, 880);
             string Dies() => (string)r.Rounds.Columns.Last().Header; Assert.Equal("You die", Dies()); Assert.Contains("you die", r.Strip.DeathText); r.Picker.Views.SelectedIndex = 3; Assert.Equal("Dies", Dies()); Assert.DoesNotContain("you", r.Strip.DeathText); r.Picker.Views.SelectedIndex = 0; Assert.Equal("You die", Dies()); // somebody else dies, not the user
             r.Rounds.SelectedIndex = 4; Assert.Equal(5, r.Picker.Chosen!.Round.Number); r.Picker.Parts.SelectedIndex = 1; Assert.Contains("parts, together", r.Estimate.Text); Assert.Null(r.Rounds.SelectedItem);
@@ -280,6 +282,40 @@ public sealed class DemoPageTests : IDisposable
             pc.Folder.Write("behavior.txt", "closed early"); r.Picker.Parts.SelectedIndex = 0; Click(r.Start); w.NavTest.IsChecked = true; await r.Recording; Assert.Equal("Your video is not complete", r.Status.Text); Assert.StartsWith("Only 0:04 of 0:45 min were recorded. Did CS2 close too early? ", r.Hint.Text); Assert.Contains("The video is not complete, only 0:04 of 0:45 min were recorded: ", w.Test.Log.Text); w.Close();
         });
         Assert.Equal(before, File.Exists(Path.Combine(root, "results.csv")) ? File.ReadAllText(Path.Combine(root, "results.csv")) : ""); // it is no test
+    }
+
+    /// <summary>Everything that CS Demo Manager, HLAE and FFmpeg can be told is in one window. What is chosen there is used and kept.</summary>
+    [Fact]
+    public void All_recording_options_are_in_a_window()
+    {
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root); w.NavRecord.IsChecked = true; await Task.Delay(300); RecordPage r = Page(w); r.Picker.File = Path.Combine(demos, "premier-mirage.dem"); await Until(() => r.Picker.Match != null, "the demo to be read"); Assert.StartsWith("MP4, H.264, quality 23, sound AAC.", r.OptionsNote.Text);
+            RecordOptionsDialog Open(VideoOptions o, VideoRecorder with) { var d = new RecordOptionsDialog(w, o, 60, with, false, r.Picker.Match!.Players.Select(p => new PlayerLook(p.Key, p.Value)).ToList()) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false }; d.Show(); return d; }
+            RecordOptionsDialog d = Open(new VideoOptions(), VideoRecorder.Hlae); await Task.Delay(300); Save((FrameworkElement)d.Content, "9-record-all-options"); Assert.Equal(VideoOptions.All.Count, d.Boxes.Count); Assert.Equal((false, true), (d.Boxes[VideoOptions.RoundsPerPiece].IsEnabled, d.Accept.IsEnabled));
+            ComboBox Choice(string key) => (ComboBox)d.Boxes[key]; TextBox Box(string key) => (TextBox)d.Boxes[key]; Choice(VideoOptions.Codec).SelectedItem = "H.265 on NVIDIA"; Assert.Contains("p7 (slowest)", Choice(VideoOptions.Preset).Items.Cast<string>()); Choice(VideoOptions.Preset).SelectedItem = "p7 (slowest)";
+            Box(VideoOptions.Quality).Text = "99"; Assert.False(d.Accept.IsEnabled); Box(VideoOptions.Quality).Text = "19"; Assert.True(d.Accept.IsEnabled); Choice(VideoOptions.Rate).SelectedItem = "Bitrate"; Assert.Equal((false, true), (Box(VideoOptions.Quality).IsEnabled, Box(VideoOptions.Bitrate).IsEnabled)); Choice(VideoOptions.Rate).SelectedItem = "Quality";
+            Choice(VideoOptions.Container).SelectedItem = "AVI"; Assert.False(d.Accept.IsEnabled); await Task.Delay(100); Save((FrameworkElement)d.Content, "9-record-all-options-wrong"); Choice(VideoOptions.Container).SelectedItem = "MKV"; Assert.True(d.Accept.IsEnabled); d.Fps.Text = "90"; d.People[0].Name.Text = "Star"; d.People[1].Kills.IsChecked = false;
+            d.People[0].Name.BringIntoView(); await Task.Delay(200); Save((FrameworkElement)d.Content, "9-record-all-options-players"); r.Use(d); d.Close(); Assert.StartsWith("MKV, H.265 on NVIDIA, quality 19, sound AAC.", r.OptionsNote.Text); Assert.EndsWith("2 players changed.", r.OptionsNote.Text); Assert.Equal("90 FPS", r.Fps.SelectedItem);
+            r.Folder.Text = pc.Folder["videos"]; Click(r.Start); await r.Recording; Assert.True(r.Status.Text == "Your video is ready", r.Log.Text); string told = File.ReadAllText(pc.Folder["video.json"]); Assert.Contains("-preset p7 -rc vbr -cq 19 -b:v 0 -pix_fmt yuv420p", told); Assert.Contains("Star", told); Assert.EndsWith(".mkv", (string)r.Hint.ToolTip);
+            // CS2 itself records, and starts again after each round
+            r.Recorder.SelectedIndex = 1; Assert.True(r.PiecesRow.IsVisible); r.Pieces.SelectedIndex = 1; r.Picker.Parts.SelectedIndex = 1; Assert.Matches(@"CS2 starts \d+ times, and the pieces are joined\.$", r.Estimate.Text); await Task.Delay(100); r.PiecesRow.BringIntoView(); await Task.Delay(200); Save((FrameworkElement)w.Content, "6-record-pieces");
+            pc.Folder.Write("behavior.txt", "long video"); Click(r.Start); await Until(() => r.Status.Text == "Recording (2 of " + Regex.Match(r.Log.Text, @"Piece \d+ of (\d+)").Groups[1].Value + ")", "the second piece"); Assert.True(r.Bar.Value > 0); Assert.Contains("Do not use the PC until then", r.Estimate.Text); Save((FrameworkElement)w.Content, "6-record-second-piece"); pc.Folder.Write("behavior.txt", ""); await r.Recording; Assert.True(r.Status.Text == "Your video is ready", r.Log.Text); w.Close();
+            // everything is there at the next start
+            w = WindowHost.Open(root); w.NavRecord.IsChecked = true; await Task.Delay(300); r = Page(w); Assert.StartsWith("MKV, H.265 on NVIDIA, quality 19", r.OptionsNote.Text); Assert.Equal(("90 FPS", "1 round"), (r.Fps.SelectedItem, ((ComboBoxItem)r.Pieces.SelectedItem).Content)); w.Close();
+        });
+    }
+
+    [Fact]
+    public void A_question_mark_explains_its_setting()
+    {
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root); await Task.Delay(300); Button[] marks = Below<Button>(w.Test).Where(b => Equals(b.Content, "?")).ToArray(); Assert.Equal(marks.Length, marks.Select(m => m.Tag).Distinct().Count()); Assert.Contains(marks, m => Equals(m.Tag, "Demo.Part"));
+            Button runs = marks.Single(m => Equals(m.Tag, "Test.Runs")); Assert.True(runs.IsVisible); Assert.False(marks.Single(m => Equals(m.Tag, "Demo.Part")).IsVisible); Click(runs); await Task.Delay(300); Assert.True(Help.Shown.IsOpen); Save((FrameworkElement)Help.Shown.Child, "9-help"); Assert.Equal("Scored runs per test", Below<TextBlock>(Help.Shown.Child).First().Text); Help.Shown.IsOpen = false; Save((FrameworkElement)w.Content, "9-help-marks");
+            foreach (RadioButton page in new[] { w.NavRecord, w.NavResults, w.NavGraphs, w.NavCompare, w.NavSensors, w.NavSettings }) { page.IsChecked = true; await Task.Delay(300); Assert.Contains(Below<Button>(w.PageHost), b => Equals(b.Content, "?") && b.IsVisible); }
+            var d = new GuideDialog(w, "Record") { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false }; d.Show(); await Task.Delay(400); Save((FrameworkElement)d.Content, "9-guide"); d.Search.Text = "smooth gradients"; Assert.Equal(3, d.List.Children.Count); d.Search.Text = "xyz123"; Assert.Single(d.List.Children); d.Close(); w.Close();
+        });
     }
 
     static RecordPage Page(MainWindow w) => (RecordPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child;

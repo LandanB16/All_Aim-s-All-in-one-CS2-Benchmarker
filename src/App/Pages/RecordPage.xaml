@@ -21,7 +21,7 @@
           <StackPanel x:Name="Options" Margin="20,4,20,18">
             <pages:DemoPicker x:Name="Picker"/>
 
-            <TextBlock Text="Video" Style="{StaticResource Head}"/>
+            <TextBlock Text="Video" Style="{StaticResource Head}" theme:Help.Topic="Record.Size"/>
             <StackPanel Orientation="Horizontal">
               <TextBox x:Name="Wide" Width="66" MaxLength="4" AutomationProperties.Name="Width"/>
               <TextBlock Text="x" Style="{StaticResource Plain}" Margin="8,0" VerticalAlignment="Center"/>
@@ -29,27 +29,39 @@
               <ComboBox x:Name="Fps" Width="106" Margin="14,0,0,0" AutomationProperties.Name="Frames per second"/>
             </StackPanel>
             <TextBlock x:Name="SizeNote" Style="{StaticResource Note}" Margin="0,6,0,4" Visibility="Collapsed"/>
-            <CheckBox x:Name="Sound" Content="Game sound" IsChecked="True"/>
-            <CheckBox x:Name="Voices" Content="Player voices"/>
-            <CheckBox x:Name="XRay" Content="X-ray"/>
-            <CheckBox x:Name="KillFeed" Content="Hide everything but the kill feed"/>
+            <CheckBox x:Name="Sound" theme:Help.Topic="Record.Sound" Content="Game sound" IsChecked="True"/>
+            <CheckBox x:Name="Voices" theme:Help.Topic="Record.Voices" Content="Player voices"/>
+            <CheckBox x:Name="XRay" theme:Help.Topic="Record.XRay" Content="X-ray"/>
+            <CheckBox x:Name="KillFeed" theme:Help.Topic="Record.KillFeed" Content="Hide everything but the kill feed"/>
 
             <TextBlock Text="Your CS2 settings" Style="{StaticResource Head}"/>
             <TextBlock x:Name="OwnNote" Style="{StaticResource Note}" Margin="0,0,0,8"/>
-            <DockPanel><TextBlock Text="Cfg file" Style="{StaticResource Plain}" Width="76" VerticalAlignment="Center"/><ComboBox x:Name="Config" AutomationProperties.Name="Cfg file"/></DockPanel>
-            <TextBlock Text="Console commands, one per line" Style="{StaticResource Plain}" Margin="0,10,0,4"/>
+            <TextBlock Text="Cfg file" Style="{StaticResource Plain}" Margin="0,2,0,4" theme:Help.Topic="Record.Config"/>
+            <DockPanel KeyboardNavigation.TabNavigation="Local">
+              <Button x:Name="BrowseConfig" TabIndex="2" DockPanel.Dock="Right" Content="Browse" Height="32" Margin="8,0,0,0" Padding="12,0" AutomationProperties.Name="Choose the cfg file"/>
+              <TextBox x:Name="Config" TabIndex="1" AutomationProperties.Name="Cfg file"/>
+            </DockPanel>
+            <TextBlock Text="Console commands, one per line" Style="{StaticResource Plain}" theme:Help.Topic="Record.Commands" Margin="0,10,0,4"/>
             <TextBox x:Name="Commands" AcceptsReturn="True" TextWrapping="Wrap" Height="76" VerticalContentAlignment="Top" Padding="8,7" VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource Mono}" FontSize="12.5" MaxLength="4000" AutomationProperties.Name="Console commands, one per line"/>
             <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" Text="For example: cl_drawhud 0"/>
 
-            <TextBlock Text="Save in" Style="{StaticResource Head}"/>
+            <TextBlock Text="Save in" Style="{StaticResource Head}" theme:Help.Topic="Record.Folder"/>
             <DockPanel KeyboardNavigation.TabNavigation="Local">
               <Button x:Name="BrowseFolder" TabIndex="2" DockPanel.Dock="Right" Content="Browse" Height="32" Margin="8,0,0,0" Padding="12,0" AutomationProperties.Name="Choose the folder"/>
               <TextBox x:Name="Folder" TabIndex="1" AutomationProperties.Name="Folder for the videos"/>
             </DockPanel>
 
-            <TextBlock Text="Record with" Style="{StaticResource Head}"/>
+            <TextBlock Text="Record with" Style="{StaticResource Head}" theme:Help.Topic="Record.Recorder"/>
             <ComboBox x:Name="Recorder" AutomationProperties.Name="Record with"/>
             <TextBlock x:Name="RecorderNote" Style="{StaticResource Note}" Margin="0,6,0,0"/>
+            <StackPanel x:Name="PiecesRow" theme:Help.Topic="roundsPerPiece" Orientation="Horizontal" Margin="0,8,0,0">
+              <TextBlock Text="Restart CS2 after" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+              <ComboBox x:Name="Pieces" Width="120" AutomationProperties.Name="Restart CS2 after"/>
+            </StackPanel>
+
+            <TextBlock Text="More" Style="{StaticResource Head}" theme:Help.Topic="Record.Options"/>
+            <Button x:Name="MoreOptions" Content="All recording options" Height="34"/>
+            <TextBlock x:Name="OptionsNote" Style="{StaticResource Note}" Margin="0,6,0,0"/>
           </StackPanel>
         </ScrollViewer>
       </DockPanel>
@@ -65,7 +77,7 @@
         <StackPanel>
           <DockPanel>
             <Path x:Name="Wrong" Style="{StaticResource Icon}" Data="{StaticResource IconProblem}" Stroke="{StaticResource Alert}" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="Collapsed"><Path.LayoutTransform><ScaleTransform ScaleX="1.3" ScaleY="1.3"/></Path.LayoutTransform></Path>
-            <TextBlock x:Name="Status" Style="{StaticResource PageTitle}" Text="Record your demo" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock x:Name="Status" theme:Help.Topic="Record.Page" Style="{StaticResource PageTitle}" Text="Record your demo" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
           </DockPanel>
           <TextBlock x:Name="Hint" Style="{StaticResource Note}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
           <Grid Margin="0,12,0,0">

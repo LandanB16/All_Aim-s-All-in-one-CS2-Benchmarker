@@ -9,6 +9,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using Cs2Benchmark.App.Graphs;
 using Cs2Benchmark.App.Shell;
+using Cs2Benchmark.App.Theme;
 using Cs2Benchmark.Core;
 using LookOf = Cs2Benchmark.App.Theme.Look;
 
@@ -39,7 +40,7 @@ partial class ComparePage : UserControl
 
     public ComparePage(AppModel model)
     {
-        this.model = model; InitializeComponent(); foreach (string v in Comparison.AllViews) Look.Items.Add(v);
+        this.model = model; InitializeComponent(); Help.AddTo(this); foreach (string v in Comparison.AllViews) Look.Items.Add(v);
         DataGridColumn Add(DataGridColumn c) { Table.Columns.Add(c); return c; } string Of(string property) => $"{nameof(Line.Value)}.{property}";
         Add(Tables.Column("Value", nameof(Line.Name), 240, first: true, tip: true)); Add(Tables.Column("Before", nameof(Line.Before), 88, true, Of(nameof(ComparedValue.Before)))); Add(Tables.Column("After", nameof(Line.After), 88, true, Of(nameof(ComparedValue.After))));
         difference = Add(Tables.Column("Difference", nameof(Line.Difference), 106, true, Of(nameof(ComparedValue.Difference)))); Add(Tables.Column("Change", nameof(Line.Change), 86, true, Of(nameof(ComparedValue.Percent))));

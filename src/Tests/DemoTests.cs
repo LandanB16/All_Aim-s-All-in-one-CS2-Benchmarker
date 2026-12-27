@@ -316,6 +316,71 @@ public sealed class DemoTests
     }
 
     [Fact]
+    public void Pieces_begin_at_a_round()
+    {
+        VideoRequest Of(int rounds, params (int, int)[] parts) { var o = new VideoOptions(); Assert.Null(o.Set(VideoOptions.RoundsPerPiece, $"{rounds}")); return new() { Recorder = VideoRecorder.Game, Options = o, Parts = parts, RoundStarts = new[] { 1000, 2000, 3000, 4000, 5000 } }; }
+        static string Text(VideoRequest r) => string.Join(" | ", r.Pieces().Select(p => string.Join(" ", p.Select(t => $"{t.From}-{t.To}"))));
+        Assert.Equal("1000-3000 | 3000-5000 | 5000-6000", Text(Of(2, (1000, 6000)))); Assert.Equal("1000-6000", Text(Of(0, (1000, 6000)))); Assert.Equal("1000-6000", Text(Of(2, (1000, 6000)) with { Recorder = VideoRecorder.Hlae })); Assert.Equal("1000-6000", Text(Of(9, (1000, 6000))));
+        // only rounds with a part count, a part can hold the end of one round and the start of the next, and nothing gets lost
+        Assert.Equal("1100-1300 3100-3200 | 4100-4200 5100-5300", Text(Of(2, (1100, 1300), (3100, 3200), (4100, 4200), (5100, 5300)))); Assert.Equal("1900-2000 | 2000-2300", Text(Of(1, (1900, 2300)))); Assert.Equal("1000-2030", Text(Of(1, (1000, 2030))));
+        VideoRequest all = Of(1, (1000, 6000)); Assert.Equal((Of(0, (1000, 6000)) with { }).RawBytes(64) / 5, all.RawBytes(64), 3);
+    }
+
+    [Fact]
+    public void Only_changed_options_are_kept_and_the_rest_follows_CS_Demo_Manager()
+    {
+        var manager = (Json.Map)Json.Parse("""{"video":{"trueView":true,"ffmpegSettings":{"constantRateFactor":18,"videoContainer":"mkv","videoCodec":"libx265","audioCodec":"flac","outputParameters":""},"hlae":{"configFolderEnabled":true,"configFolderPath":"D:\\cfg","parameters":"-novid"}},"other":1}""")!;
+        var o = new VideoOptions(manager); Assert.Equal(("mkv", "18", "true", @"D:\cfg", "-novid", 0), (o[VideoOptions.Container], o[VideoOptions.Quality], o[VideoOptions.TrueView], o[VideoOptions.HlaeFolder], o[VideoOptions.HlaeParameters], o.Changes)); Assert.Null(o.ManagerSettings()); Assert.Equal("", o.FileSettings(60).Text("outputParameters"));
+        Assert.Null(o.Set(VideoOptions.Quality, "20,5")); Assert.Null(o.Set(VideoOptions.Codec, "libx265")); Assert.Equal(1, o.Changes); Assert.Equal("-crf 20.5 -pix_fmt yuv420p", o.FileSettings(60).Text("outputParameters")); Assert.Contains("from 0 to 63", o.Set(VideoOptions.Quality, "70")); Assert.Contains("not possible", o.Set(VideoOptions.Extra, "-vf \"a\"")); Assert.Equal("20.5", o[VideoOptions.Quality]);
+        VideoOptions again = VideoOptions.From((Json.Map)Json.Parse(o.ToJson().ToText())!, null); Assert.Equal(("20.5", "mp4"), (again[VideoOptions.Quality], again[VideoOptions.Container])); Assert.Equal(0, VideoOptions.From((Json.Map)Json.Parse("""{"unknown":"1","recordingOutput":"nothing","bitrate":"-5"}""")!, null).Changes);
+        o.Set(VideoOptions.HlaeFolder, ""); Json.Map told = o.ManagerSettings()!; Assert.Equal((false, "", "-novid", 1.0), (told.Child("video")!.Child("hlae")!.Flag("configFolderEnabled"), told.Child("video")!.Child("hlae")!.Text("configFolderPath"), told.Child("video")!.Child("hlae")!.Text("parameters"), told.Number("other"))); Assert.True(manager.Child("video")!.Child("hlae")!.Flag("configFolderEnabled"));
+        o.Set(VideoOptions.Quality, "18"); Assert.False(o.IsChanged(VideoOptions.Quality));
+    }
+
+    [Theory]
+    [InlineData("libx264", "slow", "film", "-preset slow -tune film -crf 20 -pix_fmt yuv420p")]
+    [InlineData("libsvtav1", "6", "", "-preset 6 -crf 20 -pix_fmt yuv420p")]
+    [InlineData("libvpx-vp9", "2", "", "-cpu-used 2 -crf 20 -b:v 0 -pix_fmt yuv420p")]
+    [InlineData("hevc_nvenc", "p7", "hq", "-preset p7 -tune hq -rc vbr -cq 20 -b:v 0 -pix_fmt yuv420p")]
+    [InlineData("h264_amf", "quality", "", "-quality quality -rc cqp -qp_i 20 -qp_p 20 -pix_fmt yuv420p")]
+    [InlineData("h264_qsv", "slow", "", "-preset slow -global_quality 20 -pix_fmt yuv420p")]
+    [InlineData("prores_ks", "3", "", "-profile:v 3 -pix_fmt yuv422p10le")]
+    [InlineData("ffv1", "", "", "-pix_fmt yuv420p")]
+    public void Every_codec_is_told_in_its_own_way(string codec, string preset, string tune, string expected)
+    {
+        var o = new VideoOptions(); foreach ((string key, string value) in new[] { (VideoOptions.Codec, codec), (VideoOptions.Quality, "20"), (VideoOptions.Preset, preset), (VideoOptions.Tune, tune) }) Assert.Null(o.Set(key, value)); Assert.Equal(expected, o.Parameters(60));
+        o.Set(VideoOptions.Codec, "libx264"); o.Set(VideoOptions.Preset, ""); o.Set(VideoOptions.Tune, ""); o.Set(VideoOptions.Rate, "bitrate"); o.Set(VideoOptions.Bitrate, "12.5"); o.Set(VideoOptions.Keyframes, "0.5"); o.Set(VideoOptions.BFrames, "0"); o.Set(VideoOptions.Extra, "-vf hflip"); Assert.Equal("-b:v 12500k -maxrate 12500k -bufsize 25000k -g 30 -bf 0 -pix_fmt yuv420p -vf hflip", o.Parameters(60));
+    }
+
+    [Fact]
+    public void A_file_type_that_cannot_hold_the_codec_is_named()
+    {
+        string? Of(string type, string codec, string sound = "aac") { var o = new VideoOptions(); o.Set(VideoOptions.Container, type); o.Set(VideoOptions.Codec, codec); o.Set(VideoOptions.AudioCodec, sound); return o.Problem; }
+        Assert.Null(Of("mp4", "libx265")); Assert.Null(Of("mov", "prores_ks")); Assert.Equal("MP4 files cannot hold ProRes (for editing). Choose the file type MKV or MOV, or another codec", Of("mp4", "prores_ks")); Assert.StartsWith("MOV files cannot hold AV1.", Of("mov", "libsvtav1")); Assert.StartsWith("AVI files cannot hold Opus.", Of("avi", "libx264", "libopus"));
+    }
+
+    [Fact]
+    public void Every_option_says_what_it_does()
+    {
+        Assert.All(VideoOptions.All, o => { Assert.InRange(o.Help.Length, 40, 420); Assert.EndsWith(".", o.Help); }); Assert.Equal(VideoOptions.All.Count, VideoOptions.All.Select(o => o.Key).Distinct().Count()); var plain = new VideoOptions(); Assert.All(VideoOptions.All, o => { if (o.Kind == OptionKind.Choice) Assert.Contains(plain.Choices(o.Key), c => c.Value == plain[o.Key]); });
+        var r = new VideoRequest { Parts = new[] { (100, 200) }, Players = new[] { new PlayerLook("1", "me"), new PlayerLook("2", "you") } }; Json.List Players(VideoRequest v) => ((Json.Map)Json.Parse(v.ToConfig("x"))!).Items("sequences").Maps.Single().Items("playersOptions"); Assert.Empty(Players(r));
+        Json.List two = Players(r with { Players = new[] { new PlayerLook("1", "me") { Highlight = true }, new PlayerLook("2", "you") { Name = "enemy" } } }); Assert.Equal(new[] { "me", "enemy" }, two.Maps.Select(m => m.Text("playerName"))); Assert.Equal(new bool?[] { true, false }, two.Maps.Select(m => m.Flag("highlightKill")));
+    }
+
+    /// <summary>A setting that nobody explains is found here, and so is a question mark that asks for nothing.</summary>
+    [Fact]
+    public void Every_setting_in_the_app_has_a_question_mark()
+    {
+        string pages = Path.Combine(Path.GetDirectoryName(Here())!, "..", "App", "Pages"); static string Here([System.Runtime.CompilerServices.CallerFilePath] string file = "") => file; if (!Directory.Exists(pages)) return; // built somewhere else
+        string all = string.Concat(Directory.GetFiles(pages, "*.xaml").Select(File.ReadAllText)); string[] asked = Regex.Matches(all, "Help\\.Topic=\"([^\"]+)\"").Cast<Match>().Select(m => m.Groups[1].Value).ToArray(); Assert.All(asked, t => Guide.Of(t));
+        Assert.Empty(Guide.All.Where(e => e.Page != Guide.Options && !e.Topic.StartsWith("Value.") && !asked.Contains(e.Topic)).Select(e => e.Topic)); Assert.Equal(Guide.All.Count, Guide.All.Select(e => e.Topic).Distinct().Count()); Assert.All(Guide.All, e => Assert.InRange(e.Text.Length, 40, 460));
+        // these are explained by the head above them, the text beside them or the page they are on
+        string[] together = { "Fps", "Recorder", "Runs", "Pieces", "Before", "After", "Tests", "Sky", "HighPower", "OwnLatency", "OwnSensors", "OwnFrames", "OwnDemos" };
+        Assert.Empty(Regex.Matches(all, "<(?:CheckBox|RadioButton|ComboBox) x:Name=\"(\\w+)\"(?! theme:Help)").Cast<Match>().Select(m => m.Groups[1].Value).Except(together));
+        Assert.Contains(Guide.Find("stutter dpc"), e => e.Topic == "Value.Dpc"); Assert.Empty(Guide.Find("no such words")); Assert.Equal(Guide.All.Count, Guide.Find(" ").Count);
+    }
+
+    [Fact]
     public void The_last_part_ends_before_the_demo_does()
     {
         DemoMatch m = M(R(1, 60, 1, 1) with { From = 1000, To = 5000 }) with { LastTick = 5100 }; Assert.Equal(new[] { (1000 - 192, 5100 - 80) }, VideoRequest.PartsOf(m, VideoPart.Round, 1, "1")); // CS2 gets its command to quit 64 ticks later

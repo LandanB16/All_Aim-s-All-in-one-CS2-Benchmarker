@@ -27,6 +27,7 @@ sealed class StandIns : IDisposable
     public StandIns(string behavior = "")
     {
         foreach (string name in new[] { "steam.exe", "cs2.exe", "PresentMon.exe", "cs2-frames.exe", "LatMon.exe", "cs2-latency.exe", "HWiNFO64.exe", "cs2-sensors.exe", "csda.exe", "csdmvideo.exe", "cs2-demo.exe" }) File.Copy(Program, Folder[name]);
+        Directory.CreateDirectory(Folder[@"ffmpeg\bin"]); File.Copy(Program, Folder[@"ffmpeg\bin\ffmpeg.exe"]);
         const string Game = @"steamapps\common\Counter-Strike Global Offensive\game\csgo\"; string own = Folder[Game + @"..\bin\win64\cs2.exe"]; Directory.CreateDirectory(Path.GetDirectoryName(own)!); File.Copy(Program, own); // our own player starts the game there
         Folder.Write(Game + "steam.inf", "PatchVersion=1.42.0.2\n"); Folder.Write(Game + "gameinfo.gi", Info); Folder.Write(@"steamapps\workshop\content\730\" + Installation.MapId + @"\publish_data.txt", "\"publish_time\" \"1796867693\"");
         File.WriteAllText(VideoFileFolder(), Video); File.WriteAllText(LimitFile, Limit); Folder.Write("HWiNFO64.INI", HwSettings); Folder.Write("settings.json", ManagerSettings); Folder.Write("behavior.txt", behavior); Folder.Write("my demo.dem", "x");

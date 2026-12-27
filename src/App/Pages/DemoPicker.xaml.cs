@@ -40,7 +40,7 @@ partial class DemoPicker : UserControl
 
     public DemoPicker()
     {
-        InitializeComponent(); typed.Tick += delegate { typed.Stop(); Start(); };
+        InitializeComponent(); Theme.Help.AddTo(this); typed.Tick += delegate { typed.Stop(); Start(); };
         FileBox.TextChanged += delegate { ShowName(); typed.Stop(); if (File != shown) { Cancel(); wish = null; Match = null; Problem = shown = ""; Fill(); typed.Start(); } else Describe(); };
         Views.SelectionChanged += delegate { if (!filling) FillParts(); };
         Parts.SelectionChanged += delegate { if (filling) return; if (Match == null && wish != null) wish = wish with { Test = Part.Test, Video = Part.Video, Round = Part.Round, Measured = false }; Describe(); }; // what is chosen while the demo is read is newer than the wish

@@ -43,10 +43,10 @@ static class VideoMaker
     {
         if (args[0] == "--json") { Say("{\"isPaused\":true,\"videos\":[" + (Program.Behaves("full queue") ? "{\"id\":\"a\",\"status\":\"pending\"},{\"id\":\"b\",\"status\":\"pending\"}" : "") + "]}"); return 0; }
         if (args[0] == "watch") return Watch(int.Parse(args[1]));
-        string config = File.ReadAllText(args[0]); File.WriteAllText(Path.Combine(Program.Home, "video.json"), config);
+        string config = File.ReadAllText(args[0]); int run = Directory.GetFiles(Program.Home, "video-*.json").Length + 1; foreach (string f in new[] { "video", $"video-{run}" }) File.WriteAllText(Path.Combine(Program.Home, f + ".json"), config);
         config = Regex.Replace(Regex.Replace(config, "(#.*)", ""), @"//.*|/\*[\s\S]*?\*/", "").Trim(); // it removes comments in this way, also inside a text
         var all = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(config); var parts = ((object[])all["sequences"]).Cast<Dictionary<string, object>>().ToList(); string end = "." + ((Dictionary<string, object>)all["ffmpegSettings"])["videoContainer"];
-        string folder = Path.Combine((string)all["outputFolderPath"], Guid.NewGuid().ToString()), graphics = Path.Combine(Program.Behaves("other folder") ? Path.Combine(Program.Home, @"hlae cfg\cfg") : Settings, "cs2_video.txt"); bool pictures = (string)all["recordingSystem"] == "CS";
+        string folder = Path.Combine((string)all["outputFolderPath"], Guid.NewGuid().ToString()), graphics = Path.Combine(Program.Behaves("other folder") ? Path.Combine(Program.Home, @"hlae cfg\cfg") : Settings, "cs2_video.txt"); bool pictures = (string)all["recordingSystem"] == "CS", stay = (string)all["recordingOutput"] != "video", film = (string)all["recordingOutput"] != "images";
         string Part(int i) => Path.Combine(folder, $"sequence-{parts[i]["number"]}-tick-{parts[i]["startTick"]}-to-{parts[i]["endTick"]}{end}"); string Raw(int i) => Path.Combine(folder, $"{parts[i]["number"]}-sequence");
         if (Program.Behaves("no tools")) { Say("Installing HLAE..."); Say("Installing FFmpeg..."); }
         DeletePictures(); File.WriteAllText(Running, folder); Process.Start(new ProcessStartInfo(Path.Combine(Program.Home, "csdmvideo.exe"), "watch " + Process.GetCurrentProcess().Id) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden }).Dispose(); // it must not hold the output
@@ -67,19 +67,19 @@ static class VideoMaker
         {
             for (int i = 1; !game.WaitForExit(300); i++) if (Program.Behaves("stuck")) { } else if (pictures) File.WriteAllText(Path.Combine(shots, i.ToString()), "x"); else File.AppendAllText(Path.Combine(Raw(0), "video" + end), "more");
             string cloud = Path.Combine(Program.Home, @"userdata\1\730\remote"); if (Directory.Exists(cloud)) foreach (string f in Directory.GetFiles(cloud)) File.WriteAllText(f, "volume 1"); // when it closes, perhaps in the cloud of Steam too
-            if (game.ExitCode != 0) return Fail("Counter-Strike exited with an error.");
+            if (game.ExitCode != 0 || run == 2 && Program.Behaves("second fails")) return Fail("Counter-Strike exited with an error.");
             if (Program.Behaves("closed by hand")) return Fail("Raw files not found.");
         }
-        for (int i = 0; i < parts.Count; i++)
+        for (int i = 0; film && i < parts.Count; i++)
         {
-            Say($"Converting sequence #{parts[i]["number"]} ({i + 1}/{parts.Count})..."); if (shortFilm != null) File.WriteAllBytes(Part(i), shortFilm); else File.WriteAllText(Part(i), "film"); Thread.Sleep(Program.Behaves("long video") ? 700 : Program.Behaves("slow film") ? 4000 : 50);
+            Say($"Converting sequence #{parts[i]["number"]} ({i + 1}/{parts.Count})..."); if (shortFilm != null) File.WriteAllBytes(Part(i), shortFilm); else File.WriteAllText(Part(i), run == 1 ? "film" : $"film {run}"); Thread.Sleep(Program.Behaves("long video") ? 700 : Program.Behaves("slow film") ? 4000 : 50);
             if (Program.Behaves("no film")) return Fail("FFmpeg returned an error.\r\nframe= 1 fps=0.0\r\nConversion failed!");
         }
-        if (parts.Count > 1 && (bool)all["concatenateSequences"])
+        if (film && parts.Count > 1 && (bool)all["concatenateSequences"])
         {
             Say("Concatenating sequences..."); File.WriteAllText(Path.Combine(folder, all["outputFileName"] + end), "joined film"); for (int i = 0; i < parts.Count; i++) File.Delete(Part(i));
         }
-        for (int i = 0; i < parts.Count; i++) Directory.Delete(Raw(i), true);
+        for (int i = 0; !stay && i < parts.Count; i++) Directory.Delete(Raw(i), true);
         if (Program.Behaves("folder gone")) File.WriteAllText(Path.Combine(Program.Home, "Jo\u00ebl"), "now a file"); // the video cannot be moved there
         DeletePictures(); RemovePlugin(); File.Delete(Running);
         Say($"\u001b[32m✔\u001b[39m Video generated in {folder} (4s)"); return 0;

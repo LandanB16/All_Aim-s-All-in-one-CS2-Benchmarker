@@ -23,7 +23,7 @@ partial class ResultsPage : UserControl
 
     public ResultsPage(AppModel model)
     {
-        this.model = model; InitializeComponent(); AverageHost.Child = averages;
+        this.model = model; InitializeComponent(); Help.AddTo(this); AverageHost.Child = averages;
         DataGridColumn Add(DataGridColumn c) { Table.Columns.Add(c); return c; }
         Add(Tables.Column("Name", nameof(Line.Label), first: true, tip: true)).MinWidth = 130; Add(Tables.Column("Run", nameof(Line.Number), 54, true)); DataGridColumn date = Add(Tables.Column("Date", nameof(Line.Date), 150)), day = Add(Tables.Column("Date", nameof(Line.Day), 104, sort: nameof(Line.Date))), resolution = Add(Tables.Column("Resolution", nameof(Line.Resolution), 110));
         void Fit() { double wide = Table.ActualWidth; resolution.Visibility = wide < 940 ? Visibility.Collapsed : Visibility.Visible; date.Visibility = wide < 820 ? Visibility.Collapsed : Visibility.Visible; day.Visibility = wide < 820 ? Visibility.Visible : Visibility.Collapsed; } Tables.OnWidth(Table, _ => Fit()); Fit(); // the name is worth more than the year

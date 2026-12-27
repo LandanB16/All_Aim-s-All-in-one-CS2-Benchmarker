@@ -41,6 +41,7 @@ static class Program
                 case "cs2-sensors": return CommandSensors.Run(args);
                 case "csda": return Analyzer.Run(args);
                 case "cs2-demo": return DemoPlayer.Run(args);
+                case "ffmpeg": return Join(args);
                 case "csdmvideo": return VideoMaker.Run(args);
                 case "someapp": Application.Run(new Form { Text = "Some app" }); return 0;
                 default: return FrameRecorder.Run(args);
@@ -54,6 +55,13 @@ static class Program
         if (args.Contains("-applaunch")) { File.AppendAllText(Path.Combine(Home, "launches.txt"), string.Join(" ", args) + "\r\n"); Process.Start(Path.Combine(Home, "cs2.exe"), "dust2"); return 0; }
         System.Threading.Thread.Sleep(180000); // the Steam that is already running; the test ends it
         return 0;
+    }
+
+    /// <summary>FFmpeg, which joins the videos in a list.</summary>
+    static int Join(string[] args)
+    {
+        if (Behaves("cannot join")) { Console.Error.WriteLine("Conversion failed!"); return 1; }
+        File.WriteAllText(args.Last(), string.Join(" + ", File.ReadAllLines(Value(args, "-i")).Select(l => File.ReadAllText(l.Substring(6, l.Length - 7))))); return 0;
     }
 
     public static string Value(string[] args, string name) => args[Array.IndexOf(args, name) + 1];

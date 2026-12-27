@@ -399,6 +399,18 @@
     <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource Ink}"/></Trigger></Style.Triggers>
   </Style>
 
+  <!-- The question mark beside a setting -->
+  <Style x:Key="HelpMark" TargetType="Button">
+    <Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="FontFamily" Value="{StaticResource Text}"/><Setter Property="FontSize" Value="11.5"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Width" Value="18"/><Setter Property="Height" Value="18"/>
+    <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="IsTabStop" Value="False"/><Setter Property="Focusable" Value="False"/><Setter Property="Cursor" Value="Help"/><Setter Property="ToolTipService.ShowOnDisabled" Value="True"/><Setter Property="ToolTipService.InitialShowDelay" Value="300"/><Setter Property="ToolTipService.ShowDuration" Value="60000"/>
+    <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="Button">
+        <Border x:Name="B" CornerRadius="9" Background="Transparent" BorderBrush="{StaticResource Strong}" BorderThickness="1"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Glow}"/><Setter Property="Foreground" Value="{StaticResource Glow}"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+  </Style>
+
   <!-- The navigation. The orange mark beside the chosen page belongs to the window, because it slides from one to the other. -->
   <Style x:Key="NavItem" TargetType="RadioButton">
     <Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Height" Value="40"/><Setter Property="Margin" Value="0,1"/><Setter Property="FontSize" Value="14"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
