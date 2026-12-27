@@ -10,8 +10,8 @@ Work branch: `own-tools`. Reference build: release v3.0.1.
 |---|---|
 | 0. Inventory and parity checklist | done |
 | 1. Bugs in the existing files | done: 20 found, 19 confirmed and fixed, 1 unproven and made safer |
-| 2. LatencyMon | connected, off by default (Settings, Tools). 9 of 18 lines pass, 8 fail because LatencyMon misses events, 1 open. In review |
-| 3. HWiNFO64 | not started |
+| 2. LatencyMon | connected, off by default (Settings, Tools). 9 of 18 lines pass, 8 fail because LatencyMon misses events, 1 open. Reviewed: 6 findings, all fixed |
+| 3. HWiNFO64 | program `cs2-sensors` built, parity runs going on |
 | 4. PresentMon | source chosen (Intel `main`, commit 9f01bdf), not started |
 | 5. CS Demo Manager | not started |
 | 6. Pull request | not started |
@@ -19,7 +19,7 @@ Work branch: `own-tools`. Reference build: release v3.0.1.
 **Done:** inventory, licences, allowed differences, bug fixes, first version of `cs2-latency`.
 **Passing:** net8.0 104 of 104, net48 without window 176 of 177.
 **Failing:** `EngineTests.The_settings_belong_to_the_account_that_is_signed_in` fails on the reference PC, also in the unchanged code: it reads the real Steam login.
-**Next:** review of `cs2-latency`, then tool 2.
+**Next:** tool 2: parity runs, connect it to the app, review.
 
 ## Bugs fixed in the existing files
 

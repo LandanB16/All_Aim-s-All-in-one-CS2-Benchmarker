@@ -9,7 +9,7 @@ static unsafe class Native
     public const uint RealTime = 0x100, SystemLogger = 0x02000000, EventRecordMode = 0x10000000, RawTimestamp = 0x1000, TracedGuid = 0x20000, QueryPerformanceClock = 1;
     public const uint Processes = 1, Threads = 2, Images = 4, Switches = 0x10, Dpcs = 0x20, Interrupts = 0x40, Readied = 0x800, HardFaults = 0x2000;
     public const uint ControlStop = 1, ControlQuery = 0;
-    public const int NotFound = 4201, NoPrivilege = 5;
+    public const int NotFound = 4201, NoPrivilege = 5, MoreData = 234;
     /// <summary>More kinds of events than fit into the old flags. The interrupts of the clock are what xperf calls CLOCKINT.</summary>
     public const int EnableFlagsInformation = 4, FlagGroups = 8, ClockGroup = 2; public const uint ClockInterrupts = 0x40000;
     public const ulong InvalidTrace = ulong.MaxValue;
@@ -27,7 +27,9 @@ static unsafe class Native
     {
         public ushort Size, HeaderType, Flags, Property; public uint ThreadId, ProcessId; public long Time; public Guid Provider;
         public ushort Id; public byte Version, Channel, Level, Opcode; public ushort Task; public ulong Keyword, Times; public Guid Activity;
-        public byte Cpu, Alignment; public ushort LoggerId, ExtendedCount, DataLength; public IntPtr Extended; public byte* Data; public IntPtr Context;
+        public ushort CpuOrMore; public ushort LoggerId, ExtendedCount, DataLength; public IntPtr Extended; public byte* Data; public IntPtr Context;
+        /// <summary>Newer versions of Windows use both bytes for the number of the CPU and say so with a flag. Older ones have something else in the second byte.</summary>
+        public readonly int Cpu => (Flags & 0x200) != 0 ? CpuOrMore : CpuOrMore & 0xFF;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -47,6 +49,11 @@ static unsafe class Native
     [DllImport("advapi32.dll")] public static extern int ProcessTrace(ulong* handles, uint count, IntPtr start, IntPtr end);
     [DllImport("advapi32.dll")] public static extern int CloseTrace(ulong handle);
 
+    /// <summary>.NET Framework only counts the CPUs of one group, which has 64 at most.</summary>
+    public static int CpuCount => (int)GetActiveProcessorCount(0xFFFF);
+    [DllImport("kernel32.dll")] static extern uint GetActiveProcessorCount(ushort group);
+    public delegate bool ConsoleHandler(uint what);
+    [DllImport("kernel32.dll")] public static extern bool SetConsoleCtrlHandler(ConsoleHandler handler, bool add);
     [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
     [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr CreateWaitableTimerExW(IntPtr security, IntPtr name, uint flags, uint access);
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetWaitableTimer(IntPtr timer, ref long due, int period, IntPtr routine, IntPtr argument, bool resume);

@@ -53,7 +53,10 @@ sealed unsafe class KernelTrace : IDisposable
     /// <summary>Ends a session with this name. Returns false when there is none.</summary>
     public static bool StopOld(string name)
     {
-        Properties* p = NewProperties(name, 0); try { return ControlTrace(0, name, p, ControlStop) != NotFound; } finally { Marshal.FreeHGlobal((IntPtr)p); }
+        Properties* p = NewProperties(name, 0); int code; try { code = ControlTrace(0, name, p, ControlStop); } finally { Marshal.FreeHGlobal((IntPtr)p); }
+        if (code is 0 or MoreData) return true; if (code == NotFound) return false;
+        if (code == NoPrivilege) throw new UnauthorizedAccessException("Ending a trace needs administrator rights");
+        throw new Win32Exception(code, $"The old trace could not be ended: {new Win32Exception(code).Message}");
     }
 
     /// <summary>Ends the session and waits until every event was read.</summary>
@@ -61,7 +64,12 @@ sealed unsafe class KernelTrace : IDisposable
     {
         if (Interlocked.Exchange(ref stopped, 1) != 0) return;
         Properties* p = NewProperties(name, 0);
-        try { if (ControlTrace(session, null, p, ControlStop) == 0) Lost = p->EventsLost + p->RealTimeBuffersLost; } finally { Marshal.FreeHGlobal((IntPtr)p); }
+        try
+        {
+            int code = ControlTrace(session, null, p, ControlStop); if (code is 0 or MoreData) Lost = p->EventsLost + p->RealTimeBuffersLost;
+            else Error ??= new InvalidOperationException(code == NotFound ? "another program ended the trace before its time" : new Win32Exception(code).Message); // then a part of the time is missing, and the numbers would look good
+        }
+        finally { Marshal.FreeHGlobal((IntPtr)p); }
         if (!reader.Join(30000)) Error ??= new TimeoutException("Windows did not deliver the end of the trace");
         CloseTrace(trace); Marshal.FreeHGlobal(namePointer);
     }

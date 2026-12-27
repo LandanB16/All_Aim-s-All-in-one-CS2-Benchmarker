@@ -51,6 +51,9 @@ public sealed class DpcReport
         };
     }
 
+    /// <summary>How many events Windows dropped while our own program measured. LatencyMon does not say it.</summary>
+    public static long Dropped(string text) => Regex.Match(text, @"(?m)^Windows dropped (\d+) events") is { Success: true } m && long.TryParse(m.Groups[1].Value, out long n) ? n : 0;
+
     /// <summary>Our own program says in the first line that it wrote the report.</summary>
     public static string ProgramOf(string text) => text.StartsWith("CS2 Benchmark latency report", StringComparison.Ordinal) ? Own : LatencyMon;
 

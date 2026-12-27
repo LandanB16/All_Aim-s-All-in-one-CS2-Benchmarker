@@ -28,7 +28,7 @@ public sealed class LatencyTests : IDisposable
         {
             using var bytes = new MemoryStream(); using var w = new BinaryWriter(bytes);
             foreach (object o in parts) switch (o) { case long v: w.Write(v); break; case ulong v: w.Write(v); break; case uint v: w.Write(v); break; case byte v: w.Write(v); break; case byte[] v: w.Write(v); break; default: throw new ArgumentException(o.GetType().Name); }
-            byte[] all = bytes.ToArray(); fixed (byte* data = all) { var r = new EventRecord { Provider = provider, Opcode = kind, Time = At(at), Cpu = (byte)cpu, DataLength = (ushort)all.Length, Data = data }; Data.Read(&r); }
+            byte[] all = bytes.ToArray(); fixed (byte* data = all) { var r = new EventRecord { Provider = provider, Opcode = kind, Time = At(at), Flags = 0x200, CpuOrMore = (ushort)cpu, DataLength = (ushort)all.Length, Data = data }; Data.Read(&r); }
         }
 
         public void Dpc(double from, double us, ulong routine, int cpu = 0, byte kind = 68) => Send(Perf, kind, from + us, cpu, At(from), routine);
@@ -140,6 +140,27 @@ public sealed class LatencyTests : IDisposable
         List<string> text = File.ReadAllLines(prefix + "-report.txt").ToList(); Assert.Contains(text, l => l.StartsWith("Driver with highest DPC total execution time:") && l.Contains("ndis.sys - ")); Assert.DoesNotContain(text, l => l.Contains("Windows dropped")); Assert.Contains("a routine of nvlddmkm.sys kept CPU 2 busy for 61", string.Join("\n", text)); // with what Windows knows about the file
         CsvTable t = CsvTable.Read(prefix + "-drivers.csv"); Assert.Equal(new[] { "ndis.sys 1000 2", "nvlddmkm.sys 1 0" }, t.Rows.Select(d => $"{d["Driver"]} {d["DpcCount"]} {d["IsrCount"]}")); Assert.Equal("cs2.exe 2", string.Join(" ", CsvTable.Read(prefix + "-processes.csv").Rows.Select(p => $"{p["Process"]} {p["HardPageFaults"]}")));
         new Latency.Report(k.Data, 12).Save(prefix); Assert.Contains("Windows dropped 12 events, so the numbers are too low.", File.ReadAllText(prefix + "-report.txt"));
+    }
+
+    [Fact]
+    public void The_faults_of_an_ended_program_stay_when_its_number_is_used_again()
+    {
+        var k = new Kernel(); k.Program(500, "updater.exe", false); k.Thread(7, 500); k.Measure(); for (int i = 0; i < 40; i++) k.Fault(100 * i, 10, 7); k.Program(500, "other.exe", false); k.Thread(8, 500); k.Fault(9000, 10, 8);
+        string prefix = tmp["again"]; new Report(k.Data, 0).Save(prefix); Assert.Equal(41, DpcReport.Read(prefix + "-report.txt").Faults); Assert.Equal(new[] { "updater.exe,500,40", "other.exe,500,1" }, File.ReadAllLines(prefix + "-processes.csv").Skip(1).Select(l => string.Join(",", l.Split(',').Take(3))));
+    }
+
+    [Theory]
+    [InlineData(0x200, 300, 300)] // Windows says that both bytes are the number
+    [InlineData(0, 0x0802, 2)] // the second byte is something else
+    public void The_number_of_the_CPU_can_be_larger_than_a_byte(int flags, int bytes, int cpu) => Assert.Equal(cpu, new EventRecord { Flags = (ushort)flags, CpuOrMore = (ushort)bytes }.Cpu);
+
+    /// <summary>With the real program. The numbers would look good, only too low.</summary>
+    [WindowsFact(NeedsWindows = true)]
+    public void A_trace_that_somebody_else_ended_gives_no_report()
+    {
+        var at = new Installation { OwnLatency = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cs2-latency.exe"), Session = "CS2BenchTest" + Guid.NewGuid().ToString("N"), StateFolder = tmp["state"] }; string prefix = tmp["latencymon"]; using var stop = new StopSignal(at.Session);
+        using OwnLatency own = OwnLatency.Open(at, prefix, stop); own.StartMeasuring(); stop.Wait(300); Assert.NotNull(OwnLatency.EndOld(at)); stop.Wait(300);
+        string why = Assert.ThrowsAny<Exception>(() => { own.StopMeasuring(); own.Save(prefix); }).Message; Assert.Contains("another program ended the trace", why); Assert.False(File.Exists(prefix + "-report.txt"));
     }
 
     /// <summary>The real program, for two seconds. It looks at Windows itself and starts nothing else. This also shows that the stand-in answers like it.</summary>

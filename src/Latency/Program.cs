@@ -45,10 +45,15 @@ static class Program
     /// <summary>A trace and what it adds up. One of these is one measurement.</summary>
     sealed unsafe class Run : IDisposable
     {
-        public readonly Measurement Data = new(Environment.ProcessorCount); readonly Probe probe = new(); readonly KernelTrace trace;
-        public Run(string session) { Data.Watch(probe); try { trace = new KernelTrace(session, Kinds, Data.Read); } catch { probe.Dispose(); throw; } }
+        public readonly Measurement Data = new(Native.CpuCount); readonly Probe probe = new(); readonly KernelTrace trace; readonly Native.ConsoleHandler closing;
+        public Run(string session)
+        {
+            Data.Watch(probe); try { trace = new KernelTrace(session, Kinds, Data.Read); } catch { probe.Dispose(); throw; }
+            closing = what => { if (what >= 2) try { KernelTrace.StopOld(session); } catch (Exception e) when (e is UnauthorizedAccessException or System.ComponentModel.Win32Exception) { } return false; }; // the window is closed or the user signs out: Windows ends this program at once, but would leave the trace running
+            Native.SetConsoleCtrlHandler(closing, true);
+        }
         public Report Finish() { trace.Stop(); if (trace.Error is Exception e) throw new IOException($"The trace could not be read completely: {e.Message}", e); return new Report(Data, trace.Lost); }
-        public void Dispose() { trace.Dispose(); probe.Dispose(); }
+        public void Dispose() { Native.SetConsoleCtrlHandler(closing, false); trace.Dispose(); probe.Dispose(); }
     }
 
     static int Once(string session, string output, double seconds, bool live)

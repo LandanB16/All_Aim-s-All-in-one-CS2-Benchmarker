@@ -24,7 +24,7 @@ sealed class Report
     public Report(Measurement m, uint lost)
     {
         this.m = m; this.lost = lost; seconds = m.Seconds; drivers = m.Drivers.Append(m.Unknown).Where(d => d.Dpc.Count + d.Isr.Count > 0).OrderByDescending(d => d.Dpc.Total).ThenByDescending(d => d.Isr.Total).ToList();
-        programs = m.Programs.Values.Where(p => p.Faults > 0).OrderByDescending(p => p.Faults).ToList(); foreach (CpuWork c in m.Cpus) { dpc.Add(c.Dpc); isr.Add(c.Isr); }
+        programs = m.Programs.Values.Concat(m.Ended).Where(p => p.Faults > 0).OrderByDescending(p => p.Faults).ToList(); foreach (CpuWork c in m.Cpus) { dpc.Add(c.Dpc); isr.Add(c.Isr); }
     }
 
     static string N(double v, string format = "0.000000") => v.ToString(format, CultureInfo.InvariantCulture);

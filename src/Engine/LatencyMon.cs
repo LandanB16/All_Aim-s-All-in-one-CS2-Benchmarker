@@ -63,13 +63,13 @@ sealed class LatencyMon : ILatencyMonitor
 
     static string ReportFile(string prefix) => prefix + "-report.txt";
 
-    /// <summary>LatencyMon and our own program write how long they measured into the report. One that is much shorter than planned gets another name, so nothing compares it.</summary>
+    /// <summary>LatencyMon and our own program write how long they measured into the report. One that is much shorter than planned, or has gaps, gets another name, so nothing compares it.</summary>
     public static bool CheckTime(string prefix, double seconds, Reporter report)
     {
         string file = ReportFile(prefix), text = File.Exists(file) ? File.ReadAllText(file) : ""; int measured = DpcReport.MeasuredSeconds(text);
-        if (measured >= 0.8 * seconds) return true;
-        if (File.Exists(file)) { string aside = prefix + "-report-too-short.txt"; if (File.Exists(aside)) File.Delete(aside); File.Move(file, aside); }
-        report.Problem($"{DpcReport.ProgramOf(text)} only measured {measured} of {Numbers.Write(seconds)} s, so its results are not used.");
+        long dropped = DpcReport.Dropped(text); bool enough = measured >= 0.8 * seconds; if (enough && dropped == 0) return true;
+        if (File.Exists(file)) { string aside = prefix + (enough ? "-report-incomplete.txt" : "-report-too-short.txt"); if (File.Exists(aside)) File.Delete(aside); File.Move(file, aside); }
+        report.Problem(enough ? $"Windows dropped {dropped} events while {DpcReport.ProgramOf(text)} measured, so its results are too low and are not used." : $"{DpcReport.ProgramOf(text)} only measured {measured} of {Numbers.Write(seconds)} s, so its results are not used.");
         return false;
     }
 

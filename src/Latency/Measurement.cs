@@ -49,7 +49,7 @@ sealed unsafe class Measurement
     const int MostLong = 50;
 
     public readonly Driver Unknown = new() { File = "unknown" };
-    public readonly CpuWork[] Cpus; public readonly List<Driver> Drivers = new(); public readonly Dictionary<uint, FaultedProgram> Programs = new(); public readonly List<LongRoutine> Longest = new();
+    public readonly CpuWork[] Cpus; public readonly List<Driver> Drivers = new(); public readonly Dictionary<uint, FaultedProgram> Programs = new(); /* Windows uses the numbers of ended programs again */ public readonly List<FaultedProgram> Ended = new(); public readonly List<LongRoutine> Longest = new();
     /// <summary>From an interrupt of the clock until the kernel handles it in a DPC, and until a waiting program runs.</summary>
     public readonly Delay ToDpc = new(), ToProgram = new();
     /// <summary>Only the interrupts of a line. LatencyMon counts no others, but most devices send messages today.</summary>
@@ -125,7 +125,7 @@ sealed unsafe class Measurement
         uint id = *(uint*)(r->Data + 8); at = 36; // the user begins after the flags
         if (*(uint*)(r->Data + at) != 0) { at += 16; if (at + 2 > r->DataLength) return; at += 8 + 4 * r->Data[at + 1]; } else at += 4;
         int end = at; while (end < r->DataLength && r->Data[end] != 0) end++;
-        if (at < end) Programs[id] = new FaultedProgram { Id = id, Name = Encoding.Default.GetString(r->Data + at, end - at) };
+        if (at < end) if (Programs.TryGetValue(id, out FaultedProgram? old) && old.Faults > 0) Ended.Add(old); Programs[id] = new FaultedProgram { Id = id, Name = Encoding.Default.GetString(r->Data + at, end - at) };
     }
 
     static string WideText(byte* from, int bytes) { var s = new string((char*)from, 0, bytes / 2); int end = s.IndexOf('\0'); return end >= 0 ? s.Substring(0, end) : s; }

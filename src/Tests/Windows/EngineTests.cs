@@ -326,6 +326,13 @@ public sealed class EngineTests : IDisposable
         Assert.True(LatencyMon.CheckTime(prefix, 11, report)); Assert.False(LatencyMon.CheckTime(prefix, 60, report)); Assert.Equal("cs2-latency only measured 10 of 60 s, so its results are not used.", Assert.Single(said));
     }
 
+    [Fact]
+    public void A_report_with_dropped_events_is_not_compared()
+    {
+        string prefix = tmp["latencymon"]; File.WriteAllText(prefix + "-report.txt", "CS2 Benchmark latency report\r\nCS2 Benchmark has been analyzing your system for  00:01:00  (hh:mm:ss) on all processors.\r\nWindows dropped 5000 events, so the numbers are too low.\r\n");
+        Assert.False(LatencyMon.CheckTime(prefix, 60, report)); Assert.Equal("Windows dropped 5000 events while cs2-latency measured, so its results are too low and are not used.", Assert.Single(said)); Assert.Empty(Directory.GetFiles(tmp.Path, "*latencymon-report.txt")); Assert.True(File.Exists(prefix + "-report-incomplete.txt"));
+    }
+
     /// <summary>With the real program, which starts nothing else. When it is ended by force, Windows goes on with its trace.</summary>
     [WindowsFact(NeedsWindows = true)]
     public void A_trace_that_a_crash_left_behind_is_ended()
