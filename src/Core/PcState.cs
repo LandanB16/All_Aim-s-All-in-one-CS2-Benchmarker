@@ -36,6 +36,15 @@ public sealed class PcState
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException) { return null; } // the numbers can be compared without it
     }
 
+    // ---------- comparing ----------
+
+    /// <summary>Said when a set is from before these settings were saved, because then nothing can be said about them. Null when both have them.</summary>
+    public static string? Missing(string before, PcState? then, string after, PcState? now)
+    {
+        List<string> without = new[] { (before, then), (after, now) }.Where(s => s.Item2 == null).Select(s => s.Item1).ToList();
+        return without.Count == 0 ? null : $"The settings of Windows and CS2 were not saved with {string.Join(" and ", without)}, so a change there would not be shown.";
+    }
+
     /// <summary>What is different, such as "power plan (Balanced, then High performance)". Only what is known of both sets counts.</summary>
     public static List<string> Changes(PcState? before, PcState? after)
     {

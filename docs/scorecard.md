@@ -11,31 +11,31 @@ Every feature has ten small questions of 10 points each: yes 10, partly 5, no 0.
 
 Scored on top of release 3.0.2.
 
-| Feature | Start | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Round 6 | Not verified |
-|---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Settings page | 60 | 60 | 60 | 60 | 70 | 70 | 95 |  |
-| Core stretching | 65 | 65 | 65 | 65 | 65 | 75 | 75 | 10 |
-| Demo test | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 10 |
-| Sensor run | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 20 |
-| Compare | 55 | 70 | 70 | 70 | 80 | 80 | 80 |  |
-| Latency run (DPC) | 70 | 70 | 70 | 70 | 70 | 70 | 70 |  |
-| Leetify | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 10 |
-| Sensors page | 55 | 55 | 70 | 70 | 70 | 90 | 90 |  |
-| Session profile (settings that are only on during a test) | 0 | 0 | 70 | 70 | 70 | 70 | 70 | 10 |
-| Advice | 65 | 75 | 75 | 75 | 75 | 75 | 75 |  |
-| Dust2 test | 55 | 65 | 65 | 75 | 75 | 75 | 75 | 10 |
-| Hands-off guard and stopping | 75 | 75 | 75 | 75 | 75 | 75 | 85 | 10 |
-| Install, update and version | 60 | 60 | 75 | 75 | 75 | 75 | 75 |  |
-| What else changed | 10 | 75 | 75 | 75 | 75 | 75 | 75 | 10 |
-| Demo list and hardest round | 80 | 80 | 80 | 80 | 80 | 80 | 80 |  |
-| Look and accessibility | 80 | 80 | 80 | 80 | 80 | 80 | 80 |  |
-| Record a video | 80 | 80 | 80 | 80 | 80 | 80 | 80 |  |
-| Background apps | 65 | 65 | 65 | 85 | 85 | 85 | 85 | 10 |
-| Frame recording and numbers | 85 | 85 | 85 | 85 | 85 | 85 | 85 |  |
-| Graphs | 90 | 90 | 90 | 90 | 90 | 90 | 90 |  |
-| Results page | 50 | 70 | 70 | 90 | 95 | 95 | 95 |  |
-| Putting settings back | 95 | 95 | 95 | 95 | 95 | 95 | 95 |  |
-| **Average** | **63** | **69** | **73** | **76** | **77** | **78** | **80** | |
+| Feature | Start | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Round 6 | Round 7 | Not verified |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Settings page | 60 | 60 | 60 | 60 | 70 | 70 | 95 | 95 |  |
+| Core stretching | 65 | 65 | 65 | 65 | 65 | 75 | 75 | 75 | 10 |
+| Demo test | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 10 |
+| Sensor run | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 20 |
+| Compare | 55 | 70 | 70 | 70 | 80 | 80 | 80 | 90 |  |
+| Latency run (DPC) | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 70 |  |
+| Leetify | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 10 |
+| Sensors page | 55 | 55 | 70 | 70 | 70 | 90 | 90 | 90 |  |
+| Session profile (settings that are only on during a test) | 0 | 0 | 70 | 70 | 70 | 70 | 70 | 70 | 10 |
+| Advice | 65 | 75 | 75 | 75 | 75 | 75 | 75 | 95 |  |
+| Dust2 test | 55 | 65 | 65 | 75 | 75 | 75 | 75 | 75 | 10 |
+| Hands-off guard and stopping | 75 | 75 | 75 | 75 | 75 | 75 | 85 | 85 | 10 |
+| Install, update and version | 60 | 60 | 75 | 75 | 75 | 75 | 75 | 75 |  |
+| What else changed | 10 | 75 | 75 | 75 | 75 | 75 | 75 | 80 | 10 |
+| Demo list and hardest round | 80 | 80 | 80 | 80 | 80 | 80 | 80 | 80 |  |
+| Look and accessibility | 80 | 80 | 80 | 80 | 80 | 80 | 80 | 80 |  |
+| Record a video | 80 | 80 | 80 | 80 | 80 | 80 | 80 | 80 |  |
+| Background apps | 65 | 65 | 65 | 85 | 85 | 85 | 85 | 85 | 10 |
+| Frame recording and numbers | 85 | 85 | 85 | 85 | 85 | 85 | 85 | 85 |  |
+| Graphs | 90 | 90 | 90 | 90 | 90 | 90 | 90 | 90 |  |
+| Results page | 50 | 70 | 70 | 90 | 95 | 95 | 95 | 95 |  |
+| Putting settings back | 95 | 95 | 95 | 95 | 95 | 95 | 95 | 95 |  |
+| **Average** | **63** | **69** | **73** | **76** | **77** | **78** | **80** | **81** | |
 
 **Round 1:** the setup of the PC is saved and compared, chance is explained, odd runs are named, results can be copied.
 **Round 2:** a power plan only during tests, the Sensors page begins with the important values, a button that looks for a new version.
@@ -43,6 +43,7 @@ Scored on top of release 3.0.2.
 **Round 4:** sets can be renamed, a comparison can be copied as text, Settings shows which programs are missing.
 **Round 5:** core stretching over time, two sensors in one graph, values near their limit are marked.
 **Round 6:** the results can be in another folder, settings can be taken to another PC, how much input stops a test can be chosen, a sound at the end.
+**Round 7:** Compare gives the range of the real change and how many runs would settle it, looks for the reason of a loss in the sensor log, marks tiny changes, and judges once more without a run that stands out.
 **Asked for by the owner in round 4:** CS2 always runs without a limit of the FPS, every recording option is in the app, recordings of CS2 itself are made in pieces, and every setting has a question mark. None of the ten questions of a feature asks for these, so they add no points. On a real PC, nobody has seen yet that `fps_max -1` removes the limit, or that the pieces are joined without a gap.
 **Next, lowest first:** the demo test, the sensor run, several latency runs, answers of Leetify, comparing two setups in mixed order.
 
@@ -114,22 +115,22 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Can a note be written to a set (what was changed)? | yes | 10 | `note.txt` in the folder of the set, tests |
 | Can the history be searched? | yes | 10 | In names and notes, tests |
 
-## Compare: 80
+## Compare: 90
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Does it say in one line whether it got better? | yes | 10 | `Headline`, tests |
 | Is chance kept apart from a change? | yes | 10 | Overlap of the runs, "Too close to call" |
 | Does it say how reliable "better" is with this number of runs? | yes | 10 | 3 runs each are wrong for 1 value in 10 |
-| Does it warn when a single run decides the answer? | partly | 5 | Names the run, but still counts it |
+| Does it warn when a single run decides the answer? | yes | 10 | Names the run, and says what the answer would be without it, tests |
 | Are six views there, from FPS to sensors? | yes | 10 | Tests |
 | Are better and worse readable without color? | yes | 10 | Words, bars and an edge line |
 | Does a click show the frames behind a number? | yes | 10 | Tests |
-| Are differences too small to feel marked as such? | partly | 5 | Only by the overlap; a clear 0.3% counts as "Better" |
+| Are differences too small to feel marked as such? | yes | 10 | Under 2% it says "Better, but tiny", tests. The 2% are a rule of thumb |
 | Can more than two sets be compared at once? | no | 0 | Only in Graphs |
 | Can the comparison be shared (picture or text)? | yes | 10 | Copy, as text for a chat, tests |
 
-## What else changed: 75
+## What else changed: 80
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -139,12 +140,12 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Are power plan and power mode compared? | yes | 10 | New |
 | Are Windows build, Game Mode and GPU scheduling compared? | yes | 10 | New |
 | Are CPU, memory speed and BIOS compared? | yes | 10 | New |
-| Can older sets without this data still be compared? | partly | 5 | Yes, but nothing says that it is missing |
+| Can older sets without this data still be compared? | yes | 10 | Yes, and Compare says which set has none, tests |
 | Is nothing saved that says who the user is? | yes | 10 | Test looks for the names of the user and the PC |
 | Are settings of the graphics driver compared (NVIDIA profile)? | no | 0 | Missing |
 | Are all values read right on a real PC? | not verified | 0 | Needs one run on the owner's PC |
 
-## Advice: 75
+## Advice: 95
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -155,9 +156,9 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is it short (three at most)? | yes | 10 | `Most` |
 | Does it make sense when the difference is what the user changed on purpose? | yes | 10 | New text |
 | Does it name the device behind a driver? | yes | 10 | `DeviceOf`, tests |
-| Does it use the sensor log to explain a loss (heat, power limit)? | no | 0 | It only sends the user there |
-| Does it say how many more runs would settle a close result? | no | 0 | Missing |
-| Is it right for AMD graphics too? | partly | 5 | One text names only NVIDIA Reflex |
+| Does it use the sensor log to explain a loss (heat, power limit)? | partly | 5 | Heat, power limit or a lower clock that was not there before (`Causes`, tests). Never seen with a real loss |
+| Does it say how many more runs would settle a close result? | yes | 10 | `Certainty`, tests. It also gives the range of the real change |
+| Is it right for AMD graphics too? | yes | 10 | Reflex and Anti-Lag 2 are both named, the rest fits both |
 
 ## Graphs: 90
 

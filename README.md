@@ -133,6 +133,7 @@ CS Demo Manager does the recording. The first time, it downloads the tools HLAE 
 - **A warm-up run when you want one.** Tick it on the Test page, and Dust2 plays once before anything counts.
 - **Notes and a search.** On the Results page, write what you changed before a set, and find it again later.
 - **It names a run that stands out.** One disturbed run can decide a comparison, so Results and Compare point at it.
+- **It says when to stop testing.** For a close result, Compare gives the range of the real change and how many runs would settle it. For a loss, it looks in the sensor logs for heat, a power limit or a lower clock.
 - **Extra runs that never count.** Latency and sensors cost FPS to measure, so they get runs of their own after the scored ones.
 - **It stays out of the way.** While a test runs, its window is hidden and draws nothing.
 - **No limit of the FPS.** Everything that the app starts in CS2 runs with `fps_max -1`, and your own value comes back afterwards. Demo tests from before version 3.1.0 had the limit of CS Demo Manager, 400 FPS, so do not compare them with new ones. Valve itself only names 0 for "no limit"; the log of a Dust2 test says what CS2 made of the -1.

@@ -29,7 +29,7 @@ partial class ComparePage : UserControl
         public string After => Value.After is double v ? Numbers.ShowValue(v, Unit) : "-";
         public string Difference => Value.Difference is double v ? Numbers.ShowDifference(v, Value.After ?? v, Unit) : "";
         public string Change => Value.Percent is double v ? Numbers.ShowPercent(v) : "";
-        public string Result => Value.Verdict;
+        public string Result => Value.Shown;
         public string Device => Value.Device;
         public Tone Tone => Value.Tone;
     }
@@ -45,7 +45,7 @@ partial class ComparePage : UserControl
         Add(Tables.Column("Value", nameof(Line.Name), 240, first: true, tip: true)); Add(Tables.Column("Before", nameof(Line.Before), 88, true, Of(nameof(ComparedValue.Before)))); Add(Tables.Column("After", nameof(Line.After), 88, true, Of(nameof(ComparedValue.After))));
         difference = Add(Tables.Column("Difference", nameof(Line.Difference), 106, true, Of(nameof(ComparedValue.Difference)))); Add(Tables.Column("Change", nameof(Line.Change), 86, true, Of(nameof(ComparedValue.Percent))));
         var bar = new FrameworkElementFactory(typeof(ChangeBar)); bar.SetBinding(ChangeBar.ValueProperty, new Binding(nameof(Line.Value))); bar.SetValue(MarginProperty, new Thickness(6, 0, 6, 0)); bar.SetValue(VerticalAlignmentProperty, VerticalAlignment.Stretch); bar.SetValue(HeightProperty, 32.0); bars = Add(new DataGridTemplateColumn { CellTemplate = new DataTemplate { VisualTree = bar }, Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 116, CanUserSort = false });
-        result = Add(Tables.Column("Result", nameof(Line.Result), 150)); var head = new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader), (Style)FindResource(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader))); head.Setters.Add(new Setter(ToolTipProperty, $"{Comparison.TooClose}: the single runs of both sets overlap.")); result.HeaderStyle = head; device = Add(Tables.Column("Device", nameof(Line.Device), 220));
+        result = Add(Tables.Column("Result", nameof(Line.Result), 150)); var head = new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader), (Style)FindResource(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader))); head.Setters.Add(new Setter(ToolTipProperty, $"{Comparison.TooClose}: the single runs of both sets overlap. Tiny: a clear change, but under {Certainty.Noticed} %, which hardly anybody notices.")); result.HeaderStyle = head; device = Add(Tables.Column("Device", nameof(Line.Device), 220));
         Which.SelectionChanged += delegate { test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; FillLists(); }; Look.SelectionChanged += delegate { FillLists(); }; Before.SelectionChanged += delegate { Compare(); }; After.SelectionChanged += delegate { Compare(); }; Search.TextChanged += delegate { ShowRows(); };
         Tables.OnWidth(Table, wide => difference.Visibility = wide < 900 ? Visibility.Collapsed : Visibility.Visible); // the change in percent says the same
         OpenGraphs.Click += delegate { OpenRuns(1); }; Copy.Click += delegate { CopyAnswer(); }; Loaded += delegate { ShowNotes(); }; model.ResultsChanged += FillLists; model.ToolsChanged += Compare;
@@ -143,9 +143,10 @@ partial class ComparePage : UserControl
 
     static Outcome OfScores(CsvTable table, string a, string b, string view, string x, string y)
     {
-        List<ComparedValue> rows = Comparison.OfScores(table, a, b, view); List<string> changes = Comparison.OtherChanges(table, a, b); changes.AddRange(PcState.Changes(PcState.Read(x), PcState.Read(y)));
+        List<ComparedValue> rows = Comparison.OfScores(table, a, b, view); List<string> changes = Comparison.OtherChanges(table, a, b); PcState? then = PcState.Read(x), now = PcState.Read(y); changes.AddRange(PcState.Changes(then, now));
         string odd = string.Join(" ", new[] { a, b }.Select(l => RunCheck.Odd(ResultFile.Runs(table, l))).Where(o => o != null));
-        return new(rows, Advice.ForScores(rows, changes), rows.Count > 0 ? $"{Comparison.Note(table, a, b)} {odd}".TrimEnd() : "One of these sets was recorded before this tool saved these values. Run it again to compare them.", Comparison.Headline(rows, b), Comparison.Exceptions(rows));
+        string note = string.Join(" ", new[] { Comparison.Note(table, a, b), Comparison.AllTiny(rows), odd, Comparison.WithoutOdd(table, a, b), PcState.Missing(a, then, b, now) }.Where(t => !string.IsNullOrEmpty(t)));
+        return new(rows, Advice.ForSets(rows, changes, Causes.Of(rows, SummaryOf(x), SummaryOf(y)), Certainty.OfClose(table, a, b)), rows.Count > 0 ? note : "One of these sets was recorded before this tool saved these values. Run it again to compare them.", Comparison.Headline(rows, b), Comparison.Exceptions(rows));
     }
 
     Outcome OfFiles(string view, string x, string y)

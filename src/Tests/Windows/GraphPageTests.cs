@@ -138,7 +138,7 @@ public class GraphPageTests
     }, async (w, g, root) =>
     {
         w.NavCompare.IsChecked = true; var c = (ComparePage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(500);
-        Assert.Contains("The power plan (Balanced, then High performance) changed too.", c.Suggestions.Children.OfType<TextBlock>().Select(b => b.Text)); Assert.Contains("Run 2 of baseline stands out", c.Note.Text);
+        Assert.Contains("The power plan (Balanced, then High performance) changed too.", c.Suggestions.Children.OfType<TextBlock>().Select(b => b.Text)); Assert.Contains("Run 2 of baseline stands out", c.Note.Text); Assert.Contains("Without it the answer for the average FPS", c.Note.Text); Assert.DoesNotContain("were not saved with", c.Note.Text);
         w.NavResults.IsChecked = true; await Task.Delay(300); var r = (ResultsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; Assert.StartsWith("Run 2 of baseline stands out", r.Odd.Text); Assert.True(r.Copy.IsEnabled);
     });
 

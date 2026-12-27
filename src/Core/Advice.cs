@@ -29,7 +29,7 @@ public static class Advice
         if (Bad("Latency"))
             list.Add(new Suggestion($"{Say("Latency")}.", Bad("GPU time per frame")
                 ? "The GPU needs longer per frame too. Lower the resolution or the graphics settings first."
-                : "Check that NVIDIA Reflex is on and no overlay or frame limit was added, then look at CPU and frame pacing."));
+                : "Check that NVIDIA Reflex, or Anti-Lag 2 on an AMD card, is on and that no overlay or frame limit was added, then look at CPU and frame pacing."));
         else if (Bad("99th percentile latency"))
             list.Add(new Suggestion($"{Say("99th percentile latency")}, while the usual latency is about the same.", "These are single delays. Look at DPC and cores, and close background apps before the next test."));
 
@@ -51,6 +51,15 @@ public static class Advice
             else if (good.Count > 0) list.Add(new Suggestion($"Better in {good.Count} of {rows.Count} values, worse in none. {Say(good[0].Name)}.", "Keep this change."));
             else if (rows.Any(r => r.Verdict == Comparison.TooClose)) list.Add(new Suggestion("No clear difference between the two sets.", "Decide by something else, or repeat both with at least 3 runs."));
         }
+        return list.Take(Most).ToList();
+    }
+
+    /// <summary>The same with what the single runs and the sensor logs say. A reason comes right after what else was different, and a close result says what would settle it.</summary>
+    public static List<Suggestion> ForSets(IReadOnlyList<ComparedValue> rows, IReadOnlyList<string> changes, Suggestion? cause, Suggestion? close)
+    {
+        List<Suggestion> list = ForScores(rows, changes);
+        if (cause != null) list.Insert(changes.Count > 0 && list.Count > 0 ? 1 : 0, cause);
+        if (close != null && rows.All(r => r.Tone == Tone.None)) { list.Clear(); list.Add(close); }
         return list.Take(Most).ToList();
     }
 

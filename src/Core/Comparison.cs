@@ -27,6 +27,10 @@ public sealed class ComparedValue
     public double? Difference => After - Before;
     /// <summary>A change from zero has no percentage.</summary>
     public double? Percent => Before is double b && After is double a ? a == b ? 0 : b == 0 ? null : (a - b) / Math.Abs(b) * 100 : null;
+    /// <summary>A clear change of an FPS value or a time that is still too small to notice while playing.</summary>
+    public bool Tiny => Tone != Tone.None && Unit is "FPS" or "ms" && Percent is double p && Math.Abs(p) < Certainty.Noticed;
+    /// <summary>The verdict as it is shown. The verdict itself stays the same as in the PowerShell version.</summary>
+    public string Shown => Tiny ? $"{Verdict}, but tiny" : Verdict;
     public Tone Tone => Verdict.StartsWith("Better", StringComparison.Ordinal) ? Tone.Win : Verdict.StartsWith("Worse", StringComparison.Ordinal) ? Tone.Loss : Tone.None;
 }
 
@@ -96,7 +100,7 @@ public static class Comparison
         return new ComparedValue(stat.Name, stat.Unit, ma, mb, verdict);
     }
 
-    static List<double> Values(IEnumerable<CsvTable.Row> rows, string column) => rows.Select(r => ValueOf(r, column)).Where(v => v != null).Select(v => v!.Value).ToList();
+    internal static List<double> Values(IEnumerable<CsvTable.Row> rows, string column) => rows.Select(r => ValueOf(r, column)).Where(v => v != null).Select(v => v!.Value).ToList();
 
     /// <summary>What else was different between the two sets, because that can explain a change too.</summary>
     public const string Playback = "Playback", FpsMax = "FpsMax";
@@ -124,7 +128,7 @@ public static class Comparison
     public static string ToText(string title, IEnumerable<string?> lines, IReadOnlyList<ComparedValue> values)
     {
         string Show(double? v, string unit) => v is double n ? Numbers.ShowValue(n, unit) : "-";
-        List<string[]> cells = values.Select(v => new[] { v.Unit.Length == 0 || v.Name.IndexOf(v.Unit, StringComparison.Ordinal) >= 0 ? v.Name : $"{v.Name} ({v.Unit})", Show(v.Before, v.Unit), Show(v.After, v.Unit), v.Percent is double p ? Numbers.ShowPercent(p) : "", v.Verdict }).Prepend(new[] { "Value", "Before", "After", "Change", "Result" }).ToList();
+        List<string[]> cells = values.Select(v => new[] { v.Unit.Length == 0 || v.Name.IndexOf(v.Unit, StringComparison.Ordinal) >= 0 ? v.Name : $"{v.Name} ({v.Unit})", Show(v.Before, v.Unit), Show(v.After, v.Unit), v.Percent is double p ? Numbers.ShowPercent(p) : "", v.Shown }).Prepend(new[] { "Value", "Before", "After", "Change", "Result" }).ToList();
         int[] wide = Enumerable.Range(0, 5).Select(i => cells.Max(c => c[i].Length)).ToArray();
         IEnumerable<string> table = values.Count == 0 ? Array.Empty<string>() : cells.Select(c => string.Join("  ", c.Select((t, i) => i is 0 or 4 ? t.PadRight(wide[i]) : t.PadLeft(wide[i]))).TrimEnd()).Prepend("");
         return string.Join("\r\n", lines.Where(l => !string.IsNullOrEmpty(l)).Select(l => l!.Replace("\n", "\r\n")).Prepend(title).Concat(table)) + "\r\n";
@@ -152,6 +156,19 @@ public static class Comparison
     {
         Tone first = rows.FirstOrDefault(r => r.Tone != Tone.None && r.Percent != null)?.Tone ?? Tone.None; List<string> other = rows.Where(r => first != Tone.None && r.Tone != Tone.None && r.Tone != first).Select(r => Small(r.Name)).ToList();
         return other.Count == 0 ? null : $"{(first == Tone.Win ? "Worse" : "Better")}: {string.Join(", ", other)}.";
+    }
+
+    /// <summary>Said when every clear change is too small to notice, or null.</summary>
+    public static string? AllTiny(IReadOnlyList<ComparedValue> rows) => rows.Any(r => r.Tiny) && rows.All(r => r.Tone == Tone.None || r.Tiny) ? $"Every clear change is under {Numbers.Show(Certainty.Noticed, "0")}%, which hardly anybody notices while playing." : null;
+
+    /// <summary>What a run that stands out does to the answer: the average FPS is judged once more without it. Null when no run stands out.</summary>
+    public static string? WithoutOdd(CsvTable table, string before, string after)
+    {
+        List<CsvTable.Row> odd = new[] { before, after }.Select(l => RunCheck.Find(ResultFile.Runs(table, l))?.Run).Where(r => r != null).Select(r => r!).ToList(); if (odd.Count == 0) return null;
+        List<double> Left(string label) => Values(ResultFile.Runs(table, label).Where(r => !odd.Contains(r)), "AvgFps"); var rest = new CsvTable();
+        foreach (string label in new[] { before, after }) foreach (double v in Left(label)) rest.Add(new KeyValuePair<string, string>[] { new("Label", label), new("AvgFps", Numbers.Write(v)) });
+        if (OfScore(table, before, after, "AvgFps") is not ComparedValue all || OfScore(rest, before, after, "AvgFps") is not ComparedValue left) return null;
+        string without = odd.Count == 1 ? "Without it" : "Without these runs"; return all.Verdict == left.Verdict ? $"{without} the answer for the average FPS stays the same." : $"{without} the answer for the average FPS would be \"{left.Verdict}\" ({Numbers.ShowPercent(left.Percent ?? 0)}) instead of \"{all.Verdict}\".";
     }
 
     /// <summary>A name inside of a sentence. CPU stays CPU.</summary>
