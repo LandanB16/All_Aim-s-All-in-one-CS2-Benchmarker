@@ -27,6 +27,7 @@ sealed class StandIns : IDisposable
             DemoManagerSettings = Folder["settings.json"], StateFolder = Folder["state"], Session = stopName,
             Times = new Timing { Dust2Measured = 2.5, Dust2Load = 20, Dust2Finish = 12, DemoWarmUp = 1, DemoMeasured = 2, DemoTail = 1, DemoLoad = 20, FocusGrace = 1.5, BetweenRuns = 0.1, ShowGame = 0.5, Frozen = 4, CloseGame = 5 }
         };
+        using (Process self = Process.GetCurrentProcess()) self.PriorityClass = ProcessPriorityClass.Normal; // a test program can run below normal, and its children would inherit that. What counts is that the engine does not lower it
         steam = Start(Folder["steam.exe"], "", Folder.Path);
     }
 

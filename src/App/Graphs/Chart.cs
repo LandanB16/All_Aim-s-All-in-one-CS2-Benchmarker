@@ -7,6 +7,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Cs2Benchmark.App.Theme;
@@ -59,6 +60,8 @@ abstract class Chart : Grid
     {
         back = Look.Color(surface);
         AppFont.Register(); Background = Brushes.Transparent; Focusable = true; FocusVisualStyle = Look.Style("Focus"); ClipToBounds = true;
+        // WPF scrolls to what gets the focus. After a click the page would move away under the mouse, and the click would become a drag.
+        RequestBringIntoView += (_, e) => { if (Mouse.LeftButton == MouseButtonState.Pressed) e.Handled = true; };
         ScottPlot.Color C(string name) { Color c = Look.Color(name); return new ScottPlot.Color(c.R, c.G, c.B); }
         Plot.FigureBackground.Color = Plot.DataBackground.Color = C(surface); Plot.Grid.MajorLineColor = C("Line"); Plot.Grid.MajorLineWidth = 1; Plot.Axes.Frame(false);
         Plot.Layout.Fixed(new PixelPadding((float)Inset.Left, (float)Inset.Right, (float)Inset.Bottom, (float)Inset.Top));
@@ -87,6 +90,8 @@ abstract class Chart : Grid
     protected Rect Area => new(Inset.Left, Inset.Top, Math.Max(1, ActualWidth - Inset.Left - Inset.Right), Math.Max(1, ActualHeight - Inset.Top - Inset.Bottom));
     protected double PixelX(double x) => Area.Left + (x - left) / (right - left) * Area.Width;
     protected double PixelY(double y) => Area.Bottom - (y - bottom) / (top - bottom) * Area.Height;
+    /// <summary>Where a value is drawn.</summary>
+    internal Point PointOf(double x, double y) => new(PixelX(x), PixelY(y));
     protected double ValueX(double pixel) => left + (pixel - Area.Left) / Area.Width * (right - left);
     protected double ValueY(double pixel) => bottom + (Area.Bottom - pixel) / Area.Height * (top - bottom);
 

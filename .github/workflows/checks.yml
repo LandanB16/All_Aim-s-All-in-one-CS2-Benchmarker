@@ -37,7 +37,7 @@ jobs:
           git checkout --quiet ${{ github.sha }}
       - name: Checks
         shell: pwsh
-        run: dotnet test src/Tests -c Release --logger "console;verbosity=normal" --filter "FullyQualifiedName!~WholeRun&FullyQualifiedName!~PageTests&FullyQualifiedName!~Look&FullyQualifiedName!~Picture"
+        run: dotnet test src/Tests -c Release --logger "console;verbosity=normal" --filter "FullyQualifiedName!~WholeRun&FullyQualifiedName!~PageTests&FullyQualifiedName!~Look&FullyQualifiedName!~Picture&FullyQualifiedName!~Mouse"
   runs:
     name: Whole runs with stand-in programs
     runs-on: windows-latest
@@ -57,7 +57,7 @@ jobs:
         shell: pwsh
         env:
           CS2BENCH_PICTURES: ${{ github.workspace }}\pictures
-        run: dotnet test src/Tests -c Release -f net48 --logger "console;verbosity=normal" --filter "FullyQualifiedName~PageTests|FullyQualifiedName~Look|FullyQualifiedName~Picture"
+        run: dotnet test src/Tests -c Release -f net48 --logger "console;verbosity=normal" --filter "FullyQualifiedName~PageTests|FullyQualifiedName~Look|FullyQualifiedName~Picture|FullyQualifiedName~Mouse"
       - name: Start the finished app
         shell: powershell
         run: src\Tests\Windows\Smoke.ps1 -Layout src\App\bin\Release\layout -Samples pictures\samples -Pictures pictures
