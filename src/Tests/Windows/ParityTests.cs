@@ -58,7 +58,7 @@ public class ParityTests
             string name = Path.GetFileNameWithoutExtension(file); Frame[] all = FrameLog.Read(file); Frame start = MeasuredPart.StartFrame(all, 5012200); FrameStats s = FrameStats.Measure(MeasuredPart.AfterStartFrame(start).Cut(all));
             yield return $"{name} start|{Value(start.FrameTime)}";
             foreach (var c in s.ToCells()) yield return $"{name} {c.Key}|{Cell(c.Value)}";
-            var row = new Dictionary<string, string> { ["Label"] = name.Split('-')[1], ["Run"] = name.Split('-')[2], ["Date"] = $"2026-01-0{name.Split('-')[2]}T10:00:00", ["Resolution"] = "1280x720", ["StartFrameMs"] = Numbers.Write(Math.Round(start.FrameTime, 2)) };
+            var row = new Dictionary<string, string> { ["Label"] = name.Split('-')[1], ["Run"] = name.Split('-')[2], ["Date"] = $"2026-0{(name.Contains("after") ? 2 : 1)}-0{name.Split('-')[2]}T10:00:00", ["Resolution"] = "1280x720", ["StartFrameMs"] = Numbers.Write(Math.Round(start.FrameTime, 2)) };
             ResultFile.AddRow(tmp["cs_results.csv"], row.Concat(s.ToCells()));
             foreach (var c in FrameStats.Measure(MeasuredPart.FromEnd(all, 60, 3).Cut(all)).ToCells()) yield return $"{name} demo {c.Key}|{Cell(c.Value)}";
         }

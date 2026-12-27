@@ -10,7 +10,7 @@ foreach ($f in Get-ChildItem $Folder -Filter 'dust2-*.csv' | Sort-Object Name) {
   $frames = [BenchFrames]::Window($all, $from, $from + 110000); $s = Measure-Frame $frames
   Out-Value "$($f.BaseName) start" $start.FrameTime
   foreach ($p in $s.PSObject.Properties) { Out-Value "$($f.BaseName) $($p.Name)" $p.Value }
-  $row = [ordered]@{ Label = $f.BaseName -replace '^dust2-|-\d$'; Run = $f.BaseName[-1]; Date = "2026-01-0$($f.BaseName[-1])T10:00:00"; Resolution = '1280x720'; StartFrameMs = [math]::Round($start.FrameTime, 2) }
+  $row = [ordered]@{ Label = $f.BaseName -replace '^dust2-|-\d$'; Run = $f.BaseName[-1]; Date = "2026-0$(if ($f.BaseName -like '*after*') { 2 } else { 1 })-0$($f.BaseName[-1])T10:00:00"; Resolution = '1280x720'; StartFrameMs = [math]::Round($start.FrameTime, 2) }
   foreach ($p in $s.PSObject.Properties) { $row[$p.Name] = $p.Value }; Add-ResultRow "$Folder\reference_results.csv" ([pscustomobject]$row)
   $d = Get-DemoFrame $all 60 3; $s = Measure-Frame $d; foreach ($p in $s.PSObject.Properties) { Out-Value "$($f.BaseName) demo $($p.Name)" $p.Value }
 }
