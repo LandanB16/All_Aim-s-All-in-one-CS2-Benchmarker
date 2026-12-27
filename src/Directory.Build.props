@@ -1,0 +1,23 @@
+<Project>
+  <PropertyGroup>
+    <Version>2.0.0</Version>
+    <Product>CS2 Benchmark</Product>
+    <Company>All_Aim</Company>
+    <Copyright>MIT License</Copyright>
+    <LangVersion>12</LangVersion>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Deterministic>true</Deterministic>
+    <!-- The .NET SDK cannot read a repository whose commits have SHA-256 names -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
+    <DebugType>embedded</DebugType>
+    <NeutralLanguage>en</NeutralLanguage>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/Polyfills.cs" Link="Polyfills.cs" />
+  </ItemGroup>
+</Project>

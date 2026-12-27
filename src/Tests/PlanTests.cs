@@ -1,0 +1,122 @@
+using System.IO;
+using Cs2Benchmark.Core;
+
+namespace Cs2Benchmark.Tests;
+
+public class PlanTests
+{
+    readonly TempFolder tmp = new();
+    BenchOptions Options => new() { Dust2 = true, Demo = true, HwInfoAtEnd = true, Details = true, OwnResolution = true, Label = "plan test", Runs = 2, Width = "1280", Height = "720", DemoFile = tmp.Write("a b.dem", "x") };
+    static string Show(IEnumerable<PlanStep> plan) => string.Join(", ", plan.Select(s => $"{s.Test} {(s.HwInfo ? "HWiNFO64" : "Scored")} {s.Units}"));
+
+    [Fact]
+    public void HWiNFO64_is_always_last()
+    {
+        List<PlanStep> plan = BenchPlan.Make(Options, tmp.Path);
+        Assert.Equal("Dust2 Scored 3, Demo Scored 3, Dust2 HWiNFO64 1, Demo HWiNFO64 1", Show(plan));
+        Assert.Equal((1280, 720, 2, true, false), (plan[0].Request.Width, plan[0].Request.Height, plan[0].Request.Runs, plan[0].Request.Details, plan[0].Request.HwInfoOnly));
+        Assert.Equal((true, false, true), (plan[3].Request.HwInfoOnly, plan[3].Request.Details, plan[3].Request.OwnResolution));
+        Assert.Equal(495, plan[0].Seconds); Assert.Empty(BenchPlan.Problems(Options, tmp.Path));
+        Assert.Equal("Dust2 HWiNFO64 1, Demo HWiNFO64 1", Show(BenchPlan.Make(Options with { HwInfoOnly = true }, tmp.Path)));
+        Assert.Equal("Dust2 Scored 2", Show(BenchPlan.Make(Options with { HwInfoAtEnd = false, Details = false, Demo = false }, tmp.Path)));
+        Assert.Empty(BenchPlan.Make(Options with { Dust2 = false, Demo = false }, tmp.Path));
+    }
+
+    [Fact]
+    public void A_request_survives_the_way_to_the_engine()
+    {
+        foreach (PlanStep s in BenchPlan.Make(Options with { Label = "a b-c_\u00FC" }, tmp.Path)) Assert.Equal(s.Request, EngineRequest.Parse(s.Request.ToText()));
+        Assert.Throws<FormatException>(() => EngineRequest.Parse("{}")); Assert.Throws<FormatException>(() => EngineRequest.Parse("[]"));
+    }
+
+    [Fact]
+    public void What_is_wrong_is_found_before_the_test()
+    {
+        int Count(BenchOptions o) => BenchPlan.Problems(o, tmp.Path).Count;
+        BenchOptions dust2 = Options with { Demo = false };
+        Assert.Equal(2, Count(dust2 with { Label = "bad\"name", Width = "abc" })); Assert.Equal(2, Count(dust2 with { Label = "-name", Width = "640", Height = "400" }));
+        Assert.Equal(1, Count(Options with { Dust2 = false, Label = "Dust2_x" })); Assert.Equal(1, Count(Options with { DemoFile = tmp["none.dem"] }));
+        Assert.Equal(1, Count(dust2 with { Dust2 = false })); Assert.Equal(1, Count(dust2 with { Label = "" })); Assert.Equal(1, Count(dust2 with { Label = "x\n" }));
+    }
+
+    [Fact]
+    public void A_name_can_only_be_used_once()
+    {
+        tmp.Write("dust2_plan_test/run1.csv", "");
+        Assert.Contains("already used for Dust2", Assert.Single(BenchPlan.Problems(Options, tmp.Path)));
+        Assert.Empty(BenchPlan.Problems(Options with { HwInfoOnly = true }, tmp.Path)); // can be added to an earlier test
+        tmp.Write("dust2_plan_test/hwinfo.csv", ""); Assert.Single(BenchPlan.Problems(Options with { HwInfoOnly = true }, tmp.Path));
+    }
+
+    // ---------- the map's log, with lines copied from real runs ----------
+
+    const string Warm = "12/25 07:34:20 DISALLOWED WORKSHOP CONVAR: cl_disable_postprocessing", Go = "12/25 07:34:23 [VProf] VProfLite started.", Stop = "12/25 07:36:32 [VProf] VProfLite stopped.";
+
+    [Fact]
+    public void Steps_come_in_order_and_the_line_from_loading_does_not_count()
+    {
+        var steps = new RunSteps();
+        Assert.Equal(new[] { RunStep.None, RunStep.Match, RunStep.Flight, RunStep.None, RunStep.End }, new[] { Warm, Go, Warm, Warm, Stop }.Select(steps.Read));
+        Assert.Throws<SpoiledRunException>(() => new RunSteps().Read("12/25 07:25:44 ChangeGameUIState: CSGO_GAME_UI_STATE_INGAME -> CSGO_GAME_UI_STATE_PAUSEMENU"));
+        Assert.Equal("2560x1440", ConsoleLog.RenderSize(new[] { "x", "[RenderPipelineCsgo] RT 2560x1440 RGBA8888  : 1 Bytes", "[RenderPipelineCsgo] RT 1280x720 R16F  : 1 Bytes" })); Assert.Equal("unknown", ConsoleLog.RenderSize(new[] { "x" }));
+    }
+
+    [Fact]
+    public void The_log_reader_waits_for_complete_lines()
+    {
+        string file = tmp.Write("console.log", "old\r\n"); var reader = new LogReader(file);
+        byte[] text = System.Text.Encoding.UTF8.GetBytes("one\r\nt\u00FCw"); int half = Array.IndexOf(text, (byte)0xC3) + 1; // cut in the middle of a letter
+        void Append(byte[] b, int from, int to) { using var s = new FileStream(file, FileMode.Append); s.Write(b, from, to - from); }
+        Append(text, 0, half); Assert.Equal(new[] { "one" }, reader.ReadNew());
+        Append(text, half, text.Length); Assert.Empty(reader.ReadNew());
+        Append(new[] { (byte)'\n' }, 0, 1); Assert.Equal(new[] { "t\u00FCw" }, reader.ReadNew());
+        Assert.Equal(new[] { "one", "t\u00FCw" }, reader.Lines); Assert.Empty(new LogReader(tmp["none.log"]).ReadNew());
+    }
+
+    [Fact]
+    public void The_timing_table_of_CS2_is_read()
+    {
+        List<VProfPart> v = VProfPart.Parse(new[] { "[VProf]          FrameTotal   1.09   2.95   109244   1.09   2.95     3.38   4.34      119   3.38   4.34", "[VProf]   Server Simulation   0.07   1.22     7614   0.97   1.46     1.37   1.90      119   1.37   1.90", "[VProf] FPS: Avg=918.2, P1=338.7" });
+        Assert.Equal(2, v.Count); Assert.Equal(new VProfPart("Server Simulation", 0.07, 1.22, 7614, 0.97), v[1]); Assert.Equal("0.97", VProfPart.ToTable(v).Rows[1]["ActiveAvgMs"]);
+    }
+
+    // ---------- hands on the mouse and keyboard (time in ms, distance in counts) ----------
+
+    [Fact]
+    public void One_movement_is_forgiven_and_the_second_is_not()
+    {
+        var c = new InputCounter(0); c.Move(200, 90); c.Press(900); Assert.Equal((0, 0), (c.Moves, c.Presses)); // the click on Start does not count
+        c.Move(2000, 2); c.Move(2500, 2); Assert.Equal(0, c.Moves); // trembling
+        Assert.True(c.Move(4000, 9)); Assert.False(c.Move(4900, 9)); c.Move(5800, 9); Assert.Equal((1, false), (c.Moves, c.Exceeded));
+        c.Move(6900, 9); Assert.Equal((2, true), (c.Moves, c.Exceeded));
+        c = new InputCounter(0); c.Press(1500); Assert.True(c.Exceeded);
+        c = new InputCounter(0); for (int i = 100; i <= 10100; i += 100) c.Move(i, 9); Assert.Equal(1, c.Moves); // hands that never rest are noticed after 10 s
+    }
+
+    // ---------- demo rounds, 64 ticks a second ----------
+
+    /// <summary>1 pistol, 2 long but the own player dies early, 3 shorter but survived, 4 one-sided and longest.</summary>
+    static Json.Map Game(params (int, string, string, int)[] rounds) => (Json.Map)Json.Parse($$"""
+        { "tickrate": 64, "players": { "76561198000000011": { "name": "me" }, "76561198000000022": { "name": "other" } },
+          "rounds": [{{string.Join(",", rounds.Select(q => $$"""{"number":{{q.Item1}},"freezeTimeEndTick":{{q.Item1 * 10000}},"endTick":{{q.Item1 * 10000 + 64 * q.Item4}},"teamAEconomyType":"{{q.Item2}}","teamBEconomyType":"{{q.Item3}}","teamAEquipmentValue":{{100 * q.Item1}},"teamBEquipmentValue":1}"""))}}],
+          "kills": [{ "roundNumber": 2, "victimSteamId": 76561198000000011, "tick": {{20000 + 64 * 50}} }] }
+        """)!;
+
+    [Fact]
+    public void A_round_the_own_player_survives_comes_first()
+    {
+        Json.Map game = Game((1, "pistol", "pistol", 100), (2, "full", "full", 110), (3, "full", "full", 90), (4, "full", "eco", 115));
+        DemoRound me = DemoRound.Select(game, "76561198000000011", 60, 10, 3);
+        Assert.Equal((3, true, 60, 27, 30000 + 64 * 17), (me.Round, me.Own, me.Alive, me.Into, me.StartTick));
+        DemoRound no = DemoRound.Select(game, "99", 60, 10, 3); Assert.Equal((2, false, "other", 47), (no.Round, no.Own, no.PlayerName, no.Into));
+        Assert.Equal(76561198000000011.ToString(), game.Items("kills").Maps.First().Id("victimSteamId")); // too long for a normal number
+    }
+
+    [Fact]
+    public void No_full_buy_and_a_round_that_is_too_short()
+    {
+        DemoRound no = DemoRound.Select(Game((1, "pistol", "pistol", 100), (4, "full", "eco", 50)), "", 60, 10, 3);
+        Assert.Equal((4, false, 15, 28), (no.Round, no.FullBuy, no.Into, no.Over)); Assert.Equal(3, no.Describe(60).Count());
+        Assert.Throws<InvalidDataException>(() => DemoRound.Select(Game(), "", 60, 10, 3));
+    }
+}

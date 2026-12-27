@@ -1,0 +1,72 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace Cs2Benchmark.Core;
+
+public sealed record CpuDpc(int Cpu, double Seconds);
+
+/// <summary>What LatencyMon's report says. It names only the worst driver, not all of them.</summary>
+public sealed class DpcReport
+{
+    /// <summary>How long LatencyMon measured.</summary>
+    public int Seconds { get; private init; }
+    public IReadOnlyList<CpuDpc> Cpus { get; private init; } = Array.Empty<CpuDpc>();
+    public int? TopCpu { get; private init; }
+    /// <summary>The share of all DPC work that the busiest core did, and how much of its own time that was. Both in percent.</summary>
+    public double TopShare { get; private init; }
+    public double TopLoad { get; private init; }
+    public double? LongestDpc { get; private init; }
+    public string LongestDriver { get; private init; } = "";
+    public double? TotalDpc { get; private init; }
+    public string TotalDriver { get; private init; } = "";
+    public double? LongestIsr { get; private init; }
+    public double? Process { get; private init; }
+    public double? Faults { get; private init; }
+
+    public static DpcReport Read(string file) => Parse(File.ReadAllText(file));
+
+    public static DpcReport Parse(string text)
+    {
+        double? Number(string start) { Match m = Regex.Match(text, $@"(?m)^{start}[^:\r\n]*?:?\s{{2,}}([\d.]+)\s*$"); return m.Success ? Numbers.Read(m.Groups[1].Value) : null; }
+        string Driver(string start) { Match m = Regex.Match(text, $@"(?m)^{start}\s*:\s*(\S+\.\w+)"); return m.Success ? m.Groups[1].Value : ""; }
+        int seconds = MeasuredSeconds(text);
+        List<CpuDpc> cpus = Regex.Matches(text, @"(?m)^CPU (\d+) DPC total execution time \(s\):\s*([\d.]+)").Cast<Match>()
+            .Select(m => new CpuDpc(int.Parse(m.Groups[1].Value, Numbers.Invariant), Numbers.Read(m.Groups[2].Value) ?? 0)).ToList();
+        double sum = cpus.Sum(c => c.Seconds); CpuDpc? top = cpus.OrderByDescending(c => c.Seconds).FirstOrDefault();
+        return new DpcReport
+        {
+            Seconds = seconds, Cpus = cpus, TopCpu = top?.Cpu,
+            TopShare = top != null && sum > 0 ? 100 * top.Seconds / sum : 0, TopLoad = top != null && seconds > 0 ? 100 * top.Seconds / seconds : 0,
+            LongestDpc = Number("Highest DPC routine execution time"), LongestDriver = Driver("Driver with highest DPC routine execution time"),
+            TotalDpc = Number("Total time spent in DPCs"), TotalDriver = Driver("Driver with highest DPC total execution time"),
+            LongestIsr = Number("Highest ISR routine execution time"), Process = Number("Highest measured interrupt to process latency"), Faults = Number("Total number of hard pagefaults")
+        };
+    }
+
+    /// <summary>LatencyMon writes how long it measured into its report. 0 when it does not say.</summary>
+    public static int MeasuredSeconds(string text)
+    {
+        Match t = Regex.Match(text, @"analyzing your system for\s+(\d+):(\d+):(\d+)");
+        int Part(int i) => int.Parse(t.Groups[i].Value, Numbers.Invariant);
+        return t.Success ? Part(1) * 3600 + Part(2) * 60 + Part(3) : 0;
+    }
+
+    public static List<ComparedValue> Compare(DpcReport before, DpcReport after)
+    {
+        const string us = "\u00B5s";
+        var result = new List<ComparedValue>
+        {
+            new("Longest DPC", us, before.LongestDpc, after.LongestDpc), new("Time in DPCs, all cores", "%", before.TotalDpc, after.TotalDpc),
+            new("Longest interrupt (ISR)", us, before.LongestIsr, after.LongestIsr), new("Longest wait of a program", us, before.Process, after.Process)
+        };
+        if (before.Seconds > 0 && after.Seconds > 0)
+            foreach (CpuDpc c in before.Cpus)
+                if (after.Cpus.FirstOrDefault(o => o.Cpu == c.Cpu) is CpuDpc other)
+                    result.Add(new ComparedValue($"CPU {c.Cpu}, time in DPCs", "%", 100 * c.Seconds / before.Seconds, 100 * other.Seconds / after.Seconds));
+        result.Add(new ComparedValue("Hard page faults", "", before.Faults, after.Faults, main: false));
+        return result;
+    }
+}

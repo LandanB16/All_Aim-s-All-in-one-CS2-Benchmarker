@@ -24,3 +24,16 @@ jobs:
       - name: Test-Bench.ps1
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File lib\Test-Bench.ps1
+  csharp:
+    name: C# version
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Get the code
+        shell: pwsh
+        run: |
+          git clone --quiet https://github.com/${{ github.repository }} .
+          git checkout --quiet ${{ github.sha }}
+      - name: Checks
+        shell: pwsh
+        run: dotnet test src/Tests -c Release --logger "console;verbosity=normal"

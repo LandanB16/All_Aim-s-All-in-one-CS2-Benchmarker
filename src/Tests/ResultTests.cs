@@ -1,0 +1,213 @@
+using System.Globalization;
+using System.IO;
+using Cs2Benchmark.Core;
+
+namespace Cs2Benchmark.Tests;
+
+public class ResultTests
+{
+    readonly TempFolder tmp = new();
+    static KeyValuePair<string, string>[] Cells(params (string, string)[] cells) => cells.Select(c => new KeyValuePair<string, string>(c.Item1, c.Item2)).ToArray();
+
+    static readonly CsvTable Sets = CsvTable.Parse("""
+        "Label","Date","Resolution","Game","AvgFps","Low1","LongestMs","Over5ms","LatencyMs"
+        "old","2026-01-01T10:00:00","1280x720","1","100","50","10","0","2"
+        "old","2026-01-01T10:05:00","1280x720","1","110","52","20","0","2"
+        "new","2026-01-02T10:00:00","1280x720","2","125","51","5","3","2"
+        "new","2026-01-02T10:05:00","1280x720","2","127","40","6","1","2"
+        "one","2026-01-03T10:00:00","1280x720","2","90","50","30","0",""
+        """);
+
+    // ---------- files ----------
+
+    [Fact]
+    public void Old_rows_and_new_columns_are_kept()
+    {
+        ResultFile.AddRow(tmp["r.csv"], Cells(("Label", "a"), ("Fps", "1.5"))); ResultFile.AddRow(tmp["r.csv"], Cells(("Label", "b"), ("Fps", "2.5"), ("Extra", "x")));
+        CsvTable t = CsvTable.Read(tmp["r.csv"]);
+        Assert.Equal((2, "1.5", "", "x"), (t.Rows.Count, t.Rows[0]["Fps"], t.Rows[0]["Extra"], t.Rows[1]["Extra"]));
+        Assert.Equal("\"Label\",\"Fps\",\"Extra\"\r\n\"a\",\"1.5\",\r\n\"b\",\"2.5\",\"x\"\r\n", File.ReadAllText(tmp["r.csv"])); // the way PowerShell writes it
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, File.ReadAllBytes(tmp["r.csv"]).Take(3));
+        Assert.False(File.Exists(tmp["r.csv.new"]));
+    }
+
+    [Fact]
+    public void Quotes_commas_and_line_breaks_in_a_cell_survive()
+    {
+        var t = new CsvTable(); t.Add(Cells(("a,b", "x \"y\""), ("c", "1\r\n2, 3")));
+        CsvTable back = CsvTable.Parse(t.ToText());
+        Assert.Equal(new[] { "a,b", "c" }, back.Columns); Assert.Equal("x \"y\"", back.Rows[0]["a,b"]); Assert.Equal("1\r\n2, 3", back.Rows[0]["c"]);
+    }
+
+    [Fact]
+    public void A_file_with_missing_cells_or_nothing_in_it_can_be_read()
+    {
+        CsvTable t = CsvTable.Parse("#TYPE x\r\nA,B\r\n1\r\n\r\n2,3,4\r\n");
+        Assert.Equal(new[] { "1", "2" }, t.Rows.Select(r => r["A"])); Assert.Equal(new[] { "", "3" }, t.Rows.Select(r => r["B"]));
+        Assert.Empty(CsvTable.Parse("").Rows); Assert.Empty(CsvTable.ReadIfThere(tmp["none.csv"]).Rows);
+    }
+
+    [Fact]
+    public void Numbers_have_a_point_on_every_PC()
+    {
+        CultureInfo before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            FrameStats s = FrameStats.Measure(FrameLog.Window(FrameLog.Read(Recordings.Known(tmp)), 0, 1e9));
+            Assert.Contains(new KeyValuePair<string, string>("AvgFps", "909.1"), s.ToCells());
+            Assert.Equal("+2.5 %", Numbers.ShowPercent(2.51));
+            Assert.Contains("0 to 2.", Advice.ForScores(Comparison.OfScores(Sets, "old", "new"), Array.Empty<string>()).Last().Problem);
+        }
+        finally { CultureInfo.CurrentCulture = before; }
+    }
+
+    // ---------- comparison ----------
+
+    [Fact]
+    public void Sets_are_compared_by_their_averages()
+    {
+        var c = Comparison.OfScores(Sets, "old", "new").ToDictionary(v => v.Name);
+        Assert.Equal(new[] { "one", "new", "old" }, ResultFile.Labels(Sets));
+        ComparedValue fps = c["Average FPS"];
+        Assert.Equal((105, 126, 21, 20, "Better", Tone.Win), (fps.Before, fps.After, fps.Difference, fps.Percent, fps.Verdict, fps.Tone));
+        Assert.Equal(-63.3, Math.Round(c["Longest frame"].Percent!.Value, 1)); Assert.Equal("Better", c["Longest frame"].Verdict);
+        Assert.Equal(("Too close to call", Tone.None), (c["1% low"].Verdict, c["1% low"].Tone));
+        Assert.Null(c["Frames over 5 ms"].Percent); Assert.Equal(("Worse", Tone.Loss), (c["Frames over 5 ms"].Verdict, c["Frames over 5 ms"].Tone)); // no percentage from zero
+        Assert.Equal((0, "Same"), (c["Latency"].Percent, c["Latency"].Verdict));
+    }
+
+    [Fact]
+    public void One_run_and_a_missing_number()
+    {
+        List<ComparedValue> one = Comparison.OfScores(Sets, "old", "one");
+        Assert.Equal(("Worse (one run only)", Tone.Loss), (one[0].Verdict, one[0].Tone));
+        Assert.DoesNotContain(one, v => v.Name == "Latency");
+        Assert.Empty(Comparison.OfScores(Sets, "old", "gone"));
+        Assert.NotEmpty(Comparison.OfScores(Sets, "OLD", "New")); // as in PowerShell, capital letters do not matter
+    }
+
+    [Fact]
+    public void Other_changes_are_named() =>
+        Assert.Equal("2 and 2 runs, averaged. Also different: CS2 version (1, then 2).", Comparison.Note(Sets, "old", "new"));
+
+    [Fact]
+    public void The_newest_result()
+    {
+        NewestScore n = ResultFile.Newest(new Dictionary<string, CsvTable> { ["Dust2"] = Sets, ["Demo"] = new() })!;
+        Assert.Equal(new NewestScore("Dust2", "one", 1, 90, 50, null, null), n);
+        Assert.Null(ResultFile.Newest(new Dictionary<string, CsvTable> { ["Demo"] = new() }));
+    }
+
+    [Theory]
+    [InlineData("baseline,b,a", "baseline>b")]
+    [InlineData("b,a,Baseline", "Baseline>b")]
+    [InlineData("b,a", "a>b")]
+    [InlineData("a", "a>a")]
+    public void The_baseline_is_always_before(string names, string expected)
+    {
+        (string before, string after) = Comparison.DefaultPair(names.Split(','))!.Value;
+        Assert.Equal(expected, $"{before}>{after}");
+    }
+
+    [Fact]
+    public void There_is_no_pair_without_sets() => Assert.Null(Comparison.DefaultPair(Array.Empty<string>()));
+
+    [Fact]
+    public void Bars_ignore_small_counts_and_chance()
+    {
+        ComparedValue Bar(double percent, string unit, string verdict) => new("x", unit, 100, 100 + percent, verdict);
+        ComparedValue[] bars = { Bar(-8, "FPS", "Worse"), Bar(-100, "", "Better"), Bar(-30, "ms", Comparison.TooClose) };
+        Assert.Equal(8, Comparison.BarScale(bars)); Assert.Equal(100, Comparison.BarScale(bars.Skip(1).ToArray())); Assert.Equal(1, Comparison.BarScale(new[] { Bar(0.2, "V", "") })); Assert.Equal(1, Comparison.BarScale(Array.Empty<ComparedValue>()));
+        Assert.Equal((0.25, 1), (Comparison.BarShare(-2, 8), Comparison.BarShare(-30, 8)));
+        Assert.Equal("+2.5 %|-30.7 %|0.0 %|+1235 %|> 9999 %", string.Join("|", new[] { 2.51, -30.68, 0, 1234.6, 74900 }.Select(Numbers.ShowPercent)));
+    }
+
+    // ---------- suggestions ----------
+
+    [Fact]
+    public void Other_changes_come_first_and_chance_gives_no_advice()
+    {
+        List<ComparedValue> view = Comparison.OfScores(Sets, "old", "new", "Latency");
+        Assert.Equal("Latency, Longest frame, Frames over 5 ms", string.Join(", ", view.Select(v => v.Name)));
+        List<Suggestion> tip = Advice.ForScores(view, new[] { "driver (1, then 2)" });
+        Assert.Equal(new[] { "More than your own change was different: driver (1, then 2).", "More stutter. Frames over 5 ms: 0 to 2." }, tip.Select(t => t.Problem));
+        Assert.Equal("No clear difference between the two sets.", Advice.ForScores(new[] { new ComparedValue("Latency", "ms", 2, 2.1, Comparison.TooClose) }, new[] { "x" })[0].Problem);
+        Assert.Empty(Advice.ForScores(Array.Empty<ComparedValue>(), new[] { "x" }));
+    }
+
+    // ---------- HWiNFO64 and LatencyMon ----------
+
+    const string SummaryHead = "\"Device\",\"Sensor\",\"Unit\",\"Min\",\"Average\",\"Max\",\"Readings\",\"Column\"\n";
+
+    [Fact]
+    public void Sensors_with_the_same_name_are_matched_by_their_order()
+    {
+        CsvTable a = CsvTable.Parse(SummaryHead + "\"GPU\",\"GPU Power\",\"W\",\"1\",\"100\",\"9\",\"5\",\"0\"\n\"GPU\",\"Out\",\"W\",\"1\",\"10\",\"9\",\"5\",\"1\"\n\"GPU\",\"Out\",\"W\",\"1\",\"20\",\"9\",\"5\",\"2\"\n\"GPU\",\"Gone\",\"W\",\"1\",\"20\",\"9\",\"5\",\"3\"\n");
+        CsvTable b = CsvTable.Parse(SummaryHead + "\"GPU\",\"Out\",\"W\",\"1\",\"11\",\"9\",\"5\",\"0\"\n\"GPU\",\"GPU Power\",\"W\",\"1\",\"90\",\"9\",\"5\",\"1\"\n\"GPU\",\"Out\",\"W\",\"1\",\"10\",\"9\",\"5\",\"2\"\n");
+        Assert.Equal("GPU Power -10 True, Out 10 False, Out -50 False", string.Join(", ", Comparison.OfSensors(a, b).Select(v => $"{v.Name} {v.Percent} {v.Main}")));
+    }
+
+    [Fact]
+    public void A_sleeping_core_is_not_stretching()
+    {
+        var text = new List<string> { "Date,Time,\"Core 0 Clock [MHz]\",\"Core 1 Clock [MHz]\",\"Core Clocks (avg) [MHz]\",\"Core 0 T0 Effective Clock [MHz]\",\"Core 0 T1 Effective Clock [MHz]\",\"Core 1 T0 Effective Clock [MHz]\",\"Core 0 T0 C0 Residency [%]\",\"Core 0 T1 C0 Residency [%]\",\"Core 1 T0 C0 Residency [%]\"," };
+        for (int i = 0; i < 20; i++) text.Add($"25.12.2026,9:0:{i}.000,5000,5000,5000,2500,50,4500,50,1,100,");
+        List<CoreSpeed> speed = CoreSpeed.From(HwLog.Read(tmp.Lines("core.csv", text.ToArray())));
+        Assert.Equal("Core 0 100, Core 1 90", string.Join(", ", speed.Select(s => $"{s.Core} {s.Percent}")));
+        Assert.Equal("1 of 2 cores are stretching. Core 1 reaches only 90.0 % of its reported clock.", Advice.ForStretching(speed)[0].Problem);
+        Assert.StartsWith("No clock stretching", Advice.ForStretching(speed.Take(1).ToList())[0].Problem);
+        Assert.Empty(Advice.ForStretching(Array.Empty<CoreSpeed>()));
+        Assert.Equal(("Core 0, clock really reached", "Same"), (CoreSpeed.Compare(speed, speed)[0].Name, CoreSpeed.Compare(speed, speed)[0].Verdict));
+    }
+
+    const string Report = "LatencyMon has been analyzing your system for  00:01:40  (hh:mm:ss) on all processors.\r\nHighest DPC routine execution time (\u00B5s):              612.5\r\nDriver with highest DPC routine execution time:       nvlddmkm.sys - x\r\nDriver with highest DPC total execution time:         dxgkrnl.sys - x\r\nTotal time spent in DPCs (%)                          1.36\r\n"
+        + "CPU 0 DPC total execution time (s):                   0.1\r\nCPU 1 DPC total execution time (s):                   9.8\r\nCPU 2 DPC total execution time (s):                   0.1\r\nCPU 3 DPC total execution time (s):                   0.0\r\nTotal number of hard pagefaults                       37\r\n";
+
+    [Fact]
+    public void The_DPC_report_is_read()
+    {
+        DpcReport r = DpcReport.Parse(Report);
+        Assert.Equal((100, 612.5, "nvlddmkm.sys", 1.36, 37, 1), (r.Seconds, r.LongestDpc, r.LongestDriver, r.TotalDpc, r.Faults, r.TopCpu));
+        Assert.Equal(98, r.TopShare, 6); Assert.Equal(9.8, r.TopLoad, 6);
+        List<Suggestion> tip = Advice.ForDpcs(r, r, new Dictionary<int, double> { [0] = 1, [1] = 50, [2] = 20, [3] = 60 });
+        Assert.Equal(2, tip.Count); Assert.Contains("graphics card to CPU 2, the least busy core", tip[1].Todo); // not to CPU 0 and not to a busy core
+        Assert.Equal("network adapter|USB controller|", string.Join("|", new[] { "NDIS.sys", "USBXHCI.SYS", "other.sys" }.Select(Advice.DeviceOf)));
+        DpcReport nothing = DpcReport.Parse("");
+        Assert.Equal((0, null, null), (nothing.Seconds, nothing.TopCpu, nothing.LongestDpc)); Assert.Single(Advice.ForDpcs(nothing, nothing, null));
+    }
+
+    [Fact]
+    public void A_sensor_log_is_cut_to_the_measured_part()
+    {
+        // a comma in a name, a Yes/No value, a missing value, and one line before and after the measured part
+        var text = new List<string> { "Date,Time,\"CPU, all [\u00B0C]\",\"Limit [Yes/No]\",\"Errors []\",", "25.12.2026,9:0:0.900,99,Yes,7," };
+        for (int i = 0; i < 20; i++) text.Add($"25.12.2026,9:0:1.{i * 50:000},{40 + i}.5,{(i < 5 ? "Yes" : "No")},{(i == 3 ? "" : i.ToString())},");
+        text.AddRange(new[] { "25.12.2026,9:0:3.000,99,Yes,7,", "Date,Time,\"CPU, all\",\"Limit\",\"Errors\",", ",,CPU [#0]: Test,GPU,GPU," });
+        File.WriteAllLines(tmp["hw-full.csv"], text, System.Text.Encoding.GetEncoding(1252));
+        var at = new DateTime(2026, 12, 25, 9, 0, 1); HwSummary h = HwSummary.Save(tmp["hw"], at, at.AddSeconds(1)); CsvTable t = CsvTable.Read(tmp["hw-summary.csv"]);
+        Assert.Equal((20, 3, 50), (h.Readings, h.Sensors, h.IntervalMs));
+        CsvTable.Row c = t.Rows[0]; Assert.Equal("CPU [#0]: Test|CPU, all|\u00B0C|40.5|50|59.5", $"{c["Device"]}|{c["Sensor"]}|{c["Unit"]}|{c["Min"]}|{c["Average"]}|{c["Max"]}");
+        Assert.Equal(("% of the time", "25"), (t.Rows[1]["Unit"], t.Rows[1]["Average"])); Assert.Equal(("19", "9.842", ""), (t.Rows[2]["Readings"], t.Rows[2]["Average"], t.Rows[2]["Unit"]));
+        Assert.Contains("only 0 lines", Assert.Throws<InvalidDataException>(() => HwSummary.Save(tmp["hw"], at.AddHours(1), at.AddHours(2))).Message); Assert.False(File.Exists(tmp["hw.csv"]));
+        Assert.Contains("of 100 s of the measured part", Assert.Throws<InvalidDataException>(() => HwSummary.Save(tmp["hw"], at, at.AddSeconds(100))).Message);
+    }
+
+    [Fact]
+    public void Core_usage_comes_from_the_summary()
+    {
+        tmp.Write("set/hwinfo-summary.csv", SummaryHead + "\"C\",\"Core 3 Usage\",\"%\",\"1\",\"42.5\",\"9\",\"5\",\"0\"\n\"C\",\"Core Usage\",\"%\",\"1\",\"9\",\"9\",\"5\",\"1\"\n");
+        Assert.Equal(new Dictionary<int, double> { [3] = 42.5 }, HwSummary.CoreUsage(tmp["set"])); Assert.Null(HwSummary.CoreUsage(tmp["none"]));
+    }
+
+    // ---------- runs ----------
+
+    [Fact]
+    public void Runs_know_where_their_recording_is()
+    {
+        tmp.Write("dust2_results.csv", "Label,Run,Date\nmy test,1,2026-01-01\nmy test,2,2026-01-02\nlater,,2026-02-01\n"); tmp.Write("dust2_my_test/run2.csv", "x");
+        List<RunSet> sets = RunCatalog.Load(tmp.Path, TestKind.Dust2);
+        Assert.Equal(new[] { "later", "my test" }, sets.Select(s => s.Label)); Assert.Equal(new[] { false, true }, sets[1].Runs.Select(r => r.HasRecording)); Assert.Equal(1, sets[0].Runs[0].Number);
+        Assert.Empty(RunCatalog.Load(tmp.Path, TestKind.Demo));
+    }
+}
