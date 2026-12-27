@@ -15,7 +15,7 @@ foreach ($m in 'BenchCommon', 'BenchHwInfo', 'BenchPlan', 'BenchCompare', 'Bench
 trap { [void][Windows.MessageBox]::Show("The benchmark window could not open:`n`n$_", 'CS2 Benchmark'); exit 1 }
 $root = Split-Path $PSScriptRoot
 
-Initialize-Theme; $ui = New-ThemeWindow 'Benchmark-Window.xaml'; $window = $ui.Window
+Initialize-Theme; $ui = New-ThemeWindow 'Benchmark-Window.xaml'; $window = $ui.Window; $night = Add-NightSky $ui
 $run = @{ Steps = @(); Index = -1; Process = $null; Files = $null; Started = 0; Unit = $null; Failed = @(); Stopping = $false; Messages = @() }
 $hw = @{ Rows = @(); Folder = ''; Log = $null }
 $hands = @{ Cursor = $null; Told = $false; Note = $null; NoteUntil = $null } # what the user did with mouse and keyboard during the tests
@@ -45,7 +45,7 @@ function Update-Stage {
   $log = $ui.Log.Text -ne ''; if ($log -eq $sky.Log) { Show-Eclipse; return }
   $sky.Log = $log; $side = if ($log) { 'Left' } else { 'Center' }
   $ui.HeroRow.Height = if ($log) { [Windows.GridLength]::Auto } else { New-Object Windows.GridLength 1, 'Star' }; $ui.LogRow.Height = New-Object Windows.GridLength ([int]$log), 'Star'
-  [Windows.Controls.DockPanel]::SetDock($ui.Moon, $(if ($log) { 'Left' } else { 'Top' })); $ui.Hero.HorizontalAlignment = if ($log) { 'Stretch' } else { 'Center' }
+  [Windows.Controls.DockPanel]::SetDock($ui.MoonBox, $(if ($log) { 'Left' } else { 'Top' })); $ui.Hero.HorizontalAlignment = if ($log) { 'Stretch' } else { 'Center' }
   $ui.HeroText.MaxWidth = if ($log) { [double]::PositiveInfinity } else { 600 }; $ui.HeroText.HorizontalAlignment = if ($log) { 'Stretch' } else { 'Center' }
   $ui.Status.TextAlignment = $side
   Show-Eclipse
@@ -97,7 +97,7 @@ function Start-Bench {
   try { [BenchInput]::Start() } catch { $ui.Problem.Text = "$_"; return }
   $run.Steps = $plan; $run.Index = -1; $run.Failed = @(); $run.Messages = @(); $run.Problems = @(); $run.Stopping = $false; $run.ByInput = ''; $run.Moved = $false; $run.Work = $work
   $ui.Problem.Text = ''; $ui.Log.Clear(); $ui.Options.IsEnabled = $false; $ui.Start.IsEnabled = $false; $ui.Apps.IsEnabled = $false; $ui.Stop.IsEnabled = $true; $ui.Tabs.SelectedIndex = 0; $ui.BarRow.Visibility = 'Visible'; $ui.Last.Visibility = 'Collapsed'; Set-Progress 0
-  $window.Hide(); Start-NextStep
+  $night.Testing = $true; $window.Hide(); Start-NextStep # from here on nothing in this window moves or is drawn
 }
 # Looks at what the user did since the start. The first movement is only noted, everything beyond it stops all tests.
 function Watch-Hands {
@@ -162,7 +162,7 @@ function Complete-Bench {
   $ui.Options.IsEnabled = $true; $ui.Start.IsEnabled = $true; $ui.Apps.IsEnabled = $true; $ui.Stop.IsEnabled = $false; $ui.BarRow.Visibility = 'Collapsed'; Set-Progress ([int](-not $run.Stopping))
   $ui.Status.Text = if ($run.Problems) { "$(if ($run.Stopping) { 'Stopped' } else { 'Finished' }), but look at this: $($run.Problems -join ' ')" }
   elseif ($run.ByInput) { 'Stopped, because input was detected. Your settings were put back.' } elseif ($run.Stopping) { 'Stopped. Your settings were put back.' } elseif ($run.Messages) { "Finished, but this did not work: $($run.Messages -join '; ')" } else { 'All tests are done' }
-  $window.Show(); $window.WindowState = 'Normal'; [void]$window.Activate()
+  $night.Testing = $false; $window.Show(); $window.WindowState = 'Normal'; [void]$window.Activate(); Show-Eclipse # its progress was set while the window was hidden
   Invoke-Part 'the results' { Update-Result }; Invoke-Part 'the newest result' { Update-LastResult }; Invoke-Part 'the comparison' { Update-CompareList }
   Invoke-Part 'the HWiNFO64 results' { Update-HwList (Get-TestFolder $run.Steps[-1].Test $ui.Label.Text.Trim()) }; $ui.Label.Text = Get-Date -Format 'yyyy-MM-dd_HHmm'
   if ($run.ByInput) { Show-Notice $window "Input was detected during the test: $($run.ByInput).`n`nThe tests were stopped and your settings were put back. Runs that were already finished are saved." }
