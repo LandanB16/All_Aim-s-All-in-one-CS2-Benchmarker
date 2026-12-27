@@ -159,8 +159,12 @@ public sealed class LatencyTests : IDisposable
     public void A_trace_that_somebody_else_ended_gives_no_report()
     {
         var at = new Installation { OwnLatency = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cs2-latency.exe"), Session = "CS2BenchTest" + Guid.NewGuid().ToString("N"), StateFolder = tmp["state"] }; string prefix = tmp["latencymon"]; using var stop = new StopSignal(at.Session);
-        using OwnLatency own = OwnLatency.Open(at, prefix, stop); own.StartMeasuring(); stop.Wait(300); Assert.NotNull(OwnLatency.EndOld(at)); stop.Wait(300);
-        string why = Assert.ThrowsAny<Exception>(() => { own.StopMeasuring(); own.Save(prefix); }).Message; Assert.Contains("another program ended the trace", why); Assert.False(File.Exists(prefix + "-report.txt"));
+        try
+        {
+            using OwnLatency own = OwnLatency.Open(at, prefix, stop); own.StartMeasuring(); stop.Wait(300); Assert.NotNull(OwnLatency.EndOld(at)); stop.Wait(300);
+            string why = Assert.ThrowsAny<Exception>(() => { own.StopMeasuring(); own.Save(prefix); }).Message; Assert.Contains("another program ended the trace", why); Assert.False(File.Exists(prefix + "-report.txt"));
+        }
+        finally { OwnLatency.EndOld(at); } // Windows would go on with it until it is started again
     }
 
     /// <summary>The real program, for two seconds. It looks at Windows itself and starts nothing else. This also shows that the stand-in answers like it.</summary>

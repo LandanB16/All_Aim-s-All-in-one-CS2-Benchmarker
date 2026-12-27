@@ -64,8 +64,8 @@ sealed class CoreCounters : IDisposable
     [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int kind, long[] data, int size, out int needed);
 
     /// <summary>
-    /// The share of the time in which a thread did not run the idle loop of Windows. LibreHardwareMonitor divides by the time that Windows has booked, which goes on in steps of 15.6 ms: in a
-    /// quarter of a second that made up to 5 points too much. Here it is divided by the time that really passed.
+    /// The share of the time in which a thread did not run the idle loop of Windows. LibreHardwareMonitor divides by the time that Windows has booked, which goes on in steps of 15.6 ms. Here
+    /// it is divided by the time that really passed. While CS2 runs, it is 3 to 5 points more than in HWiNFO64 and than the time awake.
     /// </summary>
     void UpdateUsage()
     {

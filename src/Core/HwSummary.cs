@@ -22,7 +22,7 @@ public sealed record HwSummary(int Sensors, int Readings, double IntervalMs, Csv
         int n = HwLog.Cut(prefix + "-full.csv", cut, from, to);
         if (n < 10) { File.Delete(cut); throw new InvalidDataException($"{by} logged only {n} lines in the measured part"); }
         HwLog log = HwLog.Read(cut);
-        double usual = log.Interval() / 1000, covered = 0; for (int i = 1; i < log.Times.Length; i++) { double gap = (log.Times[i] - log.Times[i - 1]).TotalSeconds; covered += gap > 4 * usual ? usual : gap; } // a hole in the middle is not covered either
+        double usual = log.Interval() / 1000, covered = 0; int missing = 0; for (int i = 1; i < log.Times.Length; i++) { double gap = (log.Times[i] - log.Times[i - 1]).TotalSeconds; covered += gap > 4 * usual ? usual : gap; missing += Math.Max(0, (int)Math.Round(gap / usual) - 1); } // a hole in the middle is not covered either
         if (covered < 0.95 * seconds) { File.Delete(cut); throw new InvalidDataException($"{by} only logged {Numbers.Write(Math.Round(covered))} of {Numbers.Write(Math.Round(seconds))} s of the measured part"); }
 
         var table = new CsvTable();
@@ -39,7 +39,7 @@ public sealed record HwSummary(int Sensors, int Readings, double IntervalMs, Csv
             }.Concat(program != null ? new[] { Cell("Program", program) } : Array.Empty<KeyValuePair<string, string>>()));
         }
         table.Write(prefix + "-summary.csv");
-        return new HwSummary(log.Names.Length, n, Math.Round(log.Interval()), table);
+        return new HwSummary(log.Names.Length, n, Math.Round(log.Interval()), table) { Missing = missing };
     }
 
     /// <summary>"GPU Power [W]" is the sensor "GPU Power" with the unit "W".</summary>
@@ -55,10 +55,13 @@ public sealed record HwSummary(int Sensors, int Readings, double IntervalMs, Csv
     /// <summary>What one has to know when two different programs made the logs of a comparison. Empty when it was the same one.</summary>
     public static string Mixed(string before, string after) => before == after ? "" : $"{before} logged before and {after} after: the values are of the same kind, but {HwInfo} reads the time awake and the effective clock only at moments, while {Own} counts them over the whole time, so core stretching cannot be compared.";
 
+    /// <summary>Lines of the measured part that were left out.</summary>
+    public int Missing { get; private init; }
+
     /// <summary>The numbers most people look for first. All others are in the summary file.</summary>
     public IEnumerable<string> Lines()
     {
-        yield return $"{ProgramOf(Table)} logged {Sensors} values, {Readings} times, one line every {Numbers.Write(IntervalMs)} ms";
+        yield return $"{ProgramOf(Table)} logged {Sensors} values, {Readings} times, one line every {Numbers.Write(IntervalMs)} ms{(Missing > 0 ? $". {Missing} {(Missing == 1 ? "line is" : "lines are")} missing, because reading took too long" : "")}";
         foreach (string k in new[] { "Core Clocks (avg)", "Total CPU Usage", "CPU (Tctl/Tdie)", "CPU Package Power", "GPU Clock", "GPU Core Load", "GPU Temperature", "GPU Power" })
         {
             CsvTable.Row? r = Table.Rows.FirstOrDefault(x => x["Sensor"] == k);

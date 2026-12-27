@@ -96,7 +96,8 @@ sealed class Logger : IDisposable
     public void Write(string file, int interval, WaitHandle stop, Action? begun = null, Action? line = null)
     {
         timeBeginPeriod(1); // LibreHardwareMonitor pauses for a millisecond before each core of an Intel CPU, and without this Windows makes 16 of it
-        try { Log(file, interval, stop, begun, line); } finally { timeEndPeriod(1); }
+        ThreadPriority before = Thread.CurrentThread.Priority; Thread.CurrentThread.Priority = ThreadPriority.Highest; // it works for some milliseconds only, and a loading game would keep it waiting
+        try { Log(file, interval, stop, begun, line); } finally { Thread.CurrentThread.Priority = before; timeEndPeriod(1); }
     }
     [System.Runtime.InteropServices.DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint milliseconds);
     [System.Runtime.InteropServices.DllImport("winmm.dll")] static extern uint timeEndPeriod(uint milliseconds);

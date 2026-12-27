@@ -24,6 +24,10 @@ public sealed record OwnTools
     /// <summary>What the user has to update when that program does not work. Ours comes with the app.</summary>
     public string DemoSource => Demos ? "CS2 Benchmark, which brings cs2-demo" : "CS Demo Manager";
 
+    /// <summary>The program that plays the demo of a test. It is saved with the results, because the same demo gives other FPS with the other one.</summary>
+    public string DemoPlayer => Demos ? "cs2-demo" : CsDemoManager;
+    public const string CsDemoManager = "CS Demo Manager";
+
     public Json.Map ToMap() => new() { [nameof(Latency)] = Latency, [nameof(Sensors)] = Sensors, [nameof(Frames)] = Frames, [nameof(Demos)] = Demos };
 
     /// <summary>Settings and requests from before there were these tools have none of them.</summary>

@@ -40,7 +40,6 @@ static class Program
             if (control) new Thread(() => { while (Console.ReadLine() is string l && l.Trim() != "stop") { } stop.Set(); }) { IsBackground = true }.Start(); // the end of the input is the end of the program that wants the log
             using Timer? end = !control && seconds > 0 ? new Timer(_ => stop.Set(), null, (int)(1000 * seconds) + interval / 2, Timeout.Infinite) : null; // kept, or .NET would tidy it up before its time
             logger.Write(Path.GetFullPath(file!), interval, stop, () => { if (control) Console.WriteLine("logging"); });
-            if (control && logger.Missed > 0) Console.Error.WriteLine($"{logger.Missed} lines are missing, because a reading took longer than {interval} ms");
             Console.WriteLine(control ? "stopped" : $"{logger.Columns.Count} sensors, {logger.Lines} lines{(logger.Missed > 0 ? $", {logger.Missed} left out because a reading took longer than {interval} ms" : "")}. CPU time used: {Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds:0.0} s"); return 0;
         }
         catch (Exception e) when (e is ArgumentException or UnauthorizedAccessException or IOException) { Console.Error.WriteLine(e.Message); return e is ArgumentException ? 2 : 1; }

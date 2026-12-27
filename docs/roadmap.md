@@ -10,16 +10,19 @@ Work branch: `own-tools`. Reference build: release v3.0.1.
 |---|---|
 | 0. Inventory and parity checklist | done |
 | 1. Bugs in the existing files | done: 20 found, 19 confirmed and fixed, 1 unproven and made safer |
-| 2. LatencyMon | connected, off by default (Settings, Tools). 9 of 18 lines pass, 8 fail because LatencyMon misses events, 1 open. Reviewed: 6 findings, all fixed |
-| 3. HWiNFO64 | connected, off by default. Reviewed: 12 findings, all fixed. Last parity run with CS2 open |
-| 4. PresentMon | `cs2-frames` built from Intel's source and connected, off by default. Same output for the same trace. Review open |
-| 5. CS Demo Manager | not started |
+| 2. LatencyMon | `cs2-latency`, connected, off by default. Reviewed, 6 findings fixed |
+| 3. HWiNFO64 | `cs2-sensors`, connected, off by default. Reviewed, 12 findings fixed |
+| 4. PresentMon | `cs2-frames`, connected, off by default. Reviewed, 2 findings fixed |
+| 5. CS Demo Manager | `cs2-demo`, connected for reading and demo tests, off by default. Reviewed, 1 finding fixed. Videos stay with CS Demo Manager |
 | 6. Pull request | not started |
 
-**Done:** inventory, licences, allowed differences, bug fixes, first version of `cs2-latency`.
-**Passing:** net8.0 104 of 104, net48 without window 176 of 177.
-**Failing:** `EngineTests.The_settings_belong_to_the_account_that_is_signed_in` fails on the reference PC, also in the unchanged code: it reads the real Steam login.
-**Next:** playback of demos without a plugin, a second CS2 run for the last sensor and latency lines, review of tools 3 and 4.
+**Done:** all four tools, each with parity runs, one review and the fixes. The whole app ran with only our four programs in the real CS2: a Dust2 test, the latency run, the sensor run and a demo test.
+**Passing:** see the state of each line below.
+**Failing:** the lines marked `fail`. No tool passes every line against its original, so by the rule the originals stay the default. Tests: 4 fail on the reference PC only, also in the unchanged code, because they read the real Steam login: `EngineTests.The_settings_belong_to_the_account_that_is_signed_in` and three of `DemoPageTests`.
+**Next:** decisions of the owner:
+1. Which of our programs become the default. `cs2-frames` has no line that matters open.
+2. Whether demo tests use the user's own settings instead of those of CS Demo Manager (`fps_max` 400, 4x MSAA). That changes what is measured.
+3. A test of `cs2-sensors` on an Intel CPU and an AMD graphics card.
 
 ## Bugs fixed in the existing files
 
@@ -65,14 +68,14 @@ Used by `Engine/LatencyMon.cs`, `Core/DpcReport.cs`, `Core/Advice.cs`, `CompareP
 |---|---|---|---|
 | L1 | Start, stop and close at exact moments of a test | starts and stops within 250 ms of the request | pass |
 | L2 | Measured time (`hh:mm:ss`) | 1 s | pass |
-| L3 | Longest DPC routine, in µs | 5 % or 2 µs, the larger | fail, LatencyMon misses events |
-| L4 | Driver of the longest DPC | same file name | fail, same reason |
-| L5 | Time in DPCs, all cores, in % | 5 % of the value or 0.02 points, the larger | pass |
-| L6 | Driver with the most DPC time | same file name | fail, same reason |
+| L3 | Longest DPC routine, in µs | 5 % or 2 µs, the larger | with CS2 pass (2 of 2), idle fail: LatencyMon misses events |
+| L4 | Driver of the longest DPC | same file name | with CS2 pass (2 of 2), idle fail, same reason |
+| L5 | Time in DPCs, all cores, in % | 5 % of the value or 0.02 points, the larger | idle pass (3 of 3), with CS2 fail (1.10 and 1.17 %), same reason |
+| L6 | Driver with the most DPC time | same file name | with CS2 pass (2 of 2), idle 1 of 3, same reason |
 | L7 | Longest ISR routine, in µs | 5 % or 2 µs, the larger | fail, LatencyMon ignores message interrupts |
-| L8 | DPC time per CPU, in s | 5 % or 5 ms, the larger | fail on 2 of 8 CPUs, same reason; pass against Windows |
-| L9 | Hard page faults, total | 5 % or 5, the larger | pass |
-| L10 | Longest interrupt to process latency, in µs | 50 % or 50 µs, the larger | fail in 1 of 3 runs |
+| L8 | DPC time per CPU, in s | 5 % or 5 ms, the larger | fail; pass against Windows on the busiest CPU |
+| L9 | Hard page faults, total | 5 % or 5, the larger | idle pass, with CS2 fail; exact against Windows (2 of 2) |
+| L10 | Longest interrupt to process latency, in µs | 50 % or 50 µs, the larger | fail in 3 of 5 runs, the two wait at different moments |
 | L11 | Text report `*-report.txt` that `DpcReport` can read, old reports included | reads both | pass |
 | L12 | A picture of each of the five tabs | same content as a readable report | pass, as text and tables instead of pictures |
 
@@ -81,8 +84,8 @@ Used by `Engine/LatencyMon.cs`, `Core/DpcReport.cs`, `Core/Advice.cs`, `CompareP
 | # | Item | Allowed difference | State |
 |---|---|---|---|
 | L13 | Every driver with DPC count, ISR count, longest and total time (the app only gets the worst one today) | count and total 5 %, for drivers with 100 or more DPCs | fail; pass against the counter of Windows (24 of 24) |
-| L14 | Hard page faults per process | 5 % or 5 | open, LatencyMon shows it only as a picture |
-| L15 | ISR time per CPU | 5 % or 5 ms | fail on CPU 2, ignored interrupts; pass against Windows |
+| L14 | Hard page faults per process | 5 % or 5 | fail, LatencyMon's own table and report differ |
+| L15 | ISR time per CPU | 5 % or 5 ms | fail, ignored interrupts; pass against Windows on the busiest CPU |
 | L16 | Interrupt to DPC latency | 50 % or 50 µs | pass |
 | L17 | A verdict in words, and the PC's basic data (Windows, CPU, clock) | present | pass |
 | L18 | Live values while it measures | present | pass |
@@ -99,22 +102,22 @@ Used by `Engine/HwInfo.cs`, `Core/HwLog.cs`, `Core/HwSummary.cs`, `Core/CoreSpee
 
 | # | Item | Allowed difference | State |
 |---|---|---|---|
-| H1 | A log line every 250 ms, for at least 95 % of the measured part | median 250 ± 15 ms | open |
-| H2 | `hwinfo-full.csv`, `hwinfo.csv`, `hwinfo-summary.csv` in the format `HwLog` reads | reads both | open |
-| H3 | Core Clocks (avg) | 1 % | open |
-| H4 | Total CPU Usage | 3 points | open |
-| H5 | CPU (Tctl/Tdie) | 1.5 °C | open |
-| H6 | CPU Package Power | 3 % | open |
-| H7 | GPU Clock | 1 % | open |
-| H8 | GPU Core Load | 3 points | open |
-| H9 | GPU Temperature | 1 °C | open |
-| H10 | GPU Power | 3 % | open |
-| H11 | Core N Usage, each core (picks the free core for interrupts) | 3 points | open |
-| H12 | Core N Clock, each core | 1 % | open |
-| H13 | Core N Effective Clock, each thread (core stretching) | 2 % | open |
-| H14 | Core N C0 Residency, each thread (core stretching) | 3 points | open |
-| H15 | Core stretching verdict from H12 to H14 | 1 point, same verdict | open |
-| H16 | Every other value, shown on the Sensors page with device, unit, lowest, average, highest and a graph | listed one by one in `docs/parity/sensors.md` | open |
+| H1 | A log line every 250 ms, for at least 95 % of the measured part | median 250 ± 15 ms | pass |
+| H2 | `hwinfo-full.csv`, `hwinfo.csv`, `hwinfo-summary.csv` in the format `HwLog` reads | reads both | pass |
+| H3 | Core Clocks (avg) | 1 % | pass |
+| H4 | Total CPU Usage | 3 points | fail by 0.06 points |
+| H5 | CPU (Tctl/Tdie) | 1.5 °C | pass |
+| H6 | CPU Package Power | 3 % | pass |
+| H7 | GPU Clock | 1 % | pass |
+| H8 | GPU Core Load | 3 points | pass |
+| H9 | GPU Temperature | 1 °C | pass |
+| H10 | GPU Power | 3 % | pass |
+| H11 | Core N Usage, each core (picks the free core for interrupts) | 3 points | fail on 5 of 8 cores (3 to 5 points), same least busy core |
+| H12 | Core N Clock, each core | 1 % | pass |
+| H13 | Core N Effective Clock, each thread (core stretching) | 2 % | fail on 4 of 8 cores (2.4 to 3.3 %) |
+| H14 | Core N C0 Residency, each thread (core stretching) | 3 points | pass |
+| H15 | Core stretching verdict from H12 to H14 | 1 point, same verdict | fail on 7 of 8 cores, same verdict |
+| H16 | Every other value, shown on the Sensors page with device, unit, lowest, average, highest and a graph | listed one by one in `docs/parity/sensors.md` | 170 of 307 values |
 
 Averages over the same 60 s or more are compared.
 
@@ -122,11 +125,11 @@ Averages over the same 60 s or more are compared.
 
 | # | Item | Allowed difference | State |
 |---|---|---|---|
-| H17 | Voltages, fans and temperatures of the board | temperatures 2 °C, fans 5 %, voltages 2 % | open |
-| H18 | Memory temperature and use | 1 °C, 1 % | open |
-| H19 | Drives: temperature, use, read and write rate | 2 °C, 10 % | open |
-| H20 | GPU memory temperature, hot spot, fans, limits | 2 °C, 5 % | open |
-| H21 | Network rates, Windows hardware errors (WHEA) | 10 %, same count | open |
+| H17 | Voltages, fans and temperatures of the board | temperatures 2 °C, fans 5 %, voltages 2 % | partly, some inputs of the board are missing |
+| H18 | Memory temperature and use | 1 °C, 1 % | pass; voltages of the modules `cannot` |
+| H19 | Drives: temperature, use, read and write rate | 2 °C, 10 % | not comparable, HWiNFO64 showed no drive here |
+| H20 | GPU memory temperature, hot spot, fans, limits | 2 °C, 5 % | partly; hot spot, rails and PCIe errors `cannot` |
+| H21 | Network rates, Windows hardware errors (WHEA) | 10 %, same count | pass |
 
 Better than the original: a command line, no settings to swap, no window. CPU time used while logging must not be higher than the original's.
 
@@ -163,25 +166,25 @@ Used by `Engine/DemoManager.cs`, `DemoLibrary.cs`, `DemoTest.cs`, `DemoVideo.cs`
 
 | # | Item | Allowed difference | State |
 |---|---|---|---|
-| D1 | Demo data: `game`, `mapName`, `tickrate`, `tickCount`, `type`, `clientName`, `players` (`name`, `userId`), `rounds` (`number`, `freezeTimeEndTick`, `endTick`, `teamASide`, equipment value and economy type of both teams), `kills`, `playerEconomies`, `shots`, `damages`, `playersBuy`, `playersFlashed`, `smokesStart`, `heGrenadesExplode`, `flashbangsExplode`, `decoysStart`, `grenadeProjectilesDestroy` | `DemoMatch` identical for every demo tried | open |
-| D2 | Round, tick and player chosen by `DemoRound` | identical | open |
-| D3 | Reading at low priority, and stopping | present | open |
-| D4 | Time to read a demo | not longer than 1.2 times | open |
-| D5 | Play from a tick (`watch --tick`) with `-insecure` | starts within 1 s of demo time of the same tick | open |
-| D6 | Follow a player (`--focus-player`, `spec_mode`, `spec_player`) | same player during the measured part | open |
-| D7 | Commands at ticks (`--exec "tick:command"`), used to quit | within 2 ticks | open |
-| D8 | Playback in fullscreen at the user's resolution | same size | open |
-| D9 | Exit code and message when the game has closed | present | open |
-| D10 | Clean up: `gameinfo.gi` and the plugin folder as before, also after a stop or a crash | byte for byte | open |
-| D11 | No database needed to follow a player (`analyze` is only there for that) | not needed | open |
-| D12 | Score of a demo run with ours against the original | 3 % average FPS, alternating runs | open |
+| D1 | Demo data: `game`, `mapName`, `tickrate`, `tickCount`, `type`, `clientName`, `players` (`name`, `userId`), `rounds` (`number`, `freezeTimeEndTick`, `endTick`, `teamASide`, equipment value and economy type of both teams), `kills`, `playerEconomies`, `shots`, `damages`, `playersBuy`, `playersFlashed`, `smokesStart`, `heGrenadesExplode`, `flashbangsExplode`, `decoysStart`, `grenadeProjectilesDestroy` | `DemoMatch` identical for every demo tried | pass |
+| D2 | Round, tick and player chosen by `DemoRound` | identical | pass (44 of 44) |
+| D3 | Reading at low priority, and stopping | present | pass |
+| D4 | Time to read a demo | not longer than 1.2 times | pass |
+| D5 | Play from a tick (`watch --tick`) with `-insecure` | starts within 1 s of demo time of the same tick | pass, the same tick |
+| D6 | Follow a player (`--focus-player`, `spec_mode`, `spec_player`) | same player during the measured part | pass |
+| D7 | Commands at ticks (`--exec "tick:command"`), used to quit | within 2 ticks | pass, less than 1 tick |
+| D8 | Playback in fullscreen at the user's resolution | same size | pass |
+| D9 | Exit code and message when the game has closed | present | pass |
+| D10 | Clean up: `gameinfo.gi` and the plugin folder as before, also after a stop or a crash | byte for byte | pass for the game and the settings; Steam changes its own list |
+| D11 | No database needed to follow a player (`analyze` is only there for that) | not needed | pass |
+| D12 | Score of a demo run with ours against the original | 3 % average FPS, alternating runs | fail, the original itself varies by 21 % |
 
 ### What a user of the original would also miss
 
 | # | Item | Allowed difference | State |
 |---|---|---|---|
-| D13 | Video recording (`csdm video` with HLAE and FFmpeg), used by the Record page. Not part of this goal: it stays with CS Demo Manager | unchanged | open |
-| D14 | Its match database, statistics and 2D viewer. The app never uses them | not planned | open |
+| D13 | Video recording (`csdm video` with HLAE and FFmpeg), used by the Record page. Not part of this goal: it stays with CS Demo Manager | unchanged | unchanged |
+| D14 | Its match database, statistics and 2D viewer. The app never uses them | not planned | not planned |
 
 ## Licences
 
@@ -195,11 +198,18 @@ Used by `Engine/DemoManager.cs`, `DemoLibrary.cs`, `DemoTest.cs`, `DemoVideo.cs`
 | HidSharp | Apache-2.0 | comes with LibreHardwareMonitor |
 | DiskInfoToolkit, RAMSPDToolkit-NDD, BlackSharp.Core | MPL-2.0 | come with LibreHardwareMonitor |
 | PawnIO modules inside LibreHardwareMonitorLib | LGPL-2.1 | unchanged, source linked in the notice |
-| cs-demo-manager, cs-demo-analyzer, demoinfocs-golang | MIT | source of tool 4 |
+| cs-demo-analyzer 1.16.2, demoinfocs-golang and their libraries | MIT, BSD, Apache-2.0 (golang/geo) | library of `cs2-demo`, unchanged |
+| cs-demo-manager | MIT | read to see how it plays a demo; no code taken |
+| CS2RemoteConsole | MIT | its description of the console protocol; no code taken |
 
 Build tools added on the PC: .NET SDK 10 (MIT), Go 1.27 (BSD-3-Clause). Visual C++ could not be installed: a policy on the PC blocks WebView2, which its installer needs. The recorder is built by GitHub instead.
 
 ## Choices made on the way (all can be undone)
+
+- `cs2-demo` plays through what CS2 has itself (`playdemo` with a start and an end, and its remote console on a port of this PC). The plugin of CS Demo Manager was not used: it needs Valve's SDK, which has no licence for that, and it changes the memory of CS2.
+- Demo tests with `cs2-demo` use a copy of the settings of CS Demo Manager's CS2 when they exist, so that what is measured stays the same.
+- The names of the files of a test (`latencymon-report.txt`, `hwinfo.csv`) stay, whichever program made them.
+- The app says so when results of two different programs are compared.
 
 - The source was cloned to `Desktop\CS2-Benchmarker-source`. The installed app in `Desktop\CS2-Benchmark-v3.0.1` is not touched.
 - Each tool is a program of its own with a command line, so it can be used and compared without the window.

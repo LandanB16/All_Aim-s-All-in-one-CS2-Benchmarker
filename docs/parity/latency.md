@@ -63,7 +63,16 @@ Durations against the time that Windows adds up itself for the busiest CPU (20 s
 
 L10 is the longest of many short waits. The two programs wait at different moments, so they meet different worst cases: 1 of 3 runs was outside the allowed difference (32.1 and 97.1 µs).
 
-Not measured: the same comparison while CS2 runs.
+Hard page faults against the counter of Windows for reads that page faults caused (`PageReadIoCount`), while a mapped file was read whose content was not in memory:
+
+| Test | Windows | cs2-latency |
+|---|---|---|
+| 1 | 1,249 | 1,249 |
+| 2 | 1,288 | 1,288 |
+
+While CS2 runs (110 s of the Dust2 flight, two flights, table at the end) the longest DPC and its driver are the same in both programs: 293.6 and 293.7 µs, then 291.4 and 291.4 µs, `dxgkrnl.sys`. LatencyMon counts 96 % of the DPCs of the busy CPU 2 then, but only 15 to 60 % on the others. It does not show that interrupts of the graphics card kept CPU 2 busy for 13.6 s of 110 s.
+
+Per program (L14) LatencyMon showed 36 and 28 page faults where ours counted 105 and 106. Its own table (67) does not add up to its report (133).
 
 ## Run 1
 
@@ -184,3 +193,42 @@ Not measured: the same comparison while CS2 runs.
 | L9 | Hard page faults | 0 | 0 |  | pass |
 | L10 | Interrupt to process, highest, µs | 34 | 44.2 |  | pass |
 | L16 | Interrupt to DPC, highest, µs | 29.6 | 41.7 |  | pass |
+
+## While CS2 runs
+
+| # | Item | Original | Ours | Referee | Result |
+|---|---|---|---|---|---|
+| L2 | Measured time, s | 109 | 110 | 110.125 | pass |
+| L3 | Longest DPC, µs | 291.368 | 291.4 |  | pass |
+| L4 | Driver of the longest DPC | dxgkrnl.sys | dxgkrnl.sys |  | pass |
+| L5 | Time in DPCs, % | 1.097 | 1.174 |  | fail |
+| L6 | Driver with the most DPC time | dxgkrnl.sys | dxgkrnl.sys |  | pass |
+| L7 | Longest ISR, all kinds, µs | 29.567 | 195.6 |  | fail |
+| L7 | Longest ISR of a line, µs | 29.567 | 30 |  | pass |
+| L8 | CPU 0 DPC time, s | 0.105 | 0.185 |  | fail |
+| L13 | CPU 0 DPC count | 48991 | 83087 |  | fail |
+| L15 | CPU 0 ISR time, s | 0.035 | 0.062 |  | fail |
+| L8 | CPU 1 DPC time, s | 0.013 | 0.045 |  | fail |
+| L13 | CPU 1 DPC count | 2872 | 10939 |  | fail |
+| L15 | CPU 1 ISR time, s | 0 | 0.001 |  | pass |
+| L8 | CPU 2 DPC time, s | 9.44 | 9.876 |  | pass |
+| L13 | CPU 2 DPC count | 1176865 | 1220259 |  | pass |
+| L15 | CPU 2 ISR time, s | 0 | 13.636 |  | fail |
+| L8 | CPU 3 DPC time, s | 0.009 | 0.043 |  | fail |
+| L13 | CPU 3 DPC count | 1798 | 8544 |  | fail |
+| L15 | CPU 3 ISR time, s | 0 | 0.002 |  | pass |
+| L8 | CPU 4 DPC time, s | 0.015 | 0.053 |  | fail |
+| L13 | CPU 4 DPC count | 3008 | 11143 |  | fail |
+| L15 | CPU 4 ISR time, s | 0 | 0.002 |  | pass |
+| L8 | CPU 5 DPC time, s | 0.013 | 0.038 |  | fail |
+| L13 | CPU 5 DPC count | 3231 | 9332 |  | fail |
+| L15 | CPU 5 ISR time, s | 0 | 0.001 |  | pass |
+| L8 | CPU 6 DPC time, s | 0.006 | 0.037 |  | fail |
+| L13 | CPU 6 DPC count | 1616 | 9449 |  | fail |
+| L15 | CPU 6 ISR time, s | 0 | 0.001 |  | pass |
+| L8 | CPU 7 DPC time, s | 0.009 | 0.064 |  | fail |
+| L13 | CPU 7 DPC count | 1968 | 13056 |  | fail |
+| L15 | CPU 7 ISR time, s | 0 | 0.001 |  | pass |
+| L9 | Hard page faults | 133 | 220 |  | fail |
+| L10 | Interrupt to process, highest, µs | 183.6 | 387 |  | fail |
+| L16 | Interrupt to DPC, highest, µs | 124.8 | 105.7 |  | pass |

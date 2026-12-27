@@ -28,7 +28,7 @@ You need Windows (tested on Windows 11), administrator rights, and these program
 | `cs2-frames` | CapFrameX | nothing. It is built from the same source, and its results can be compared with the old ones |
 | `cs2-latency` | LatencyMon | nothing. It sees more than LatencyMon, so the two cannot be compared |
 | `cs2-sensors` | HWiNFO64 | the driver [PawnIO](https://pawnio.eu). It shows fewer values than HWiNFO64, but all that the comparisons use |
-| `cs2-demo` | CS Demo Manager, in demo tests | nothing. Videos still need CS Demo Manager |
+| `cs2-demo` | CS Demo Manager, in demo tests | nothing. Its runs differ much less from each other, so do not compare them with older ones. Videos still need CS Demo Manager |
 
 They are in `bin\tools` and also work from the command line; `--help` explains each. How they compare with the originals is in [docs/roadmap.md](docs/roadmap.md).
 

@@ -237,13 +237,21 @@ public sealed class ResultTests : IDisposable
     const string Report = "LatencyMon has been analyzing your system for  00:01:40  (hh:mm:ss) on all processors.\r\nHighest DPC routine execution time (\u00B5s):              612.5\r\nDriver with highest DPC routine execution time:       nvlddmkm.sys - x\r\nDriver with highest DPC total execution time:         dxgkrnl.sys - x\r\nTotal time spent in DPCs (%)                          1.36\r\n"
         + "CPU 0 DPC total execution time (s):                   0.1\r\nCPU 1 DPC total execution time (s):                   9.8\r\nCPU 2 DPC total execution time (s):                   0.1\r\nCPU 3 DPC total execution time (s):                   0.0\r\nTotal number of hard pagefaults                       37\r\n";
 
+    /// <summary>Results from before there was a choice do not say which program played the demo.</summary>
+    [Fact]
+    public void Another_demo_player_is_named_as_a_change()
+    {
+        CsvTable table = CsvTable.Parse("Label,Run,AvgFps,Playback\r\nold,1,300,\r\nsame,1,301,CS Demo Manager\r\nnew,1,380,cs2-demo\r\n");
+        Assert.Empty(Comparison.OtherChanges(table, "old", "same")); Assert.Equal("demo player (CS Demo Manager, then cs2-demo)", Assert.Single(Comparison.OtherChanges(table, "old", "new")));
+    }
+
     /// <summary>All sensors were stuck for most of the time. The first and the last line alone would look as if everything was there.</summary>
     [Fact]
     public void A_sensor_log_with_a_hole_is_not_used()
     {
         var at = new DateTime(2026, 12, 25, 9, 0, 0); string Log(Func<int, bool> there) => "Date,Time,\"A [W]\",\r\n" + string.Concat(Enumerable.Range(0, 240).Where(there).Select(i => $"{at.AddMilliseconds(250 * i):d.M.yyyy,H:mm:ss.fff},5,\r\n")) + ",,CPU,\r\n";
         File.WriteAllText(tmp["hw-full.csv"], Log(i => i is < 20 or >= 220)); Assert.Contains("only logged 10 of 60 s", Assert.Throws<InvalidDataException>(() => HwSummary.Save(tmp["hw"], at, at.AddSeconds(60))).Message);
-        File.WriteAllText(tmp["hw-full.csv"], Log(i => i % 40 != 7)); Assert.Equal(234, HwSummary.Save(tmp["hw"], at, at.AddSeconds(60)).Readings); // single lines may be missing
+        File.WriteAllText(tmp["hw-full.csv"], Log(i => i % 40 != 7)); HwSummary h = HwSummary.Save(tmp["hw"], at, at.AddSeconds(60)); Assert.Equal((234, 6), (h.Readings, h.Missing)); Assert.EndsWith("every 250 ms. 6 lines are missing, because reading took too long", h.Lines().First()); // single lines may be missing
     }
 
     /// <summary>On a CPU with two kinds of cores the log has numbers for some CPUs only, and they are the numbers of cores.</summary>

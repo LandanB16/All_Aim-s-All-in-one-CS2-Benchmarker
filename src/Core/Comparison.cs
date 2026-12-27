@@ -62,7 +62,7 @@ public static class Comparison
     static readonly (string Column, string Name)[] Conditions =
     {
         ("Resolution", "resolution"), ("Game", "CS2 version"), ("Driver", "graphics driver"), ("Map", "map version"), ("Demo", "demo"), ("StartTick", "start of the demo part"),
-        ("Round", "demo round"), ("Pov", "point of view"), ("Player", "watched player"), ("SteamWindows", "Steam windows"), ("Seconds", "length"), ("PresentMode", "present mode")
+        ("Round", "demo round"), ("Pov", "point of view"), ("Player", "watched player"), (Playback, "demo player"), ("SteamWindows", "Steam windows"), ("Seconds", "length"), ("PresentMode", "present mode")
     };
     static readonly string[] MainSensors =
     {
@@ -97,6 +97,7 @@ public static class Comparison
     static List<double> Values(IEnumerable<CsvTable.Row> rows, string column) => rows.Select(r => ValueOf(r, column)).Where(v => v != null).Select(v => v!.Value).ToList();
 
     /// <summary>What else was different between the two sets, because that can explain a change too.</summary>
+    public const string Playback = "Playback";
     public static List<string> OtherChanges(CsvTable table, string before, string after)
     {
         List<CsvTable.Row> a = ResultFile.Runs(table, before), b = ResultFile.Runs(table, after);
@@ -113,7 +114,7 @@ public static class Comparison
     static string Describe(IEnumerable<CsvTable.Row> rows, string column) => string.Join(", ", rows.Select(r =>
     {
         string text = r[column];
-        if (text.Length == 0) return "not recorded";
+        if (text.Length == 0) return column == Playback ? OwnTools.CsDemoManager : "not recorded"; // older results do not say it, but there was only one
         return column == "Seconds" && Numbers.Read(text) is double s ? Numbers.Write(Math.Round(s)) : text;
     }).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t => t, StringComparer.OrdinalIgnoreCase));
 
