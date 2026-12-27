@@ -85,7 +85,7 @@ abstract class BenchTest
     /// <summary>Keeps everything that is known about an error, for whoever wants to find its cause.</summary>
     public static void SaveError(string folder, Exception error)
     {
-        try { if (Directory.Exists(folder)) File.AppendAllText(Path.Combine(folder, "error.txt"), $"{Clock()} {error}\r\n\r\n"); }
+        try { Directory.CreateDirectory(folder); File.AppendAllText(Path.Combine(folder, "error.txt"), $"{Clock()} {error}\r\n\r\n"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // the user has already been told about the error itself
     }
 

@@ -24,21 +24,40 @@ jobs:
       - name: Test-Bench.ps1
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File lib\Test-Bench.ps1
-  csharp:
-    name: C# version
+  calculations:
+    name: Calculations and engine
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
-      - name: Get the code
+      - &code
+        name: Get the code
         shell: pwsh
         run: |
           git clone --quiet https://github.com/${{ github.repository }} .
           git checkout --quiet ${{ github.sha }}
       - name: Checks
         shell: pwsh
+        run: dotnet test src/Tests -c Release --logger "console;verbosity=normal" --filter "FullyQualifiedName!~WholeRun&FullyQualifiedName!~PageTests&FullyQualifiedName!~Look&FullyQualifiedName!~Picture"
+  runs:
+    name: Whole runs with stand-in programs
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - *code
+      - name: Checks
+        shell: pwsh
+        run: dotnet test src/Tests -c Release -f net48 --logger "console;verbosity=normal" --filter "FullyQualifiedName~WholeRun"
+  window:
+    name: Window and graphs
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - *code
+      - name: Checks
+        shell: pwsh
         env:
           CS2BENCH_PICTURES: ${{ github.workspace }}\pictures
-        run: dotnet test src/Tests -c Release --logger "console;verbosity=normal"
+        run: dotnet test src/Tests -c Release -f net48 --logger "console;verbosity=normal" --filter "FullyQualifiedName~PageTests|FullyQualifiedName~Look|FullyQualifiedName~Picture"
       - name: Start the finished app
         shell: powershell
         run: src\Tests\Windows\Smoke.ps1 -Layout src\App\bin\Release\layout -Samples pictures\samples -Pictures pictures
@@ -52,7 +71,6 @@ jobs:
             pictures/*.txt
           retention-days: 14
       - name: The finished app
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: CS2 Benchmark

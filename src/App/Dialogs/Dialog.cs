@@ -17,7 +17,7 @@ class Dialog : Window
         Style = Look.Style("Window"); Title = "CS2 Benchmark"; ShowInTaskbar = false; ResizeMode = ResizeMode.NoResize; Owner = owner; Icon = owner?.Icon;
         WindowStartupLocation = owner == null ? WindowStartupLocation.Manual : WindowStartupLocation.CenterOwner; Background = Look.Brush("CardFill");
         WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 56, ResizeBorderThickness = default, GlassFrameThickness = new Thickness(0, 1, 0, 0), CornerRadius = default, UseAeroCaptionButtons = false });
-        TitleBar.Paint(this); if (owner != null) TextOptions.SetTextFormattingMode(this, TextOptions.GetTextFormattingMode(owner));
+        TitleBar.Paint(this);
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && owner != null) { e.Handled = true; Close(); } };
     }
 
@@ -33,13 +33,13 @@ class Dialog : Window
 
     protected static StackPanel Row(params UIElement[] parts) { var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; foreach (UIElement p in parts) row.Children.Add(p); return row; }
 
-    protected UIElement Framed(UIElement content) => new Border { BorderBrush = Look.Brush("Edge"), BorderThickness = new Thickness(1), Child = content };
+    protected UIElement Framed(UIElement content) => new Border { Background = Look.Brush("CardFill"), BorderBrush = Look.Brush("Edge"), BorderThickness = new Thickness(1), Child = content };
 }
 
 /// <summary>A question or a message.</summary>
 sealed class QuestionDialog : Dialog
 {
-    QuestionDialog(Window owner, string head, string text, string yes, string? no) : base(owner)
+    internal QuestionDialog(Window owner, string head, string text, string yes, string? no) : base(owner)
     {
         SizeToContent = SizeToContent.WidthAndHeight; MinWidth = 400; MaxWidth = 520;
         Button accept = Answer(yes, true); accept.Click += delegate { DialogResult = true; };

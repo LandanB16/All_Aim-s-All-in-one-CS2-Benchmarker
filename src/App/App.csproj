@@ -25,6 +25,7 @@
     <PackageReference Include="OpenTK.GLWpfControl" Version="3.3.0" ExcludeAssets="runtime" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Resource Include="Fonts/*.ttf" />
+    <Resource Include="Icon.ico" />
     <InternalsVisibleTo Include="Cs2Benchmark.Tests" />
   </ItemGroup>
   <Import Project="Layout.targets" />

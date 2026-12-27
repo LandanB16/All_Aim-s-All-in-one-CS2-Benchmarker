@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 
 namespace Cs2Benchmark.Engine;
 
@@ -14,9 +15,17 @@ static class SafeFile
     {
         FileAttributes? before = File.Exists(file) ? File.GetAttributes(file) : null; bool locked = before?.HasFlag(FileAttributes.ReadOnly) == true;
         if (locked) File.SetAttributes(file, before!.Value & ~FileAttributes.ReadOnly);
-        try { using var s = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None); s.Write(content, 0, content.Length); s.Flush(true); }
+        try
+        {
+            for (int i = 1; ; i++)
+                try { using var s = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None); s.Write(content, 0, content.Length); s.Flush(true); return; }
+                catch (IOException) when (i < 20) { Thread.Sleep(100); } // a virus scanner or a backup looks at a file only for a moment
+        }
         finally { if (locked) File.SetAttributes(file, before!.Value); }
     }
+
+    /// <summary>Waits until a file that another program has written is on the disk.</summary>
+    public static void Flush(string file) { using var s = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read); s.Flush(true); }
 
     /// <summary>Copies only what is in a file and not that it is read-only. Otherwise the copy could not be deleted later.</summary>
     public static void Copy(string from, string to) => Write(to, File.ReadAllBytes(from));

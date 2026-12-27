@@ -70,6 +70,16 @@ public class LookTests
     [InlineData(3, 1)]
     public void Every_dot_has_a_whole_number_of_pixels(double scale, double density) { Assert.Equal(density, SkyPictures.DensityFor(scale)); Assert.Equal(Math.Floor(scale), scale / SkyPictures.DensityFor(scale), 9); }
 
+    /// <summary>How long the sky takes to be painted, and how much memory its pictures need.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.5)]
+    public void The_sky_is_painted_quickly(double scale)
+    {
+        var t = System.Diagnostics.Stopwatch.StartNew(); SkyPictures p = SkyPictures.Paint(1920, 1080, scale); t.Stop(); double size = p.Clouds.SelectMany(c => c.Pictures).Concat(new[] { p.Stars, p.Mist, p.Haze, p.Dusk }).Sum(b => 4.0 * b.PixelWidth * b.PixelHeight) / (1 << 20);
+        string measured = $"sky at {100 * scale} %: {t.ElapsedMilliseconds} ms, {size:0} MB"; if (Environment.GetEnvironmentVariable("CS2BENCH_PICTURES") is string f) File.AppendAllText(Path.Combine(f, "background.txt"), measured + "\n"); Assert.True(size < 130 && t.ElapsedMilliseconds < 20000, measured);
+    }
+
     [Fact]
     public void Animations_ask_for_a_quarter_more_than_the_screen_shows() => WindowHost.Run(() =>
     {
@@ -103,7 +113,7 @@ public class LookTests
         {
             MainWindow w = WindowHost.Open(tmp.Path); await Task.Delay(1500); w.NavGraphs.IsChecked = true; await Task.Delay(1000);
             w.Night.Testing = true; w.Hide(); await Task.Delay(1500); using var self = System.Diagnostics.Process.GetCurrentProcess(); TimeSpan before = self.TotalProcessorTime; for (int i = 0; i < 20; i++) w.Test.Say("a line that the test writes");
-            await Task.Delay(5000); self.Refresh(); double used = (self.TotalProcessorTime - before).TotalMilliseconds; string measured = $"{used:0} ms of processor time in 5 seconds while hidden"; Console.WriteLine(measured); if (Environment.GetEnvironmentVariable("CS2BENCH_PICTURES") is string f) File.WriteAllText(Path.Combine(f, "background.txt"), measured);
+            await Task.Delay(5000); self.Refresh(); double used = (self.TotalProcessorTime - before).TotalMilliseconds; string measured = $"{used:0} ms of processor time in 5 seconds while hidden"; Console.WriteLine(measured); if (Environment.GetEnvironmentVariable("CS2BENCH_PICTURES") is string f) File.AppendAllText(Path.Combine(f, "background.txt"), measured + "\n");
             Assert.False(WillDraw()); Assert.True(used < 60, measured); Assert.DoesNotContain("a line", w.Test.Log.Text); // nothing is laid out until the window can be seen again
             w.Night.Testing = false; w.Show(); await Task.Delay(200); Assert.Contains("a line that the test writes", w.Test.Log.Text); w.Close();
         });

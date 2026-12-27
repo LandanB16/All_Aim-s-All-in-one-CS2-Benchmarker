@@ -31,6 +31,8 @@
   <Style x:Key="Window" TargetType="Window">
     <Setter Property="Background" Value="{StaticResource Void}"/><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="FontFamily" Value="{StaticResource Text}"/><Setter Property="FontSize" Value="14"/>
     <Setter Property="UseLayoutRounding" Value="True"/><Setter Property="SnapsToDevicePixels" Value="True"/>
+    <!-- Not Display: there Windows moves the lines of the letters to whole pixels, and in this font the point of 0.1 disappears. -->
+    <Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/>
   </Style>
   <Style x:Key="Card" TargetType="Border">
     <Setter Property="Background" Value="{StaticResource CardFill}"/><Setter Property="BorderBrush" Value="{StaticResource Line}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="10"/>
@@ -158,7 +160,7 @@
 
   <Style TargetType="TextBox">
     <Setter Property="Background" Value="{StaticResource Panel}"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="CaretBrush" Value="{StaticResource Fire}"/><Setter Property="SelectionBrush" Value="{StaticResource Fire}"/>
-    <Setter Property="Padding" Value="8,0"/><Setter Property="MinHeight" Value="32"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Padding" Value="8,0"/><Setter Property="MinHeight" Value="32"/><Setter Property="BorderThickness" Value="1"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Template"><Setter.Value>
       <ControlTemplate TargetType="TextBox">
         <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"><ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border>
@@ -403,7 +405,7 @@
   <!-- A menu that opens below a button -->
   <Style x:Key="Flyout" TargetType="Border">
     <Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="6"/><Setter Property="Margin" Value="0,4,0,0"/>
-    <Setter Property="TextElement.Foreground" Value="{StaticResource Ink}"/><Setter Property="TextElement.FontFamily" Value="{StaticResource Text}"/><Setter Property="TextElement.FontSize" Value="13"/>
+    <Setter Property="TextElement.Foreground" Value="{StaticResource Ink}"/><Setter Property="TextElement.FontFamily" Value="{StaticResource Text}"/><Setter Property="TextElement.FontSize" Value="13"/><Setter Property="TextElement.FontWeight" Value="Normal"/>
     <Style.Triggers><EventTrigger RoutedEvent="FrameworkElement.Loaded"><BeginStoryboard Storyboard="{StaticResource FadeIn}"/></EventTrigger></Style.Triggers>
   </Style>
   <Style TargetType="ContextMenu">

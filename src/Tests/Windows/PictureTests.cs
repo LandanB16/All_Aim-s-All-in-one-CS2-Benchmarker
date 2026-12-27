@@ -35,5 +35,25 @@ public class PictureTests
         });
     }
 
+    /// <summary>What only shows up sometimes: menus, dialogs, a running test, the smallest window, an app without results.</summary>
+    [Fact]
+    public void Menus_dialogs_and_empty_pages()
+    {
+        using var tmp = new TempFolder(); string root = Folder != null ? Path.Combine(Folder, "samples") : tmp["samples"], pictures = Folder ?? tmp["pictures"]; Samples.Make(root); File.Delete(Path.Combine(root, AppSettings.FileName));
+        WindowHost.Run(async () =>
+        {
+            void Save(FrameworkElement part, string name) => WindowHost.Picture(part, Path.Combine(pictures, name + ".png"));
+            MainWindow w = WindowHost.Open(root, 1000, 640); await Task.Delay(1500); Save((FrameworkElement)w.Content, "7-smallest-test"); w.NavGraphs.IsChecked = true; var g = Page<GraphsPage>(w)!; await g.Loading; await Task.Delay(500); Save((FrameworkElement)w.Content, "7-smallest-graphs");
+            foreach ((Button b, string name) in new[] { (g.Customize, "8-menu-customize"), (g.Views, "8-menu-views"), (g.Chips.Children.OfType<Button>().Last(), "8-menu-runs") })
+            {
+                b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(500); if (g.Menu.Child is FrameworkElement menu) { menu.Measure(new Size(400, 700)); Save(menu, name); } g.Menu.IsOpen = false;
+            }
+            w.Width = 1320; w.Height = 880; w.NavTest.IsChecked = true; w.Test.Say("== Dust2, scored runs ==\nYour saved resolution is 1280x960, the test runs at 1280x960\nRun 1 of 3 ...\n  1212.4 FPS average, 370.4 1% low, 321.2 0.1% low, longest frame 8.41 ms, start frame 22.6 ms\nRun 2 of 3 ..."); await Task.Delay(800); Save((FrameworkElement)w.Content, "9-log"); w.Close();
+            MainWindow none = WindowHost.Open(tmp["nothing"]); await Task.Delay(1200); none.NavGraphs.IsChecked = true; await Task.Delay(600); Save((FrameworkElement)none.Content, "9-empty-graphs"); none.NavCompare.IsChecked = true; await Task.Delay(600); Save((FrameworkElement)none.Content, "9-empty-compare");
+            var question = new App.Dialogs.QuestionDialog(none, "Take your hands off the mouse and keyboard", "One small mouse movement is forgiven. The second one, or any key, click or turn of the wheel, stops all tests.\n\nThis window hides itself and comes back at the end. To stop early, press any key.", "Start", "Cancel"); question.Show(); await Task.Delay(400); Save((FrameworkElement)question.Content, "9-question"); question.Close();
+            Engine.RunningApp Sample(string title, long size, bool window, string? keep = null) => new() { Name = title, Title = title, Path = $@"C:\{title}.exe", Megabytes = size, HasWindow = window, Keep = keep }; var apps = new App.Dialogs.CloseAppsDialog(none, new[] { Sample("Discord", 612, false), Sample("Spotify", 388, true), Sample("Microsoft OneDrive", 142, false), Sample("Google Chrome", 1904, true), Sample("Steam", 210, false, "Steam"), Sample("MSI Afterburner", 40, false, "GPU overclock tool") }); apps.Show(); await Task.Delay(400); Save((FrameworkElement)apps.Content, "9-close-apps"); apps.Close(); none.Close();
+        });
+    }
+
     static T? Page<T>(MainWindow w) where T : class => ((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child as T;
 }

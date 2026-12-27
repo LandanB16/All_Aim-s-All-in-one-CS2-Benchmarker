@@ -9,6 +9,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using Cs2Benchmark.App.Pages;
 using Cs2Benchmark.App.Theme;
 using Cs2Benchmark.Core;
@@ -24,7 +25,7 @@ partial class MainWindow : Window
 
     public MainWindow(AppModel model)
     {
-        this.model = model; InitializeComponent(); TitleBar.Paint(this); TitleBar.OfferLayouts(this, Maximize);
+        this.model = model; InitializeComponent(); BitmapFrame icon = BitmapFrame.Create(new Uri("pack://application:,,,/CS2 Benchmark;component/Icon.ico")); Icon = icon; Mark.Source = icon.Decoder.Frames.First(f => f.PixelWidth == 48); TitleBar.Paint(this); TitleBar.OfferLayouts(this, Maximize);
         Test = new TestPage(model, this); Night = new NightSky(this, Test.MoonGlow); Sky.Child = Night;
         pages = new()
         {
@@ -70,13 +71,7 @@ partial class MainWindow : Window
 
     // ---------- screen ----------
 
-    /// <summary>Small text is sharpest when its letters stand on whole pixels. On an enlarged screen their exact shape and distance look better.</summary>
-    void UseScreen(double scale)
-    {
-        TextOptions.SetTextFormattingMode(this, scale < 1.25 ? TextFormattingMode.Display : TextFormattingMode.Ideal);
-        Mark.Source = SkyPainter.Eclipse(192, 60, 1); Icon ??= SkyPainter.Eclipse(64, 19, 1);
-        Night.PaintAsync(scale); Test.UseScreen(scale);
-    }
+    void UseScreen(double scale) { Night.PaintAsync(scale); Test.UseScreen(scale); }
 
     /// <summary>A maximized window is larger than its screen by the size of its frame.</summary>
     void Fit()

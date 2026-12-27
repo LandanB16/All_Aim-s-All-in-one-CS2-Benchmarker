@@ -40,6 +40,7 @@ partial class GraphsPage : UserControl
 
     internal GraphState State => state;
     internal Board Panels => board;
+    internal Popup Menu => popup;
     /// <summary>The recordings that are being read.</summary>
     internal Task Loading { get; private set; }
 
