@@ -14,7 +14,7 @@ Work branch: `own-tools`. Reference build: release v3.0.1.
 | 3. HWiNFO64 | `cs2-sensors`, connected, off by default. Reviewed, 12 findings fixed |
 | 4. PresentMon | `cs2-frames`, connected, off by default. Reviewed, 2 findings fixed |
 | 5. CS Demo Manager | `cs2-demo`, connected for reading and demo tests, off by default. Reviewed, 1 finding fixed. Videos stay with CS Demo Manager |
-| 6. Pull request | not started |
+| 6. Pull request | open |
 
 **Done:** all four tools, each with parity runs, one review and the fixes. The whole app ran with only our four programs in the real CS2: a Dust2 test, the latency run, the sensor run and a demo test.
 **Passing:** see the state of each line below.
