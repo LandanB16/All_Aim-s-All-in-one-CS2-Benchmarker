@@ -94,7 +94,9 @@ public sealed class DemoTests
         DemoRound me = DemoRound.SelectUtility(Real, Player(1), true, 0, 60, 10, 3); Assert.Equal((9, "Player 1", true), (me.Round, me.PlayerName, me.Own));
         Assert.Equal("5 smokes, 2 fires and 2 HE at once, 21 s into round 9. Score 95: 1.7 times a normal round of this match; T full buy $27,950, CT half buy $16,000", me.DescribeUtility(64));
         DemoRound chosen = DemoRound.SelectUtility(Real, "", false, 6, 60, 10, 3); Assert.Equal((6, false), (chosen.Round, chosen.Own)); Assert.NotEqual("", chosen.Player);
-        Assert.Contains($"Seen from the view of {chosen.PlayerName}", string.Join("\n", chosen.Describe(60))); Assert.Throws<InvalidDataException>(() => DemoRound.SelectUtility(Real, "", false, 77, 60, 10, 3));
+        Assert.Equal($"  You did not play in this demo, so it is seen from the view of {chosen.PlayerName}", chosen.Describe(60).Last()); // nobody chose the player
+        Assert.Equal("  Seen from the view of Player 2", DemoRound.SelectUtility(Real, Player(2), false, 6, 60, 10, 3).Describe(60).Last()); // the user chose somebody else
+        Assert.Throws<InvalidDataException>(() => DemoRound.SelectUtility(Real, "", false, 77, 60, 10, 3));
     }
 
     // ---------- the owner ----------

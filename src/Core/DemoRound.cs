@@ -22,6 +22,8 @@ public sealed record DemoRound
     public string Player { get; init; } = "";
     public string PlayerName { get; init; } = "";
     public bool Own { get; init; }
+    /// <summary>Somebody chose the watched player. Otherwise it is the one who lives longest.</summary>
+    public bool Chosen { get; init; }
     /// <summary>Why this round was chosen, when it was chosen for its grenades.</summary>
     public UtilityScore? Utility { get; init; }
 
@@ -53,7 +55,7 @@ public sealed record DemoRound
             {
                 Round = (int)(round.Number("number") ?? 0), FullBuy = full.Count > 0, Live = Math.Round((end - from) / rate, 1),
                 Alive = Math.Round(Math.Max(0, (Math.Min(Until(who), to) - at) / rate), 1), Over = Math.Round(Math.Max(0, at + (seconds + tail) * rate - end) / rate, 1),
-                Into = Math.Round((at - from) / rate, 1), StartTick = (int)Math.Round(Math.Max(1, at - warmUp * rate)), Player = who, PlayerName = names.Child(who)?.Text("name") ?? "", Own = own
+                Into = Math.Round((at - from) / rate, 1), StartTick = (int)Math.Round(Math.Max(1, at - warmUp * rate)), Player = who, PlayerName = names.Child(who)?.Text("name") ?? "", Own = own, Chosen = own
             };
         }).OrderByDescending(d => own ? d.Alive : 0).ThenByDescending(d => d.Live).First();
     }
@@ -74,7 +76,7 @@ public sealed record DemoRound
         {
             Round = best.Round.Number, FullBuy = best.Round.EconomyT == "full" && best.Round.EconomyCt == "full", Live = Math.Round((end - from) / rate, 1), Utility = best,
             Alive = Math.Round(Math.Max(0, (Math.Min(Until(who), to) - at) / rate), 1), Over = Math.Round(Math.Max(0, at + (seconds + tail) * rate - end) / rate, 1),
-            Into = Math.Round((at - from) / rate, 1), StartTick = (int)Math.Round(Math.Max(1, at - warmUp * rate)), Player = who, PlayerName = match.NameOf(who), Own = known && own
+            Into = Math.Round((at - from) / rate, 1), StartTick = (int)Math.Round(Math.Max(1, at - warmUp * rate)), Player = who, PlayerName = match.NameOf(who), Own = known && own, Chosen = known
         };
     }
 
@@ -89,6 +91,6 @@ public sealed record DemoRound
         else yield return $"Demo: round {Round}{(FullBuy ? ", both teams with a full buy" : ". No round has a full buy on both sides, so the one with the most equipment was taken")}. Measuring starts {N(Into)} s after the freeze time";
         if (Over > 0) yield return $"  The round is too short for the whole measured part. The last {N(Over)} s are after its end";
         if (Own) yield return $"  Seen from your own view ({PlayerName}){(Alive < seconds - Over ? $". You die {N(Alive)} s into the measured part, then CS2 shows another player" : "")}";
-        else yield return $"  Seen from the view of {PlayerName}";
+        else yield return Chosen ? $"  Seen from the view of {PlayerName}" : $"  You did not play in this demo, so it is seen from the view of {PlayerName}";
     }
 }
