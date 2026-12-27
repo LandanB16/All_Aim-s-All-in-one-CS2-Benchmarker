@@ -74,7 +74,7 @@ sealed class HwInfo
         string saved = Path.Combine(at.HwInfoBackup, "HWiNFO64.reg");
         if (HasKey()) Reg($"delete \"HKCU\\{at.HwInfoKey}\" /f");
         if (File.Exists(saved)) Reg($"import \"{saved}\"");
-        Directory.Delete(at.HwInfoBackup, true);
+        Finished.Delete(at.HwInfoBackup);
     }
 
     /// <summary>

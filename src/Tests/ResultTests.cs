@@ -45,6 +45,13 @@ public sealed class ResultTests : IDisposable
         Assert.Equal(3, Comparison.AllViews.Count(v => { if (Comparison.IsScoreView(v)) return true; Assert.Throws<ArgumentException>(() => Comparison.OfScores(Sets, "old", "new", v)); return false; }));
 
     [Fact]
+    public void A_row_that_a_crash_cut_off_is_not_taken_over()
+    {
+        ResultFile.AddRow(tmp["r.csv"], Cells(("Label", "a"), ("Run", "1"))); tmp.Write("r.csv.new", "\"Label\",\"Run\"\r\n\"a\",\"1\"\r\n\"b\",\"1\"\r\n\"c\"\r\n\"d\",\"1");
+        ResultFile.AddRow(tmp["r.csv"], Cells(("Label", "e"), ("Run", "1"))); Assert.Equal(new[] { "a", "b", "e" }, CsvTable.Read(tmp["r.csv"]).Rows.Select(r => r["Label"]));
+    }
+
+    [Fact]
     public void Quotes_commas_and_line_breaks_in_a_cell_survive()
     {
         var t = new CsvTable(); t.Add(Cells(("a,b", "x \"y\""), ("c", "1\r\n2, 3")));

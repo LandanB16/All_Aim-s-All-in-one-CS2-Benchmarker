@@ -16,7 +16,7 @@ public class WholeRunTests
         Assert.Equal(("a test", "1280x720", "22.5", "1.42.0.2", "1796867693", "closed"), (row["Label"], row["Resolution"], row["StartFrameMs"], row["Game"], row["Map"], row["SteamWindows"])); Assert.InRange(row.Number("AvgFps")!.Value, 400, 600);
         RunData data = RunData.Load(RunCatalog.Load(request.Root, TestKind.Dust2)[0].Runs[0]); Assert.True(data.Certain); Assert.Equal(row["Frames"], data.Count.ToString()); Assert.Equal(2.5, data.Length, 1);
         Assert.Equal(4, pc.Said.Count(m => m.Kind == MessageKind.Unit || m.Kind == MessageKind.Scored) - 1); Assert.Equal(2, pc.Said.Count(m => m.Text.Contains("CS2 had changed your video settings")) + 1);
-        foreach (string file in new[] { "run1-console.txt", "run1-vprof.csv", "run1-part.json", "details-latencymon-report.txt", "details-latencymon-5-cpus.png", "cs2_video-backup.txt" }) Assert.True(File.Exists(Path.Combine(request.Folder, file)), $"{file} is missing\n{pc.Log}");
+        foreach (string file in new[] { "run1-console.txt", "run1-vprof.csv", "run1-part.json", "details-latencymon-report.txt", "details-latencymon-5-cpus.png" }) Assert.True(File.Exists(Path.Combine(request.Folder, file)), $"{file} is missing\n{pc.Log}");
         Assert.InRange(DpcReport.Read(Path.Combine(request.Folder, "details-latencymon-report.txt")).Seconds, 2, 5); Assert.DoesNotContain("do not use its results", pc.Log);
         Assert.Contains("-applaunch 730 -condebug +map_workshop 3240880604 de_dust2", File.ReadAllText(pc.Folder["launches.txt"])); pc.AssertCleanedUp();
     }
@@ -55,7 +55,7 @@ public class WholeRunTests
     public void A_failed_run_is_named_and_cleaned_up(string behavior, string message)
     {
         using var pc = new StandIns(behavior + ", changes video"); Assert.Equal(EngineExit.Failed, pc.Run(pc.Request(TestKind.Dust2)));
-        Assert.Contains(message, pc.Log); Assert.False(File.Exists(pc.Result("dust2_results.csv"))); pc.AssertCleanedUp();
+        Assert.Contains(message, pc.Log); Assert.False(File.Exists(pc.Result("dust2_results.csv"))); Assert.Contains("   at ", File.ReadAllText(Path.Combine(pc.Request(TestKind.Dust2).Folder, "error.txt"))); pc.AssertCleanedUp();
     }
 
     [Theory]

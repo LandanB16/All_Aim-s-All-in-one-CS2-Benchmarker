@@ -72,13 +72,18 @@ sealed class DemoManager
     }
 
     /// <summary>CS Demo Manager can only follow a player of a demo that is in its own database. A demo that is already there is skipped.</summary>
-    public void AddDemo(string demo, string folder, StopSignal stop)
+    public void AddDemo(string demo, StopSignal stop)
     {
-        string output = Path.Combine(folder, "analyze.log"), errors = Path.Combine(folder, "analyze.err.log");
-        using Process p = Programs.StartHidden(at.DemoManager, $"analyze \"{demo}\"", output, errors);
-        try { while (!p.WaitForExit(250)) stop.Check(); }
-        catch (StoppedException) { Programs.KillChildren(p.Id); Programs.Kill(p); throw; }
-        if (p.ExitCode != 0) throw new InvalidOperationException($"CS Demo Manager could not analyze the demo, which it needs to follow a player: {ReadText(output)} {ReadText(errors)}");
+        string folder = Path.Combine(Path.GetTempPath(), "cs2bench_demo_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
+        try
+        {
+            string output = Path.Combine(folder, "out.txt"), errors = Path.Combine(folder, "err.txt");
+            using Process p = Programs.StartHidden(at.DemoManager, $"analyze \"{demo}\"", output, errors);
+            try { while (!p.WaitForExit(250)) stop.Check(); }
+            catch (StoppedException) { Programs.KillChildren(p); Programs.Kill(p); throw; }
+            if (p.ExitCode != 0) throw new InvalidOperationException($"CS Demo Manager could not analyze the demo, which it needs to follow a player: {ReadText(output)} {ReadText(errors)}");
+        }
+        finally { TryDelete(folder); }
     }
 
     /// <summary>CS Demo Manager adds a plugin to CS2 for each playback and removes it when the game has closed.</summary>

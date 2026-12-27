@@ -16,6 +16,7 @@ sealed class Game : Form
         dust2 = args.Length > 0 && args[0] == "dust2"; quitAfter = dust2 ? 60 : double.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture);
         Text = "Counter-Strike 2"; Size = new Size(640, 400); StartPosition = FormStartPosition.CenterScreen; BackColor = Color.DarkOliveGreen;
         if (dust2) File.WriteAllText(log, ""); // CS2 begins its log again in every run
+        using (var self = System.Diagnostics.Process.GetCurrentProcess()) File.WriteAllText(Path.Combine(Program.Home, "priority.txt"), self.PriorityClass.ToString());
         clock.Tick += delegate { Tick((DateTime.Now - began).TotalSeconds); }; clock.Start();
         Shown += delegate { Activate(); };
     }

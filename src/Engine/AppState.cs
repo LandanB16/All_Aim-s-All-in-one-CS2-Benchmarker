@@ -20,6 +20,8 @@ sealed class AppState
     public List<ClosedApp> Apps { get; } = new();
     public List<string> Icons { get; } = new();
     public List<HiddenWindow> Windows { get; } = new();
+    /// <summary>Says that the file was damaged, or null.</summary>
+    public string? Damage { get; private init; }
 
     /// <summary>After a restart of the PC there are no old windows. Windows calculates this time again each time, so it can differ a little.</summary>
     public bool SameBoot => Math.Abs((Boot - Programs.BootTime()).TotalSeconds) < 60;
@@ -32,7 +34,8 @@ sealed class AppState
         catch (FormatException)
         {
             string aside = file + ".damaged"; if (File.Exists(aside)) File.Delete(aside);
-            File.Move(file, aside); return new AppState();
+            File.Move(file, aside);
+            return new AppState { Damage = $"The list of what was closed and hidden was damaged, so not everything could be brought back. Start your apps yourself, and look for hidden icons behind the arrow beside the clock. The damaged list is {aside}" };
         }
     }
 

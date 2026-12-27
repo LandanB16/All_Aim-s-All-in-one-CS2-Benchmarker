@@ -66,7 +66,7 @@ public sealed class EngineTests : IDisposable
     {
         using Process p = Programs.StartHidden("cmd.exe", "/c \"ping -n 30 127.0.0.1 >nul\""); using Process self = Process.GetCurrentProcess();
         try { Assert.Equal(self.Id, Programs.Parents()[p.Id]); if (!WindowsFactAttribute.Wine) Assert.Contains("ping -n 30", Programs.CommandLine(p)); Assert.False(Programs.HasEnded(p)); }
-        finally { Programs.KillChildren(p.Id); Programs.Kill(p); }
+        finally { Programs.KillChildren(p); Programs.Kill(p); }
         Assert.True(p.WaitForExit(5000)); Programs.Kill(p); Assert.True(Programs.HasEnded(p)); // ending it twice does no harm
         Assert.InRange((DateTime.Now - Programs.BootTime()).TotalDays, 0, 400);
     }
@@ -178,19 +178,56 @@ public sealed class EngineTests : IDisposable
         void Remember(DateTime boot) => tmp.Write("state/apps-to-bring-back.json", $"{{\"Boot\":\"{boot:s}\",\"Apps\":[{{\"Title\":\"Gone\",\"Path\":\"C:\\\\gone\\\\gone_app.exe\",\"Starts\":[\"\"],\"HadWindow\":false}}],\"Icons\":[],\"Windows\":[]}}"); // as PowerShell writes it
         var b = new BackgroundApps(At); Remember(Programs.BootTime()); Assert.Equal(new[] { @"Please start these yourself: Gone (C:\gone\gone_app.exe is gone)" }, b.BringBack()); Assert.Empty(b.BringBack());
         Remember(new DateTime(2020, 1, 1)); Assert.Empty(b.BringBack()); Assert.False(b.HasSomethingToBringBack); // nothing is started after a restart of the PC
-        foreach (string bad in new[] { "{\"Boot\":\"2026", new string('\0', 200), "", "[]" }) { tmp.Write("state/apps-to-bring-back.json", bad); Assert.Empty(b.BringBack()); Assert.False(b.HasSomethingToBringBack); }
+        foreach (string bad in new[] { "{\"Boot\":\"2026", new string('\0', 200), "", "[]" }) { tmp.Write("state/apps-to-bring-back.json", bad); Assert.Contains("was damaged", Assert.Single(b.BringBack())); Assert.False(b.HasSomethingToBringBack); }
+    }
+
+    [WindowsFact(NeedsWindows = true)]
+    public void An_app_is_closed_and_comes_back()
+    {
+        string app = tmp["SomeApp.exe"], name = "SomeApp"; File.Copy(StandIns.Program, app); tmp.Write("behavior.txt", ""); using Process p = StandIns.Start(app, "--window", tmp.Path);
+        try
+        {
+            for (int i = 0; i < 50 && !WindowTools.HasAppWindow(p.Id); i++) Thread.Sleep(100);
+            RunningApp found = Assert.Single(AppFinder.Find(), a => a.Path.Equals(app, StringComparison.OrdinalIgnoreCase)); Assert.Null(found.Keep); Assert.True(found.HasWindow); Assert.Equal(new[] { "--window" }, found.Starts); var b = new BackgroundApps(At);
+            (List<string> closed, List<string> open) = b.Close(new[] { found }); Assert.Empty(open); Assert.Equal(new[] { found.Title }, closed); Assert.True(p.HasExited); Assert.True(b.HasSomethingToBringBack);
+            string said = string.Join("\n", b.BringBack()); for (int i = 0; i < 50 && !Programs.IsRunning(name); i++) Thread.Sleep(100);
+            Assert.True(Programs.IsRunning(name), said); Assert.Contains("Started again", said); Assert.False(b.HasSomethingToBringBack);
+        }
+        finally { Programs.KillAll(name); Thread.Sleep(300); }
+    }
+
+    // ---------- a test that was interrupted ----------
+
+    [Fact]
+    public void CS2_video_settings_come_back_after_a_crash()
+    {
+        string file = tmp.Write(@"steam\userdata\1\730\local\cfg\cs2_video.txt", "own"); var v = new VideoSettings(At); Assert.Null(v.Repair());
+        v.Keep(); File.WriteAllText(file, "test"); Assert.True(v.Restore()); Assert.Equal("own", File.ReadAllText(file)); Assert.False(Directory.Exists(At.VideoBackup)); v.Keep(); Assert.False(v.Restore());
+
+        v.Keep(); File.WriteAllText(file, "test"); Assert.Throws<InvalidOperationException>(v.Keep); // the power went out; the next test must not take the changed file for the own one
+        Assert.Contains("video settings from before it were put back", Assert.Single(EngineChecks.Repair(At, 1), m => m.Contains("video"))); Assert.Equal("own", File.ReadAllText(file)); Assert.Equal("test", File.ReadAllText(Assert.Single(Directory.GetFiles(tmp["state"], "video-replaced-*"))));
+        v.Keep(); Assert.DoesNotContain(EngineChecks.Repair(At, 1), m => m.Contains("video")); Assert.False(Directory.Exists(At.VideoBackup)); // it had not changed anything yet
     }
 
     [Fact]
-    public void An_app_is_closed_and_comes_back()
+    public void Nothing_is_put_back_while_a_test_runs()
     {
-        // a copy of the stand-in game under another name is an ordinary app with a window
-        string app = tmp["SomeApp.exe"]; File.Copy(StandIns.Program, app); using Process p = StandIns.Start(app, "", tmp.Path); if (WindowsFactAttribute.Wine) { p.Kill(); return; } // Wine has no desktop that could start it again
-        try
-        {
-            RunningApp found = Assert.Single(AppFinder.Find(), a => a.Path.Equals(app, StringComparison.OrdinalIgnoreCase)); Assert.Null(found.Keep); var b = new BackgroundApps(At);
-            (List<string> closed, List<string> open) = b.Close(new[] { found }); Assert.Empty(open.Concat(closed).Except(new[] { found.Title })); Assert.True(b.HasSomethingToBringBack);
-        }
-        finally { Programs.Kill(p); }
+        tmp.Write(@"steam\userdata\1\730\local\cfg\cs2_video.txt", "own"); new VideoSettings(At).Keep(); using var ready = new ManualResetEvent(false); using var end = new ManualResetEvent(false);
+        var test = new Thread(() => { using (TestMark.Take(1)) { ready.Set(); end.WaitOne(); } }); test.Start(); ready.WaitOne();
+        Assert.Contains("still runs", Assert.Single(EngineChecks.Repair(At, 0.1))); Assert.True(Directory.Exists(At.VideoBackup)); end.Set(); test.Join();
+        var killed = new Thread(() => TestMark.Take(1)); killed.Start(); killed.Join(); Assert.Empty(EngineChecks.Repair(At, 1)); Assert.False(Directory.Exists(At.VideoBackup)); // a test that was ended from outside leaves its mark behind
+    }
+
+    [Fact]
+    public void The_test_stops_when_its_window_is_gone()
+    {
+        using Process window = Programs.StartHidden("cmd.exe", "/c \"ping -n 30 127.0.0.1 >nul\""); using var stop = new StopSignal("t" + Guid.NewGuid().ToString("N"), Process.GetProcessById(window.Id)); stop.Check();
+        ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(200); Programs.KillChildren(window); Programs.Kill(window); }); Assert.Throws<StoppedException>(() => stop.Wait(20000)); Assert.False(stop.ByInput);
+    }
+
+    [Fact]
+    public void A_copy_that_was_only_half_deleted_is_not_used()
+    {
+        tmp.Write("HWiNFO64.INI", "own"); tmp.Write("state/hwinfo-backup.old/HWiNFO64.INI", "half"); var hw = new HwInfo(At, report); Assert.Null(hw.Repair()); hw.UseLogSettings(); hw.RestoreSettings(); Assert.Equal("own", File.ReadAllText(tmp["HWiNFO64.INI"])); Assert.False(Directory.Exists(At.HwInfoBackup + ".old"));
     }
 }

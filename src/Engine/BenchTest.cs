@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Management;
+using System.Security.Principal;
 using System.Text.RegularExpressions;
 using Cs2Benchmark.Core;
 
@@ -24,6 +25,8 @@ abstract class BenchTest
     public static List<string> Problems(Installation at, EngineRequest request)
     {
         var problems = new List<string>();
+        if (!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) problems.Add("The benchmark needs administrator rights to record frames. Close it and start it as administrator");
+        if (Directory.Exists(at.VideoBackup)) problems.Add("Your CS2 video settings from an earlier test still have to be put back. Close this window and open it again");
         void Need(string file, string more = "") { if (!File.Exists(file)) problems.Add($"Not found: {file}{more}"); }
         Need(at.PresentMon, " (it comes with CapFrameX)");
         if (request.Details) Need(at.LatencyMon);
@@ -43,21 +46,15 @@ abstract class BenchTest
     /// <summary>Runs all of it. Returns false when only the extra run after the scored ones failed.</summary>
     public bool Run()
     {
+        Prepare();
         Directory.CreateDirectory(folder);
-        string? video = at.VideoSettings(); byte[]? original = video != null ? File.ReadAllBytes(video) : null;
-        string copy = InFolder((request.HwInfoOnly ? "hwinfo-" : "") + "cs2_video-backup.txt");
-        if (original != null) File.WriteAllBytes(copy, original);
+        var video = new VideoSettings(at); video.Keep();
         try { return RunAll(); }
-        finally
-        {
-            if (video != null && original != null)
-                report.Safely($"putting back your video settings (copy: {copy})", () =>
-                {
-                    if (File.Exists(video) && File.ReadAllBytes(video).SequenceEqual(original)) return;
-                    File.WriteAllBytes(video, original); report.Say("CS2 had changed your video settings file. It was put back.");
-                });
-        }
+        finally { report.Safely($"putting back your CS2 video settings (copy: {at.VideoBackup})", () => { if (video.Restore()) report.Say("CS2 had changed your video settings file. It was put back."); }); }
     }
+
+    /// <summary>What can fail before anything is changed. The folder with the name of the test does not exist yet, so the name can be used again.</summary>
+    protected virtual void Prepare() { }
 
     protected abstract bool RunAll();
 
@@ -82,7 +79,14 @@ abstract class BenchTest
     {
         try { run(); return true; }
         catch (StoppedException) { throw; }
-        catch (Exception e) { report.Say($"  This run failed: {e.Message}"); return false; }
+        catch (Exception e) { report.Say($"  This run failed: {e.Message}"); SaveError(folder, e); return false; }
+    }
+
+    /// <summary>Keeps everything that is known about an error, for whoever wants to find its cause.</summary>
+    public static void SaveError(string folder, Exception error)
+    {
+        try { if (Directory.Exists(folder)) File.AppendAllText(Path.Combine(folder, "error.txt"), $"{Clock()} {error}\r\n\r\n"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // the user has already been told about the error itself
     }
 
     protected void SaveSensors(HwInfoRun run)

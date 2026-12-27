@@ -45,7 +45,7 @@ public sealed class BackgroundApps
         foreach (RunningApp a in apps)
             foreach (Process p in a.Processes)
                 if (!a.HasWindow) { if (WindowTools.AskToClose(p.Id) > 0) asked.Add(a); }
-                else if (WindowTools.HasAppWindow(p.Id)) WindowTools.Close(WindowTools.MainWindow(p.Id));
+                else WindowTools.AskToClose(p.Id, onlyShown: true);
         WaitClosed(apps, asked);
         List<string> open = apps.Where(a => a.Alive.Any()).Select(a => a.Title).ToList();
         return (apps.Select(a => a.Title).Where(t => !open.Contains(t)).ToList(), open);
@@ -155,11 +155,15 @@ public sealed class BackgroundApps
     public List<string> BringBack()
     {
         var said = new List<string>(); if (!HasSomethingToBringBack) return said;
-        AppState state = AppState.Read(at.AppState); bool same = state.SameBoot;
+        using TestMark? mark = TestMark.Take(60); if (mark == null) { said.Add("A test still runs. Your apps come back when you open this window again after it"); return said; }
+        AppState state = AppState.Read(at.AppState); bool same = state.SameBoot; if (state.Damage != null) said.Add(state.Damage);
         if (state.Icons.Count > 0)
         {
-            foreach (string id in state.Icons) { using RegistryKey? icon = Registry.CurrentUser.OpenSubKey($@"{at.TrayKey}\{id}", true); icon?.SetValue("IsPromoted", 1, RegistryValueKind.DWord); }
-            state.Icons.Clear(); state.Save(at.AppState); said.Add("The icons beside the clock are visible again");
+            int refused = 0;
+            foreach (string id in state.Icons)
+                try { using RegistryKey? icon = Registry.CurrentUser.OpenSubKey($@"{at.TrayKey}\{id}", true); icon?.SetValue("IsPromoted", 1, RegistryValueKind.DWord); }
+                catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException) { refused++; } // counted below; the windows and apps still have to come back
+            state.Icons.Clear(); state.Save(at.AppState); said.Add(refused == 0 ? "The icons beside the clock are visible again" : $"{refused} icons beside the clock could not be shown again. You find them behind the arrow");
         }
         // After a restart of the PC there are no old windows, and Windows has already started what belongs to it.
         List<HiddenWindow> windows = state.Windows.ToList(); state.Windows.Clear(); state.Save(at.AppState);

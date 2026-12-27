@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using Cs2Benchmark.Core;
@@ -16,15 +17,20 @@ public static class EngineMain
 
     /// <param name="requestFile">A file with the <see cref="EngineRequest"/>.</param>
     /// <param name="stopName">The name of the <see cref="StopSignal"/>.</param>
-    public static int Run(string requestFile, string stopName, Installation? at = null)
+    /// <param name="window">The number of the process that started this one. The test ends with it.</param>
+    public static int Run(string requestFile, string stopName, string window)
     {
         using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
-        var report = new Reporter(m => { lock (output) output.WriteLine(m.ToLine()); });
+        var report = new Reporter(m =>
+        {
+            try { lock (output) output.WriteLine(m.ToLine()); }
+            catch (IOException) { } // the window is gone, and so is everybody who could read this. The test is being stopped for the same reason
+        });
         try
         {
-            using var stop = new StopSignal(stopName);
+            using var stop = new StopSignal(stopName, Process.GetProcessById(int.Parse(window, Numbers.Invariant)));
             Efficiency.Quiet(true);
-            return (int)Run(EngineRequest.Parse(File.ReadAllText(requestFile)), stop, report, at);
+            return (int)Run(EngineRequest.Parse(File.ReadAllText(requestFile)), stop, report);
         }
         catch (Exception e) { report.Error(e.Message); return (int)EngineExit.Failed; }
     }
@@ -32,6 +38,7 @@ public static class EngineMain
     internal static EngineExit Run(EngineRequest request, StopSignal stop, Reporter report, Installation? installation = null)
     {
         Installation at = installation ?? Installation.For(request.Root);
+        using TestMark? mark = TestMark.Take(20); if (mark == null) { report.Error("Another test still runs or is being ended"); return EngineExit.Failed; }
         try
         {
             List<string> problems = BenchTest.Problems(at, request); // something can have changed since the window checked it
@@ -40,7 +47,7 @@ public static class EngineMain
             return test.Run() ? EngineExit.Done : EngineExit.ExtraRunFailed;
         }
         catch (StoppedException) { return EngineExit.Stopped; }
-        catch (Exception e) { report.Error(e.Message); return EngineExit.Failed; }
+        catch (Exception e) { report.Error(e.Message); BenchTest.SaveError(request.Folder, e); return EngineExit.Failed; }
     }
 }
 
@@ -50,11 +57,16 @@ public static class EngineChecks
     public static List<string> Problems(EngineRequest request) => BenchTest.Problems(Installation.For(request.Root), request);
 
     /// <summary>Puts back the settings of other programs when an earlier test was interrupted. Returns what was done.</summary>
-    public static List<string> Repair(string root)
+    public static List<string> Repair(string root) => Repair(Installation.For(root), 60);
+
+    internal static List<string> Repair(Installation at, double wait)
     {
-        Installation at = Installation.For(root); var said = new List<string>(); var report = new Reporter(m => said.Add(m.Text));
-        report.Safely("putting back your HWiNFO64 settings", () => { if (new HwInfo(at, report).Repair() is string s) said.Add(s); });
-        report.Safely("putting back your CS Demo Manager settings", () => { if (new DemoManager(at).Repair() is string s) said.Add(s); });
+        var said = new List<string>(); var report = new Reporter(m => said.Add(m.Text));
+        void Step(string what, Func<string?> step) => report.Safely(what, () => { if (step() is string s) said.Add(s); });
+        using TestMark? mark = TestMark.Take(wait); if (mark == null) { said.Add("An earlier test still runs. Wait until it has ended, then open this window again"); return said; }
+        Step("putting back your CS2 video settings", new VideoSettings(at).Repair);
+        Step("putting back your HWiNFO64 settings", new HwInfo(at, report).Repair);
+        Step("putting back your CS Demo Manager settings", new DemoManager(at).Repair);
         return said;
     }
 

@@ -115,10 +115,12 @@ public static class WindowTools
     }
 
     /// <summary>Asks a program to close, also when its windows are hidden. Returns how many windows were asked.</summary>
-    public static int AskToClose(int process)
+    /// <param name="process"></param>
+    /// <param name="onlyShown">Leaves out the hidden windows. For an app that is open on the screen, they are only helpers.</param>
+    public static int AskToClose(int process, bool onlyShown = false)
     {
         int asked = 0;
-        EnumWindows((h, _) => { if (ProcessOf(h) == process && IsAppWindow(h) && PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero)) asked++; return true; }, IntPtr.Zero);
+        EnumWindows((h, _) => { if (ProcessOf(h) == process && (!onlyShown || IsWindowVisible(h)) && IsAppWindow(h) && PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero)) asked++; return true; }, IntPtr.Zero);
         return asked;
     }
 

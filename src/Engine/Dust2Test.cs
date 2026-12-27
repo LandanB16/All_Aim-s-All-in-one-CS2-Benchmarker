@@ -84,7 +84,8 @@ sealed class Dust2Test : BenchTest
                 start = Follow(run, log, name, details);
                 if (run.Game!.Tries > 0) report.Say("  CS2 started behind another window and was brought to the front");
                 if (run.LatencyMon != null)
-                    report.Safely("saving the LatencyMon results", () => { run.LatencyMon.Save(InFolder($"{name}-latencymon")); LatencyMon.CheckTime(InFolder($"{name}-latencymon"), at.Times.Dust2Measured, report); });
+                    try { run.LatencyMon.Save(InFolder($"{name}-latencymon")); LatencyMon.CheckTime(InFolder($"{name}-latencymon"), at.Times.Dust2Measured, report); }
+                    catch (Exception e) when (e is not StoppedException) { report.Problem($"Problem while saving the LatencyMon results: {e.Message}"); } // the frames of this run are still good
             }
             finally { CleanUp(run, log, name, logExisted); }
 
@@ -159,8 +160,10 @@ sealed class Dust2Test : BenchTest
         report.Safely("closing CS2", () =>
         {
             // Steam was told to start CS2. If that has not happened yet, wait for it, or it would open after the test has ended.
-            for (int i = 0; run.Launched && run.Game == null && i < 60 && !Programs.IsRunning("cs2"); i++) System.Threading.Thread.Sleep(500);
+            bool started = !run.Launched || run.Game != null;
+            for (int i = 0; !started && i < 120; i++) { started = Programs.IsRunning("cs2"); if (!started) System.Threading.Thread.Sleep(500); }
             CloseGame(at, stop);
+            if (!started) throw new TimeoutException("Steam was told to start CS2, but it has not opened within a minute. If it opens later, close it yourself");
         });
         if (run.Recorder != null) report.Safely("stopping the recording", run.Recorder.Stop);
         report.Safely("saving the console log", () =>

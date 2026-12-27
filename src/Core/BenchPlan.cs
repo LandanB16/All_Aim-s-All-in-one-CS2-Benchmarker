@@ -118,7 +118,7 @@ public static class BenchPlan
             foreach (TestKind test in Tests.Where(o.Includes))
             {
                 string folder = Folder(root, test, o.Label);
-                if (o.Runs is < 1 or > MostRuns && !o.HwInfoOnly) { problems.Add($"Choose 1 to {MostRuns} scored runs"); break; }
+                if (o.Runs is < 1 or > MostRuns) { problems.Add($"Choose 1 to {MostRuns} scored runs"); break; }
                 if (o.HwInfoOnly ? File.Exists(Path.Combine(folder, "hwinfo.csv")) : Directory.Exists(folder) || File.Exists(folder) || IsInResults(root, test, o.Label))
                     problems.Add($"The name '{o.Label}' was already used for {test}. Choose another name");
             }

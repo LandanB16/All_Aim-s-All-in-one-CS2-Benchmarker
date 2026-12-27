@@ -38,6 +38,7 @@ static class Program
                 case "latmon": Application.Run(new LatencyMonitor()); return 0;
                 case "hwinfo64": Application.Run(new SensorMonitor()); return 0;
                 case "csda": return Analyzer.Run(args);
+                case "someapp": Application.Run(new Form { Text = "Some app" }); return 0;
                 default: return FrameRecorder.Run(args);
             }
         }

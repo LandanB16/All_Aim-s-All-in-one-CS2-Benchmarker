@@ -16,7 +16,7 @@ namespace Cs2Benchmark.Engine;
 sealed class DemoTest : BenchTest
 {
     const int TickRate = 64;
-    readonly DemoManager manager; string arguments = "";
+    readonly DemoManager manager; DemoRound pick = new(); string arguments = "";
 
     public DemoTest(Installation at, EngineRequest request, Reporter report, StopSignal stop) : base(at, request, report, stop) => manager = new DemoManager(at);
 
@@ -54,15 +54,19 @@ sealed class DemoTest : BenchTest
         }
     }
 
-    bool RunDemo(string size)
+    protected override void Prepare()
     {
         Timing t = at.Times; int seconds = (int)Math.Ceiling(t.DemoMeasured);
-        DemoRound pick = DemoRound.Select(manager.Analyze(request.DemoFile, stop), manager.OwnSteamId(), seconds, (int)Math.Ceiling(t.DemoWarmUp), (int)Math.Ceiling(t.DemoTail));
+        pick = DemoRound.Select(manager.Analyze(request.DemoFile, stop), manager.OwnSteamId(), seconds, (int)Math.Ceiling(t.DemoWarmUp), (int)Math.Ceiling(t.DemoTail));
         foreach (string line in pick.Describe(seconds)) report.Say(line);
         int quit = pick.StartTick + (int)((t.DemoWarmUp + t.DemoMeasured + t.DemoTail) * TickRate);
         arguments = $"watch \"{request.DemoFile}\" --tick {pick.StartTick} --exec \"{quit}:quit\"{(pick.Player.Length > 0 ? $" --focus-player {pick.Player}" : "")}";
-        if (pick.Player.Length > 0) manager.AddDemo(request.DemoFile, folder, stop);
+        if (pick.Player.Length > 0) manager.AddDemo(request.DemoFile, stop);
+    }
 
+    bool RunDemo(string size)
+    {
+        Timing t = at.Times;
         if (request.HwInfoOnly)
         {
             report.Unit("HWiNFO64 run (not scored) ...");
@@ -180,7 +184,7 @@ sealed class DemoTest : BenchTest
         if (player != null) report.Safely("stopping CS Demo Manager", () =>
         {
             for (int i = 0; i < 30 && !player.WaitForExit(1000); i++) Programs.KillAll("cs2");
-            if (!player.HasExited) { Programs.KillChildren(player.Id); Programs.Kill(player); }
+            if (!player.HasExited) { Programs.KillChildren(player); Programs.Kill(player); }
             for (int i = 0; i < 15 && manager.PluginIsInstalled(); i++) Thread.Sleep(1000);
             if (manager.PluginIsInstalled()) throw new InvalidOperationException("its plugin is still installed in CS2. Play any demo in CS Demo Manager and close CS2 normally, which removes it");
         });

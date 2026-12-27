@@ -44,7 +44,9 @@ sealed class StandIns : IDisposable
     {
         Directory.CreateDirectory(request.Root); Environment.SetEnvironmentVariable("CS2BENCH_STANDIN", Folder.Path); using var stop = new StopSignal(stopName);
         if (stopAfter is int wait) ThreadPool.QueueUserWorkItem(_ => { while (!Programs.IsRunning("cs2")) Thread.Sleep(50); Thread.Sleep(wait); using var window = new StopSignal(stopName); window.Stop(byInput); });
-        return EngineMain.Run(request, stop, new Reporter(m => { lock (Said) Said.Add(m); }), At);
+        EngineExit exit = EngineExit.Failed; var engine = new Thread(() => { Efficiency.Quiet(true); exit = EngineMain.Run(request, stop, new Reporter(m => { lock (Said) Said.Add(m); }), At); }); engine.Start(); engine.Join(); // quiet as in the real engine
+        if (File.Exists(Folder["priority.txt"])) Assert.Equal("Normal", File.ReadAllText(Folder["priority.txt"])); // the game must never inherit the low priority
+        return exit;
     }
 
     public string Log => string.Join("\n", Said.Select(m => $"{m.Kind}: {m.Text}")) + (File.Exists(Folder["standin-errors.txt"]) ? "\n" + File.ReadAllText(Folder["standin-errors.txt"]) : "");
@@ -55,7 +57,7 @@ sealed class StandIns : IDisposable
     {
         foreach (string name in new[] { "cs2", "PresentMon", "LatMon", "HWiNFO64" }) Assert.False(Programs.IsRunning(name), $"{name} still runs\n{Log}");
         Assert.Equal(Video, File.ReadAllText(VideoFile)); Assert.Equal(HwSettings, File.ReadAllText(Folder["HWiNFO64.INI"])); Assert.Equal(ManagerSettings, File.ReadAllText(Folder["settings.json"]));
-        Assert.False(File.Exists(At.DemoManagerBackup)); Assert.False(Directory.Exists(At.HwInfoBackup)); Assert.False(File.Exists(At.ConsoleLog)); Assert.DoesNotContain(Said, m => m.Kind == MessageKind.Problem);
+        Assert.False(File.Exists(At.DemoManagerBackup)); Assert.False(Directory.Exists(At.HwInfoBackup)); Assert.False(Directory.Exists(At.VideoBackup)); Assert.False(File.Exists(At.ConsoleLog)); Assert.DoesNotContain(Said, m => m.Kind == MessageKind.Problem);
     }
 
     public void Dispose()

@@ -87,6 +87,7 @@ static class Native
 
     // ---------- efficiency ----------
     [StructLayout(LayoutKind.Sequential)] public struct PowerThrottling { public uint Version, ControlMask, StateMask; }
-    [DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetProcessInformation(IntPtr process, int what, ref PowerThrottling value, int size);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetThreadInformation(IntPtr thread, int what, ref PowerThrottling value, int size);
+    [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentThread();
     [DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr process);
 }

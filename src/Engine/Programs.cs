@@ -106,12 +106,17 @@ public static class Programs
         return result;
     }
 
-    public static void KillChildren(int parent)
+    /// <summary>
+    /// Ends the programs that a program has started. Windows uses the numbers of ended programs again, so one that is older than its parent belongs to
+    /// somebody else.
+    /// </summary>
+    public static void KillChildren(Process parent)
     {
-        foreach (int id in Parents().Where(p => p.Value == parent).Select(p => p.Key))
+        DateTime started = parent.StartTime;
+        foreach (int id in Parents().Where(p => p.Value == parent.Id).Select(p => p.Key))
         {
-            try { using Process p = Process.GetProcessById(id); Kill(p); }
-            catch (ArgumentException) { } // it has ended since the list was made
+            try { using Process p = Process.GetProcessById(id); if (p.StartTime >= started) Kill(p); }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException) { } // it has ended since the list was made
         }
     }
 

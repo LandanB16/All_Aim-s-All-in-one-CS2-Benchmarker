@@ -42,8 +42,9 @@ public static class ResultFile
         if (!File.Exists(fresh)) return;
         string Key(CsvTable.Row r) => $"{r["Label"]}|{r["Run"]}|{r["Date"]}";
         var known = new HashSet<string>(table.Rows.Select(Key), StringComparer.OrdinalIgnoreCase);
-        CsvTable left = CsvTable.Read(fresh);
-        foreach (CsvTable.Row r in left.Rows) if (r["Label"].Length > 0 && known.Add(Key(r))) table.Add(r);
+        string text = File.ReadAllText(fresh); int whole = text.LastIndexOf('\n') + 1; // a crash can have cut it off
+        CsvTable left = CsvTable.Parse(text.Substring(0, whole));
+        foreach (CsvTable.Row r in left.Rows) if (r.Count == left.Columns.Count && r["Label"].Length > 0 && known.Add(Key(r))) table.Add(r);
     }
 
     /// <summary>Puts a finished file in the place of another one, so that there is never half a file.</summary>

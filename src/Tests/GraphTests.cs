@@ -63,6 +63,11 @@ public class GraphTests
         RunData r = Run(Many(100, 1).Concat(new[] { (6.0, 5.0, 1.0), (9, 1, 1), (7, 1, 6) }).Concat(Many(100, 1)).Append((20, 1, 19)).Concat(Many(5, 1)).ToArray());
         Assert.Equal(new[] { 20.0, 9 }, r.Stutters(5, 10).Select(i => r.FrameMs[i])); Assert.Single(r.Stutters(5, 1)); Assert.Empty(r.Stutters(100, 5));
         Assert.Single(Run(Many(50, 1).Concat(Many(41, 6)).Concat(Many(50, 1)).ToArray()).Stutters(5, 99)); Assert.Single(Run((80, 1, 1), (70, 1, 1)).Stutters(5, 99));
+        foreach (double[] close in new[] { new[] { 80.0, 6 }, new[] { 300.0, 20, 9 }, new[] { 6.0, 80 } }) // PresentMon gives the time at which a frame begins
+        {
+            double t = 0; Frame[] f = close.Select(ms => { var x = new Frame { Time = t, FrameTime = ms, Chain = "A", Mode = "F" }; t += ms; return x; }).ToArray();
+            Assert.Single(new RunData(new SavedRun(TestKind.Dust2, "x", 1, new CsvTable.Row(), ""), f, true).Stutters(5, 99));
+        }
         FrameDetails d = r.Details(r.Stutters(5, 10)[1]); Assert.Equal((1, 9, FrameLimit.Waiting), (d.UsualMs, d.Times, d.Limit));
         Assert.Equal(FrameLimit.Gpu, r.Details(r.Stutters(5, 1)[0]).Limit); Assert.Equal(FrameLimit.Cpu, r.Details(100).Limit); Assert.Equal(FrameLimit.Unknown, new FrameDetails(0, 0, 1, double.NaN, 1, 1, 1).Limit);
     }

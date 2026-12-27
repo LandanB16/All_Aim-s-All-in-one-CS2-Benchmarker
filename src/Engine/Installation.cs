@@ -42,6 +42,7 @@ public sealed record Installation
     public string ConsoleLog => Path.Combine(Csgo, "console.log");
     public string MapData => Path.Combine(SteamFolder, "steamapps", "workshop", "content", "730", MapId, "publish_data.txt");
     public string HwInfoBackup => Path.Combine(StateFolder, "hwinfo-backup");
+    public string VideoBackup => Path.Combine(StateFolder, "video-backup");
     public string AppState => Path.Combine(StateFolder, "apps-to-bring-back.json");
     public string DemoManagerBackup => DemoManagerSettings + ".bench-backup";
 
