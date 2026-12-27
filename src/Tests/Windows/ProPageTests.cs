@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using Cs2Benchmark.App.Pages;
 using Cs2Benchmark.App.Shell;
@@ -42,8 +43,8 @@ public sealed class ProPageTests : IDisposable
     {
         WindowHost.Run(async () =>
         {
-            MainWindow w = WindowHost.Open(root, pandaScore: new PandaScore(server.Address)); w.NavPro.IsChecked = true; await Task.Delay(400); ProPage p = Page(w); var opened = new List<string>(); p.OpenPage = opened.Add; Save(w, "7-pro-no-key"); Assert.True(p.KeyCard.IsVisible); Assert.Empty(server.Asked); Assert.False(p.GetDemo.IsEnabled); // nothing is asked without a key
-            p.KeyBox.Password = "bad"; Click(p.SaveKey); await p.Asking; Assert.Equal("PandaScore does not accept this key. The key was not saved.", p.KeyNote.Text); p.KeyBox.Password = "good"; Click(p.SaveKey); await p.Asking; Assert.False(p.KeyCard.IsVisible); Assert.DoesNotContain("good", w.Model.Settings.PandaScoreKey);
+            MainWindow w = WindowHost.Open(root, pandaScore: new PandaScore(server.Address)); w.NavPro.IsChecked = true; await Task.Delay(400); ProPage p = Page(w); var opened = new List<string>(); p.OpenPage = opened.Add; Save(w, "7-pro-no-key"); Assert.True(p.PandaKey.IsVisible); Assert.Empty(server.Asked); Assert.False(p.GetDemo.IsEnabled); // nothing is asked without a key
+            KeyForm k = p.PandaKey; k.Box.Password = "bad"; Click(k.SaveIt); await k.Saving; Assert.Equal("PandaScore does not accept this key. The key was not saved.", k.Note.Text); k.Box.Password = "good"; Click(k.SaveIt); await k.Saving; await p.Asking; Assert.False(k.IsVisible); Assert.DoesNotContain("good", w.Model.Settings.PandaScoreKey);
 
             Assert.Equal(new[] { "Test League Winter Finals" }, Names(p.Events)); Assert.Equal(new[] { "FURIA vs Natus Vincere" }, Names(p.Matches)); Assert.False(p.GetDemo.IsEnabled); Assert.StartsWith("There is a demo when", p.DemoNote.Text); p.LanOnly.IsChecked = false; Click(p.LanOnly); await p.Asking; Assert.Equal(2, p.Events.Items.Count); p.LanOnly.IsChecked = true; Click(p.LanOnly);
             p.Times.SelectedIndex = 1; await p.Asking; Assert.Equal(new[] { "Test League Spring Finals" }, Names(p.Events)); p.Times.SelectedIndex = 2; await p.Asking; Assert.Equal(new[] { "PGL Major Singapore 2026" }, Names(p.Events)); Assert.Equal(new[] { "FURIA vs Natus Vincere", "Natus Vincere vs Team Vitality" }, Names(p.Matches)); Assert.Equal("Since PGL Major Singapore 2026, the last Major. Source: PandaScore", p.Source.Text);
@@ -57,9 +58,29 @@ public sealed class ProPageTests : IDisposable
 
             p.Rounds.SelectedItem = p.Rounds.Items.Cast<RoundLine>().First(r => r.Number != hardest); int other = ((RoundLine)p.Rounds.SelectedItem).Number, score = ((RoundLine)p.Rounds.SelectedItem).Score; Click(p.TestIt); await Until(() => w.Test.Picker.Match != null, "the Test page"); Assert.True(w.NavTest.IsChecked); Assert.True(w.Test.Demo.IsChecked); Assert.Equal((other, score), (w.Test.Picker.Chosen!.Round.Number, w.Test.Picker.Chosen.Score));
             w.NavPro.IsChecked = true; await Until(() => p.RecordIt.IsEnabled, "the page again"); Click(p.RecordIt); await Until(() => w.NavRecord.IsChecked == true, "the Record page"); RecordPage r = (RecordPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Until(() => r.Picker.Match != null, "the demo on the Record page"); Assert.Equal(other, r.Picker.Chosen!.Round.Number);
-            w.NavPro.IsChecked = true; Click(p.ChangeKey); Click(p.RemoveKey); Assert.Equal("", w.Model.Settings.PandaScoreKey); Assert.True(p.KeyCard.IsVisible); Assert.True(p.TestIt.IsEnabled); /* the demos can still be used */ w.Close();
+            w.NavPro.IsChecked = true; Click(p.ChangeKey); Click(k.Remove); Assert.Equal("", w.Model.Settings.PandaScoreKey); Assert.True(k.IsVisible); Assert.True(p.TestIt.IsEnabled); /* the demos can still be used */ w.Close();
         });
     }
+
+    [Fact]
+    public void The_best_players_of_every_region_have_a_button_for_their_last_demo()
+    {
+        const string Id = "1-0f0e0d0c-1111-2222-3333-444455556666"; string Ranking(string region) => $"{{\"items\":[{string.Join(",", Enumerable.Range(1, 10).Select(i => $"{{\"player_id\":\"{region}-{i}\",\"nickname\":\"{region} player {i}\",\"position\":{i},\"country\":\"de\",\"faceit_elo\":{4000 - i * 10},\"game_skill_level\":10}}"))}]}}";
+        server.Answers["/data/v4/games/cs2"] = "{\"regions\":[\"EU\",\"NA\",\"OCE\",\"SA\",\"SEA\"]}"; foreach (string r in new[] { "EU", "NA", "OCE", "SA", "SEA" }) server.Answers[$"/rankings/games/cs2/regions/{r}?"] = Ranking(r);
+        server.Answers["/players/EU-2/history"] = $"{{\"items\":[{{\"match_id\":\"1-new\",\"status\":\"finished\",\"finished_at\":1798300000}},{{\"match_id\":\"{Id}\",\"status\":\"finished\",\"finished_at\":1798200000}}]}}"; server.Answers["/matches/1-new"] = "{\"match_id\":\"1-new\",\"faceit_url\":\"https://www.faceit.com/{lang}/cs2/room/1-new\"}"; server.Answers["/players/EU-3/history"] = "{\"items\":[]}";
+        server.Answers["/matches/" + Id] = $"{{\"match_id\":\"{Id}\",\"faceit_url\":\"https://www.faceit.com/{{lang}}/cs2/room/{Id}\",\"finished_at\":1798200000,\"demo_url\":[\"https://demos.example/x.dem.zst\"],\"voting\":{{\"map\":{{\"pick\":[\"de_mirage\"]}}}}}}";
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root, pandaScore: new PandaScore(server.Address), faceit: new Faceit(server.Address)); w.NavPro.IsChecked = true; ProPage p = Page(w); var opened = new List<string>(); p.OpenPage = opened.Add; p.Times.SelectedIndex = 3; await Task.Delay(300); FaceitView f = p.Ranking; Save(w, "7-pro-faceit-no-key"); Assert.True(f.Key.IsVisible); Assert.Empty(server.Asked);
+            f.Key.Box.Password = "bad"; Click(f.Key.SaveIt); await f.Key.Saving; Assert.StartsWith("FACEIT does not accept this key", f.Key.Note.Text); f.Key.Box.Password = "good"; Click(f.Key.SaveIt); await f.Key.Saving; await f.Asking; Assert.Equal(new[] { "All regions", "Europe", "North America", "Oceania", "South America", "Southeast Asia" }, f.Regions.Items.Cast<FaceitView.RegionLine>().Select(l => l.Name)); Assert.Equal(50, f.Players.Items.Count); await Task.Delay(300); Save(w, "7-pro-faceit"); await WindowHost.TablesFit(w);
+            f.Regions.SelectedIndex = 1; Assert.Equal(10, f.Players.Items.Count); f.UpdateLayout(); await Task.Delay(200); Button Of(int i) => Below<Button>(f.Players).Single(b => b.IsVisible && ((b.DataContext as FaceitView.PlayerLine)?.Place ?? 0) == i); Click(Of(3)); await p.Asking; Assert.Equal("EU player 3 has played no match in the last month.", p.DemoNote.Text); Assert.Empty(opened);
+            Click(Of(2)); await p.Asking; Assert.Equal($"https://www.faceit.com/en/cs2/room/{Id}", Assert.Single(opened)); Assert.StartsWith("The newest match has no demo yet", p.DemoNote.Text);
+            Directory.CreateDirectory(pc.At.ProDemos); File.Copy(DemoTests.RealMatch, Path.Combine(pc.At.ProDemos, "2026-12-25-faceit-eu-player-2-mirage.json")); string file = Path.Combine(pc.At.Downloads, Id + "-1-1.dem.zst"); using (var z = new ZstdSharp.Compressor()) File.WriteAllBytes(file, z.Wrap(System.Text.Encoding.ASCII.GetBytes("demo")).ToArray());
+            await Until(() => p.TestIt.IsEnabled, "the demo to be found, unpacked and read"); Assert.Equal("2026-12-25-faceit-eu-player-2-mirage", ((ProPage.DemoLine)p.Demos.Items[0]).Name); Assert.StartsWith("1 demo is ready", p.DemoNote.Text); await Task.Delay(300); Save(w, "7-pro-faceit-demo"); w.Width = 1000; w.Height = 640; await Task.Delay(300); Save(w, "7-smallest-pro-faceit"); await WindowHost.TablesFit(w); w.Close();
+        });
+    }
+
+    static IEnumerable<T> Below<T>(DependencyObject of) where T : DependencyObject { for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(of); i++) { DependencyObject c = System.Windows.Media.VisualTreeHelper.GetChild(of, i); if (c is T t) yield return t; foreach (T deeper in Below<T>(c)) yield return deeper; } }
 
     [Fact]
     public void A_problem_is_shown_and_the_page_goes_on()

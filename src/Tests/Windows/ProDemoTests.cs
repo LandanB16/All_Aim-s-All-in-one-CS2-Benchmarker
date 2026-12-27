@@ -76,6 +76,23 @@ public sealed class ProDemoTests : IDisposable
     }
 
     [Fact]
+    public void Demos_of_FACEIT_are_unpacked()
+    {
+        byte[] demo = Encoding.ASCII.GetBytes(new string('d', 3_000_000)); string zst = Path.Combine(at.Downloads, "1-a.dem.zst"), gz = Path.Combine(at.Downloads, "1-b.dem.gz"), broken = Path.Combine(at.Downloads, "c.dem.zst"), cut = Path.Combine(at.Downloads, "d.dem.zst"); using (var z = new ZstdSharp.Compressor()) File.WriteAllBytes(zst, z.Wrap(demo).ToArray()); using (var g = new GZipStream(File.Create(gz), CompressionMode.Compress)) g.Write(demo, 0, demo.Length);
+        Assert.Equal(new[] { "1-a.dem.zst", "1-b.dem.gz" }, demos.Fresh(DateTime.UtcNow.AddMinutes(-1)).Select(f => f.Name).OrderBy(n => n)); string made = Assert.Single(demos.ImportAs(zst, _ => "2026-12-25-faceit-donk666-mirage.dem", CancellationToken.None)); Assert.EndsWith("2026-12-25-faceit-donk666-mirage.dem", made); Assert.Equal(demo, File.ReadAllBytes(made)); Assert.Equal(demo, File.ReadAllBytes(Assert.Single(demos.Import(gz, null, CancellationToken.None))));
+        File.WriteAllText(broken, "this is something else"); File.WriteAllBytes(cut, File.ReadAllBytes(zst).Take((int)new FileInfo(zst).Length / 2).ToArray()); foreach (string f in new[] { broken, cut }) Assert.Equal($"{Path.GetFileName(f)} is damaged. Download it again", Assert.Throws<InvalidOperationException>(() => demos.Import(f, null, CancellationToken.None)).Message); Assert.Equal(2, Directory.GetFileSystemEntries(at.ProDemos).Length);
+    }
+
+    [Fact]
+    public async Task FACEIT_is_asked_with_the_key_and_the_newest_match_with_a_demo_is_taken()
+    {
+        using var server = new PretendPandaScore(); server.Answers["/data/v4/games/cs2"] = "{\"regions\":[\"EU\",\"XX\"]}"; server.Answers["/regions/EU?"] = "{\"items\":[{\"player_id\":\"p\",\"nickname\":\"n\",\"position\":1}]}"; server.Answers["/regions/XX?"] = "{\"items\":[]}";
+        server.Answers["/players/p/history"] = "{\"items\":[{\"match_id\":\"new\",\"finished_at\":3},{\"match_id\":\"old\",\"finished_at\":2}]}"; server.Answers["/matches/new"] = "{\"match_id\":\"new\",\"faceit_url\":\"https://www.faceit.com/{lang}/cs2/room/new\"}"; server.Answers["/matches/old"] = "{\"match_id\":\"old\",\"faceit_url\":\"https://www.faceit.com/{lang}/cs2/room/old\",\"demo_url\":[\"x\"]}";
+        using var faceit = new Faceit(server.Address); Assert.Equal("n", Assert.Single(await faceit.Best("good", CancellationToken.None)).Name); int asked = server.Asked.Count; await faceit.Best("good", CancellationToken.None); Assert.Equal(asked, server.Asked.Count); (FaceitMatch? match, int without) = await faceit.Latest("good", "p", CancellationToken.None); Assert.Equal(("https://www.faceit.com/en/cs2/room/old", 1), (match!.Page, without));
+        Assert.Equal("FACEIT does not accept this key", (await Assert.ThrowsAsync<InvalidOperationException>(() => faceit.Best("bad", CancellationToken.None))).Message); Assert.Contains("signs in it", (await Assert.ThrowsAsync<InvalidOperationException>(() => faceit.Best("a b", CancellationToken.None))).Message);
+    }
+
+    [Fact]
     public void Only_finished_new_downloads_are_looked_at()
     {
         string old = tmp.Write(@"downloads\old.rar", "x"); File.SetCreationTimeUtc(old, DateTime.UtcNow.AddDays(-2)); File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-2)); DateTime since = DateTime.UtcNow.AddMinutes(-1);

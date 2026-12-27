@@ -40,6 +40,7 @@ sealed class AppModel
     public Leetify Leetify { get; }
     /// <summary>The events and results of professional matches.</summary>
     public PandaScore PandaScore { get; }
+    public Faceit Faceit { get; }
     /// <summary>The demos of them on this PC.</summary>
     public ProDemos ProDemos { get; }
     /// <summary>Another page wants to test or record this round of a demo.</summary>
@@ -47,9 +48,9 @@ sealed class AppModel
     /// <summary>CS2 plays a demo for a video, so no test can start.</summary>
     public bool Recording { get; set; }
 
-    public AppModel(string root, DemoLibrary? demos = null, Leetify? leetify = null, PandaScore? pandaScore = null)
+    public AppModel(string root, DemoLibrary? demos = null, Leetify? leetify = null, PandaScore? pandaScore = null, Faceit? faceit = null)
     {
-        Demos = demos ?? new DemoLibrary(root); Leetify = leetify ?? new Leetify(); PandaScore = pandaScore ?? new PandaScore(); ProDemos = new ProDemos(root);
+        Demos = demos ?? new DemoLibrary(root); Leetify = leetify ?? new Leetify(); PandaScore = pandaScore ?? new PandaScore(); Faceit = faceit ?? new Faceit(); ProDemos = new ProDemos(root);
         Root = root; Settings = AppSettings.Load(root, out string? problem); FirstProblem = problem;
         foreach (TestKind test in new[] { TestKind.Dust2, TestKind.Demo }) Load(test);
     }

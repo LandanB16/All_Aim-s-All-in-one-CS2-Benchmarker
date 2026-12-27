@@ -1,11 +1,11 @@
-<UserControl x:Class="Cs2Benchmark.App.Pages.ProPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:theme="clr-namespace:Cs2Benchmark.App.Theme">
+<UserControl x:Class="Cs2Benchmark.App.Pages.ProPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:pages="clr-namespace:Cs2Benchmark.App.Pages" xmlns:theme="clr-namespace:Cs2Benchmark.App.Theme">
   <DockPanel Margin="0,0,0,18">
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
       <TextBlock Text="Pro events" theme:Help.Topic="Pro.Page" Style="{StaticResource PageTitle}" DockPanel.Dock="Left" Margin="0,0,20,0"/>
-      <Button x:Name="ChangeKey" DockPanel.Dock="Right" Content="Key" Margin="10,0,0,0" ToolTip="Enter another PandaScore key, or remove it"/>
+      <Button x:Name="ChangeKey" DockPanel.Dock="Right" Content="Key" Margin="10,0,0,0" ToolTip="Enter another key, or remove it"/>
       <Button x:Name="Refresh" DockPanel.Dock="Right" Content="Refresh" Margin="12,0,0,0"/>
       <StackPanel Orientation="Horizontal">
-        <ListBox x:Name="Times" Style="{StaticResource Segments}" AutomationProperties.Name="Events"><ListBoxItem Content="Now"/><ListBoxItem Content="Upcoming"/><ListBoxItem Content="Finished"/></ListBox>
+        <ListBox x:Name="Times" Style="{StaticResource Segments}" AutomationProperties.Name="Events"><ListBoxItem Content="Now"/><ListBoxItem Content="Upcoming"/><ListBoxItem Content="Finished"/><ListBoxItem Content="FACEIT top 10"/></ListBox>
         <CheckBox x:Name="LanOnly" theme:Help.Topic="Pro.Lan" Content="Only LAN events" IsChecked="True" Margin="18,0,0,0" VerticalAlignment="Center"/>
       </StackPanel>
     </DockPanel>
@@ -33,19 +33,8 @@
       </Grid>
 
       <!-- instead of them, until there is a key -->
-      <Border x:Name="KeyCard" Style="{StaticResource Card}" Visibility="Collapsed">
-        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel VerticalAlignment="Center" MaxWidth="620" Margin="24,14">
-          <TextBlock Text="Connect PandaScore to see events" Style="{StaticResource EmptyTitle}" Margin="0"/>
-          <TextBlock Style="{StaticResource EmptyText}" MaxWidth="620" Text="Events, teams and results come from PandaScore. Its free plan is enough and asks for no credit card. Make an account, copy your access token and paste it here. It is encrypted on this PC. Do not give it to anybody else."/>
-          <DockPanel Margin="0,16,0,0">
-            <Button x:Name="GetKey" DockPanel.Dock="Right" Content="Get a key" Margin="10,0,0,0" Height="34" ToolTip="Opens PandaScore in your browser"/>
-            <Button x:Name="SaveKey" DockPanel.Dock="Right" Content="Save and test" Margin="10,0,0,0" Height="34"/>
-            <PasswordBox x:Name="KeyBox" MaxLength="400" AutomationProperties.Name="PandaScore key"/>
-          </DockPanel>
-          <TextBlock x:Name="KeyNote" Style="{StaticResource Note}" Margin="0,8,0,0" HorizontalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Button x:Name="RemoveKey" Content="Remove the key" Height="32" Margin="0,8,0,0"/><Button x:Name="KeepKey" Content="Cancel" Height="32" Margin="10,8,0,0"/></StackPanel>
-        </StackPanel></ScrollViewer>
-      </Border>
+      <Border x:Name="KeyHost"/>
+      <pages:FaceitView x:Name="Ranking" Visibility="Collapsed"/>
 
       <!-- the demos -->
       <Grid Grid.Row="2">
@@ -54,7 +43,7 @@
           <DockPanel>
             <StackPanel DockPanel.Dock="Bottom" Margin="14,10,14,12">
               <TextBlock x:Name="DemoNote" Style="{StaticResource Note}" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>
-              <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Button x:Name="GetDemo" Height="34"/><Button x:Name="AddFile" Grid.Column="1" Content="Add file" Height="34" Margin="8,0,0,0" ToolTip="Takes in a demo, or a .rar, .zip or .7z file with demos, that you already have"/></Grid>
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Button x:Name="GetDemo" Height="34"/><Button x:Name="AddFile" Grid.Column="1" Content="Add file" Height="34" Margin="8,0,0,0" ToolTip="Takes in a demo, or a packed file with demos, that you already have"/></Grid>
             </StackPanel>
             <DataGrid x:Name="Demos" theme:Rounded.Radius="9" BorderThickness="0" Background="Transparent" AutomationProperties.Name="Pro demos on this PC"/>
           </DockPanel>

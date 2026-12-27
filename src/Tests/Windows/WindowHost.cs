@@ -31,9 +31,9 @@ static class WindowHost
     public static void Run(Func<Task> test) => Thread1.Value.InvokeAsync(test).Task.Unwrap().GetAwaiter().GetResult();
 
     /// <summary>The window of the app with results from a folder. It is shown outside of the screen.</summary>
-    public static MainWindow Open(string root, double width = 1320, double height = 880, bool show = true, Engine.PandaScore? pandaScore = null)
+    public static MainWindow Open(string root, double width = 1320, double height = 880, bool show = true, Engine.PandaScore? pandaScore = null, Engine.Faceit? faceit = null)
     {
-        var w = new MainWindow(new AppModel(root, pandaScore: pandaScore)) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, Width = width, Height = height, ShowActivated = false, ShowInTaskbar = false }; if (show) w.Show(); return w;
+        var w = new MainWindow(new AppModel(root, pandaScore: pandaScore, faceit: faceit)) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, Width = width, Height = height, ShowActivated = false, ShowInTaskbar = false }; if (show) w.Show(); return w;
     }
 
     /// <summary>

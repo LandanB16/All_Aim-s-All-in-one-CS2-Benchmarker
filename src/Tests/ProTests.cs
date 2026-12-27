@@ -70,5 +70,15 @@ public sealed class ProTests
     }
 
     [Fact]
-    public void The_key_is_kept_with_the_settings() => Assert.Equal("abc", AppSettings.Parse(new AppSettings { PandaScoreKey = "abc" }.ToText()).PandaScoreKey);
+    public void Answers_of_FACEIT_are_read()
+    {
+        Json.Map Read(string text) => (Json.Map)Json.Parse(text)!; const string Id = "1-0f0e0d0c-1111-2222-3333-444455556666"; string Page(string url) => FaceitMatch.From(Read($"{{\"match_id\":\"{Id}\",\"faceit_url\":\"{url}\"}}")).Page;
+        FaceitPlayer p = Assert.Single(FaceitPlayer.Ranking(Read("{\"items\":[{\"player_id\":\"a\",\"nickname\":\"donk666\",\"position\":1,\"country\":\"ru\",\"faceit_elo\":4500,\"game_skill_level\":10}]}"), "EU")); Assert.Equal(new FaceitPlayer("a", "donk666", "EU", 1, "RU", 4500, 10), p); Assert.Equal(("Europe", "XY"), (FaceitPlayer.RegionName("EU"), FaceitPlayer.RegionName("xy")));
+        Assert.Equal(new[] { "c", "a" }, FaceitMatch.FinishedIds(Read("{\"items\":[{\"match_id\":\"a\",\"status\":\"finished\",\"finished_at\":1},{\"match_id\":\"b\",\"status\":\"cancelled\",\"finished_at\":3},{\"match_id\":\"c\",\"status\":\"finished\",\"finished_at\":2}]}")));
+        FaceitMatch m = FaceitMatch.From(Read($"{{\"match_id\":\"{Id}\",\"faceit_url\":\"https://www.faceit.com/{{lang}}/cs2/room/{Id}\",\"finished_at\":1798200000,\"demo_url\":[\"x\"],\"voting\":{{\"map\":{{\"pick\":[\"de_mirage\"]}}}}}}")); Assert.Equal(($"https://www.faceit.com/en/cs2/room/{Id}", true, "2026-12-25-faceit-donk666-mirage.dem"), (m.Page, m.HasDemo, m.FileName("donk666"))); Assert.Equal("2026-12-25-faceit-player-mirage.dem", m.FileName("\u4E2D"));
+        Assert.True(m.Fits(Id + "-1-1.dem.zst")); Assert.False(m.Fits("other.dem.zst")); Assert.False(new FaceitMatch { Id = "" }.Fits("x.dem")); Assert.Equal(("", "", ""), (Page("https://evil.example/faceit.com"), Page("http://www.faceit.com/x"), Page("https://notfaceit.com/x"))); // only pages of FACEIT are opened
+    }
+
+    [Fact]
+    public void The_key_is_kept_with_the_settings() => Assert.Equal("abcdef", AppSettings.Parse(new AppSettings { PandaScoreKey = "abc", FaceitKey = "def" }.ToText()) is var s ? s.PandaScoreKey + s.FaceitKey : "");
 }

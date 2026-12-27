@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -11,12 +12,12 @@ using Microsoft.Win32;
 namespace Cs2Benchmark.Engine;
 
 /// <summary>
-/// The demos of professional matches on this PC. The app never downloads one by itself: HLTV has the demos, but does not let programs fetch them. The user
+/// The demos of professional matches on this PC. The app never downloads one by itself: HLTV and FACEIT have the demos, but do not let programs fetch them. The user
 /// downloads one in the browser. It is found in the downloads then, unpacked, and put where CS2 can play it.
 /// </summary>
 public sealed class ProDemos
 {
-    static readonly string[] Packed = { ".rar", ".zip", ".7z" };
+    static readonly string[] Packed = { ".rar", ".zip", ".7z" }, Pressed = { ".dem.zst", ".dem.gz" }; const long Largest = 8L << 30; // no demo comes near it
     readonly Installation at;
 
     public ProDemos(string root) : this(Installation.For(root)) { }
@@ -52,7 +53,8 @@ public sealed class ProDemos
     }
 
     static bool IsPacked(string name) => Packed.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase);
-    static bool IsDemo(string name) => IsPacked(name) || Path.GetExtension(name).Equals(".dem", StringComparison.OrdinalIgnoreCase);
+    static bool IsPressed(string name) => Pressed.Any(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+    static bool IsDemo(string name) => IsPacked(name) || IsPressed(name) || Path.GetExtension(name).Equals(".dem", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Nobody writes to it any more.</summary>
     static bool Closed(string file) { try { using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) return true; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } }
@@ -64,20 +66,24 @@ public sealed class ProDemos
     /// <see cref="InvalidOperationException"/> says in plain words what is wrong.
     /// </summary>
     /// <param name="match">The match that it belongs to, or null when that is not known.</param>
-    public List<string> Import(string file, ProMatch? match, CancellationToken stop)
+    public List<string> Import(string file, ProMatch? match, CancellationToken stop) => ImportAs(file, demo => ProFiles.Name(demo, match), stop);
+
+    /// <param name="name">The new name of a demo, from its name in the download.</param>
+    public List<string> ImportAs(string file, Func<string, string> name, CancellationToken stop)
     {
-        if (!File.Exists(file)) throw new InvalidOperationException($"{Path.GetFileName(file)} is not there any more"); if (!IsDemo(file)) throw new InvalidOperationException("Choose a .dem file, or the .rar, .zip or .7z file that you downloaded");
+        if (!File.Exists(file)) throw new InvalidOperationException($"{Path.GetFileName(file)} is not there any more"); if (!IsDemo(file)) throw new InvalidOperationException("Choose a .dem file, or the .rar, .zip, .7z, .zst or .gz file that you downloaded");
         string own = Path.Combine(Folder, ".unpack-" + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(own); var made = new List<string>();
-            if (IsPacked(file)) Unpack(file, own, stop); else Copy(file, Path.Combine(own, Path.GetFileName(file)), stop);
+            if (IsPacked(file)) Unpack(file, own, stop); else Copy(file, Path.Combine(own, IsPressed(file) ? Path.GetFileNameWithoutExtension(file) : Path.GetFileName(file)), stop);
             // a link in a package could point anywhere, so only real files count
             FileInfo[] demos = new DirectoryInfo(own).GetFiles("*.dem", SearchOption.AllDirectories).Where(f => f.Length > 0 && (f.Attributes & FileAttributes.ReparsePoint) == 0).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToArray();
             if (demos.Length == 0) throw new InvalidOperationException($"There is no demo in {Path.GetFileName(file)}");
-            foreach (FileInfo d in demos) { stop.ThrowIfCancellationRequested(); made.Add(Keep(d, Path.Combine(Folder, ProFiles.Name(d.Name, match)))); }
+            foreach (FileInfo d in demos) { stop.ThrowIfCancellationRequested(); made.Add(Keep(d, Path.Combine(Folder, name(d.Name)))); }
             return made;
         }
+        catch (Exception e) when (e is ZstdSharp.ZstdException or InvalidDataException or EndOfStreamException) { throw new InvalidOperationException($"{Path.GetFileName(file)} is damaged. Download it again"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new InvalidOperationException($"{Path.GetFileName(file)} could not be put into {Folder}: {e.Message}"); }
         finally { try { if (Directory.Exists(own)) Directory.Delete(own, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } } // a virus scanner can still look at it. The name says what it is
     }
@@ -89,10 +95,12 @@ public sealed class ProDemos
         demo.MoveTo(name); return name;
     }
 
+    /// <summary>A demo that is pressed together alone, without a package around it, is unpacked on the way.</summary>
     static void Copy(string from, string to, CancellationToken stop)
     {
-        using var r = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read); using var w = new FileStream(to, FileMode.CreateNew); var part = new byte[1 << 20];
-        for (int n; (n = r.Read(part, 0, part.Length)) > 0;) { stop.ThrowIfCancellationRequested(); w.Write(part, 0, n); }
+        using var file = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read); using Stream r = from.EndsWith(".zst", StringComparison.OrdinalIgnoreCase) ? new ZstdSharp.DecompressionStream(file) : from.EndsWith(".gz", StringComparison.OrdinalIgnoreCase) ? new GZipStream(file, CompressionMode.Decompress) : file;
+        using var w = new FileStream(to, FileMode.CreateNew); var part = new byte[1 << 20]; long all = 0;
+        for (int n; (n = r.Read(part, 0, part.Length)) > 0;) { stop.ThrowIfCancellationRequested(); if ((all += n) > Largest) throw new InvalidDataException("It is too large"); w.Write(part, 0, n); }
     }
 
     /// <summary>Windows 10 and 11 have a program for that. It also reads .rar files, which HLTV uses. Some of them need 7-Zip.</summary>

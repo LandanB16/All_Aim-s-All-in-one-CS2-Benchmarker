@@ -50,6 +50,8 @@ public static class Guide
         new("Pro.Lan", Pro, "Only LAN events", "Shows only events that are played on site, at least in part. Without it, online leagues and cups are listed too. The very smallest cups are never listed."),
         new("Pro.Score", Pro, "Rounds and players of a demo", "The same score as when you choose a demo for a test. It says how much CS2 has to draw in a round, compared with the other rounds of this match. \"Test\" takes the round to the Test page, so you can measure your PC with it. A score is no measure for how well somebody played. \"Players\" counts kills and deaths in this demo."),
 
+        new("Pro.Faceit", Pro, "Best players on FACEIT", "The ten best players of every region, from FACEIT's own ranking. \"Get demo\" looks for the last match of a player that has a demo and opens its page. Press \"Watch demo\" there, because FACEIT does not let programs download demos. The rest is done here. FACEIT keeps demos for about a month."),
+
         new("Results.Page", Results, "Results", "Every scored run. Click on a head to sort. The runs of one test are one set. Hold Ctrl to choose several runs. \"Show in graphs\" draws them, \"Copy\" puts the numbers into a spreadsheet, and \"Rename\" gives a set another name."),
         new("Results.Search", Results, "Search", "Shows only the runs whose name or note has these letters."),
         new("Results.Note", Results, "Note", "Write down what you changed before this set. It is saved by itself, and Compare shows it too."),
