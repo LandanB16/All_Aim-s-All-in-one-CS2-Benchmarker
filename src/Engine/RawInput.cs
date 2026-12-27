@@ -10,7 +10,7 @@ namespace Cs2Benchmark.Engine;
 
 /// <summary>
 /// Listens to the real mouse and keyboard with Windows' Raw Input. Unlike a hook this only gets a copy, so it cannot delay the mouse. Its
-/// thread sleeps until there is input. Input made by programs has no device and is left out: BringToFront taps the Alt key itself.
+/// thread sleeps until there is input. A key that a program presses has no device and is left out: BringToFront taps the Alt key itself.
 /// </summary>
 public sealed class RawInput : IDisposable
 {
@@ -83,7 +83,7 @@ public sealed class RawInput : IDisposable
     {
         int head = 8 + 2 * IntPtr.Size;
         if (length < head + 8) return false;
-        if (BitConverter.ToInt64(message, 8) == 0) return false; // made by a program
+        if (BitConverter.ToInt64(message, 8) == 0 && BitConverter.ToUInt32(message, 0) == 1) return false; // a key pressed by a program. A click without a device can come from the touchpad of a laptop
         if (BitConverter.ToUInt32(message, 0) == 1)
         {
             bool down = (BitConverter.ToUInt16(message, head + 2) & 1) == 0, real = BitConverter.ToUInt16(message, head + 6) != 255;

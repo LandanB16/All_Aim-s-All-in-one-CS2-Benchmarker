@@ -1,6 +1,8 @@
 # Starts the finished app the way a user does, looks at the graphs, and closes it. Its files are only in "bin", so this also shows that it finds them.
 param([string]$Layout, [string]$Samples, [string]$Pictures)
 $ErrorActionPreference = 'Stop'
+# two of our own programs are not built by .NET, and the build goes on without them
+foreach ($tool in 'cs2-latency', 'cs2-sensors', 'cs2-frames', 'cs2-demo') { if (-not (Test-Path "$Layout\bin\tools\$tool.exe")) { throw "$tool.exe is missing in the finished app" } }
 $home2 = Join-Path $env:TEMP 'CS2 Benchmark smoke'; if (Test-Path $home2) { Remove-Item $home2 -Recurse -Force }
 Copy-Item $Layout $home2 -Recurse; Copy-Item "$Samples\*" $home2 -Recurse
 # as after a download: Windows has marked the files. The program itself is left out, because the question that Windows then asks would wait for ever

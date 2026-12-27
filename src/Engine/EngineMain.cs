@@ -79,6 +79,8 @@ public static class EngineChecks
         Step("removing the plugin of CS Demo Manager from CS2", new DemoManager(at).RepairPlugin);
         Step("putting back your HWiNFO64 settings", new HwInfo(at, report).Repair);
         Step("putting back your CS Demo Manager settings", new DemoManager(at).Repair);
+        Step("ending the trace of an interrupted test", () => OwnLatency.EndOld(at));
+        Step("deleting the settings of an interrupted demo playback", () => { if (!Programs.IsRunning("cs2")) DemoTest.DeleteSettings(at); return null; }); // while CS2 runs, it can still use them
         return said;
     }
 

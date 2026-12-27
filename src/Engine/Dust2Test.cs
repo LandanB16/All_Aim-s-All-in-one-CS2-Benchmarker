@@ -28,7 +28,7 @@ sealed class Dust2Test : BenchTest
     public static IEnumerable<string> OwnProblems(Installation at)
     {
         foreach (string file in new[] { at.Steam, Path.Combine(at.Csgo, "steam.inf") }) if (!File.Exists(file)) yield return $"Not found: {file}";
-        if (new DemoManager(at).PluginIsInstalled()) yield return "The CS Demo Manager plugin is still installed in CS2. Play any demo in CS Demo Manager and close CS2 normally, which removes it";
+        if (new DemoManager(at).PluginProblem is string plugin) yield return plugin;
         if (!File.Exists(at.MapData)) yield return $"The map is not installed. Subscribe to it: https://steamcommunity.com/sharedfiles/filedetails/?id={Installation.MapId}";
         if (at.VideoSettings() == null) yield return "cs2_video.txt was not found. Start CS2 once";
     }
@@ -39,17 +39,17 @@ sealed class Dust2Test : BenchTest
     {
         if (request.HwInfoOnly)
         {
-            report.Unit("HWiNFO64 run (not scored) ...");
-            Result r = WithRetry(() => new HwInfo(at, report, stop).During(InFolder("hwinfo-full.csv"), () => Once("hwinfo-run", false)), "hwinfo-full.csv", "hwinfo-run.csv");
+            report.Unit($"{request.Tools.SensorProgram} run (not scored) ...");
+            Result r = WithRetry(() => SensorLog.During(InFolder("hwinfo-full.csv"), () => Once("hwinfo-run", false)), "hwinfo-full.csv", "hwinfo-run.csv");
             SaveSensors(new HwInfoRun(r.Frames));
             return true;
         }
 
-        (string game, string driver) = Versions(); string map = FileValue(at.MapData, "\"publish_time\"\\s+\"(\\d+)\"");
         for (int i = 1; i <= request.Runs; i++)
         {
             report.Unit($"Run {i} of {request.Runs} ...");
             Result r = WithRetry(() => Once($"run{i}", false), $"run{i}.csv"); CheckLost(i, r.Lost); string startFrame = Numbers.Write(Math.Round(r.StartFrame.FrameTime, 2));
+            (string game, string driver) = Versions(); string map = FileValue(at.MapData, "\"publish_time\"\\s+\"(\\d+)\""); // only now, because Steam can install an update before it starts CS2
             SaveRow(new[] { Cell("Label", request.Label), Cell("Run", Numbers.Write(i)), Cell("Date", Clock()), Cell("Resolution", size), Cell("StartFrameMs", startFrame) }
                 .Concat(r.Stats.ToCells()).Concat(new[] { Cell("SteamWindows", "closed"), Cell("Game", game), Cell("Driver", driver), Cell("Map", map) }));
             report.Scored($"{Summary(r.Stats)}, start frame {startFrame} ms");
@@ -66,7 +66,7 @@ sealed class Dust2Test : BenchTest
         return good;
     }
 
-    /// <summary>One start of the game. With details, LatencyMon and the sensors of the graphics card are recorded too.</summary>
+    /// <summary>One start of the game. With details, a latency monitor and the sensors of the graphics card are recorded too.</summary>
     Result Once(string name, bool details)
     {
         stop.Check();
@@ -77,15 +77,15 @@ sealed class Dust2Test : BenchTest
         using (var run = new Parts())
             try
             {
-                run.Recorder = Recorder.Start(at, csv);
-                if (details) run.LatencyMon = LatencyMon.Open(at, stop);
+                run.Recorder = Recorder.Start(at, request.Tools, csv);
+                if (details) run.Monitor = OpenMonitor($"{name}-latencymon");
                 stop.Check();
                 using (Process.Start(new ProcessStartInfo(at.Steam, launch) { UseShellExecute = false })) run.Launched = true;
                 start = Follow(run, log, name, details);
                 if (run.Game!.Tries > 0) report.Say("  CS2 started behind another window and was brought to the front");
-                if (run.LatencyMon != null)
-                    try { run.LatencyMon.Save(InFolder($"{name}-latencymon")); LatencyMon.CheckTime(InFolder($"{name}-latencymon"), at.Times.Dust2Measured, report); }
-                    catch (Exception e) when (e is not StoppedException) { report.Problem($"Problem while saving the LatencyMon results: {e.Message}"); } // the frames of this run are still good
+                if (run.Monitor != null)
+                    try { run.Monitor.Save(InFolder($"{name}-latencymon")); LatencyMon.CheckTime(InFolder($"{name}-latencymon"), at.Times.Dust2Measured, report); }
+                    catch (Exception e) when (e is not StoppedException) { report.Problem($"Problem while saving the {request.Tools.LatencyProgram} results: {e.Message}"); } // the frames of this run are still good
             }
             finally { CleanUp(run, log, name, logExisted); lost = run.Recorder?.Lost ?? ""; }
 
@@ -103,8 +103,8 @@ sealed class Dust2Test : BenchTest
     /// <summary>What runs during one run and has to be ended afterwards.</summary>
     sealed class Parts : IDisposable
     {
-        public Recorder? Recorder; public LatencyMon? LatencyMon; public GameWatch? Game; public Process? CardLog; public bool Launched;
-        public void Dispose() { Recorder?.Dispose(); LatencyMon?.Dispose(); Game?.Dispose(); CardLog?.Dispose(); }
+        public Recorder? Recorder; public ILatencyMonitor? Monitor; public GameWatch? Game; public Process? CardLog; public bool Launched;
+        public void Dispose() { Recorder?.Dispose(); Monitor?.Dispose(); Game?.Dispose(); CardLog?.Dispose(); }
     }
 
     /// <summary>Waits until the flight is over. Returns the time at which it began.</summary>
@@ -125,14 +125,14 @@ sealed class Dust2Test : BenchTest
                 switch (steps.Read(line))
                 {
                     case RunStep.Flight:
-                        start = Recorder.Counter; flight = Stopwatch.StartNew(); run.LatencyMon?.StartMeasuring();
+                        start = Recorder.Counter; flight = Stopwatch.StartNew(); run.Monitor?.StartMeasuring();
                         if (details) run.CardLog = StartCardLog(name);
                         break;
                     case RunStep.End: ended = true; break;
                 }
 
             double seconds = flight?.Elapsed.TotalSeconds ?? 0;
-            if (seconds > t.Dust2Measured) run.LatencyMon?.StopMeasuring();
+            if (seconds > t.Dust2Measured) run.Monitor?.StopMeasuring();
             // CS2 pauses and slows to a few FPS when another window takes over, so such a run is worthless.
             if (flight != null && seconds < t.Dust2Measured && run.Game?.InFront == false) throw new SpoiledRunException("Another window took over during the test");
             if (flight == null && clock.Elapsed.TotalSeconds > t.Dust2Load) throw new TimeoutException($"The benchmark did not start within {Numbers.Write(t.Dust2Load)} s");
@@ -156,13 +156,13 @@ sealed class Dust2Test : BenchTest
             Programs.Kill(run.CardLog); run.CardLog.WaitForExit(5000);
             var errors = new FileInfo(InFolder($"{name}-gpu.err.txt")); if (errors.Exists && errors.Length == 0) errors.Delete();
         });
-        if (run.LatencyMon != null) report.Safely("closing LatencyMon", run.LatencyMon.Close);
+        if (run.Monitor != null) report.Safely($"closing {request.Tools.LatencyProgram}", run.Monitor.Close);
         report.Safely("closing CS2", () =>
         {
             // Steam was told to start CS2. If that has not happened yet, wait for it, or it would open after the test has ended.
             bool started = !run.Launched || run.Game != null;
             for (int i = 0; !started && i < 120; i++) { started = Programs.IsRunning("cs2"); if (!started) System.Threading.Thread.Sleep(500); }
-            CloseGame(at, stop);
+            MayStillOpen = !started; CloseGame(at, stop);
             if (!started) throw new TimeoutException("Steam was told to start CS2, but it has not opened within a minute. If it opens later, close it yourself");
         });
         if (run.Recorder != null) report.Safely("stopping the recording", run.Recorder.Stop);

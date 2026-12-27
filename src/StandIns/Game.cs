@@ -31,7 +31,7 @@ sealed class Game : Form
             string cloud = Path.Combine(Program.Home, @"userdata\1\730\remote"); if (Program.Behaves("changes own")) foreach (string f in Directory.GetFiles(cloud)) File.WriteAllText(f, "volume 1"); // it saves them when it closes
             Close(); return;
         }
-        if (!dust2) return;
+        if (!dust2) { if (seconds > 4.2 && WindowState != FormWindowState.Minimized && (Program.Once("hides in a demo") || Program.Behaves("hides in the second demo") && File.ReadAllLines(Path.Combine(Program.Home, "watched.txt")).Length == 2 && Program.Once("hides in the second demo"))) WindowState = FormWindowState.Minimized; return; }
         switch (step)
         {
             case 0 when seconds > 0.3: Say($"[RenderPipelineCsgo] RT {(Program.Behaves("wrong size") ? "1920x1080" : "1280x720")} RGBA8888  : 1 Bytes"); Say("DISALLOWED WORKSHOP CONVAR: cl_disable_postprocessing"); step++; break;

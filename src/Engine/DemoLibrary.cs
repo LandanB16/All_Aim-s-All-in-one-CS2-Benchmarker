@@ -23,8 +23,8 @@ public sealed class DemoLibrary
 
     string KeptFile => Path.Combine(at.StateFolder, "demos.json");
 
-    /// <summary>Whether the analyzer of CS Demo Manager is there.</summary>
-    public bool CanRead => File.Exists(at.DemoAnalyzer);
+    /// <summary>Whether the program that reads demos is there: the analyzer of CS Demo Manager or our own one.</summary>
+    public bool CanRead(OwnTools tools) => File.Exists(at.DemoReader(tools));
 
     // ---------- the files ----------
 
@@ -100,14 +100,14 @@ public sealed class DemoLibrary
     public IReadOnlyList<DemoMatch> All { get { lock (gate) return Kept().Values.Select(e => e.Match).ToList(); } }
 
     /// <summary>Reads a demo at low priority, or returns what is already known. Takes a few seconds, so never call it from the window's own thread.</summary>
-    public DemoMatch Read(string file, CancellationToken stop)
+    public DemoMatch Read(string file, OwnTools tools, CancellationToken stop)
     {
         stop.ThrowIfCancellationRequested(); if (Known(file) is DemoMatch known) return known;
         var f = new FileInfo(file); if (!f.Exists) throw new FileNotFoundException($"Not found: {file}"); if (HeadOf(file, 8).StartsWith("HL2DEMO", StringComparison.Ordinal)) throw new NotSupportedException("This is a demo of CS:GO, which CS2 cannot play"); // the analyzer would read all of it first
         using var signal = new StopSignal("CS2Benchmark-demo-" + Guid.NewGuid().ToString("N")); DemoMatch match;
         using (stop.Register(() => signal.Stop(false)))
         {
-            try { match = DemoMatch.From(manager.Analyze(f.FullName, signal, ProcessPriorityClass.BelowNormal)); }
+            try { match = DemoMatch.From(manager.Analyze(f.FullName, tools, signal, ProcessPriorityClass.BelowNormal)); }
             catch (StoppedException) { throw new OperationCanceledException(stop); }
         }
         lock (gate) { Kept()[f.FullName] = new Entry(f.Length, f.LastWriteTimeUtc.Ticks, match); if (Kept().Count < Many || ++unsaved % 10 == 0) Save(); } // the file of very many demos is large, so it is not written after each one

@@ -26,10 +26,21 @@ public sealed class DemoEngineTests : IDisposable
         using var pc = new StandIns(); string folder = pc.Folder["matches"], demo = Path.Combine(folder, "below", "one.dem"); Directory.CreateDirectory(Path.GetDirectoryName(demo)!); File.WriteAllText(demo, "demo");
         File.WriteAllText(pc.At.DemoManagerSettings, new Json.Map { ["folders"] = new Json.List { new Json.Map { ["path"] = folder, ["includeSubFolders"] = true } } }.ToText());
         var library = new DemoLibrary(pc.At); Assert.Contains(library.Files(), f => f.FullName == demo); Assert.Null(library.Known(demo));
-        Environment.SetEnvironmentVariable("CS2BENCH_STANDIN", pc.Folder.Path); DemoMatch match = library.Read(demo, CancellationToken.None); Assert.NotEmpty(match.Rounds); Assert.Same(match, library.Known(demo));
+        Environment.SetEnvironmentVariable("CS2BENCH_STANDIN", pc.Folder.Path); DemoMatch match = library.Read(demo, new(), CancellationToken.None); Assert.NotEmpty(match.Rounds); Assert.Same(match, library.Known(demo));
         var again = new DemoLibrary(pc.At); Assert.Equal(match.Rounds.Count, again.Known(demo)!.Rounds.Count); File.AppendAllText(demo, "changed"); Assert.Null(again.Known(demo));
         File.WriteAllText(Path.Combine(pc.At.StateFolder, "demos.json"), "{ damaged"); Assert.Null(new DemoLibrary(pc.At).Known(demo));
-        using var stop = new CancellationTokenSource(); stop.Cancel(); Assert.ThrowsAny<OperationCanceledException>(() => new DemoLibrary(pc.At).Read(demo, stop.Token));
+        using var stop = new CancellationTokenSource(); stop.Cancel(); Assert.ThrowsAny<OperationCanceledException>(() => new DemoLibrary(pc.At).Read(demo, new(), stop.Token));
+    }
+
+    /// <summary>CS Demo Manager is not installed here. What one of the two has read is known for the other one too.</summary>
+    [Fact]
+    public void Our_own_program_reads_demos_without_CS_Demo_Manager()
+    {
+        using StandIns pc = new StandIns().WithoutManager(); var own = new OwnTools { Demos = true }; string demo = pc.Folder["one.dem"], broken = pc.Folder["broken.dem"]; File.WriteAllText(demo, "demo"); File.WriteAllText(broken, "demo"); File.WriteAllText(pc.Folder["broken.json"], "{ no"); File.Copy(Path.Combine(AppContext.BaseDirectory, "Data", "own-demo.json"), pc.Folder["one.json"]);
+        Environment.SetEnvironmentVariable("CS2BENCH_STANDIN", pc.Folder.Path); var library = new DemoLibrary(pc.At); Assert.Equal((true, false), (library.CanRead(own), library.CanRead(new()))); string Fails(string file, OwnTools tools) => Assert.ThrowsAny<Exception>(() => library.Read(file, tools, CancellationToken.None)).Message;
+        Assert.Equal($"Not found: {pc.At.DemoAnalyzer}. Update CS Demo Manager", Fails(demo, new())); Assert.Equal("The demo could not be analyzed: the demo is damaged", Fails(broken, own)); DemoMatch match = library.Read(demo, own, CancellationToken.None); Assert.Equal(("de_test", 2), (match.Map, match.Rounds.Count)); Assert.Same(match, library.Read(demo, new(), CancellationToken.None)); Assert.Equal(2, new DemoLibrary(pc.At).Read(demo, new(), CancellationToken.None).Rounds.Count);
+        pc.Folder.Write("behavior.txt", "slow reading"); string other = pc.Folder["two.dem"]; File.WriteAllText(other, "demo"); using var stop = new CancellationTokenSource(200); Assert.ThrowsAny<OperationCanceledException>(() => library.Read(other, own, stop.Token)); Assert.False(Programs.IsRunning("cs2-demo"));
+        File.Delete(pc.At.OwnDemo); Assert.False(library.CanRead(own)); Assert.Equal($"Not found: {pc.At.OwnDemo}. Update CS2 Benchmark, which brings cs2-demo", Fails(other, own));
     }
 
     [Fact]
@@ -37,7 +48,7 @@ public sealed class DemoEngineTests : IDisposable
     {
         // how it is in a real demo: the field number, the length, the name, and right after it the number of the next field
         File.WriteAllBytes(tmp["a.dem"], Encoding.ASCII.GetBytes("PBDEMS2\0\x0f\0\0\0\x20\0\0\0\"\rSourceTV Demo*\tde_mirage2!/opt/srcds/cs2/csgo_v2000228/csgo8")); Assert.Equal("de_mirage", DemoLibrary.MapOf(tmp["a.dem"]));
-        File.WriteAllText(tmp["old.dem"], "HL2DEMO\0 and so on"); Assert.Contains("CS:GO", Assert.Throws<NotSupportedException>(() => new DemoLibrary(new Installation { StateFolder = tmp["state"], DemoAnalyzer = tmp["none.exe"] }).Read(tmp["old.dem"], CancellationToken.None)).Message);
+        File.WriteAllText(tmp["old.dem"], "HL2DEMO\0 and so on"); Assert.Contains("CS:GO", Assert.Throws<NotSupportedException>(() => new DemoLibrary(new Installation { StateFolder = tmp["state"], DemoAnalyzer = tmp["none.exe"] }).Read(tmp["old.dem"], new(), CancellationToken.None)).Message);
         File.WriteAllText(tmp["b.dem"], "nothing"); Assert.Equal("", DemoLibrary.MapOf(tmp["b.dem"])); Assert.Equal("", DemoLibrary.MapOf(tmp["missing.dem"]));
     }
 
@@ -172,6 +183,26 @@ public sealed class DemoEngineTests : IDisposable
         var data = (Json.Map)Json.Parse("""{"players":{"7":{"name":"me","userId":4}}}""")!; var pick = new DemoRound { StartTick = 100, ViewTicks = new[] { 400, 500 }, Player = "7" };
         Assert.Equal("watch \"a.dem\" --tick 100 --exec \"900:quit\" --focus-player 7 --exec \"400:spec_mode 1\" --exec \"400:spec_player 5\" --exec \"500:spec_mode 1\" --exec \"500:spec_player 5\"", DemoTest.Arguments("a.dem", pick, data, 900)); Assert.EndsWith("--focus-player 7", DemoTest.Arguments("a.dem", pick with { ViewTicks = Array.Empty<int>() }, data, 900));
         Assert.EndsWith("--focus-player 7", DemoTest.Arguments("a.dem", pick, (Json.Map)Json.Parse("""{"players":{"7":{"name":"me"}}}""")!, 900)); // an older analyzer does not know the number
+    }
+
+    /// <summary>It gets the number of the player as it is in the demo, and 0 is one too.</summary>
+    [Fact]
+    public void Our_own_player_is_told_the_same()
+    {
+        var data = (Json.Map)Json.Parse("""{"players":{"7":{"name":"me","userId":4},"8":{"name":"first","userId":0},"9":{"name":"no number"}}}""")!; var pick = new DemoRound { StartTick = 100, ViewTicks = new[] { 400, 500 }, Player = "7" };
+        var at = new Installation { SteamFolder = @"C:\my steam", StateFolder = @"C:\my app\bin" }; string Told(DemoRound r) => DemoTest.OwnArguments(at, @"C:\my demos\a.dem", r, data, 64, 900, ("1920", "1080"));
+        const string Always = @"play --demo ""C:\my demos\a.dem"" --from 100 --to 900 --rate 64 --game ""C:\my steam\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe"" --settings ""C:\my app\bin\demo-cs2"" --width 1920 --height 1080";
+        Assert.Equal(Always + " --player 4 --view 400 --view 500", Told(pick)); Assert.Equal(Always + " --player 0", Told(pick with { Player = "8", ViewTicks = Array.Empty<int>() })); foreach (string nobody in new[] { "9", "" }) Assert.Equal(Always + " --view 400 --view 500", Told(pick with { Player = nobody }));
+        Assert.Contains(" --rate 128.5 ", DemoTest.OwnArguments(at, "a.dem", pick, data, 128.5, 900, ("1", "1")));
+    }
+
+    /// <summary>Without the own resolution it is the size that is set in CS Demo Manager, when there is one.</summary>
+    [Fact]
+    public void Our_own_player_uses_the_size_of_CS_Demo_Manager_when_it_is_wanted()
+    {
+        using var tmp = new TempFolder(); var at = new Installation { SteamFolder = tmp["steam"], DemoManagerSettings = tmp["settings.json"] }; string video = tmp.Write(@"steam\userdata\1\730\local\cfg\cs2_video.txt", StandIns.Video); (string, string)? own = ("1280", "720"), theirs = ("800", "600");
+        Assert.Equal((own, own), (DemoTest.PlayerSize(at, true), DemoTest.PlayerSize(at, false))); tmp.Write("settings.json", StandIns.ManagerSettings); Assert.Equal((own, theirs), (DemoTest.PlayerSize(at, true), DemoTest.PlayerSize(at, false)));
+        foreach (string without in new[] { "{ no", "{}", "[]", """{"playback":{"width":0,"height":600}}""", """{"playback":{"width":800}}""" }) { tmp.Write("settings.json", without); Assert.Equal(own, DemoTest.PlayerSize(at, false)); } File.WriteAllText(video, "nothing"); Assert.Null(DemoTest.PlayerSize(at, false)); tmp.Write("settings.json", StandIns.ManagerSettings); Assert.Equal((null, theirs), (DemoTest.PlayerSize(at, true), DemoTest.PlayerSize(at, false)));
     }
 
     /// <summary>After an update of CS2, HLAE shows its error in the window of CS2 and leaves it open.</summary>

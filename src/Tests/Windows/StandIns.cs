@@ -16,21 +16,25 @@ sealed class StandIns : IDisposable
 
     public StandIns(string behavior = "")
     {
-        foreach (string name in new[] { "steam.exe", "cs2.exe", "PresentMon.exe", "LatMon.exe", "HWiNFO64.exe", "csda.exe", "csdmvideo.exe" }) File.Copy(Program, Folder[name]);
-        const string Game = @"steamapps\common\Counter-Strike Global Offensive\game\csgo\";
+        foreach (string name in new[] { "steam.exe", "cs2.exe", "PresentMon.exe", "cs2-frames.exe", "LatMon.exe", "cs2-latency.exe", "HWiNFO64.exe", "cs2-sensors.exe", "csda.exe", "csdmvideo.exe", "cs2-demo.exe" }) File.Copy(Program, Folder[name]);
+        const string Game = @"steamapps\common\Counter-Strike Global Offensive\game\csgo\"; string own = Folder[Game + @"..\bin\win64\cs2.exe"]; Directory.CreateDirectory(Path.GetDirectoryName(own)!); File.Copy(Program, own); // our own player starts the game there
         Folder.Write(Game + "steam.inf", "PatchVersion=1.42.0.2\n"); Folder.Write(Game + "gameinfo.gi", Info); Folder.Write(@"steamapps\workshop\content\730\" + Installation.MapId + @"\publish_data.txt", "\"publish_time\" \"1796867693\"");
         File.WriteAllText(VideoFileFolder(), Video); Folder.Write("HWiNFO64.INI", HwSettings); Folder.Write("settings.json", ManagerSettings); Folder.Write("behavior.txt", behavior); Folder.Write("my demo.dem", "x");
         Folder.Write("csdm.cmd", "@echo off\r\nif \"%1\"==\"analyze\" exit /b 0\r\nif \"%1\"==\"video\" goto video\r\necho %* >> \"%~dp0watched.txt\"\r\n\"%~dp0cs2.exe\" demo 6\r\necho Counter-Strike closed\r\nexit /b 0\r\n"
             + ":video\r\n\"%~dp0csdmvideo.exe\" %3\r\nexit /b %errorlevel%\r\n");
         At = new Installation
         {
-            SteamFolder = Folder.Path, PresentMon = Folder["PresentMon.exe"], LatencyMon = Folder["LatMon.exe"], HwInfo = Folder["HWiNFO64.exe"], HwInfoSettings = Folder["HWiNFO64.INI"], HwInfoKey = HwKey, DemoManager = Folder["csdm.cmd"], DemoAnalyzer = Folder["csda.exe"],
+            SteamFolder = Folder.Path, PresentMon = Folder["PresentMon.exe"], OwnFrames = Folder["cs2-frames.exe"], LatencyMon = Folder["LatMon.exe"], OwnLatency = Folder["cs2-latency.exe"], HwInfo = Folder["HWiNFO64.exe"], HwInfoSettings = Folder["HWiNFO64.INI"], HwInfoKey = HwKey, OwnSensors = Folder["cs2-sensors.exe"], SensorDriver = @"SOFTWARE\Microsoft\Windows" /* is on every PC */, DemoManager = Folder["csdm.cmd"], DemoAnalyzer = Folder["csda.exe"], OwnDemo = Folder["cs2-demo.exe"],
             DemoManagerSettings = Folder["settings.json"], StateFolder = Folder["state"], Session = stopName,
             Times = new Timing { Dust2Measured = 2.5, Dust2Load = 20, Dust2Finish = 12, DemoWarmUp = 1, DemoMeasured = 2, DemoTail = 1, DemoLoad = 20, FocusGrace = 1.5, BetweenRuns = 0.1, ShowGame = 0.5, Frozen = 4, CloseGame = 5, VideoStuck = 2, FilmHeld = 0.5 }
         };
         using (Process self = Process.GetCurrentProcess()) self.PriorityClass = ProcessPriorityClass.Normal; // a test program can run below normal, and its children would inherit that. What counts is that the engine does not lower it
         steam = Start(Folder["steam.exe"], "", Folder.Path);
     }
+
+    /// <summary>CS Demo Manager is not installed. Nothing may make its files again.</summary>
+    public StandIns WithoutManager() { foreach (string f in ManagerFiles) File.Delete(f); return this; }
+    string[] ManagerFiles => new[] { At.DemoManager, At.DemoAnalyzer, At.DemoManagerSettings };
 
     string VideoFileFolder() { Directory.CreateDirectory(Path.GetDirectoryName(VideoFile)!); return VideoFile; }
 
@@ -57,14 +61,14 @@ sealed class StandIns : IDisposable
     /// <summary>Whatever happened, everything has to be as it was before.</summary>
     public void AssertCleanedUp(int problems = 0)
     {
-        foreach (string name in new[] { "cs2", "PresentMon", "LatMon", "HWiNFO64" }) Assert.False(Programs.IsRunning(name), $"{name} still runs\n{Log}");
-        Assert.Equal(Video, File.ReadAllText(VideoFile)); Assert.Equal(HwSettings, File.ReadAllText(Folder["HWiNFO64.INI"])); Assert.Equal(ManagerSettings, File.ReadAllText(Folder["settings.json"]));
+        foreach (string name in new[] { "cs2", "PresentMon", "cs2-frames", "LatMon", "cs2-latency", "HWiNFO64", "cs2-sensors", "cs2-demo" }) Assert.False(Programs.IsRunning(name), $"{name} still runs\n{Log}");
+        Assert.Equal(Video, File.ReadAllText(VideoFile)); Assert.Equal(HwSettings, File.ReadAllText(Folder["HWiNFO64.INI"])); if (ManagerFiles.Any(File.Exists)) Assert.Equal(ManagerSettings, File.ReadAllText(Folder["settings.json"])); Assert.Empty(Directory.Exists(At.StateFolder) ? Directory.GetFileSystemEntries(At.StateFolder, "demo-cs2*") : Array.Empty<string>()); Assert.False(File.Exists(At.DemoProfile));
         Assert.False(File.Exists(At.DemoManagerBackup)); Assert.False(Directory.Exists(At.HwInfoBackup)); Assert.False(Directory.Exists(At.VideoBackup)); Assert.False(Directory.Exists(At.RecordingBackup)); Assert.False(Directory.Exists(At.OwnBackup)); Assert.False(File.Exists(At.RecordingState)); Assert.Empty(Directory.Exists(At.RecordingFolder) ? Directory.GetFileSystemEntries(At.RecordingFolder) : Array.Empty<string>()); Assert.False(Directory.Exists(Path.Combine(At.Csgo, "movie"))); Assert.False(Directory.Exists(Path.Combine(At.Csgo, "csdm", "movie"))); Assert.False(File.Exists(At.ConsoleLog)); Assert.Equal(Info, File.ReadAllText(Path.Combine(At.Csgo, "gameinfo.gi"))); Assert.False(Directory.Exists(Path.Combine(At.Csgo, "csdm", "bin"))); Assert.False(File.Exists(Path.Combine(At.Csgo, "gameinfo.gi.backup"))); Assert.Equal(problems, Said.Count(m => m.Kind == MessageKind.Problem));
     }
 
     public void Dispose()
     {
-        Programs.Kill(steam); foreach (string name in new[] { "cs2", "LatMon", "HWiNFO64", "PresentMon" }) Programs.KillAll(name); steam.WaitForExit(3000);
+        Programs.Kill(steam); foreach (string name in new[] { "cs2-demo", "cs2", "LatMon", "cs2-latency", "HWiNFO64", "cs2-sensors", "PresentMon", "cs2-frames" }) Programs.KillAll(name); steam.WaitForExit(3000);
         Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(HwKey, false); Thread.Sleep(200); Folder.Dispose();
     }
 }

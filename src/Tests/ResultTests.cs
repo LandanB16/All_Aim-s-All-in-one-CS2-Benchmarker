@@ -119,6 +119,7 @@ public sealed class ResultTests : IDisposable
         Assert.Equal("No clear difference", Comparison.Headline(new[] { new ComparedValue("Average FPS", "FPS", 1, 2, Comparison.TooClose) }, "x")); Assert.Equal("x has more slow frames", Comparison.Headline(new[] { new ComparedValue("Frames over 5 ms", "", 0, 2, "Worse") }, "x")); Assert.Null(Comparison.Headline(Array.Empty<ComparedValue>(), "x"));
         ComparedValue Of(string name, string unit, double before, double after, string verdict) => new(name, unit, before, after, verdict); var mixed = new[] { Of("Average FPS", "FPS", 100, 90, "Worse"), Of("CPU time per frame", "ms", 2, 1, "Better"), Of("Longest frame", "ms", 9, 8, "Better"), Of("Latency", "ms", 9, 9.1, Comparison.TooClose) };
         Assert.Equal("x is slower: average FPS \u221210.0%", Comparison.Headline(mixed, "x")); Assert.Equal("Better: CPU time per frame, longest frame.", Comparison.Exceptions(mixed)); Assert.Null(Comparison.Exceptions(mixed.Take(1).ToList()));
+        Assert.Equal("x is better: start frame \u221210.0%", Comparison.Headline(new[] { Of("Average FPS", "FPS", 1095, 1093, Comparison.TooClose), Of("Start frame", "ms", 20, 18, "Better") }, "x")); // only a clear FPS value makes a set faster
     }
 
     [Fact]
@@ -170,6 +171,15 @@ public sealed class ResultTests : IDisposable
         Assert.Empty(Advice.ForScores(Array.Empty<ComparedValue>(), new[] { "x" }));
     }
 
+    /// <summary>The FPS of single runs differ less than their times of the CPU and the GPU, so often only the FPS are clearly worse.</summary>
+    [Fact]
+    public void A_loss_of_FPS_is_never_called_good_or_unclear()
+    {
+        ComparedValue[] worse = { new("Average FPS", "FPS", 1091, 1010, "Worse"), new("1% low", "FPS", 356, 331, "Worse"), new("CPU time per frame", "ms", 0.8, 0.9, Comparison.TooClose) }; var better = new ComparedValue("Longest frame", "ms", 9.2, 8.2, "Better");
+        foreach (ComparedValue[] rows in new[] { worse, worse.Append(better).ToArray() }) Assert.Equal(new Suggestion("Worse. Average FPS: 1091 to 1010 FPS.", "Undo this change, or repeat both sets to be sure."), Assert.Single(Advice.ForScores(rows, Array.Empty<string>())));
+        Assert.Equal("Keep this change.", Assert.Single(Advice.ForScores(new[] { worse[2], better }, Array.Empty<string>())).Todo);
+    }
+
     // ---------- HWiNFO64 and LatencyMon ----------
 
     const string SummaryHead = "\"Device\",\"Sensor\",\"Unit\",\"Min\",\"Average\",\"Max\",\"Readings\",\"Column\"\n";
@@ -195,8 +205,61 @@ public sealed class ResultTests : IDisposable
         Assert.Equal(("Core 0, clock really reached", "Same"), (CoreSpeed.Compare(speed, speed)[0].Name, CoreSpeed.Compare(speed, speed)[0].Verdict));
     }
 
+    /// <summary>The summaries from before there was our own program do not say who made the log. All of them are from HWiNFO64.</summary>
+    [Fact]
+    public void A_summary_says_which_program_made_the_log()
+    {
+        var text = new List<string> { "Date,Time,\"GPU Power [W]\"," }; for (int i = 0; i < 20; i++) text.Add($"25.12.2026,9:0:1.{i * 50:000},100,"); File.WriteAllLines(tmp["hw-full.csv"], text); var at = new DateTime(2026, 12, 25, 9, 0, 1); CsvTable Saved() => CsvTable.Read(tmp["hw-summary.csv"]);
+        HwSummary h = HwSummary.Save(tmp["hw"], at, at.AddSeconds(1)); Assert.False(Saved().HasColumn("Program")); Assert.Equal("HWiNFO64", HwSummary.ProgramOf(Saved())); Assert.StartsWith("HWiNFO64 logged 1 values", h.Lines().First());
+        foreach (string program in new[] { HwSummary.HwInfo, HwSummary.Own }) { h = HwSummary.Save(tmp["hw"], at, at.AddSeconds(1), program); Assert.Equal(program, Saved().Rows[0]["Program"]); Assert.Equal(program, HwSummary.ProgramOf(Saved())); Assert.StartsWith($"{program} logged 1 values", h.Lines().First()); }
+        Assert.Equal("HWiNFO64", HwSummary.ProgramOf(new CsvTable())); Assert.StartsWith("cs2-sensors logged only 0 lines", Assert.Throws<InvalidDataException>(() => HwSummary.Save(tmp["hw"], at.AddHours(1), at.AddHours(2), HwSummary.Own)).Message); Assert.StartsWith("cs2-sensors only logged 1 of 100 s", Assert.Throws<InvalidDataException>(() => HwSummary.Save(tmp["hw"], at, at.AddSeconds(100), HwSummary.Own)).Message);
+    }
+
+    /// <summary>The two programs do not call the devices the same.</summary>
+    [Fact]
+    public void Logs_of_two_programs_are_matched_by_the_names_of_their_values()
+    {
+        static CsvTable Table(string program, params (string Device, string Sensor, string Unit, int Average)[] rows) { var t = new CsvTable(); foreach (var r in rows) t.Add(Cells(("Device", r.Device), ("Sensor", r.Sensor), ("Unit", r.Unit), ("Average", $"{r.Average}"), ("Program", program))); return t; }
+        (string, string, string, int)[] theirs = { ("dGPU [#0]: Card: Maker", "GPU Power", "W", 100), ("dGPU [#0]: Card: Maker", "GPU Fan1", "RPM", 1000), ("dGPU [#0]: Card: Maker", "GPU Fan1", "%", 50), ("DIMM 1", "SPD Hub Temperature", "\u00B0C", 40), ("DIMM 2", "SPD Hub Temperature", "\u00B0C", 50) }, ours = { ("Memory 2", "SPD Hub Temperature", "\u00B0C", 50), ("Memory 1", "SPD Hub Temperature", "\u00B0C", 40), ("GPU: Card", "GPU Fan1", "%", 55), ("GPU: Card", "GPU Fan1", "RPM", 1100), ("GPU: Card", "GPU Power", "W", 90) };
+        static string Show(IEnumerable<ComparedValue> all) => string.Join(", ", all.Select(v => $"{v.Name} {v.Unit} {v.Difference} {v.Main}")); Assert.Equal("GPU Power W -10 True, GPU Fan1 RPM 100 False, GPU Fan1 % 5 False", Show(Comparison.OfSensors(Table("HWiNFO64", theirs), Table("cs2-sensors", ours)))); // nothing says which of the memory modules belong together
+        Assert.Empty(Comparison.OfSensors(Table("", theirs), Table("HWiNFO64", ours))); Assert.Equal(5, Comparison.OfSensors(Table("cs2-sensors", ours), Table("cs2-sensors", ours)).Count);
+    }
+
+    [Fact]
+    public void Core_stretching_is_not_judged_between_two_programs()
+    {
+        Assert.Equal("", HwSummary.Mixed("HWiNFO64", "HWiNFO64")); Assert.Equal("", HwSummary.Mixed("cs2-sensors", "cs2-sensors")); const string Why = "the values are of the same kind, but HWiNFO64 reads the time awake and the effective clock only at moments, while cs2-sensors counts them over the whole time, so core stretching cannot be compared.";
+        Assert.Equal($"HWiNFO64 logged before and cs2-sensors after: {Why}", HwSummary.Mixed("HWiNFO64", "cs2-sensors")); Assert.Equal($"cs2-sensors logged before and HWiNFO64 after: {Why}", HwSummary.Mixed("cs2-sensors", "HWiNFO64"));
+        CoreSpeed[] before = { new("Core 0", 90, 5000, 4500, 100) }, after = { new("Core 0", 99, 5000, 4950, 100) }; Assert.Equal("Better", CoreSpeed.Compare(before, after)[0].Verdict); Assert.Equal(("", 90, 99), (CoreSpeed.Compare(before, after, false)[0].Verdict, CoreSpeed.Compare(before, after, false)[0].Before, CoreSpeed.Compare(before, after, false)[0].After));
+        ComparedValue Slower(string name) => new(name, "ms", 1, 2, "Worse"); foreach (var rows in new[] { new[] { Slower("GPU time per frame") }, new[] { Slower("CPU time per frame"), Slower("GPU time per frame") } }) Assert.EndsWith($"under {Comparison.SensorView}.", Advice.ForScores(rows, Array.Empty<string>())[0].Todo); Assert.Contains(Comparison.SensorView, Comparison.AllViews); // the advice names the view as it is called
+    }
+
     const string Report = "LatencyMon has been analyzing your system for  00:01:40  (hh:mm:ss) on all processors.\r\nHighest DPC routine execution time (\u00B5s):              612.5\r\nDriver with highest DPC routine execution time:       nvlddmkm.sys - x\r\nDriver with highest DPC total execution time:         dxgkrnl.sys - x\r\nTotal time spent in DPCs (%)                          1.36\r\n"
         + "CPU 0 DPC total execution time (s):                   0.1\r\nCPU 1 DPC total execution time (s):                   9.8\r\nCPU 2 DPC total execution time (s):                   0.1\r\nCPU 3 DPC total execution time (s):                   0.0\r\nTotal number of hard pagefaults                       37\r\n";
+
+    /// <summary>Results from before there was a choice do not say which program played the demo.</summary>
+    [Fact]
+    public void Another_demo_player_is_named_as_a_change()
+    {
+        CsvTable table = CsvTable.Parse("Label,Run,AvgFps,Playback\r\nold,1,300,\r\nsame,1,301,CS Demo Manager\r\nnew,1,380,cs2-demo\r\n");
+        Assert.Empty(Comparison.OtherChanges(table, "old", "same")); Assert.Equal("demo player (CS Demo Manager, then cs2-demo)", Assert.Single(Comparison.OtherChanges(table, "old", "new")));
+    }
+
+    /// <summary>All sensors were stuck for most of the time. The first and the last line alone would look as if everything was there.</summary>
+    [Fact]
+    public void A_sensor_log_with_a_hole_is_not_used()
+    {
+        var at = new DateTime(2026, 12, 25, 9, 0, 0); string Log(Func<int, bool> there) => "Date,Time,\"A [W]\",\r\n" + string.Concat(Enumerable.Range(0, 240).Where(there).Select(i => $"{at.AddMilliseconds(250 * i):d.M.yyyy,H:mm:ss.fff},5,\r\n")) + ",,CPU,\r\n";
+        File.WriteAllText(tmp["hw-full.csv"], Log(i => i is < 20 or >= 220)); Assert.Contains("only logged 10 of 60 s", Assert.Throws<InvalidDataException>(() => HwSummary.Save(tmp["hw"], at, at.AddSeconds(60))).Message);
+        File.WriteAllText(tmp["hw-full.csv"], Log(i => i % 40 != 7)); HwSummary h = HwSummary.Save(tmp["hw"], at, at.AddSeconds(60)); Assert.Equal((234, 6), (h.Readings, h.Missing)); Assert.EndsWith("every 250 ms. 6 lines are missing, because reading took too long", h.Lines().First()); // single lines may be missing
+    }
+
+    /// <summary>On a CPU with two kinds of cores the log has numbers for some CPUs only, and they are the numbers of cores.</summary>
+    [Fact]
+    public void A_CPU_is_only_called_free_when_the_usage_of_all_is_known()
+    {
+        DpcReport r = DpcReport.Parse(Report); Assert.DoesNotContain(Advice.ForDpcs(r, r, new Dictionary<int, double> { [2] = 1 }), s => s.Todo.Contains("least busy"));
+    }
 
     [Fact]
     public void The_DPC_report_is_read()
@@ -210,6 +273,33 @@ public sealed class ResultTests : IDisposable
         DpcReport nothing = DpcReport.Parse("");
         Assert.Equal((0, null, null), (nothing.Seconds, nothing.TopCpu, nothing.LongestDpc)); Assert.Single(Advice.ForDpcs(nothing, nothing, null));
     }
+
+    static readonly string OwnReport = "CS2 Benchmark latency report\r\n" + Report.Replace("LatencyMon has", "CS2 Benchmark has");
+
+    /// <summary>LatencyMon misses DPCs, so against it our own program always seems to have found more.</summary>
+    [Fact]
+    public void Reports_of_two_programs_are_not_compared()
+    {
+        DpcReport mon = DpcReport.Parse(Report), own = DpcReport.Parse(OwnReport); Assert.Equal(("LatencyMon", "cs2-latency", 100, 612.5), (mon.Program, own.Program, own.Seconds, own.LongestDpc)); Assert.Equal("LatencyMon", DpcReport.Parse("").Program);
+        const string Drivers = "Longest DPC: nvlddmkm.sys, then nvlddmkm.sys. Most DPC time: dxgkrnl.sys, then dxgkrnl.sys.", Why = "and LatencyMon misses many DPCs and ignores interrupts that are sent as messages.";
+        Assert.Equal($"The numbers cannot be compared, because LatencyMon measured before and cs2-latency after, {Why} {Drivers}", DpcReport.Note(mon, own)); Assert.Equal($"The numbers cannot be compared, because cs2-latency measured before and LatencyMon after, {Why} {Drivers}", DpcReport.Note(own, mon));
+        Assert.Equal($"One LatencyMon run each, so small differences can be chance. {Drivers} The report names only these drivers.", DpcReport.Note(mon, mon)); Assert.Equal($"One cs2-latency run each, so small differences can be chance. {Drivers}", DpcReport.Note(own, own));
+        DpcReport less = DpcReport.Parse(Report.Replace("1.36", "0.10")); Assert.Contains(Advice.ForDpcs(less, mon, null), s => s.Problem.StartsWith("Time in DPCs grew")); Assert.DoesNotContain(Advice.ForDpcs(less, own, null), s => s.Problem.StartsWith("Time in DPCs grew"));
+        DpcReport none = DpcReport.Parse("CS2 Benchmark latency report\r\n"); Assert.Equal(new Suggestion("The report of cs2-latency has no DPC times, so it says nothing about them.", "Run the test with cs2-latency again."), Assert.Single(Advice.ForDpcs(none, none, null)));
+    }
+
+    /// <summary>LatencyMon writes its numbers with the decimal sign of Windows.</summary>
+    [Fact]
+    public void A_DPC_report_with_decimal_commas_is_read()
+    {
+        static string All(DpcReport r) => $"{r.LongestDpc}|{r.TotalDpc}|{r.Faults}|{string.Join(" ", r.Cpus.Select(c => c.Seconds))}|{r.TopShare}|{r.LongestDriver}|{r.Seconds}";
+        DpcReport point = DpcReport.Parse(Report), comma = DpcReport.Parse(System.Text.RegularExpressions.Regex.Replace(Report, @"(\d)\.(\d)", "$1,$2")); Assert.Equal((612.5, 9.8), (comma.LongestDpc, comma.Cpus[1].Seconds)); Assert.Equal(All(point), All(comma));
+    }
+
+    /// <summary>Realtek makes network adapters and sound chips, and the names of both drivers begin with rt.</summary>
+    [Fact]
+    public void The_driver_of_the_sound_is_no_network_adapter() =>
+        Assert.Equal("audio device||network adapter|network adapter", string.Join("|", new[] { "RTKVHD64.sys", "RTCore64.sys", "rt640x64.sys", "rtwlane.sys" }.Select(Advice.DeviceOf))); // the second one belongs to MSI Afterburner
 
     [Fact]
     public void A_sensor_log_is_cut_to_the_measured_part()

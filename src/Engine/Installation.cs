@@ -17,14 +17,28 @@ public sealed record Installation
 
     public string SteamFolder { get; init; } = FindSteam();
     public string PresentMon { get; init; } = @"C:\Program Files\CapFrameX\PresentMon\CX-PresentMon-2.6.1-x64.exe";
+    /// <summary>Our own build of PresentMon, which knows the same commands and writes the same columns.</summary>
+    public string OwnFrames { get; init; } = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "tools", "cs2-frames.exe");
+    /// <summary>The program that records the frames of a test.</summary>
+    public string Recorder(OwnTools tools) => tools.Frames ? OwnFrames : PresentMon;
     public string LatencyMon { get; init; } = @"C:\Program Files\LatencyMon\LatMon.exe";
+    /// <summary>Our own program for the same. It comes with the app.</summary>
+    public string OwnLatency { get; init; } = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "tools", "cs2-latency.exe");
     public string HwInfo { get; init; } = @"C:\Program Files\HWiNFO64\HWiNFO64.EXE";
     public string HwInfoSettings { get; init; } = @"C:\Program Files\HWiNFO64\HWiNFO64.INI";
     /// <summary>Below HKEY_CURRENT_USER.</summary>
     public string HwInfoKey { get; init; } = @"SOFTWARE\HWiNFO64";
+    /// <summary>Our own program for the same.</summary>
+    public string OwnSensors { get; init; } = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "tools", "cs2-sensors.exe");
+    /// <summary>Below HKEY_LOCAL_MACHINE. The driver through which our own program reads the CPU and the board writes there that it is installed.</summary>
+    public string SensorDriver { get; init; } = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO";
     public string TrayKey { get; init; } = @"Control Panel\NotifyIconSettings";
     public string DemoManager { get; init; } = Path.Combine(Local, "Programs", "cs-demo-manager", "csdm.cmd");
     public string DemoAnalyzer { get; init; } = Path.Combine(Local, "Programs", "cs-demo-manager", "resources", "static", "csda.exe");
+    /// <summary>Our own program that reads and plays demos.</summary>
+    public string OwnDemo { get; init; } = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "tools", "cs2-demo.exe");
+    /// <summary>The program that reads a demo.</summary>
+    public string DemoReader(OwnTools tools) => tools.Demos ? OwnDemo : DemoAnalyzer;
     public string DemoManagerSettings { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".csdm", "settings.json");
     /// <summary>The name of the recording session. Another one keeps the tests away from a real recording.</summary>
     public string Session { get; init; } = "XosCs2Bench";
@@ -65,6 +79,10 @@ public sealed record Installation
     }
     static string GameIn(string library) => Path.Combine(library, "steamapps", "common", "Counter-Strike Global Offensive", "game", "csgo");
     public string Csgo => GameIn(Library);
+    /// <summary>The program of the game itself. Only our own player of demos starts it directly.</summary>
+    public string Game => Path.GetFullPath(Path.Combine(Csgo, "..", "bin", "win64", "cs2.exe"));
+    /// <summary>CS2 writes it at the end of a part of a demo.</summary>
+    public string DemoProfile => Path.Combine(Csgo, "timedemo_profile.csv");
     /// <summary>The CS2 that CS Demo Manager starts. The user can have chosen another one there than that of Steam.</summary>
     public string DemoCsgo
     {
@@ -90,6 +108,8 @@ public sealed record Installation
     public string RecordingState => Path.Combine(StateFolder, "recording.json");
     /// <summary>CS Demo Manager starts CS2 with this folder for the settings of the game. It may not exist.</summary>
     public string RecordingFolder => Path.Combine(Path.GetDirectoryName(DemoManagerSettings)!, "cfg", "cfg");
+    /// <summary>Our own player of demos starts CS2 with this folder for the settings of the game. It only exists during a test.</summary>
+    public string DemoSettings => Path.Combine(StateFolder, "demo-cs2");
     public string AppState => Path.Combine(StateFolder, "apps-to-bring-back.json");
     public string DemoManagerBackup => DemoManagerSettings + ".bench-backup";
 

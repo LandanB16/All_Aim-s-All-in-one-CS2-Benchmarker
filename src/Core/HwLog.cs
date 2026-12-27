@@ -9,7 +9,7 @@ namespace Cs2Benchmark.Core;
 /// <summary>Lowest, average and highest value of a sensor, and how many values it has. NaN when it has none.</summary>
 public readonly record struct SensorStats(double Min, double Average, double Max, int Readings);
 
-/// <summary>A sensor log written by HWiNFO64. Values[column][row], missing values are NaN, Yes and No are 100 and 0.</summary>
+/// <summary>A sensor log written by HWiNFO64, or by our own program in the same format. Values[column][row], missing values are NaN, Yes and No are 100 and 0.</summary>
 public sealed class HwLog
 {
     public string[] Names { get; private set; } = Array.Empty<string>();
@@ -63,7 +63,7 @@ public sealed class HwLog
             else if (names == null && line.StartsWith("Date,Time,", StringComparison.Ordinal)) names = Split(line);
             else if (line.StartsWith(",,", StringComparison.Ordinal)) devices = Split(line); // the last line: the device of each column
         }
-        if (names == null) throw new InvalidDataException("This is not a HWiNFO64 log: " + path);
+        if (names == null) throw new InvalidDataException("This is not a log of sensors: " + path);
         int n = names.Count - 2;
         var log = new HwLog { Names = new string[n], Devices = new string[n], Times = times.ToArray(), Values = new double[n][] };
         for (int i = 0; i < n; i++)

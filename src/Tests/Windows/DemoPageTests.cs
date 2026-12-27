@@ -91,7 +91,7 @@ public sealed class DemoPageTests : IDisposable
         {
             MainWindow w = WindowHost.Open(root); TestPage t = w.Test; DemoPicker p = t.Picker; await Until(() => p.Match != null, "the demo of the last test"); Assert.Equal((true, false, false), (t.Demo.IsChecked == true, t.Dust2.IsChecked == true, t.OwnRes.IsChecked == true)); Assert.Equal(("1920", "1080", 5), (t.Wide.Text, t.High.Text, (int)t.Runs.SelectedItem));
             Assert.Equal((3, "76561190000000004"), (p.Measures!.Round, p.Measures.Player)); Assert.StartsWith("Round 3", p.Parts.Text); Assert.True(t.LastUsed.IsVisible); Assert.StartsWith("This is what your last demo test measured", t.LastUsedText.Text); Assert.False(t.UseLast.IsVisible);
-            p.Views.SelectedIndex = 0; Assert.StartsWith("Your last demo test: premier-mirage.dem, round 3, Player 4, the resolution of CS Demo Manager.", t.LastUsedText.Text); Assert.True(t.UseLast.IsVisible); await Task.Delay(200); t.LastUsed.BringIntoView(); await Task.Delay(200); Save((FrameworkElement)w.Content, "1-test-demo-another"); Click(t.UseLast); Assert.Equal((3, "76561190000000004", false), (p.Measures!.Round, p.Measures.Player, t.UseLast.IsVisible));
+            p.Views.SelectedIndex = 0; Assert.StartsWith("Your last demo test: premier-mirage.dem, round 3, Player 4, the resolution of CS Demo Manager.", t.LastUsedText.Text); w.Model.Use(new OwnTools { Demos = true }); Assert.Contains(", the resolution of CS Demo Manager or your own.", t.LastUsedText.Text); w.Model.Use(new()); /* our own player needs none of its settings */ Assert.True(t.UseLast.IsVisible); await Task.Delay(200); t.LastUsed.BringIntoView(); await Task.Delay(200); Save((FrameworkElement)w.Content, "1-test-demo-another"); Click(t.UseLast); Assert.Equal((3, "76561190000000004", false), (p.Measures!.Round, p.Measures.Player, t.UseLast.IsVisible));
             p.File = Path.Combine(demos, "mm-nuke.dem"); await Until(() => p.Match?.Map == "de_nuke", "another demo"); Assert.True(t.UseLast.IsVisible); Click(t.UseLast); await Until(() => p.Match?.Map == "de_mirage", "the demo of the last test"); Assert.Equal((3, false), (p.Measures!.Round, t.UseLast.IsVisible));
             // a test that was stopped before its first run was finished leaves nothing to compare with
             p.Views.SelectedIndex = 0; t.Runs.SelectedItem = 4; t.Remember(t.Chosen, false); Assert.Equal(("76561190000000004", 4), (w.Model.Settings.Testing.Player, w.Model.Settings.Testing.Runs)); Assert.True(t.UseLast.IsVisible); t.Remember(t.Chosen, true); Assert.Equal(("76561190000000001", 3), (w.Model.Settings.Testing.Player, w.Model.Settings.Testing.Round)); Assert.False(t.UseLast.IsVisible); w.Close();
@@ -99,6 +99,32 @@ public sealed class DemoPageTests : IDisposable
         // the hardest round of the user was measured, so it shows as that
         Set(last with { Round = 9, Player = "76561190000000001" }); WindowHost.Run(async () => { MainWindow w = WindowHost.Open(root); DemoPicker p = w.Test.Picker; await Until(() => p.Match != null, "the demo"); Assert.Equal(("Hardest round", "Player 1 (you)", 9), (p.Parts.Text, p.Views.Text, p.Measures!.Round)); Assert.False(w.Test.UseLast.IsVisible); w.Close(); });
         Set(last with { File = Path.Combine(demos, "deleted.dem") }); WindowHost.Run(async () => { MainWindow w = WindowHost.Open(root); w.Test.Picker.File = file; await Until(() => w.Test.Picker.Match != null, "the demo"); Assert.EndsWith("This file is not there any more.", w.Test.LastUsedText.Text); Assert.False(w.Test.UseLast.IsVisible); w.Close(); });
+    }
+
+    /// <summary>The part can already be chosen while the demo is read. That is newer than what the last test measured.</summary>
+    [Fact]
+    public void What_is_chosen_while_the_demo_is_read_stays()
+    {
+        AppSettings s = AppSettings.Load(root, out _); s.Testing = new LastTest { Dust2 = false, Demo = true, File = Path.Combine(demos, "premier-mirage.dem"), Round = 3, Player = "76561190000000004", PlayerName = "Player 4" }; s.Save(root);
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root); DemoPicker p = w.Test.Picker; await Until(() => p.Match != null && p.Parts.IsEnabled, "the demo of the last test"); p.File = Path.Combine(demos, "mm-nuke.dem"); await Until(() => p.Match?.Map == "de_nuke", "another demo");
+            Click(w.Test.UseLast); Assert.Equal((DemoState.Reading, true, null), (p.State, p.Parts.IsEnabled, p.Match)); p.Parts.SelectedIndex = 1; Assert.Equal(DemoPart.FullBuy, p.Choice.Part);
+            await Until(() => p.Match != null, "the demo to be read"); Assert.Equal(("de_mirage", DemoPart.FullBuy, "76561190000000004"), (p.Match!.Map, p.Choice.Part, p.Choice.Player)); w.Close();
+        });
+    }
+
+    /// <summary>Who only sets everything up, or cannot record yet, finds it again at the next start.</summary>
+    [Fact]
+    public void What_is_chosen_for_a_video_is_kept_without_a_recording()
+    {
+        WindowHost.Run(async () =>
+        {
+            async Task<(MainWindow, RecordPage)> Open() { MainWindow w = WindowHost.Open(root); w.NavRecord.IsChecked = true; await Task.Delay(200); return (w, Page(w)); } static async Task Close(MainWindow w) { w.Close(); await Until(() => !w.IsVisible, "the window to close"); }
+            (MainWindow w, RecordPage r) = await Open(); await Close(w); Assert.Null(AppSettings.Load(root, out _).Recording); // nothing was chosen, so the size still follows the one of CS2
+            (w, r) = await Open(); r.Sound.IsChecked = false; await Close(w); (w, r) = await Open(); Assert.Equal((false, "1280"), (r.Sound.IsChecked == true, r.Wide.Text));
+            r.Commands.Text = "cl_drawhud 0"; r.Wide.Text = "2560"; r.High.Text = ""; r.Folder.Text = @"C:\clips"; r.Fps.SelectedIndex = 2; await Close(w); (w, r) = await Open(); Assert.Equal(("cl_drawhud 0", "2560", "720", @"C:\clips", 2, false), (r.Commands.Text, r.Wide.Text, r.High.Text, r.Folder.Text, r.Fps.SelectedIndex, r.Sound.IsChecked == true)); await Close(w); // an empty height is no choice
+        });
     }
 
     /// <summary>With such a name of the Windows user, CS2 cannot play a demo from the desktop or the downloads.</summary>
@@ -132,6 +158,29 @@ public sealed class DemoPageTests : IDisposable
             void Back() => typeof(Window).GetMethod("OnActivated", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(w, new object[] { EventArgs.Empty });
             Back(); await Task.Delay(300); Assert.Equal(DemoState.NoManager, p.State); File.Move(away, analyzer); Back(); await Until(() => p.Match != null, "the demo to be read"); Assert.Equal(("Suggest a demo", "de_nuke"), (p.Suggest.Content, p.Match!.Map));
             DemoMatch before = p.Match; Back(); Assert.Same(before, p.Match); File.Copy(Path.Combine(demos, "premier-ancient.json"), Path.ChangeExtension(file, ".json"), true); File.WriteAllText(file, "another one"); Back(); await Until(() => p.Match != null && p.Match != before, "the new demo to be read"); Assert.Equal("de_ancient", p.Match!.Map); w.Close();
+        });
+    }
+
+    /// <summary>CS Demo Manager is not installed, and our own program is switched on while a demo waits for somebody who can read it. A video still needs CS Demo Manager.</summary>
+    [Fact]
+    public void The_chosen_program_reads_the_demos_at_once()
+    {
+        foreach (string f in new[] { pc.At.DemoAnalyzer, pc.At.DemoManager }) File.Delete(f); var own = new OwnTools { Demos = true }; string mine = pc.At.OwnDemo, away = mine + ".away";
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root); TestPage t = w.Test; DemoPicker p = t.Picker; p.File = Path.Combine(demos, "mm-nuke.dem"); t.Dust2.IsChecked = false; t.Demo.IsChecked = true; await Until(() => p.State == DemoState.NoManager, "the look for CS Demo Manager");
+            Assert.Equal(("Get CS Demo Manager", "CS Demo Manager is needed to read demos. It was not found. Install it in its default folder and open it once.", "The demo test needs CS Demo Manager.", "Off: the resolution set in CS Demo Manager."), (p.Suggest.Content, p.PartNote.Text, t.Estimate.Text, t.SizeNote.Text)); Assert.False(t.Start.IsEnabled);
+            w.Model.Use(own); await Until(() => p.Match != null, "our own program to read the demo"); Assert.Equal(("de_nuke", "Suggest a demo", true, own, "Off: the resolution set in CS Demo Manager, or your own when there is none."), (p.Match!.Map, p.Suggest.Content, t.Start.IsEnabled, t.Chosen.Tools, t.SizeNote.Text)); Save((FrameworkElement)w.Content, "1-test-demo-own-player");
+            p.File = Path.Combine(demos, "broken.dem"); await Until(() => p.State == DemoState.Broken, "the damaged demo"); Assert.Equal("This demo could not be read. Download it again, or update CS2 Benchmark, which brings cs2-demo. Details: the demo is damaged", p.PartNote.Text);
+            // the Record page does not change
+            w.NavRecord.IsChecked = true; RecordPage r = Page(w); r.Picker.File = Path.Combine(demos, "faceit-inferno.dem"); await Until(() => r.Picker.State == DemoState.NoManager, "the look for CS Demo Manager"); Assert.Equal(("CS Demo Manager is missing", "Get CS Demo Manager", "CS Demo Manager is missing.", false), (r.EmptyTitle.Text, r.Picker.Suggest.Content, r.Estimate.Text, r.Start.IsEnabled)); w.NavTest.IsChecked = true; await Until(() => p.State == DemoState.Broken, "the Test page");
+            // the dialog
+            DemosDialog Open(bool forVideo) { var d = new DemosDialog(w, w.Model, forVideo) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false }; d.Show(); return d; } bool Says(DemosDialog d, string text) => Below<TextBlock>((FrameworkElement)d.Content).Any(b => b.Text == text);
+            DemosDialog d = Open(true); await Task.Delay(100); await d.Reading; Assert.True(Says(d, "CS Demo Manager is needed to read demos. It was not found.")); Assert.Equal("de_nuke", d.Lines.Single(l => l.Match != null).Match!.Map); /* what our own program has read is known here too */ d.Close();
+            d = Open(false); await Task.Delay(100); await d.Reading; string[] names = { "premier-mirage.dem", "faceit-inferno.dem", "mm-nuke.dem", "premier-ancient.dem" }; Assert.All(d.Lines.Where(l => names.Contains(l.Name)), l => Assert.NotNull(l.Match)); Assert.StartsWith("This demo could not be read. Download it again, or update CS2 Benchmark, which brings cs2-demo. Details: ", d.Lines.Single(l => l.Name == "broken.dem").About); d.Close();
+            // our own program is not there, for example because a virus scanner has taken it away
+            File.Move(mine, away); File.WriteAllText(Path.Combine(demos, "new.dem"), "new"); p.File = Path.Combine(demos, "new.dem"); await Until(() => p.State == DemoState.NoManager, "the look for our own program"); await Task.Delay(700); Assert.Equal(("Suggest a demo", "cs2-demo is needed to read demos. It was not found. It comes with CS2 Benchmark, so download that again.", "The demo test needs cs2-demo."), (p.Suggest.Content, p.PartNote.Text, t.Estimate.Text));
+            d = Open(false); await Task.Delay(100); await d.Reading; Assert.True(Says(d, "cs2-demo is needed to read demos. It was not found.")); d.Close(); File.Move(away, mine); w.Model.Use(new()); Assert.Equal(("Get CS Demo Manager", "The demo test needs CS Demo Manager."), (p.Suggest.Content, t.Estimate.Text)); w.Close();
         });
     }
 

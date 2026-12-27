@@ -21,6 +21,17 @@ You need Windows (tested on Windows 11), administrator rights, and these program
 | [LatencyMon](https://www.resplendence.com/latencymon) | the LatencyMon run (optional) | `C:\Program Files\LatencyMon` |
 | [HWiNFO64](https://www.hwinfo.com/) | the sensor run (optional) | `C:\Program Files\HWiNFO64`, started once and closed |
 
+**The app also brings its own programs for these four.** Each one can be switched on under Settings, Tools, and then the outside program is not needed. They are off by default.
+
+| Own program | Instead of | Needs |
+|---|---|---|
+| `cs2-frames` | CapFrameX | nothing. It is built from the same source, and its results can be compared with the old ones |
+| `cs2-latency` | LatencyMon | nothing. It sees more than LatencyMon, so the two cannot be compared |
+| `cs2-sensors` | HWiNFO64 | the driver [PawnIO](https://pawnio.eu). It shows fewer values than HWiNFO64, but all that the comparisons use |
+| `cs2-demo` | CS Demo Manager, in demo tests | nothing. Its runs differ much less from each other, so do not compare them with older ones. Videos still need CS Demo Manager |
+
+They are in `bin\tools` and also work from the command line; `--help` explains each. How they compare with the originals is in [docs/roadmap.md](docs/roadmap.md).
+
 ### 2. Open it
 
 1. Extract the whole zip to a folder you can write to. Your results are saved there. Keep `CS2 Benchmark.exe` and the folder `bin` together.
@@ -108,9 +119,9 @@ CS Demo Manager does the recording. The first time, it downloads the tools HLAE 
 
 - **Two tests.** A fixed camera flight over Dust2, or the hardest part of your own demo, seen by you.
 - **Numbers you can trust.** If another window takes over or CS2 freezes, that run is thrown away and repeated once.
-- **Six comparisons.** Overview, Latency, CPU and frame pacing, Core stretching, DPC and cores, and all HWiNFO64 values.
+- **Six comparisons.** Overview, Latency, CPU and frame pacing, Core stretching, DPC and cores, and all sensor values.
 - **Clock stretching.** It checks how much of its reported clock each core really reached, corrected for the time the core slept.
-- **Extra runs that never count.** LatencyMon and HWiNFO64 cost FPS, so they get runs of their own after the scored ones.
+- **Extra runs that never count.** Latency and sensors cost FPS to measure, so they get runs of their own after the scored ones.
 - **It stays out of the way.** While a test runs, its window is hidden and draws nothing.
 - **It cleans up.** CS2's video settings, HWiNFO64 and CS Demo Manager are put back as they were, also after a run that was stopped, a crash or a power cut.
 
@@ -152,7 +163,7 @@ You need the [.NET SDK](https://dotnet.microsoft.com/download) 8 or newer.
 dotnet build src/App -c Release
 ```
 
-The finished app is then in `src/App/bin/Release/layout`. `dotnet test src/Tests` runs the checks, with small stand-ins for CS2 and the other programs. The same checks run on GitHub for every change.
+The finished app is then in `src/App/bin/Release/layout`. Two of its programs are not made with .NET and have to be built first: `src/Demos/build.cmd` needs [Go](https://go.dev) 1.27, and `src/Frames/build.cmd` needs Visual C++. You can also take them from the last run of the checks on GitHub. Without them the app works, and their switches are disabled. `dotnet test src/Tests` runs the checks, with small stand-ins for CS2 and the other programs. The same checks run on GitHub for every change.
 
 </details>
 
@@ -230,10 +241,11 @@ The 1% low is about frames of 2 to 3 ms that come in step with the game tick. CS
 - The demo test starts CS2 with `-insecure`. **Restart CS2 before you play online.**
 - With "Hide" ticked, apps whose windows cannot be hidden are closed by force. Unsaved work in them is lost.
 - LatencyMon and HWiNFO64 are controlled by clicking their buttons, so other versions may not work. Tested with LatencyMon 7.40 and HWiNFO64 8.60.
-- LatencyMon's report names only the worst driver, not all of them.
+- LatencyMon's report names only the worst driver, not all of them. On the PC of the tests it also missed about half of the DPCs and all interrupts that devices send as messages. `cs2-latency` counts all of them.
+- `cs2-sensors` was only tested with a Ryzen 7 9800X3D and a GeForce RTX 5080.
 - CS2 cannot play a demo from a folder with letters like ü or é in its path. The app tells you which demo to move.
-- A CS2 update can break demo playback and videos until CS Demo Manager is updated (made for 3.21.1).
-- CS Demo Manager starts CS2 with graphics settings of its own. A demo test uses your resolution, but probably not your other graphics settings. The Dust2 test uses all of them.
+- A CS2 update can break demo playback and videos until CS Demo Manager is updated (made for 3.21.1). `cs2-demo` uses only what CS2 itself has for demos, and installs nothing into it.
+- CS Demo Manager starts CS2 with graphics settings of its own. A demo test uses your resolution, but probably not your other graphics settings, and there can be a limit of the FPS. `cs2-demo` uses the same settings, so that old and new results fit together. The Dust2 test uses all of yours.
 - Which grenades are heavy is an estimate. The hardest round of a demo is not always the one with the lowest FPS.
 
 ## About me

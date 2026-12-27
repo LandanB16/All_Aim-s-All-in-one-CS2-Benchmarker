@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -20,7 +21,7 @@ sealed class Inspector : Border
     {
         this.state = state; Style = Look.Style("Card"); Width = 292; Margin = new Thickness(14, 0, 0, 0); Visibility = Visibility.Collapsed;
         Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = body, Focusable = false }; AutomationProperties.SetName(this, "Chosen frame"); AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Polite);
-        state.PickedChanged += Update;
+        state.PickedChanged += Update; state.LimitsChanged += Update; state.RunsChanged += Update; // the number of stutters and the color can be others then
     }
 
     /// <summary>WPF tells a screen reader nothing about a Border.</summary>
@@ -40,7 +41,7 @@ sealed class Inspector : Border
         FrameDetails d = p.Run.Data.Details(p.Index);
 
         var head = new DockPanel(); Button close = IconButton("Close", "Close", () => state.Pick(null)); close.Margin = new Thickness(0, -4, -8, 0); DockPanel.SetDock(close, Dock.Right); head.Children.Add(close);
-        var name = new StackPanel { Orientation = Orientation.Horizontal }; name.Children.Add(new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(4.5), Background = Look.Frozen(p.Run.Color), Margin = new Thickness(0, 1, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+        var name = new StackPanel { Orientation = Orientation.Horizontal }; name.Children.Add(new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(4.5), Background = Look.Frozen(state.Runs.FirstOrDefault(r => r.Data == p.Run.Data)?.Color ?? p.Run.Color), Margin = new Thickness(0, 1, 8, 0), VerticalAlignment = VerticalAlignment.Center });
         name.Children.Add(new TextBlock { Text = p.Run.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 190, VerticalAlignment = VerticalAlignment.Center }); head.Children.Add(name); body.Children.Add(head);
         body.Children.Add(Text($"Frame {Numbers.Show(d.Index + 1, "N0")} at {Units.Seconds(d.Seconds)}", "Caption", 2));
 

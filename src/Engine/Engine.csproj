@@ -14,5 +14,6 @@
     <Reference Include="System.Security" />
     <Reference Include="Microsoft.CSharp" />
     <InternalsVisibleTo Include="Cs2Benchmark.Tests" />
+    <InternalsVisibleTo Include="cs2-parity" />
   </ItemGroup>
 </Project>

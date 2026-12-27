@@ -66,7 +66,7 @@ sealed class DemosDialog : Dialog
         public double MeasuredDrop => Drop ?? -1;
     }
 
-    readonly AppModel model; readonly CancellationTokenSource stop = new(); List<DemoLine> lines = new(); DemoMatch? shownMatch; string shownPlayer = ""; List<UtilityScore> shownScores = new(); bool looking = true; readonly DataGrid demos = new(), rounds = new(); readonly TextBlock head, about, progress, roundHead, leetify = new();
+    readonly AppModel model; readonly bool forVideo; readonly CancellationTokenSource stop = new(); List<DemoLine> lines = new(); DemoMatch? shownMatch; string shownPlayer = ""; List<UtilityScore> shownScores = new(); bool looking = true; readonly DataGrid demos = new(), rounds = new(); readonly TextBlock head, about, progress, roundHead, leetify = new();
     readonly ProgressBar bar = new() { Height = 4, Maximum = 1, Margin = new Thickness(0, 0, 0, 12) }; readonly Button use; readonly DockPanel leetifyRow = new() { Margin = new Thickness(0, 14, 0, 0) }; bool byUser, touched, filling, away; int round; readonly string usual;
     readonly StackPanel empty = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24), Visibility = Visibility.Collapsed }; readonly Border roundsCard; readonly Button showFile; readonly RowDefinition roundsRow;
 
@@ -82,7 +82,7 @@ sealed class DemosDialog : Dialog
     /// <param name="forVideo">The demo is for a video and not for a test.</param>
     public DemosDialog(Window owner, AppModel model, bool forVideo) : base(owner)
     {
-        this.model = model; Title = "Suggest a demo"; Width = 1100; Height = Math.Max(740, Math.Min(960, SystemParameters.WorkArea.Height * 0.8)); MaxHeight = SystemParameters.WorkArea.Height; MaxWidth = SystemParameters.WorkArea.Width;
+        this.model = model; this.forVideo = forVideo; Title = "Suggest a demo"; Width = 1100; Height = Math.Max(740, Math.Min(960, SystemParameters.WorkArea.Height * 0.8)); MaxHeight = SystemParameters.WorkArea.Height; MaxWidth = SystemParameters.WorkArea.Width;
         head = Text("", "Title", new Thickness(0, 0, 0, 6)); head.FontSize = 19; AutomationProperties.SetLiveSetting(head, AutomationLiveSetting.Polite);
         usual = forVideo ? "The demo with the most smokes, fires and explosions at once comes first." : "Many smokes, fires and explosions at once cost the most FPS. The demo with the most in one round comes first. This is an estimate."; about = Text(usual, "Note", new Thickness(0, 0, 0, 14));
         progress = Text("", "Note", new Thickness(0, 0, 0, 6)); roundHead = Text("Choose a demo to see its rounds", "Head", new Thickness(0, 16, 0, 8));
@@ -135,7 +135,7 @@ sealed class DemosDialog : Dialog
 
     async Task ReadAll()
     {
-        DemoLibrary library = model.Demos;
+        DemoLibrary library = model.Demos; OwnTools tools = forVideo ? new() : model.Settings.Tools; // a video needs CS Demo Manager anyway
         try
         {
             Dictionary<string, double> drops = DemoDrops.Measured(model.Table(TestKind.Demo)); lines = await Task.Run(() => library.Files().Select(f => new DemoLine(f, drops.TryGetValue(f.Name, out double d) ? d : null)).ToList()); // a folder can be on a slow network
@@ -143,7 +143,7 @@ sealed class DemosDialog : Dialog
             await Task.Run(() => { foreach (DemoLine l in lines) if (l.Misplaced) l.Guess(DemoLibrary.MapOf(l.File.FullName)); else if (library.Known(l.File.FullName) is DemoMatch m) l.Take(m, library.OwnerOf(m)); else l.Guess(DemoLibrary.MapOf(l.File.FullName)); });
             if (stop.IsCancellationRequested) return; Show("");
             // Leetify already knows how many grenades were thrown, so the most promising demos are read first. It is not waited for longer than a moment
-            Task<IReadOnlyList<LeetifyMatch>> asked = AskLeetify(); if (!library.CanRead) { Show("CS Demo Manager is needed to read demos. It was not found."); await asked; return; }
+            Task<IReadOnlyList<LeetifyMatch>> asked = AskLeetify(); if (!library.CanRead(tools)) { Show($"{tools.DemoProgram} is needed to read demos. It was not found."); await asked; return; }
             await Task.WhenAny(asked, Task.Delay(1500)); List<DemoLine> left = lines.Where(l => l.Match == null && !l.Misplaced).ToList(); int all = left.Count;
             double Promise(DemoLine l) => asked.Status == TaskStatus.RanToCompletion ? LeetifyMatch.Of(asked.Result, l.Map, l.File.LastWriteTimeUtc)?.PerRound ?? 0 : 0;
             while (left.Count > 0 && !stop.IsCancellationRequested)
@@ -152,11 +152,11 @@ sealed class DemosDialog : Dialog
                 DemoLine[] nobody = lines.Where(o => o.Match != null && !o.Owner.IsKnown).ToArray();
                 try
                 {
-                    (DemoMatch m, DemoOwner o, DemoOwner[] now) = await Task.Run(() => { DemoMatch m = library.Read(l.File.FullName, stop.Token); return (m, library.OwnerOf(m), nobody.Select(n => library.OwnerOf(n.Match!)).ToArray()); }); l.Take(m, o);
+                    (DemoMatch m, DemoOwner o, DemoOwner[] now) = await Task.Run(() => { DemoMatch m = library.Read(l.File.FullName, tools, stop.Token); return (m, library.OwnerOf(m), nobody.Select(n => library.OwnerOf(n.Match!)).ToArray()); }); l.Take(m, o);
                     for (int n = 0; n < nobody.Length; n++) if (now[n].IsKnown) nobody[n].Take(nobody[n].Match!, now[n]); // who is in most demos is only known after a few of them
                 }
                 catch (OperationCanceledException) { return; }
-                catch (Exception e) { l.Problem = DemoPicker.Why(e); } // the others can still be compared
+                catch (Exception e) { l.Problem = DemoPicker.Why(e, tools); } // the others can still be compared
                 finally { l.Reading = false; }
             }
             await asked; if (!stop.IsCancellationRequested) { touched = false; Show(""); if (demos.SelectedItem is object kept) demos.ScrollIntoView(kept); } // now in the right order

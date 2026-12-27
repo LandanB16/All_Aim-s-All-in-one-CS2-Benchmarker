@@ -34,11 +34,11 @@ public static class Advice
             list.Add(new Suggestion($"{Say("99th percentile latency")}, while the usual latency is about the same.", "These are single delays. Look at DPC and cores, and close background apps before the next test."));
 
         if (Bad("CPU time per frame") && Bad("GPU time per frame"))
-            list.Add(new Suggestion($"CPU and GPU both need longer per frame ({Say("CPU time per frame")}).", "Something slows down the whole PC. Compare clocks and temperatures under All HWiNFO64 values."));
+            list.Add(new Suggestion($"CPU and GPU both need longer per frame ({Say("CPU time per frame")}).", $"Something slows down the whole PC. Compare clocks and temperatures under {Comparison.SensorView}."));
         else if (Bad("CPU time per frame"))
             list.Add(new Suggestion($"{Say("CPU time per frame")}.", "Close background apps, then look at Core stretching to see whether the cores keep their speed."));
         else if (Bad("GPU time per frame"))
-            list.Add(new Suggestion($"{Say("GPU time per frame")}.", "Compare GPU clock, power and temperature under All HWiNFO64 values."));
+            list.Add(new Suggestion($"{Say("GPU time per frame")}.", $"Compare GPU clock, power and temperature under {Comparison.SensorView}."));
 
         string? spike = new[] { "Frames over 8 ms", "Frames over 5 ms", "Longest frame", "Frame time variation (std. dev.)", "99th percentile minus median", "0.1% low" }.FirstOrDefault(Bad);
         if (spike != null)
@@ -46,8 +46,9 @@ public static class Advice
 
         if (list.Count == 0)
         {
-            List<ComparedValue> good = rows.Where(r => r.Tone == Tone.Win).ToList();
-            if (good.Count > 0) list.Add(new Suggestion($"Better in {good.Count} of {rows.Count} values, worse in none. {Say(good[0].Name)}.", "Keep this change."));
+            List<ComparedValue> good = rows.Where(r => r.Tone == Tone.Win).ToList(); ComparedValue? bad = rows.FirstOrDefault(r => r.Tone == Tone.Loss); // such as the FPS, which have no advice of their own above
+            if (bad != null) list.Add(new Suggestion($"Worse. {Say(bad.Name)}.", "Undo this change, or repeat both sets to be sure."));
+            else if (good.Count > 0) list.Add(new Suggestion($"Better in {good.Count} of {rows.Count} values, worse in none. {Say(good[0].Name)}.", "Keep this change."));
             else if (rows.Any(r => r.Verdict == Comparison.TooClose)) list.Add(new Suggestion("No clear difference between the two sets.", "Decide by something else, or repeat both with at least 3 runs."));
         }
         return list.Take(Most).ToList();
@@ -62,10 +63,11 @@ public static class Advice
         return new() { new Suggestion($"{low.Count} of {after.Count} cores are stretching. {low[0].Core} reaches only {Numbers.Show(low[0].Percent, "0.0")} % of its reported clock.", "Make the undervolt (Curve Optimizer) of these cores smaller, and check CPU temperature and power limits. Then test again.") };
     }
 
-    /// <param name="usage">How busy each core was in percent, if HWiNFO64 recorded it.</param>
+    /// <param name="usage">How busy each core was in percent, if its sensors were logged.</param>
     public static List<Suggestion> ForDpcs(DpcReport before, DpcReport after, IReadOnlyDictionary<int, double>? usage)
     {
-        if (after.LongestDpc == null) return new() { new Suggestion("The report of LatencyMon has no DPC times, so it says nothing about them.", "Run the test with LatencyMon again.") };
+        if (after.LongestDpc == null) return new() { new Suggestion($"The report of {after.Program} has no DPC times, so it says nothing about them.", $"Run the test with {after.Program} again.") };
+        if (usage != null && !after.Cpus.All(c => usage.ContainsKey(c.Cpu))) usage = null; // then the numbers are not those of the CPUs, or some are not known
         var list = new List<Suggestion>(); string device = DeviceOf(after.TotalDriver);
         if (after.LongestDpc >= 500)
         {
@@ -82,7 +84,7 @@ public static class Advice
                     ? $"Try moving the interrupts of the {device} to CPU {free.Cpu}{(usage != null ? ", the least busy core" : "")}, with its interrupt affinity. Test again and undo it if it is not better."
                     : "Find the device of this driver and try another core for its interrupts. Test again and undo it if it is not better."));
         }
-        if (before.TotalDpc > 0 && after.TotalDpc >= 1.5 * before.TotalDpc && after.TotalDpc >= 1)
+        if (before.Program == after.Program && before.TotalDpc > 0 && after.TotalDpc >= 1.5 * before.TotalDpc && after.TotalDpc >= 1) // two different programs do not count the same
             list.Add(new Suggestion($"Time in DPCs grew from {Numbers.Show(before.TotalDpc!.Value, "0.0")} to {Numbers.Show(after.TotalDpc!.Value, "0.0")} %.", $"Undo what changed between the two tests, first at the {(device.Length > 0 ? device : $"driver {after.TotalDriver}")}."));
         if (list.Count == 0)
             list.Add(new Suggestion($"DPC work is low and spread well. The longest took {Numbers.Show(after.LongestDpc ?? 0, "0")} {Micro}s.", "Leave the core affinity as it is."));
@@ -92,7 +94,7 @@ public static class Advice
     static readonly (Regex Driver, string Device)[] Devices =
     {
         (Pattern(@"dxgkrnl|nvlddmkm|amdkmdag|igdkmd\w*|dxgmms\d"), "graphics card"),
-        (Pattern(@"ndis|tcpip|netio|rt\w*|e\d\w+|netwtw\w*|afd"), "network adapter"),
+        (Pattern(@"ndis|tcpip|netio|rt(?!core|kvhd)\w*|e\d\w+|netwtw\w*|afd"), "network adapter"), // Realtek, but not its sound driver and not RTCore64 of MSI Afterburner
         (Pattern(@"usbxhci|ucx01000|usbhub3?|wdf01000|hidusb|hidclass"), "USB controller"),
         (Pattern(@"storport|stornvme|nvme\w*|iastor\w*"), "drive"),
         (Pattern(@"hdaudbus|portcls|hdaudio|rtkvhd64|usbaudio2?"), "audio device")

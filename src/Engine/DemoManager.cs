@@ -10,7 +10,7 @@ using Microsoft.Win32;
 
 namespace Cs2Benchmark.Engine;
 
-/// <summary>CS Demo Manager: it plays demos in CS2, and its analyzer finds the rounds in them.</summary>
+/// <summary>CS Demo Manager: it plays demos in CS2, and its analyzer finds the rounds in them. Our own program can read them too.</summary>
 sealed class DemoManager
 {
     readonly Installation at;
@@ -41,7 +41,10 @@ sealed class DemoManager
         return new[] { own }.Concat(UsersByTime(text)).Where(id => id.Length > 0).Distinct().ToList();
     }
 
-    internal static IEnumerable<string> UsersByTime(string text) => Regex.Matches(text, "\"(7656\\d{13})\"\\s*\\{([^}]*)\\}").Cast<Match>()
+    /// <summary>An account in Steam's list, with everything that belongs to it. The name of an account can have a } in it, so what is in quotes is read as a whole.</summary>
+    static readonly Regex Account = new("\"(7656\\d{13})\"\\s*\\{((?:[^\"}]|\"(?:\\\\.|[^\"\\\\])*\")*)\\}");
+
+    internal static IEnumerable<string> UsersByTime(string text) => Account.Matches(text).Cast<Match>()
         .OrderByDescending(m => long.TryParse(Regex.Match(m.Groups[2].Value, "\"Timestamp\"\\s+\"(\\d+)\"", RegexOptions.IgnoreCase).Groups[1].Value, out long t) ? t : 0).Select(m => m.Groups[1].Value);
 
     /// <summary>The Steam ID of the account that is signed in, or the last one that was. Empty if Steam does not say.</summary>
@@ -57,12 +60,12 @@ sealed class DemoManager
 
     internal static string LastUser(string text)
     {
-        Match[] all = Regex.Matches(text, "\"(7656\\d{13})\"\\s*\\{([^}]*)\\}").Cast<Match>().ToArray();
+        Match[] all = Account.Matches(text).Cast<Match>().ToArray();
         Match? last = all.FirstOrDefault(m => Regex.IsMatch(m.Groups[2].Value, "\"MostRecent\"\\s+\"1\"", RegexOptions.IgnoreCase)) ?? (all.Length == 1 ? all[0] : null);
         return last?.Groups[1].Value ?? "";
     }
 
-    /// <summary>Why CS Demo Manager cannot play a demo from this place, or null.</summary>
+    /// <summary>Why CS2 cannot play a demo from this place, or null.</summary>
     public static string? PathProblem(string demo)
     {
         if (!demo.Any(c => c > 126)) return null; bool folder = (Path.GetDirectoryName(demo) ?? "").Any(c => c > 126), name = NameIsWrong(demo);
@@ -73,15 +76,15 @@ sealed class DemoManager
     /// <summary>A place that works on every PC. Demos are looked for there too.</summary>
     internal const string SafeFolder = @"C:\Demos";
 
-    /// <summary>Everything the analyzer finds in a demo. It takes a few seconds and needs no database.</summary>
-    public Json.Map Analyze(string demo, StopSignal stop, ProcessPriorityClass priority = ProcessPriorityClass.Normal)
+    /// <summary>Everything the analyzer of CS Demo Manager or our own program finds in a demo. It takes a few seconds and needs no database.</summary>
+    public Json.Map Analyze(string demo, OwnTools tools, StopSignal stop, ProcessPriorityClass priority = ProcessPriorityClass.Normal)
     {
-        if (!File.Exists(at.DemoAnalyzer)) throw new FileNotFoundException($"Not found: {at.DemoAnalyzer}. Update CS Demo Manager");
+        string reader = at.DemoReader(tools); if (!File.Exists(reader)) throw new FileNotFoundException($"Not found: {reader}. Update {tools.DemoSource}");
         string folder = Path.Combine(Path.GetTempPath(), "cs2bench_demo_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
         try
         {
             string output = Path.Combine(folder, "out.txt"), errors = Path.Combine(folder, "err.txt");
-            using Process p = Programs.StartHidden(at.DemoAnalyzer, $"-demo-path \"{demo}\" -output \"{folder}\" -format json -minify", output, errors);
+            using Process p = Programs.StartHidden(reader, tools.Demos ? $"read --demo \"{demo}\" --output \"{Path.Combine(folder, "demo.json")}\"" : $"-demo-path \"{demo}\" -output \"{folder}\" -format json -minify", output, errors);
             if (priority != ProcessPriorityClass.Normal) try { p.PriorityClass = priority; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } // it was faster than this
             for (var t = Stopwatch.StartNew(); !p.WaitForExit(250);)
             {
@@ -121,6 +124,9 @@ sealed class DemoManager
         finally { TryDelete(folder); }
     }
 
+    /// <summary>Why no test can start while the plugin of CS Demo Manager is in CS2, or null when it is not.</summary>
+    public string? PluginProblem => PluginIsInstalled() ? "The CS Demo Manager plugin is still installed in CS2. Play any demo in CS Demo Manager and close CS2 normally, which removes it" : null;
+
     /// <summary>CS Demo Manager adds a plugin to CS2 for each playback and removes it when the game has closed.</summary>
     public bool PluginIsInstalled()
     {
@@ -143,10 +149,14 @@ sealed class DemoManager
     /// For the start of the window: the plugin of a playback that did not end normally. When it was only added a moment ago, the user works with CS Demo Manager
     /// itself, and CS2 is about to start. Then it is left alone. Returns a message, or null when there was nothing to do.
     /// </summary>
-    public string? RepairPlugin()
+    /// <param name="boot">When Windows was started. Nobody works with a playback from before that.</param>
+    public string? RepairPlugin() => RepairPlugin(Programs.BootTime());
+
+    internal string? RepairPlugin(DateTime boot)
     {
         if (!PluginIsInstalled() || Programs.IsRunning("cs2")) return null;
-        return DateTime.UtcNow - File.GetLastWriteTimeUtc(Path.Combine(at.DemoCsgo, "gameinfo.gi")) > TimeSpan.FromMinutes(5) && RemovePlugin() ? "The plugin of CS Demo Manager was still in CS2. It was removed" : null;
+        DateTime added = File.GetLastWriteTimeUtc(Path.Combine(at.DemoCsgo, "gameinfo.gi"));
+        return (DateTime.UtcNow - added > TimeSpan.FromMinutes(5) || added < boot.ToUniversalTime()) && RemovePlugin() ? "The plugin of CS Demo Manager was still in CS2. It was removed" : null;
     }
 
     bool TakeOut()
@@ -169,6 +179,13 @@ sealed class DemoManager
         if (Playback.Matches(settings).Count != 1) return null;
         string changed = Playback.Replace(settings, m => $"{m.Groups[1].Value}{width}{m.Groups[2].Value}{height}{m.Groups[3].Value}\"fullscreen\"");
         try { Json.Parse(changed); return changed; } catch (FormatException) { return null; }
+    }
+
+    /// <summary>The size of the playback that is set in CS Demo Manager. Null when it is not installed or has none.</summary>
+    public (int Width, int Height)? PlaybackSize()
+    {
+        try { return File.Exists(at.DemoManagerSettings) && (Json.Parse(File.ReadAllText(at.DemoManagerSettings)) as Json.Map)?.Child("playback") is Json.Map p && p.Number("width") is >= 1 and double w && p.Number("height") is >= 1 and double h ? ((int)w, (int)h) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException) { return null; }
     }
 
     public void UseSettings(string changed) 

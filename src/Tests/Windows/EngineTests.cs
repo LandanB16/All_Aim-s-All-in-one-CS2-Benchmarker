@@ -83,6 +83,14 @@ public sealed class EngineTests : IDisposable
         Assert.False(input.Interpret(Message(Mouse, true), 48, Later)); Assert.True(input.Interpret(Message(Mouse, true, (12, -9)), 48, Later)); Assert.False(input.Interpret(Message(Mouse, true), 20, Later));
     }
 
+    /// <summary>Windows names no device for the precision touchpad of a laptop. A tap there reaches CS2 like every other click.</summary>
+    [Fact]
+    public void A_touchpad_counts_although_it_has_no_device()
+    {
+        using var input = new RawInput(); byte[] click = new byte[48], move = new byte[48]; click[24 + 4] = 1; move[24 + 12] = 9;
+        Assert.True(input.Interpret(click, 48, long.MaxValue / 4)); Assert.True(input.Interpret(move, 48, long.MaxValue / 4));
+    }
+
     // ---------- settings of other programs ----------
 
     [Fact]
@@ -122,6 +130,26 @@ public sealed class EngineTests : IDisposable
     {
         const string One = "\"76561198000000011\" { \"AccountName\" \"a\" \"MostRecent\" \"0\" }", Two = "\"76561198000000022\" { \"mostrecent\"\t\t\"1\" }";
         Assert.Equal("76561198000000022", DemoManager.LastUser(One + Two)); Assert.Equal("76561198000000011", DemoManager.LastUser(One)); Assert.Equal("", DemoManager.LastUser(One + One.Replace("11", "12"))); Assert.Equal("", DemoManager.LastUser(""));
+    }
+
+    /// <summary>What says when an account was used comes after its name in this file, and a name can have any sign in it.</summary>
+    [Theory]
+    [InlineData("bob")]
+    [InlineData("{TAG} bob")]
+    [InlineData("a}{b \\\\")]
+    [InlineData("\\\"} x")]
+    public void An_account_is_found_whatever_its_name_is(string name)
+    {
+        string text = $"\"users\"\n{{\n\"76561198000000011\"\n{{\n\"PersonaName\"\t\t\"brother\"\n\"MostRecent\"\t\t\"0\"\n\"Timestamp\"\t\t\"5\"\n}}\n\"76561198000000022\"\n{{\n\"PersonaName\"\t\t\"{name}\"\n\"MostRecent\"\t\t\"1\"\n\"Timestamp\"\t\t\"900\"\n}}\n}}\n";
+        Assert.Equal("76561198000000022", DemoManager.LastUser(text)); Assert.Equal(new[] { "76561198000000022", "76561198000000011" }, DemoManager.UsersByTime(text));
+    }
+
+    /// <summary>A PC with a graphics card can have a second chip in its processor.</summary>
+    [Fact]
+    public void The_driver_is_the_one_of_the_large_graphics_card()
+    {
+        (string, string, double) chip = ("Intel(R) UHD Graphics", "31", 1e9), card = ("NVIDIA GeForce RTX 5080", "32", 4e9), screen = ("Virtual Display", "1", 9e9);
+        foreach (var cards in new[] { new[] { chip, card, screen }, new[] { screen, card, chip } }) Assert.Equal("32", BenchTest.DriverOf(cards)); Assert.Equal("31", BenchTest.DriverOf(new[] { chip })); Assert.Equal("", BenchTest.DriverOf(new[] { screen }));
     }
 
     // ---------- background apps ----------
@@ -234,6 +262,24 @@ public sealed class EngineTests : IDisposable
         }
     }
 
+    /// <summary>CS2 writes its video settings when it closes, so until then the copy is the only place where the own ones are safe.</summary>
+    [Fact]
+    public void The_copy_of_the_video_settings_stays_while_CS2_runs()
+    {
+        string file = tmp.Write(@"steam\userdata\1\730\local\cfg\cs2_video.txt", "own"), game = tmp["cs2.exe"]; Directory.CreateDirectory(At.Csgo); File.Copy(StandIns.Program, game); var v = new VideoSettings(At); v.Keep(); File.WriteAllText(file, "test");
+        using (Process p = StandIns.Start(game, "demo 60", tmp.Path)) try { Assert.Contains("can still change them", Assert.Throws<InvalidOperationException>(() => v.Restore()).Message); Assert.Equal(("own", true), (File.ReadAllText(file), Directory.Exists(At.VideoBackup))); } finally { Programs.Kill(p); p.WaitForExit(3000); }
+        File.WriteAllText(file, "test"); Assert.Contains("were put back", v.Repair()); Assert.Equal(("own", false), (File.ReadAllText(file), Directory.Exists(At.VideoBackup)));
+    }
+
+    /// <summary>The PC crashed during a demo and was started again at once. Nobody can be working with CS Demo Manager since before Windows started.</summary>
+    [Fact]
+    public void A_plugin_from_before_the_start_of_Windows_is_removed_at_once()
+    {
+        string info = Path.Combine(At.Csgo, "gameinfo.gi"), added = StandIns.Info.Replace("Game\tcsgo\n", "Game\tcsgo/csdm\n\t\t\tGame\tcsgo\n"); Directory.CreateDirectory(At.Csgo); File.WriteAllText(info, added); File.SetLastWriteTimeUtc(info, DateTime.UtcNow.AddMinutes(-3)); var m = new DemoManager(At);
+        Assert.Null(m.RepairPlugin(DateTime.Now.AddMinutes(-4))); Assert.Equal(added, File.ReadAllText(info)); // the user has just started a playback there
+        Assert.Contains("It was removed", m.RepairPlugin(DateTime.Now.AddMinutes(-1))); Assert.Equal(StandIns.Info, File.ReadAllText(info));
+    }
+
     [Fact]
     public void The_settings_belong_to_the_account_that_is_signed_in()
     {
@@ -271,6 +317,59 @@ public sealed class EngineTests : IDisposable
     {
         string prefix = tmp["details-latencymon"], file = prefix + "-report.txt"; File.WriteAllText(file, "LatencyMon has been analyzing your system for  00:00:10  (hh:mm:ss) on all processors."); var said = new List<EngineMessage>(); var r = new Reporter(said.Add);
         Assert.True(LatencyMon.CheckTime(prefix, 11, r)); Assert.Empty(said); Assert.False(LatencyMon.CheckTime(prefix, 60, r)); Assert.Equal(MessageKind.Problem, Assert.Single(said).Kind); Assert.Empty(Directory.GetFiles(tmp.Path, "*latencymon-report.txt")); Assert.True(File.Exists(prefix + "-report-too-short.txt"));
+    }
+
+    [Fact]
+    public void A_short_report_of_our_own_program_is_named_by_its_name()
+    {
+        string prefix = tmp["latencymon"]; File.WriteAllText(prefix + "-report.txt", "CS2 Benchmark latency report\r\nCS2 Benchmark has been analyzing your system for  00:00:10  (hh:mm:ss) on all processors.", new System.Text.UTF8Encoding(true));
+        Assert.True(LatencyMon.CheckTime(prefix, 11, report)); Assert.False(LatencyMon.CheckTime(prefix, 60, report)); Assert.Equal("cs2-latency only measured 10 of 60 s, so its results are not used.", Assert.Single(said));
+    }
+
+    [Fact]
+    public void A_report_with_dropped_events_is_not_compared()
+    {
+        string prefix = tmp["latencymon"]; File.WriteAllText(prefix + "-report.txt", "CS2 Benchmark latency report\r\nCS2 Benchmark has been analyzing your system for  00:01:00  (hh:mm:ss) on all processors.\r\nWindows dropped 5000 events, so the numbers are too low.\r\n");
+        Assert.False(LatencyMon.CheckTime(prefix, 60, report)); Assert.Equal("Windows dropped 5000 events while cs2-latency measured, so its results are too low and are not used.", Assert.Single(said)); Assert.Empty(Directory.GetFiles(tmp.Path, "*latencymon-report.txt")); Assert.True(File.Exists(prefix + "-report-incomplete.txt"));
+    }
+
+    /// <summary>Otherwise the same demo test would give other FPS with the other program, because the graphics are different.</summary>
+    [Fact]
+    public void Our_own_player_uses_the_settings_that_demo_tests_always_had()
+    {
+        string user = tmp[@"steam\userdata\5\730\local\cfg\cs2_video.txt"], manager = tmp[@"csdm\cfg\cfg\cs2_video.txt"]; SafeFile.WriteNew(user, new byte[] { 1 }); var at = new Installation { SteamFolder = tmp["steam"], DemoManagerSettings = tmp[@"csdm\settings.json"] };
+        Assert.Equal((Path.GetDirectoryName(user), "your own graphics settings"), DemoTest.SettingsForDemos(at)); SafeFile.WriteNew(manager, new byte[] { 2 }); Assert.Equal((Path.GetDirectoryName(manager), "the graphics settings that CS Demo Manager uses"), DemoTest.SettingsForDemos(at));
+    }
+
+    /// <summary>The PC went off while our own program played a demo. Only a copy is left, so there is nothing to say about it.</summary>
+    [Fact]
+    public void The_settings_of_an_interrupted_playback_are_deleted()
+    {
+        string file = Path.Combine(At.DemoSettings, "cfg", "cs2_video.txt"); SafeFile.WriteNew(file, new byte[] { 1 }); File.SetAttributes(file, FileAttributes.ReadOnly); Assert.Empty(EngineChecks.Repair(At, 1)); Assert.Empty(Directory.GetFileSystemEntries(At.StateFolder)); Assert.Empty(EngineChecks.Repair(At, 1));
+    }
+
+    /// <summary>With the real program, which starts nothing else. When it is ended by force, Windows goes on with its trace.</summary>
+    [WindowsFact(NeedsWindows = true)]
+    public void A_trace_that_a_crash_left_behind_is_ended()
+    {
+        Installation at = At with { OwnLatency = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cs2-latency.exe"), Session = "CS2BenchTest" + Guid.NewGuid().ToString("N") }; Assert.Empty(EngineChecks.Repair(at, 1));
+        using (Process p = Process.Start(new ProcessStartInfo(at.OwnLatency, $"--control --session {at.Session}Latency") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true })!) { Assert.Equal("ready", p.StandardOutput.ReadLine()); Programs.Kill(p); Assert.True(p.WaitForExit(5000)); }
+        Assert.Contains("The trace of cs2-latency was still running and was ended", Assert.Single(EngineChecks.Repair(at, 1))); Assert.Empty(EngineChecks.Repair(at, 1)); Assert.Empty(EngineChecks.Repair(at with { OwnLatency = tmp["none.exe"] }, 1));
+    }
+
+    [Fact]
+    public void Our_own_sensor_log_needs_its_program_and_the_driver()
+    {
+        Assert.Equal(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"bin\tools\cs2-sensors.exe"), At.OwnSensors); Installation at = At with { OwnSensors = tmp.Write("cs2-sensors.exe", ""), SensorDriver = @"SOFTWARE\Microsoft\Windows" }; Assert.Empty(OwnSensors.Problems(at)); // a key that every PC has
+        Assert.Equal("Our own sensor log needs the driver PawnIO, which you get at https://pawnio.eu", Assert.Single(OwnSensors.Problems(at with { SensorDriver = key }))); Assert.Equal($"Not found: {tmp["none.exe"]}", Assert.Single(OwnSensors.Problems(at with { OwnSensors = tmp["none.exe"] })));
+    }
+
+    /// <summary>Settings shows this version, and Windows the one of the file. Release v3.0.1 still called itself 2.0.0.</summary>
+    [Fact]
+    public void The_program_says_a_version_above_the_last_release()
+    {
+        System.Reflection.Assembly app = typeof(App.Shell.TestSession).Assembly; Version own = app.GetName().Version; Assert.True(own > new Version(3, 0, 1, 0), $"{own}");
+        Assert.Equal($"{own}", System.Text.RegularExpressions.Regex.Match(File.ReadAllText(app.Location), "<assemblyIdentity version=\"([\\d.]+)\" name=\"CS2Benchmark.app\"").Groups[1].Value);
     }
 
     [Fact]

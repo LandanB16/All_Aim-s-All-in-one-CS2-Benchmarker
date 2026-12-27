@@ -40,6 +40,48 @@ jobs:
       - name: Checks
         shell: pwsh
         run: dotnet test src/Tests -c Release --logger "console;verbosity=normal" --filter "FullyQualifiedName!~WholeRun&FullyQualifiedName!~PageTests&FullyQualifiedName!~Look&FullyQualifiedName!~Picture&FullyQualifiedName!~Mouse"
+  recorder:
+    name: Our own recorder of frames
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - *code
+      - name: Build
+        shell: cmd
+        run: src\Frames\build.cmd
+      - name: It knows its commands
+        shell: pwsh
+        run: |
+          $help = (& src/Frames/bin/cs2-frames.exe --help 2>&1) -join "`n"
+          foreach ($o in '--process_name', '--output_file', '--session_name', '--stop_existing_session', '--terminate_existing_session', '--terminate_on_proc_exit', '--no_console_stats', '--track_pc_latency', '--qpc_time_ms') { if (-not $help.Contains($o)) { throw "$o is missing" } }
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cs2-frames
+          path: src/Frames/bin/cs2-frames.exe
+          retention-days: 30
+  demos:
+    name: Our own reader and player of demos
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - *code
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: src/Demos/go.mod
+          cache-dependency-path: src/Demos/go.sum
+      - name: Build
+        shell: cmd
+        run: src\Demos\build.cmd
+      - name: Checks
+        shell: pwsh
+        working-directory: src/Demos
+        run: go test -v ./...
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cs2-demo
+          path: src/Demos/bin/cs2-demo.exe
+          retention-days: 30
   runs:
     name: Whole runs with stand-in programs
     runs-on: windows-latest
@@ -51,10 +93,19 @@ jobs:
         run: dotnet test src/Tests -c Release -f net48 --logger "console;verbosity=normal" --filter "FullyQualifiedName~WholeRun"
   window:
     name: Window and graphs
+    needs: [recorder, demos] # the finished app has them in it
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - *code
+      - uses: actions/download-artifact@v4
+        with:
+          name: cs2-frames
+          path: src/Frames/bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: cs2-demo
+          path: src/Demos/bin
       - name: Checks
         shell: pwsh
         env:

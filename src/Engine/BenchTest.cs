@@ -21,6 +21,9 @@ abstract class BenchTest
 
     protected string InFolder(string name) => Path.Combine(folder, name);
 
+    /// <summary>Steam was told to start CS2, and it did not open. It can still do that after the test.</summary>
+    protected bool MayStillOpen;
+
     /// <summary>Everything that would keep a test from starting. Nothing is changed.</summary>
     public static List<string> Problems(Installation at, EngineRequest request)
     {
@@ -28,8 +31,8 @@ abstract class BenchTest
         if (!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) problems.Add("The benchmark needs administrator rights to record frames. Close it and start it as administrator");
         if (Directory.Exists(at.VideoBackup)) problems.Add(VideoSettings.Pending(at)); if (DemoVideo.StillRuns(at) is string video) problems.Add(video); // making the video file would cost FPS
         void Need(string file, string more = "") { if (!File.Exists(file)) problems.Add($"Not found: {file}{more}"); }
-        Need(at.PresentMon, " (it comes with CapFrameX)");
-        if (request.Details) Need(at.LatencyMon);
+        Need(at.Recorder(request.Tools), request.Tools.Frames ? "" : " (it comes with CapFrameX)");
+        if (request.Details) Need(request.Tools.Latency ? at.OwnLatency : at.LatencyMon);
         if (Programs.IsRunning("cs2")) problems.Add("CS2 is already running. Close it first");
         if (Programs.IsRunning("LatMon")) problems.Add("LatencyMon is already open. Close it first");
         if (Programs.IsRunning("HWiNFO64")) problems.Add("HWiNFO64 is already open and would slow the test down. Close it first");
@@ -37,7 +40,7 @@ abstract class BenchTest
         if (File.Exists(request.Results))
             try { using FileStream f = File.Open(request.Results, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { problems.Add($"{request.Results} is open in another program. Close it first"); }
-        if (request.HwInfoOnly) problems.AddRange(HwInfo.Problems(at));
+        if (request.HwInfoOnly) problems.AddRange(request.Tools.Sensors ? OwnSensors.Problems(at) : HwInfo.Problems(at));
         if (request.HwInfoOnly ? File.Exists(Path.Combine(request.Folder, "hwinfo.csv")) : Directory.Exists(request.Folder)) problems.Add($"The name '{request.Label}' was already used. Choose another one");
         problems.AddRange(request.Test == TestKind.Dust2 ? Dust2Test.OwnProblems(at) : DemoTest.OwnProblems(at, request));
         return problems;
@@ -50,7 +53,7 @@ abstract class BenchTest
         Directory.CreateDirectory(folder);
         var video = new VideoSettings(at); video.Keep();
         try { return RunAll(); }
-        finally { report.Safely($"putting back your CS2 video settings (copy: {at.VideoBackup})", () => { if (video.Restore()) report.Say("CS2 had changed your video settings file. It was put back."); }); }
+        finally { report.Safely($"putting back your CS2 video settings (copy: {at.VideoBackup})", () => { if (video.Restore(MayStillOpen)) report.Say("CS2 had changed your video settings file. It was put back."); }); }
     }
 
     /// <summary>What can fail before anything is changed. The folder with the name of the test does not exist yet, so the name can be used again.</summary>
@@ -75,7 +78,13 @@ abstract class BenchTest
     protected T WithRetry<T>(Func<T> test, params string[] leftovers) => WithRetry(test, stop, report, at.Times.BetweenRuns, leftovers.Select(InFolder).ToArray());
 
     /// <summary>A run that counts needs all of its frames. The runs that are repeated anyway, or are not scored, do not.</summary>
-    protected void CheckLost(int run, string lost) { if (lost.Length > 0) report.Problem($"PresentMon missed some frames in run {run}, so do not trust its numbers: {lost}"); }
+    protected void CheckLost(int run, string lost) { if (lost.Length > 0) report.Problem($"{request.Tools.FrameProgram} missed some frames in run {run}, so do not trust its numbers: {lost}"); }
+
+    /// <summary>LatencyMon or our own program, whichever the user chose. Ours has to know where its files go before it starts.</summary>
+    protected ILatencyMonitor OpenMonitor(string prefix) => request.Tools.Latency ? OwnLatency.Open(at, InFolder(prefix), stop) : LatencyMon.Open(at, stop);
+
+    /// <summary>HWiNFO64 or our own program, whichever the user chose.</summary>
+    protected ISensorLog SensorLog => request.Tools.Sensors ? new OwnSensors(at, report, stop) : new HwInfo(at, report, stop);
 
     /// <summary>The extra run after the scored ones. They are already saved, so only this part can fail.</summary>
     protected bool Extra(Action run)
@@ -94,9 +103,9 @@ abstract class BenchTest
 
     protected void SaveSensors(HwInfoRun run)
     {
-        HwSummary h = HwSummary.Save(InFolder("hwinfo"), Recorder.ToClock(run.Frames[0].Time), Recorder.ToClock(run.Frames[^1].Time));
+        HwSummary h = HwSummary.Save(InFolder("hwinfo"), Recorder.ToClock(run.Frames[0].Time), Recorder.ToClock(run.Frames[^1].Time), request.Tools.SensorProgram);
         foreach (string line in h.Lines()) report.Say("  " + line);
-        report.Say($"  {Numbers.Write(FrameStats.Measure(run.Frames).AvgFps)} FPS average while HWiNFO64 was running"); report.Say($"Saved in {folder}");
+        report.Say($"  {Numbers.Write(FrameStats.Measure(run.Frames).AvgFps)} FPS average while {request.Tools.SensorProgram} was running"); report.Say($"Saved in {folder}");
     }
     protected readonly record struct HwInfoRun(Frame[] Frames);
 
@@ -115,14 +124,17 @@ abstract class BenchTest
         string info = Path.Combine(at.Csgo, "steam.inf"), game = File.Exists(info) ? Regex.Match(File.ReadAllText(info), @"PatchVersion=(\S+)").Groups[1].Value : "", driver = "";
         try
         {
-            using var search = new ManagementObjectSearcher("SELECT Name, DriverVersion FROM Win32_VideoController");
-            foreach (ManagementBaseObject card in search.Get())
-                using (card)
-                    if (Regex.IsMatch($"{card["Name"]}", "NVIDIA|AMD|Radeon|Intel", RegexOptions.IgnoreCase)) { driver = $"{card["DriverVersion"]}"; break; }
+            using var search = new ManagementObjectSearcher("SELECT Name, DriverVersion, AdapterRAM FROM Win32_VideoController"); var cards = new List<(string, string, double)>();
+            foreach (ManagementBaseObject card in search.Get()) using (card) cards.Add(($"{card["Name"]}", $"{card["DriverVersion"]}", Convert.ToDouble(card["AdapterRAM"] ?? 0)));
+            driver = DriverOf(cards);
         }
         catch (Exception e) { report.Say($"The version of the graphics driver could not be read: {e.Message}"); } // the results are right without it
         return (game, driver);
     }
+
+    /// <summary>A PC can have a second graphics chip in its processor, and Windows can list that one first. CS2 runs on the card with the most memory.</summary>
+    internal static string DriverOf(IEnumerable<(string Name, string Driver, double Memory)> cards) =>
+        cards.Where(c => Regex.IsMatch(c.Name, "NVIDIA|AMD|Radeon|Intel", RegexOptions.IgnoreCase)).OrderByDescending(c => c.Memory).Select(c => c.Driver).FirstOrDefault() ?? "";
 
     protected static string FileValue(string file, string pattern) => Regex.Match(File.ReadAllText(file), pattern).Groups[1].Value;
     internal const string WidthPattern = "\"setting\\.defaultres\"\\s+\"(\\d+)\"", HeightPattern = "\"setting\\.defaultresheight\"\\s+\"(\\d+)\"";

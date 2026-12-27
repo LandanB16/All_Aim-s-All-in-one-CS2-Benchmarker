@@ -47,14 +47,15 @@ public sealed record CoreSpeed(string Core, double Percent, double Clock, double
         return result;
     }
 
-    public static List<ComparedValue> Compare(IReadOnlyList<CoreSpeed> before, IReadOnlyList<CoreSpeed> after)
+    /// <param name="judged">Whether better and worse mean something. They do not when two different programs made the logs.</param>
+    public static List<ComparedValue> Compare(IReadOnlyList<CoreSpeed> before, IReadOnlyList<CoreSpeed> after, bool judged = true)
     {
         var b = after.ToDictionary(c => c.Core); List<CoreSpeed> both = before.Where(c => b.ContainsKey(c.Core)).ToList();
         var result = new List<ComparedValue>();
         foreach (CoreSpeed a in both)
         {
             double d = b[a.Core].Percent - a.Percent;
-            result.Add(new ComparedValue($"{a.Core}, clock really reached", "%", a.Percent, b[a.Core].Percent, Math.Abs(d) < 2 ? "Same" : d > 0 ? "Better" : "Worse"));
+            result.Add(new ComparedValue($"{a.Core}, clock really reached", "%", a.Percent, b[a.Core].Percent, !judged ? "" : Math.Abs(d) < 2 ? "Same" : d > 0 ? "Better" : "Worse"));
         }
         foreach (CoreSpeed a in both)
         {

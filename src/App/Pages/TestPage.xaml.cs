@@ -41,6 +41,8 @@ partial class TestPage : UserControl
         Runs.SelectionChanged += delegate { UpdateOptions(); }; Picker.Changed += delegate { if (Picker.File != asked) ShowProblem(""); UpdateStart(); ShowLastUsed(); };
         Start.Click += async delegate { await StartTests(); }; Stop.Click += delegate { Session?.Stop(); }; Apps.Click += async delegate { await CloseOrBringBack(); };
         Stage.SizeChanged += delegate { ShowMoon(); }; window.IsVisibleChanged += delegate { ShowUnseen(); }; window.StateChanged += delegate { ShowMoon(); };
+        void NameTools() { OwnTools t = model.Settings.Tools; Details.Content = $"{t.LatencyProgram} run after them"; HwEnd.Content = $"{t.SensorProgram} run at the very end"; HwOnly.Content = $"Only the {t.SensorProgram} tests"; HwNote.Text = $"{t.SensorProgram} costs some FPS, so its runs never count."; SizeNote.Text = $"Off: the resolution set in CS Demo Manager{(t.Demos ? ", or your own when there is none" : "")}."; }
+        NameTools(); model.ToolsChanged += delegate { NameTools(); ShowLastUsed(); };
         model.Said += Say; if (model.FirstProblem is string problem) Say(problem);
         Arrange(Log.Text.Length > 0); UpdateOptions(); UpdateAppButton(); ShowNewest(); Loaded += async delegate { if (!broughtBack) { broughtBack = true; await Repair(); } };
     }
@@ -52,7 +54,7 @@ partial class TestPage : UserControl
     internal BenchOptions Chosen => new()
     {
         Dust2 = Dust2.IsChecked == true, Demo = Demo.IsChecked == true, HwInfoOnly = HwOnly.IsChecked == true, HwInfoAtEnd = HwEnd.IsChecked == true, Details = Details.IsChecked == true, OwnResolution = OwnRes.IsChecked == true,
-        Label = Label.Text.Trim(), Runs = (int)Runs.SelectedItem, Width = Wide.Text.Trim(), Height = High.Text.Trim(), DemoFile = Picker.File, DemoChoice = Picker.Choice
+        Label = Label.Text.Trim(), Runs = (int)Runs.SelectedItem, Width = Wide.Text.Trim(), Height = High.Text.Trim(), DemoFile = Picker.File, DemoChoice = Picker.Choice, Tools = model.Settings.Tools
     };
 
     void UpdateOptions()
@@ -65,7 +67,7 @@ partial class TestPage : UserControl
     /// <summary>Start can only be pressed when there is something to test. Else the line above it says what is missing.</summary>
     void UpdateStart()
     {
-        List<PlanStep> plan = BenchPlan.Make(Chosen, model.Root); int starts = plan.Sum(s => s.Units); string missing = Demo.IsChecked != true ? "" : Picker.State switch { DemoState.None => "Choose a demo first.", DemoState.NotThere => "The demo file does not exist.", DemoState.NoManager => "The demo test needs CS Demo Manager.", DemoState.Broken => "This demo cannot be tested. Choose another one.", DemoState.WrongPlace => EngineChecks.DemoPathHelp(Picker.File) + ".", _ => "" };
+        List<PlanStep> plan = BenchPlan.Make(Chosen, model.Root); int starts = plan.Sum(s => s.Units); string missing = Demo.IsChecked != true ? "" : Picker.State switch { DemoState.None => "Choose a demo first.", DemoState.NotThere => "The demo file does not exist.", DemoState.NoManager => $"The demo test needs {model.Settings.Tools.DemoProgram}.", DemoState.Broken => "This demo cannot be tested. Choose another one.", DemoState.WrongPlace => EngineChecks.DemoPathHelp(Picker.File) + ".", _ => "" };
         Start.IsEnabled = Options.IsEnabled && plan.Count > 0 && missing.Length == 0; Look.Tell(Estimate, missing.Length > 0 ? missing : plan.Count > 0 ? $"CS2 starts {starts} {(starts == 1 ? "time" : "times")}. Takes about {Math.Ceiling(plan.Sum(s => s.Seconds) / 60)} minutes." : "Choose at least one test.");
     }
 
@@ -74,7 +76,7 @@ partial class TestPage : UserControl
     {
         LastTest t = model.Settings.Testing; if (t.File.Length == 0 || Picker.State == DemoState.Reading) { LastUsed.Visibility = Visibility.Collapsed; return; }
         DemoRound? now = Picker.Measures; bool there = File.Exists(t.File), same = Picker.File.Equals(t.File, StringComparison.OrdinalIgnoreCase) && Picker.Part.Test == t.Part && (OwnRes.IsChecked == true) == t.OwnResolution && (t.Part == DemoPart.FullBuy ? Picker.Player == t.Player : now != null && (now.Round, now.Player) == (t.Round, t.Player));
-        LastUsedText.Text = same ? "This is what your last demo test measured, so the two can be compared." : $"Your last demo test: {Path.GetFileName(t.File)}, {(t.Part == DemoPart.FullBuy ? "full buy" : $"round {t.Round}")}{(t.PlayerName.Length > 0 ? $", {t.PlayerName}" : "")}, {(t.OwnResolution ? "your own resolution" : "the resolution of CS Demo Manager")}. {(there ? "Only the same part can be compared." : "This file is not there any more.")}";
+        LastUsedText.Text = same ? "This is what your last demo test measured, so the two can be compared." : $"Your last demo test: {Path.GetFileName(t.File)}, {(t.Part == DemoPart.FullBuy ? "full buy" : $"round {t.Round}")}{(t.PlayerName.Length > 0 ? $", {t.PlayerName}" : "")}, {(t.OwnResolution ? "your own resolution" : $"the resolution of CS Demo Manager{(model.Settings.Tools.Demos ? " or your own" : "")}")}. {(there ? "Only the same part can be compared." : "This file is not there any more.")}";
         UseLast.Visibility = !same && there ? Visibility.Visible : Visibility.Collapsed; LastUsed.Visibility = Visibility.Visible;
     }
 

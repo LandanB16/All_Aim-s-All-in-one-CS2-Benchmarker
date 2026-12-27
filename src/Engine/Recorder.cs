@@ -7,21 +7,21 @@ using Cs2Benchmark.Core;
 
 namespace Cs2Benchmark.Engine;
 
-/// <summary>Records every frame of CS2 with PresentMon.</summary>
+/// <summary>Records every frame of CS2 with PresentMon, either the one of CapFrameX or our own build of it.</summary>
 sealed class Recorder : IDisposable
 {
-    readonly Installation at; readonly Process program; readonly string output, errors;
+    readonly Installation at; readonly Process program; readonly string file, name, output, errors;
 
-    Recorder(Installation at, Process program, string csv) { this.at = at; this.program = program; output = csv + ".out.txt"; errors = csv + ".err.txt"; }
+    Recorder(Installation at, OwnTools tools, Process program, string csv) { this.at = at; file = at.Recorder(tools); name = tools.FrameProgram; this.program = program; output = csv + ".out.txt"; errors = csv + ".err.txt"; }
 
     /// <summary>What PresentMon said about frames that it could not record. Known after <see cref="Stop"/>, and empty when it has all of them.</summary>
     public string Lost { get; private set; } = "";
 
-    public static Recorder Start(Installation at, string csv)
+    public static Recorder Start(Installation at, OwnTools tools, string csv)
     {
-        Process p = Programs.StartHidden(at.PresentMon, $"--process_name cs2.exe --output_file \"{csv}\" --session_name {at.Session} --stop_existing_session --terminate_on_proc_exit --no_console_stats --track_pc_latency --qpc_time_ms", csv + ".out.txt", csv + ".err.txt");
-        var recorder = new Recorder(at, p, csv); if (!p.WaitForExit(1000)) return recorder;
-        using (p) throw new InvalidOperationException($"PresentMon stopped right away with code {p.ExitCode}. {recorder.TakeText()}".Trim());
+        Process p = Programs.StartHidden(at.Recorder(tools), $"--process_name cs2.exe --output_file \"{csv}\" --session_name {at.Session} --stop_existing_session --terminate_on_proc_exit --no_console_stats --track_pc_latency --qpc_time_ms", csv + ".out.txt", csv + ".err.txt");
+        var recorder = new Recorder(at, tools, p, csv); if (!p.WaitForExit(1000)) return recorder;
+        using (p) throw new InvalidOperationException($"{tools.FrameProgram} stopped right away with code {p.ExitCode}. {recorder.TakeText()}".Trim());
     }
 
     /// <summary>
@@ -49,12 +49,12 @@ sealed class Recorder : IDisposable
     void End()
     {
         if (program.HasExited) return;
-        using (Process stop = Programs.StartHidden(at.PresentMon, $"--terminate_existing_session --session_name {at.Session}"))
+        using (Process stop = Programs.StartHidden(file, $"--terminate_existing_session --session_name {at.Session}"))
             if (!stop.WaitForExit(30000)) Programs.Kill(stop);
         if (program.WaitForExit(120000)) return;
         Programs.Kill(program);
         using (Process logman = Programs.StartHidden("logman.exe", $"stop {at.Session} -ets")) logman.WaitForExit(10000);
-        throw new IOException("PresentMon did not finish writing the recording");
+        throw new IOException($"{name} did not finish writing the recording");
     }
 
     public void Dispose() => program.Dispose();

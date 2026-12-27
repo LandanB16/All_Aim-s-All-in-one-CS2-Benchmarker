@@ -17,6 +17,24 @@
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Colors of the sets" Style="{StaticResource Name}"/><TextBlock Style="{StaticResource Note}" Text="Each set of runs keeps its color in all graphs. A click on the colored dot of a run changes it."/></StackPanel>
       </DockPanel></Border>
 
+      <TextBlock Text="Tools" Style="{StaticResource Head}" Margin="0,18,0,8"/>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="OwnLatency" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own latency monitor"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own latency monitor" Style="{StaticResource Name}"/><TextBlock x:Name="OwnLatencyNote" Style="{StaticResource Note}" Text="It replaces LatencyMon in the run after the scored ones. The results of the two cannot be compared."/></StackPanel>
+      </DockPanel></Border>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="OwnSensors" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own sensor log"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own sensor log" Style="{StaticResource Name}"/><TextBlock x:Name="OwnSensorsNote" Style="{StaticResource Note}" Text="It replaces HWiNFO64 in the run at the very end. It needs the driver PawnIO from https://pawnio.eu."/></StackPanel>
+      </DockPanel></Border>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="OwnFrames" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own frame recorder"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own frame recorder" Style="{StaticResource Name}"/><TextBlock x:Name="OwnFramesNote" Style="{StaticResource Note}" Text="It replaces the PresentMon of CapFrameX in every run. Both are built from the same source, so their results can be compared."/></StackPanel>
+      </DockPanel></Border>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="OwnDemos" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own demo player"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own demo player" Style="{StaticResource Name}"/><TextBlock x:Name="OwnDemosNote" Style="{StaticResource Note}" Text="It replaces CS Demo Manager for reading and testing demos. Do not compare its scores with those from before. Videos still need CS Demo Manager."/></StackPanel>
+      </DockPanel></Border>
+
       <TextBlock Text="Files" Style="{StaticResource Head}" Margin="0,18,0,8"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <Button x:Name="Open" DockPanel.Dock="Right" Content="Open folder" VerticalAlignment="Center"/>
@@ -41,6 +59,8 @@
       <Border Style="{StaticResource Row}"><StackPanel>
         <TextBlock x:Name="Version" Style="{StaticResource Name}"/>
         <TextBlock Style="{StaticResource Note}" Text="By All_Aim, under the MIT License. Frames are recorded by PresentMon. Graphs by ScottPlot and SkiaSharp (MIT). Font: Geist (SIL Open Font License)."/>
+        <TextBlock Style="{StaticResource Note}" Text="Our own demo player uses cs-demo-analyzer and demoinfocs-golang (MIT)."/>
+        <TextBlock Style="{StaticResource Note}" Text="Our own sensor log uses LibreHardwareMonitor (MPL 2.0) with modules of PawnIO (LGPL 2.1). All notices are in the folder bin\licenses."/>
       </StackPanel></Border>
     </StackPanel></Grid>
   </ScrollViewer>

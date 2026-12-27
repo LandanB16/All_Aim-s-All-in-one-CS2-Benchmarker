@@ -102,6 +102,10 @@ sealed class AppModel
         return false;
     }
 
+    /// <summary>Another program measures from now on. Pages that name it have to say so.</summary>
+    public event Action? ToolsChanged;
+    public void Use(OwnTools tools) { Settings.Tools = tools; SaveSettings(); ToolsChanged?.Invoke(); }
+
     // ---------- recordings ----------
 
     /// <summary>Reads a recording beside the window. The last ones are kept.</summary>

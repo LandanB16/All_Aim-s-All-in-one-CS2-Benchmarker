@@ -7,7 +7,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
-using System.Windows.Media;
 using Cs2Benchmark.App.Graphs;
 using Cs2Benchmark.App.Shell;
 using Cs2Benchmark.Core;
@@ -48,9 +47,10 @@ partial class ComparePage : UserControl
         result = Add(Tables.Column("Result", nameof(Line.Result), 150)); var head = new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader), (Style)FindResource(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader))); head.Setters.Add(new Setter(ToolTipProperty, $"{Comparison.TooClose}: the single runs of both sets overlap.")); result.HeaderStyle = head; device = Add(Tables.Column("Device", nameof(Line.Device), 220));
         Which.SelectionChanged += delegate { test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; FillLists(); }; Look.SelectionChanged += delegate { FillLists(); }; Before.SelectionChanged += delegate { Compare(); }; After.SelectionChanged += delegate { Compare(); }; Search.TextChanged += delegate { ShowRows(); };
         Tables.OnWidth(Table, wide => difference.Visibility = wide < 900 ? Visibility.Collapsed : Visibility.Visible); // the change in percent says the same
-        OpenGraphs.Click += delegate { OpenRuns(1); }; model.ResultsChanged += FillLists;
-        // a click on a row shows all the runs behind it, up to three of each set
-        Table.PreviewMouseLeftButtonUp += (_, e) => { for (var o = e.OriginalSource as DependencyObject; o is Visual; o = VisualTreeHelper.GetParent(o)) if (o is DataGridRow) { if (OpenGraphs.IsEnabled) OpenRuns(RunsOfEach); return; } }; Table.PreviewKeyDown += (_, e) => { if (e.Key != Key.Enter || Table.SelectedItem == null || !OpenGraphs.IsEnabled) return; e.Handled = true; OpenRuns(RunsOfEach); };
+        OpenGraphs.Click += delegate { OpenRuns(1); }; model.ResultsChanged += FillLists; model.ToolsChanged += Compare;
+        // a click on a row shows all the runs behind it, up to three of each set. It has to begin there too: a list that is open takes the press for itself and closes, and only the release comes here
+        DataGridRow? pressed = null; Table.PreviewMouseLeftButtonDown += (_, e) => pressed = Tables.RowOf(e.OriginalSource);
+        Table.PreviewMouseLeftButtonUp += (_, e) => { DataGridRow? began = pressed; pressed = null; if (began != null && began == Tables.RowOf(e.OriginalSource) && OpenGraphs.IsEnabled) OpenRuns(RunsOfEach); }; Table.PreviewKeyDown += (_, e) => { if (e.Key != Key.Enter || Table.SelectedItem == null || !OpenGraphs.IsEnabled) return; e.Handled = true; OpenRuns(RunsOfEach); };
         Look.SelectedIndex = 0; TestKind newest = model.Newest?.Test == nameof(TestKind.Demo) ? TestKind.Demo : TestKind.Dust2, other = newest == TestKind.Demo ? TestKind.Dust2 : TestKind.Demo;
         Which.SelectedIndex = (model.Sets(newest).Count < 2 && model.Sets(other).Count >= 2 ? other : newest) == TestKind.Demo ? 1 : 0; // one with something to compare
     }
@@ -61,7 +61,7 @@ partial class ComparePage : UserControl
 
     // ---------- choosing ----------
 
-    /// <summary>The names of all sets that have what this view needs, newest first. HWiNFO64 and LatencyMon save theirs in the folders of the tests.</summary>
+    /// <summary>The names of all sets that have what this view needs, newest first. The sensor log and the latency monitor save theirs in the folders of the tests.</summary>
     List<string> Names()
     {
         if (File is not string file) return model.Sets(test).Select(s => s.Label).ToList();
@@ -74,12 +74,13 @@ partial class ComparePage : UserControl
     {
         if (Look.SelectedItem == null || Which.SelectedIndex < 0) return;
         List<string> names; try { names = Names(); } catch (Exception e) when (Errors.OfFile(e)) { names = new(); model.Say($"The folders with the tests could not be read: {e.Message}"); }
-        string? a = Before.SelectedItem as string, b = After.SelectedItem as string; string what = $"{test} {File}"; filling = true;
+        string? a = Before.SelectedItem as string, b = After.SelectedItem as string; string what = $"{test} {File}"; List<string> shown = Before.Items.Cast<string>().Select(BenchPlan.SafeLabel).ToList(); filling = true;
         try
         {
             Before.ItemsSource = names; After.ItemsSource = names; if (Comparison.DefaultPair(names) is not (string before, string after)) return;
-            // The chosen sets stay, unless there is a newer one: then that is what the user wants to see.
-            bool keep = newest.TryGetValue(what, out string? last) && last == names[0] && a != null && b != null && names.Contains(a) && names.Contains(b);
+            // The chosen sets stay, unless there is a newer one: then that is what the user wants to see. Some views list the names of folders, which have no spaces, so they are compared in that form
+            string? Here(string? name) => name == null ? null : names.FirstOrDefault(n => n == name) ?? names.FirstOrDefault(n => BenchPlan.SafeLabel(n) == BenchPlan.SafeLabel(name)); a = Here(a); b = Here(b);
+            bool known = newest.TryGetValue(what, out string? last) ? last == names[0] : shown.Contains(BenchPlan.SafeLabel(names[0])), keep = known && a != null && b != null;
             newest[what] = names[0]; Before.SelectedItem = keep ? a : before; After.SelectedItem = keep ? b : after;
         }
         finally { filling = false; Compare(); }
@@ -114,9 +115,9 @@ partial class ComparePage : UserControl
         bool empty = Before.Items.Count == 0; Pair.Visibility = empty ? Visibility.Collapsed : Visibility.Visible; Answer.Visibility = empty ? Visibility.Collapsed : Visibility.Visible; EmptyHost.Child = empty ? new EmptyCard("Compare", "There is nothing to compare yet", $"Run {TestFor(view)} once as it is now and call it baseline. Then change one thing on your PC, and run it again under a new name.", model.GoToTest) : null; ShowRows();
     }
 
-    static string TestFor(string view) => view switch { Comparison.DpcView => "the LatencyMon test", Comparison.StretchView or Comparison.SensorView => "the HWiNFO64 test", _ => "the benchmark" };
+    string TestFor(string view) => view switch { Comparison.DpcView => $"the {model.Settings.Tools.LatencyProgram} test", Comparison.StretchView or Comparison.SensorView => $"the {model.Settings.Tools.SensorProgram} test", _ => "the benchmark" };
 
-    static string Report(string folder) => Directory.GetFiles(folder, "*latencymon-report.txt").FirstOrDefault() ?? throw new FileNotFoundException($"There is no LatencyMon report in {folder}");
+    static string Report(string folder) => Directory.GetFiles(folder, "*latencymon-report.txt").FirstOrDefault() ?? throw new FileNotFoundException($"There is no report about DPCs in {folder}");
 
     /// <summary>Reading a sensor log takes a moment, so the results are kept while the window is open.</summary>
     List<CoreSpeed> SpeedOf(string folder)
@@ -125,6 +126,9 @@ partial class ComparePage : UserControl
         lock (speeds) { if (speeds.TryGetValue(key, out List<CoreSpeed>? known)) return known; }
         List<CoreSpeed> speed = CoreSpeed.From(HwLog.Read(file)); lock (speeds) speeds[key] = speed; return speed;
     }
+
+    /// <summary>What is known about the sensors of a test. The log itself does not say which program made it, only the summary does.</summary>
+    static CsvTable SummaryOf(string folder) => CsvTable.ReadIfThere(Path.Combine(folder, "hwinfo-summary.csv"));
 
     /// <summary>One set alone already has something to say in two of the views.</summary>
     Outcome Alone(string view, string? folder)
@@ -144,18 +148,15 @@ partial class ComparePage : UserControl
 
     Outcome OfFiles(string view, string x, string y)
     {
-        if (view == Comparison.SensorView)
+        if (view is Comparison.SensorView or Comparison.StretchView)
         {
-            List<ComparedValue> rows = Comparison.OfSensors(CsvTable.Read(Path.Combine(x, "hwinfo-summary.csv")), CsvTable.Read(Path.Combine(y, "hwinfo-summary.csv")));
-            return new(rows, new(), $"Averages of one HWiNFO64 run each, so small differences can be chance. {rows.Count} values were found in both.");
-        }
-        if (view == Comparison.StretchView)
-        {
-            List<CoreSpeed> before = SpeedOf(x), after = SpeedOf(y); List<ComparedValue> rows = CoreSpeed.Compare(before, after);
-            return new(rows, Advice.ForStretching(after), rows.Count > 0 ? "How much of its reported clock each core really reached while it was awake. Under 97 % it is stretching. The effective clock alone is lower, because cores sleep between frames." : "These logs have no clock, effective clock and C0 residency for each core, so stretching cannot be calculated.");
+            CsvTable first = SummaryOf(x), second = SummaryOf(y); string program = HwSummary.ProgramOf(second), mixed = HwSummary.Mixed(HwSummary.ProgramOf(first), program); if (mixed.Length > 0) mixed += " ";
+            if (view == Comparison.SensorView) { List<ComparedValue> all = Comparison.OfSensors(first, second); return new(all, new(), $"{mixed}Averages of one {(mixed.Length > 0 ? "" : program + " ")}run each, so small differences can be chance. {all.Count} values were found in both."); }
+            List<CoreSpeed> before = SpeedOf(x), after = SpeedOf(y); List<ComparedValue> rows = CoreSpeed.Compare(before, after, mixed.Length == 0);
+            return new(rows, Advice.ForStretching(after), mixed + (rows.Count > 0 ? "How much of its reported clock each core really reached while it was awake. Under 97 % it is stretching. The effective clock alone is lower, because cores sleep between frames." : "These logs have no clock, effective clock and C0 residency for each core, so stretching cannot be calculated."));
         }
         DpcReport a = DpcReport.Read(Report(x)), b = DpcReport.Read(Report(y));
-        return new(DpcReport.Compare(a, b), Advice.ForDpcs(a, b, HwSummary.CoreUsage(y)), $"One LatencyMon run each, so small differences can be chance. Longest DPC: {a.LongestDriver}, then {b.LongestDriver}. Most DPC time: {a.TotalDriver}, then {b.TotalDriver}. The report names only these drivers.");
+        return new(DpcReport.Compare(a, b), Advice.ForDpcs(a, b, HwSummary.CoreUsage(y)), DpcReport.Note(a, b));
     }
 
     // ---------- showing ----------

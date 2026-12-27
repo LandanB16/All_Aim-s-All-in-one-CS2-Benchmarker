@@ -79,7 +79,7 @@ sealed class TestSession
     async Task RunStep(int index)
     {
         PlanStep step = plan[index]; int before = plan.Take(index).Sum(s => s.Units), begun = 0; string error = "";
-        // Without good scored runs, a HWiNFO64 run of the same test has nothing to explain.
+        // Without good scored runs, a sensor run of the same test has nothing to explain.
         if (failedTests.Contains(step.Test)) { Said?.Invoke($"{step.Title} was skipped"); units = before + step.Units; return; }
 
         Said?.Invoke($"== {step.Title} =="); SayMoved();
@@ -103,7 +103,7 @@ sealed class TestSession
         catch (Exception e) { error = e.Message; code = (int)EngineExit.Failed; }
 
         units = before + step.Units;
-        if (code == (int)EngineExit.ExtraRunFailed) failed.Add($"{step.Test}, LatencyMon run"); // its scored runs are fine
+        if (code == (int)EngineExit.ExtraRunFailed) failed.Add($"{step.Test}, {step.Request.Tools.LatencyProgram} run"); // its scored runs are fine
         else if (code != (int)EngineExit.Done && code != (int)EngineExit.Stopped)
         {
             Said?.Invoke(error.Length > 0 ? error : $"The test ended unexpectedly (code {code})");
