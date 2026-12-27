@@ -61,7 +61,4 @@ public sealed class PcState
         foreach (Match m in Regex.Matches(text, "\"setting\\.([^\"]+)\"\\s+\"([^\"]*)\""))
             if (!Left.Contains(m.Groups[1].Value)) Add(Names.TryGetValue(m.Groups[1].Value, out string? name) ? name : $"CS2 setting {m.Groups[1].Value}", m.Groups[2].Value);
     }
-
-    /// <summary>Adds the limit of the FPS from cs2_machine_convars.vcfg.</summary>
-    public void AddFpsLimit(string text) { if (Regex.Match(text, "\"fps_max\"\\s+\"([^\"]+)\"") is { Success: true } m) Add("fps_max", m.Groups[1].Value); }
 }

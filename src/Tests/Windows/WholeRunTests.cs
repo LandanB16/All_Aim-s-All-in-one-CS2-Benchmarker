@@ -20,7 +20,7 @@ public class WholeRunTests
         foreach (string file in new[] { "run1-console.txt", "run1-vprof.csv", "run1-part.json", "details-latencymon-report.txt", "details-latencymon-5-cpus.png" }) Assert.True(File.Exists(Path.Combine(request.Folder, file)), $"{file} is missing\n{pc.Log}");
         Assert.InRange(DpcReport.Read(Path.Combine(request.Folder, "details-latencymon-report.txt")).Seconds, 2, 5); Assert.DoesNotContain(pc.Said, m => m.Kind == MessageKind.Problem); Assert.Empty(Directory.GetFiles(request.Folder, "*.csv.*.txt"));
         PcState state = PcState.Read(request.Folder)!; foreach (string known in new[] { "processor", "Windows build", "Game Mode" }) Assert.Contains(state.Values, v => v.Key == known); Assert.DoesNotContain(state.Values, v => v.Value.Contains(Environment.UserName) || v.Value.Contains(Environment.MachineName));
-        Assert.Contains("-applaunch 730 -condebug +map_workshop 3240880604 de_dust2", File.ReadAllText(pc.Folder["launches.txt"])); pc.AssertCleanedUp();
+        Assert.Contains("-applaunch 730 -condebug +exec cs2bench_start +map_workshop 3240880604 de_dust2", File.ReadAllText(pc.Folder["launches.txt"])); Assert.StartsWith("fps_max -1", File.ReadAllText(pc.Folder["start-commands.txt"])); Assert.Equal("-1", row["FpsMax"]); Assert.Contains("CS2 runs with fps_max -1", pc.Log); pc.AssertCleanedUp();
     }
 
     [Fact]
@@ -218,7 +218,7 @@ public class WholeRunTests
         SafeFile.WriteNew(Path.Combine(pc.At.DemoSettings, "cfg", "old.txt"), new byte[] { 1 }); /* an earlier test has left it */ Assert.True(pc.Run(request) == EngineExit.Done, pc.Log); Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(cloud)); Assert.Equal("my keys", File.ReadAllText(keys));
         List<CsvTable.Row> rows = CsvTable.Read(pc.Result("results.csv")).Rows; Assert.Equal(2, rows.Count); CsvTable.Row row = rows[0]; Assert.Equal(("my demo.dem", "1280x720", "3", "2", "True", "me"), (row["Demo"], row["Resolution"], row["Round"], row["Seconds"], row["OwnResolution"], row["Player"]));
         string told = $"play --demo {request.DemoFile} --from {row["StartTick"]} --to {row.Number("StartTick") + 4 * 64} --rate 64 --game {pc.At.Game} --settings {pc.At.DemoSettings} --width 1280 --height 720 --player 4"; Assert.Equal(2, Watched(pc).Length); Assert.All(Watched(pc), l => Assert.StartsWith(told, l));
-        Assert.StartsWith($"cs2_user_keys_0_slot0.vcfg: my keys\ncs2_video.txt: {StandIns.Video}", File.ReadAllText(pc.Folder["settings-in-use.txt"])); Assert.Contains("Playback: 1280x720 fullscreen", pc.Log); Assert.DoesNotContain("CS Demo Manager", pc.Log); Assert.True(RunData.Load(RunCatalog.Load(request.Root, TestKind.Demo)[0].Runs[0]).Certain); pc.AssertCleanedUp();
+        Assert.Contains($"cs2_user_keys_0_slot0.vcfg: my keys\ncs2_video.txt: {StandIns.Video}", File.ReadAllText(pc.Folder["settings-in-use.txt"])); Assert.Contains("Playback: 1280x720 fullscreen", pc.Log); Assert.DoesNotContain("CS Demo Manager", pc.Log); Assert.True(RunData.Load(RunCatalog.Load(request.Root, TestKind.Demo)[0].Runs[0]).Certain); pc.AssertCleanedUp();
     }
 
     [Fact]

@@ -181,7 +181,7 @@ public sealed class DemoEngineTests : IDisposable
     public void A_playback_from_before_the_round_is_told_twice_whom_to_show()
     {
         var data = (Json.Map)Json.Parse("""{"players":{"7":{"name":"me","userId":4}}}""")!; var pick = new DemoRound { StartTick = 100, ViewTicks = new[] { 400, 500 }, Player = "7" };
-        Assert.Equal("watch \"a.dem\" --tick 100 --exec \"900:quit\" --focus-player 7 --exec \"400:spec_mode 1\" --exec \"400:spec_player 5\" --exec \"500:spec_mode 1\" --exec \"500:spec_player 5\"", DemoTest.Arguments("a.dem", pick, data, 900)); Assert.EndsWith("--focus-player 7", DemoTest.Arguments("a.dem", pick with { ViewTicks = Array.Empty<int>() }, data, 900));
+        Assert.Equal("watch \"a.dem\" --tick 100 --exec \"900:quit\" --exec \"132:fps_max -1\" --exec \"228:fps_max -1\" --focus-player 7 --exec \"400:spec_mode 1\" --exec \"400:spec_player 5\" --exec \"500:spec_mode 1\" --exec \"500:spec_player 5\"", DemoTest.Arguments("a.dem", pick, data, 900)); Assert.EndsWith("--focus-player 7", DemoTest.Arguments("a.dem", pick with { ViewTicks = Array.Empty<int>() }, data, 900));
         Assert.EndsWith("--focus-player 7", DemoTest.Arguments("a.dem", pick, (Json.Map)Json.Parse("""{"players":{"7":{"name":"me"}}}""")!, 900)); // an older analyzer does not know the number
     }
 

@@ -10,8 +10,8 @@ namespace Cs2Benchmark.Engine;
 
 /// <summary>
 /// The settings that CS2 uses when CS Demo Manager starts it. They are in a folder of their own, which may not exist yet, and CS2 saves all of them when it closes: the
-/// graphics, the keys, the crosshair and the commands of a video. So the whole folder is copied before a recording and put back after it. The settings of the user
-/// themselves are copied too, also for a demo test, because CS2 may also write to the ones that Steam keeps in its cloud. Nothing is deleted there, and only what was changed is written.
+/// graphics, the keys, the crosshair, the limit of the FPS and the commands of a video. So the whole folder is copied before a recording or a demo test and put back after it. The settings of the user
+/// themselves are copied too, also for every test, because CS2 may also write to the ones that Steam keeps in its cloud. Nothing is deleted there, and only what was changed is written.
 /// </summary>
 sealed class RecordingSettings
 {
@@ -19,7 +19,7 @@ sealed class RecordingSettings
     /// <param name="own">The settings of the user, not those of CS Demo Manager's CS2.</param>
     public RecordingSettings(Installation at, bool own = false) { this.at = at; this.own = own; }
     string Backup => own ? at.OwnBackup : at.RecordingBackup;
-    string Earlier => own ? "An earlier test or recording" : "An earlier recording";
+    const string Earlier = "An earlier test or recording";
     string Name => own ? "your own CS2 settings" : "the settings of CS Demo Manager's CS2";
     string Start => own ? "Your own CS2 settings" : "The settings of CS Demo Manager's CS2";
     static readonly string[] OwnParts = { Path.Combine("local", "cfg"), "remote" };

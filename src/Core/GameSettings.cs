@@ -11,6 +11,14 @@ namespace Cs2Benchmark.Core;
 /// </summary>
 public static class GameSettings
 {
+    /// <summary>What everything runs in CS2 with: no limit of the FPS. Valve's own text only names 0 for that, so <see cref="FpsLimitIn"/> tells what CS2 made of it.</summary>
+    public const string NoFpsLimit = "fps_max -1";
+    /// <summary>The value of <see cref="NoFpsLimit"/>, for the results.</summary>
+    public static readonly string NoFpsLimitValue = NoFpsLimit.Substring(NoFpsLimit.IndexOf(' ') + 1);
+
+    /// <summary>The limit that CS2 answers when it is asked for it, or null. The last answer counts.</summary>
+    public static string? FpsLimitIn(IEnumerable<string> log) => log.Select(l => Regex.Match(l, @"(?<!\w)""?fps_max""?\s*=\s*""?(-?\d+)")).LastOrDefault(m => m.Success)?.Groups[1].Value;
+
     static readonly Regex Line = new("""^\s*"([A-Za-z_]\w*)(?:\$\d+)?"\s+"([^"\r\n]*)"\s*$""", RegexOptions.Multiline);
     // the telemetry is left out, because CS Demo Manager hides it for videos
     static readonly Regex Seen = new(@"^(cl_crosshair\w*|crosshair_\w+|cl_fixedcrosshairgap|cl_grenadecrosshair\w*|cl_ironsight_\w+|cl_observed_bot_crosshair|cl_show_observer_crosshair|cl_sniper_show_inaccuracy|viewmodel_\w+|cl_prefer_lefthanded|cl_silencer_mode|" +

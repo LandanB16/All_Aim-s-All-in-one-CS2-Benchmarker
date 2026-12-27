@@ -14,15 +14,15 @@ namespace Cs2Benchmark.Engine;
 /// </summary>
 sealed class Dust2Test : BenchTest
 {
-    readonly string launch, size;
+    readonly string launch, size; readonly RecordingSettings own; bool copied, limitSaid;
 
     public Dust2Test(Installation at, EngineRequest request, Reporter report, StopSignal stop) : base(at, request, report, stop)
     {
-        size = $"{request.Width}x{request.Height}";
+        own = new RecordingSettings(at, true); size = $"{request.Width}x{request.Height}";
         string video = at.VideoSettings() ?? throw new FileNotFoundException("cs2_video.txt was not found. Start CS2 once");
-        string own = $"{FileValue(video, WidthPattern)}x{FileValue(video, HeightPattern)}";
-        launch = $"-applaunch 730 -condebug{(own != size ? $" -fullscreen -w {request.Width} -h {request.Height}" : "")} +map_workshop {Installation.MapId} de_dust2";
-        report.Say($"Your saved resolution is {own}, the test runs at {size}");
+        string usual = $"{FileValue(video, WidthPattern)}x{FileValue(video, HeightPattern)}";
+        launch = $"-applaunch 730 -condebug{(usual != size ? $" -fullscreen -w {request.Width} -h {request.Height}" : "")} +exec {Path.GetFileNameWithoutExtension(at.StartCommands)} +map_workshop {Installation.MapId} de_dust2";
+        report.Say($"Your saved resolution is {usual}, the test runs at {size}");
     }
 
     public static IEnumerable<string> OwnProblems(Installation at)
@@ -31,11 +31,26 @@ sealed class Dust2Test : BenchTest
         if (new DemoManager(at).PluginProblem is string plugin) yield return plugin;
         if (!File.Exists(at.MapData)) yield return $"The map is not installed. Subscribe to it: https://steamcommunity.com/sharedfiles/filedetails/?id={Installation.MapId}";
         if (at.VideoSettings() == null) yield return "cs2_video.txt was not found. Start CS2 once";
+        if (new RecordingSettings(at, true) is { IsPending: true } earlier) yield return earlier.Pending;
     }
 
     sealed record Result(Frame[] Frames, FrameStats Stats, Frame StartFrame, string Lost);
 
+    /// <summary>
+    /// CS2 has no limit of the FPS during the test. It saves that when it closes, so the settings of the user are copied before and put back afterwards. The command is in a
+    /// file, because CS2 could take a -1 in its start options for another option.
+    /// </summary>
     protected override bool RunAll()
+    {
+        try { SafeFile.WriteNew(at.StartCommands, System.Text.Encoding.ASCII.GetBytes($"{GameSettings.NoFpsLimit}\r\nfps_max\r\n")); return RunRuns(); } // the second line makes CS2 say what it took
+        finally
+        {
+            report.Safely($"deleting {at.StartCommands}", () => SafeFile.Delete(at.StartCommands));
+            report.Safely($"putting back your own CS2 settings (copy: {at.OwnBackup})", () => { if (own.IsPending && Programs.IsRunning("cs2")) throw new InvalidOperationException("CS2 still runs. Close it, then open this window again"); own.Restore(); }); // it writes them when it closes
+        }
+    }
+
+    bool RunRuns()
     {
         if (request.HwInfoOnly)
         {
@@ -56,7 +71,7 @@ sealed class Dust2Test : BenchTest
             Result r = WithRetry(() => Once($"run{i}", false), $"run{i}.csv"); CheckLost(i, r.Lost); string startFrame = Numbers.Write(Math.Round(r.StartFrame.FrameTime, 2));
             (string game, string driver) = Versions(); string map = FileValue(at.MapData, "\"publish_time\"\\s+\"(\\d+)\""); // only now, because Steam can install an update before it starts CS2
             SaveRow(new[] { Cell("Label", request.Label), Cell("Run", Numbers.Write(i)), Cell("Date", Clock()), Cell("Resolution", size), Cell("StartFrameMs", startFrame) }
-                .Concat(r.Stats.ToCells()).Concat(new[] { Cell("SteamWindows", "closed"), Cell("Game", game), Cell("Driver", driver), Cell("Map", map) }));
+                .Concat(r.Stats.ToCells()).Concat(new[] { Cell("SteamWindows", "closed"), Cell(Comparison.FpsMax, GameSettings.NoFpsLimitValue), Cell("Game", game), Cell("Driver", driver), Cell("Map", map) }));
             report.Scored($"{Summary(r.Stats)}, start frame {startFrame} ms");
             stop.Wait((int)(1000 * at.Times.BetweenRuns));
         }
@@ -97,6 +112,10 @@ sealed class Dust2Test : BenchTest
 
         string rendered = ConsoleLog.RenderSize(log.Lines);
         if (rendered != size) throw new InvalidDataException($"CS2 ran at {rendered} instead of {size}");
+        if (!limitSaid && GameSettings.FpsLimitIn(log.Lines) is string limit)
+        {
+            limitSaid = true; report.Say($"  {(limit == GameSettings.NoFpsLimitValue ? "CS2 runs with" : $"CS2 was told {GameSettings.NoFpsLimit} and made it")} fps_max {limit}");
+        }
         Frame[] all = FrameLog.Read(csv, FrameLog.CounterTime);
         Frame first = MeasuredPart.StartFrame(all, start);
         if (first.FrameTime < 8) report.Say($"  The usual long start frame is missing (longest: {Numbers.Write(Math.Round(first.FrameTime, 1))} ms). The measured part can be up to 0.7 s off");
@@ -122,7 +141,7 @@ sealed class Dust2Test : BenchTest
             stop.Wait(flight != null ? 500 : 25); // the start has to be noticed quickly, afterwards there is time
             if (run.Game == null)
             {
-                if (search == null || search.ElapsedMilliseconds >= 250) { run.Game = GameWatch.Find(t); search = Stopwatch.StartNew(); } // looking through all programs is not needed more often
+                if (search == null || search.ElapsedMilliseconds >= 250) { run.Game = GameWatch.Find(t); if (run.Game != null && !copied) { copied = true; own.KeepOwn(report); } search = Stopwatch.StartNew(); } // looking through all programs is not needed more often
             }
             else if (run.Game.HasEnded) throw new InvalidOperationException("CS2 closed before the benchmark finished");
             else { run.Game.CheckAlive(); if (flight == null) run.Game.Show(); run.Game.CloseSteamWindows(); }

@@ -98,6 +98,8 @@ public sealed record Installation
             return Csgo;
         }
     }
+    /// <summary>What CS2 runs when it starts in a Dust2 test. It is only there during the test.</summary>
+    public string StartCommands => Path.Combine(Csgo, "cfg", "cs2bench_start.cfg");
     public string ConsoleLog => Path.Combine(Csgo, "console.log");
     public string MapData => Path.Combine(Library, "steamapps", "workshop", "content", "730", MapId, "publish_data.txt");
     public string HwInfoBackup => Path.Combine(StateFolder, "hwinfo-backup");

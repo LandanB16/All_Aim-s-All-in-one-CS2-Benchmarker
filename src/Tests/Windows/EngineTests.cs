@@ -171,8 +171,8 @@ public sealed class EngineTests : IDisposable
     [Fact]
     public void The_settings_that_CS2_gets_are_saved_with_the_PC()
     {
-        using var tmp = new TempFolder(); tmp.Write("cs2_video.txt", "\"setting.r_low_latency\" \"2\""); tmp.Write("cs2_machine_convars.vcfg", "\"fps_max\" \"0\"");
-        Dictionary<string, string> all = PcInfo.Read(tmp.Path).Values.ToDictionary(v => v.Key, v => v.Value); Assert.Equal(("2", "0"), (all["NVIDIA Reflex"], all["fps_max"])); Assert.DoesNotContain("fps_max", PcInfo.Read(null).Values.Select(v => v.Key));
+        using var tmp = new TempFolder(); tmp.Write("cs2_video.txt", "\"setting.r_low_latency\" \"2\"");
+        Dictionary<string, string> all = PcInfo.Read(tmp.Path).Values.ToDictionary(v => v.Key, v => v.Value); Assert.Equal("2", all["NVIDIA Reflex"]); Assert.DoesNotContain("NVIDIA Reflex", PcInfo.Read(null).Values.Select(v => v.Key));
     }
 
     [Fact]

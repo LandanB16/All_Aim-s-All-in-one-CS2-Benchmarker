@@ -149,7 +149,7 @@ func direct(p playback, port int, gone <-chan struct{}) error {
 	}
 	begin := max(1, p.from)
 	from := c.mark()
-	for _, command := range []string{"demo_ui_mode 0", "demo_pause_at_end 0", "demo_quitafterplayback 1", fmt.Sprintf("playdemo \"%s\" start=%d end=%d", p.demo, begin+lead, p.to)} {
+	for _, command := range []string{"fps_max -1", "demo_ui_mode 0", "demo_pause_at_end 0", "demo_quitafterplayback 1", fmt.Sprintf("playdemo \"%s\" start=%d end=%d", p.demo, begin+lead, p.to)} {
 		if err := c.send(command); err != nil {
 			return fmt.Errorf("CS2 closed before the demo began: %w", err)
 		}

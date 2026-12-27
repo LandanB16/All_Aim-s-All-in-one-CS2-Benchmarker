@@ -73,6 +73,7 @@ public static class EngineChecks
         using TestMark? mark = TestMark.Take(wait); if (mark == null) { said.Add("An earlier test still runs. Wait until it has ended, then open this window again"); return said; }
         if (DemoVideo.StillRuns(at) is string busy) { said.Add(busy); return said; } // it needs everything as it is, and puts it back when it is over
         Step("putting back your CS2 video settings", new VideoSettings(at).Repair);
+        Step("deleting the start commands of a test", () => { SafeFile.Delete(at.StartCommands); return null; });
         Step("putting back your power plan", new PowerPlan(at).Repair);
         Step("putting back the settings of CS Demo Manager's CS2", new RecordingSettings(at).Repair);
         Step("putting back your own CS2 settings", new RecordingSettings(at, true).Repair);

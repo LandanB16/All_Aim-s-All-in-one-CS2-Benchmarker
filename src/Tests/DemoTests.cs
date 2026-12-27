@@ -312,7 +312,7 @@ public sealed class DemoTests
         };
         string text = Regex.Replace(Regex.Replace(r.ToConfig(r.Folder), "(#.*)", ""), @"//.*|/\*[\s\S]*?\*/", "").Trim(); var m = (Json.Map)Json.Parse(text)!;
         Assert.Equal((r.DemoFile, true, 60.0), (m.Text("demoPath"), m.Flag("concatenateSequences"), m.Number("framerate"))); Json.Map s = m.Items("sequences").Maps.Last();
-        Assert.Equal((300.0, "exec autoexec\nvolume 1\ncl_crosshaircolor 1\nviewmodel_fov 68"), (s.Number("startTick"), Regex.Replace(s.Text("cfg")!, @"(?m)^(cl_hud_telemetry|cl_draw_only|spec_show).*\n", ""))); Assert.Equal((r.PlayerName, r.Player, 300.0), (s.Items("playerCameras").Maps.First().Text("playerName"), s.Items("playerCameras").Maps.First().Text("playerSteamId"), s.Items("playerCameras").Maps.First().Number("tick")));
+        Assert.Equal((300.0, "exec autoexec\nvolume 1\nfps_max -1\ncl_crosshaircolor 1\nviewmodel_fov 68"), (s.Number("startTick"), Regex.Replace(s.Text("cfg")!, @"(?m)^(cl_hud_telemetry|cl_draw_only|spec_show).*\n", ""))); Assert.Equal((r.PlayerName, r.Player, 300.0), (s.Items("playerCameras").Maps.First().Text("playerName"), s.Items("playerCameras").Maps.First().Text("playerSteamId"), s.Items("playerCameras").Maps.First().Number("tick")));
     }
 
     [Fact]
@@ -350,7 +350,7 @@ public sealed class DemoTests
         const string User = "\"config\"\n{\n\t\"convars\"\n\t{\n\t\t\"cl_crosshairsize$0\"\t\t\"1.5\"\n\t\t\"cl_crosshairdot$0\"\t\t\"true\"\n\t\t\"viewmodel_fov$0\"\t\t\"68\"\r\n\t\t\"cl_hud_telemetry_ping_show$0\"\t\t\"2\"\n\t\t\"sensitivity$0\"\t\t\"0.9\"\n\t\t\"cl_radial_radio_tab_0_text_1$0\"\t\t\"#x\"\n\t\t\"cl_crosshair_t$0\"\t\t\"1; quit\"\n\t}\n}\n", Machine = "\"convars\" {\n\"hud_scaling$1\" \"0.95\"\n\"volume$1\" \"0.2\"\n\"snd_menumusic_volume$1\" \"0\"\n\"viewmodel_fov\" \"60\"\n}";
         List<string> own = GameSettings.Commands(new[] { User, Machine }); Assert.Equal(new[] { "cl_crosshairdot true", "cl_crosshairsize 1.5", "hud_scaling 0.95", "viewmodel_fov 60" }, own); // nothing else, and no second command in a value
         string[] all = new VideoRequest { OwnSettings = own, ConfigFile = "autoexec.cfg", Commands = "cl_drawhud 0", OnlyKillFeed = true }.Console().Split('\n'); int At(string line) => Array.IndexOf(all, line);
-        Assert.True(At("viewmodel_fov 60") < At("exec autoexec") && At("exec autoexec") < At("volume 1") && At("volume 1") < At("cl_drawhud 0") && At("cl_draw_only_deathnotices 1") > 0 && At("spec_show_xray 0") > 0); Assert.Equal("", new VideoRequest().Console());
+        Assert.True(At("viewmodel_fov 60") < At("exec autoexec") && At("exec autoexec") < At("volume 1") && At("volume 1") < At("cl_drawhud 0") && At("cl_draw_only_deathnotices 1") > 0 && At("spec_show_xray 0") > 0); Assert.Equal("fps_max -1", new VideoRequest().Console()); Assert.True(At("exec autoexec") < At("fps_max -1") && At("fps_max -1") < At("cl_drawhud 0"));
         const string Video = "\"video.cfg\"\n{\n\t\"setting.fullscreen\"\t\t\"1\"\n\t\"setting.defaultres\"\t\t\"1280\"\n\t\"setting.defaultresheight\"\t\t\"960\"\n\t\"setting.msaa_samples\"\t\t\"8\"\n}";
         Assert.Equal(Video.Replace("\"1\"", "\"0\"").Replace("1280", "1920").Replace("960", "1080"), GameSettings.ForWindow(Video, 1920, 1080));
     }

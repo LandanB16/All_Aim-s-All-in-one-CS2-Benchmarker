@@ -15,9 +15,9 @@ namespace Cs2Benchmark.Engine;
 /// </summary>
 sealed class DemoTest : BenchTest
 {
-    readonly DemoManager manager; readonly RecordingSettings own; DemoRound pick = new(); string arguments = ""; (string Width, string Height) ownSize; bool copied;
+    readonly DemoManager manager; readonly RecordingSettings own, played; DemoRound pick = new(); string arguments = ""; (string Width, string Height) ownSize; bool copied;
 
-    public DemoTest(Installation at, EngineRequest request, Reporter report, StopSignal stop) : base(at, request, report, stop) { manager = new DemoManager(at); own = new RecordingSettings(at, true); }
+    public DemoTest(Installation at, EngineRequest request, Reporter report, StopSignal stop) : base(at, request, report, stop) { manager = new DemoManager(at); own = new RecordingSettings(at, true); played = new RecordingSettings(at); }
 
     public static IEnumerable<string> OwnProblems(Installation at, EngineRequest request)
     {
@@ -26,7 +26,7 @@ sealed class DemoTest : BenchTest
         if (DemoManager.PathProblem(request.DemoFile) is string where) yield return where; if (request.Tools.Demos && request.DemoFile.Contains(";")) yield return "The console of CS2 ends a command at a semicolon, so it cannot play a demo with one in its name or folder. Rename it";
         if (ours && new DemoManager(at).PluginProblem is string plugin) yield return plugin;
         if (!ours && File.Exists(at.DemoManagerBackup)) yield return $"An earlier test was interrupted. Your original CS Demo Manager settings are in {at.DemoManagerBackup}. Close this window and open it again, which puts them back";
-        if (new RecordingSettings(at, true) is { IsPending: true } earlier) yield return earlier.Pending;
+        foreach (bool user in ours ? new[] { true } : new[] { false, true }) if (new RecordingSettings(at, user) is { IsPending: true } earlier) yield return earlier.Pending;
         if (ours)
         {
             if (at.VideoSettings() == null) yield return "cs2_video.txt was not found. Start CS2 once";
@@ -62,13 +62,14 @@ sealed class DemoTest : BenchTest
                 (size, string? settings) = OwnSize(at); if (settings == null) throw new InvalidDataException("Could not read the CS Demo Manager playback settings");
                 changed = true; manager.UseSettings(settings); report.Say($"Playback: {size} fullscreen (temporary)");
             }
-            return RunDemo(size);
+            played.Keep(at.RecordingFolder); return RunDemo(size); // CS2 saves there that it had no limit of the FPS
         }
         finally
         {
             // CS Demo Manager also says that all is well when it could not remove its plugin, for example because a virus scanner was looking at it
             report.Safely("removing the plugin of CS Demo Manager from CS2", () => { if (!manager.RemovePlugin(at.Times.PluginHeld)) throw new InvalidOperationException("it is still installed. Play any demo in CS Demo Manager and close CS2 normally, which removes it"); });
-            if (changed) report.Safely($"putting back the CS Demo Manager settings (copy: {at.DemoManagerBackup})", manager.RestoreSettings); report.Safely($"putting back your own CS2 settings (copy: {at.OwnBackup})", own.Restore);
+            if (changed) report.Safely($"putting back the CS Demo Manager settings (copy: {at.DemoManagerBackup})", manager.RestoreSettings);
+            report.Safely($"putting back the settings of CS Demo Manager's CS2 (copy: {at.RecordingBackup})", played.Restore); report.Safely($"putting back your own CS2 settings (copy: {at.OwnBackup})", own.Restore);
         }
     }
 
@@ -93,7 +94,7 @@ sealed class DemoTest : BenchTest
     }
 
     /// <summary>
-    /// CS Demo Manager's CS2 has settings of its own, with other graphics and a limit of the FPS. All demo tests so far were measured with them, so our own program uses them too. Without them
+    /// CS Demo Manager's CS2 has settings of its own, with other graphics. All demo tests so far were measured with them, so our own program uses them too. Without them
     /// it takes those of the user.
     /// </summary>
     internal static (string Folder, string Whose) SettingsForDemos(Installation at) => File.Exists(Path.Combine(at.RecordingFolder, "cs2_video.txt")) ? (at.RecordingFolder, "the graphics settings that CS Demo Manager uses") : (Path.GetDirectoryName(at.VideoSettings()!)!, "your own graphics settings");
@@ -121,7 +122,8 @@ sealed class DemoTest : BenchTest
 
     internal static string Arguments(string demo, DemoRound pick, Json.Map data, int quit)
     {
-        string all = $"watch \"{demo}\" --tick {pick.StartTick} --exec \"{quit}:quit\"{(pick.Player.Length > 0 ? $" --focus-player {pick.Player}" : "")}";
+        // CS2 is only listening once the demo plays. It is told twice, because it can jump over a tick when it has just loaded
+        string free = string.Concat(new[] { 32, 128 }.Select(t => $" --exec \"{pick.StartTick + t}:{GameSettings.NoFpsLimit}\"")), all = $"watch \"{demo}\" --tick {pick.StartTick} --exec \"{quit}:quit\"{free}{(pick.Player.Length > 0 ? $" --focus-player {pick.Player}" : "")}";
         // CS2 knows a player by a number that is one more than the one in the demo. With these two commands CS Demo Manager shows a player too
         return data.Child("players")?.Child(pick.Player)?.Number("userId") is double user ? all + string.Concat(pick.ViewTicks.Select(t => $" --exec \"{t}:spec_mode 1\" --exec \"{t}:spec_player {Numbers.Write(user + 1)}\"")) : all;
     }
@@ -151,7 +153,7 @@ sealed class DemoTest : BenchTest
             SaveRow(new[]
             {
                 Cell("Label", request.Label), Cell("Run", Numbers.Write(i)), Cell("Date", Clock()), Cell("Demo", Path.GetFileName(request.DemoFile)), Cell("StartTick", Numbers.Write(pick.StartTick)), Cell("Seconds", Numbers.Write(t.DemoMeasured)),
-                Cell("OwnResolution", request.OwnResolution.ToString()), Cell("Resolution", size), Cell("Round", Numbers.Write(pick.Round)), Cell("Pov", pick.Own ? "own" : "other"), Cell("Player", pick.PlayerName), Cell(Comparison.Playback, request.Tools.DemoPlayer), Cell("SteamWindows", "closed"), Cell("Game", game), Cell("Driver", driver)
+                Cell("OwnResolution", request.OwnResolution.ToString()), Cell("Resolution", size), Cell("Round", Numbers.Write(pick.Round)), Cell("Pov", pick.Own ? "own" : "other"), Cell("Player", pick.PlayerName), Cell(Comparison.Playback, request.Tools.DemoPlayer), Cell("SteamWindows", "closed"), Cell(Comparison.FpsMax, GameSettings.NoFpsLimitValue), Cell("Game", game), Cell("Driver", driver)
             }.Concat(s.ToCells().Where(c => c.Key != nameof(FrameStats.Seconds)))); // Seconds is the planned length
             report.Scored(Summary(s));
             stop.Wait((int)(1000 * t.BetweenRuns));

@@ -62,7 +62,7 @@ public static class Comparison
     static readonly (string Column, string Name)[] Conditions =
     {
         ("Resolution", "resolution"), ("Game", "CS2 version"), ("Driver", "graphics driver"), ("Map", "map version"), ("Demo", "demo"), ("StartTick", "start of the demo part"),
-        ("Round", "demo round"), ("Pov", "point of view"), ("Player", "watched player"), (Playback, "demo player"), ("SteamWindows", "Steam windows"), ("Seconds", "length"), ("PresentMode", "present mode")
+        ("Round", "demo round"), ("Pov", "point of view"), ("Player", "watched player"), (Playback, "demo player"), ("SteamWindows", "Steam windows"), ("Seconds", "length"), ("PresentMode", "present mode"), (FpsMax, "fps_max")
     };
     /// <summary>The values that most people look for first.</summary>
     public static bool IsMainSensor(string name) => MainSensors.Contains(name, StringComparer.OrdinalIgnoreCase);
@@ -99,7 +99,7 @@ public static class Comparison
     static List<double> Values(IEnumerable<CsvTable.Row> rows, string column) => rows.Select(r => ValueOf(r, column)).Where(v => v != null).Select(v => v!.Value).ToList();
 
     /// <summary>What else was different between the two sets, because that can explain a change too.</summary>
-    public const string Playback = "Playback";
+    public const string Playback = "Playback", FpsMax = "FpsMax";
     public static List<string> OtherChanges(CsvTable table, string before, string after)
     {
         List<CsvTable.Row> a = ResultFile.Runs(table, before), b = ResultFile.Runs(table, after);

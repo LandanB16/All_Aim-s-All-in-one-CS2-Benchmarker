@@ -35,7 +35,7 @@ static class PcInfo
         Try("memory integrity", () => Machine(@"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled") is int on ? OnOff(on) : null);
         Try("Game Mode", () => OnOff(User(@"Software\Microsoft\GameBar", "AutoGameModeEnabled") as int? ?? 1)); // Windows has it on until somebody switches it off
         Try("background recording of Windows", () => User(@"Software\Microsoft\Windows\CurrentVersion\GameDVR", "HistoricalCaptureEnabled") is int on ? OnOff(on) : null);
-        if (settings != null) { Files("cs2_video.txt", state.AddVideoSettings); Files("cs2_machine_convars.vcfg", state.AddFpsLimit); }
+        if (settings != null) Files("cs2_video.txt", state.AddVideoSettings);
         return state;
     }
 

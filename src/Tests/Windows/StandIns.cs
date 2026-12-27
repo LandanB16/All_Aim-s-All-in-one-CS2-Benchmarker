@@ -22,14 +22,14 @@ sealed class StandIns : IDisposable
     public static string Program => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "StandIn.exe");
     public TempFolder Folder { get; } = new(); public PretendPower Power { get; } = new(); public Installation At { get; } public List<EngineMessage> Said { get; } = new(); readonly Process steam; readonly string stopName = "standin" + Guid.NewGuid().ToString("N");
     public const string Info = "SearchPaths\n\t\t{\n\t\t\tGame_LowViolence\tcsgo_lv\n\t\t\tGame\tcsgo\n\t\t\tGame\tcsgo_core\n\t\t}\n"; public const string Video = "\"setting.defaultres\" \"1280\"\n\"setting.defaultresheight\" \"720\"\n", HwSettings = "[Settings]\r\nTheme=1\r\n", ManagerSettings = "{ \"playback\": { \"width\": 800, \"height\": 600, \"displayMode\": \"windowed\" } }";
-    public string VideoFile => Folder[@"userdata\1\730\local\cfg\cs2_video.txt"]; public string HwKey { get; } = @"SOFTWARE\CS2BenchStandIn" + Guid.NewGuid().ToString("N");
+    public string VideoFile => Folder[@"userdata\1\730\local\cfg\cs2_video.txt"]; public string LimitFile => Folder[@"userdata\1\730\local\cfg\cs2_machine_convars.vcfg"]; const string Limit = "\"fps_max\" \"400\""; public string HwKey { get; } = @"SOFTWARE\CS2BenchStandIn" + Guid.NewGuid().ToString("N");
 
     public StandIns(string behavior = "")
     {
         foreach (string name in new[] { "steam.exe", "cs2.exe", "PresentMon.exe", "cs2-frames.exe", "LatMon.exe", "cs2-latency.exe", "HWiNFO64.exe", "cs2-sensors.exe", "csda.exe", "csdmvideo.exe", "cs2-demo.exe" }) File.Copy(Program, Folder[name]);
         const string Game = @"steamapps\common\Counter-Strike Global Offensive\game\csgo\"; string own = Folder[Game + @"..\bin\win64\cs2.exe"]; Directory.CreateDirectory(Path.GetDirectoryName(own)!); File.Copy(Program, own); // our own player starts the game there
         Folder.Write(Game + "steam.inf", "PatchVersion=1.42.0.2\n"); Folder.Write(Game + "gameinfo.gi", Info); Folder.Write(@"steamapps\workshop\content\730\" + Installation.MapId + @"\publish_data.txt", "\"publish_time\" \"1796867693\"");
-        File.WriteAllText(VideoFileFolder(), Video); Folder.Write("HWiNFO64.INI", HwSettings); Folder.Write("settings.json", ManagerSettings); Folder.Write("behavior.txt", behavior); Folder.Write("my demo.dem", "x");
+        File.WriteAllText(VideoFileFolder(), Video); File.WriteAllText(LimitFile, Limit); Folder.Write("HWiNFO64.INI", HwSettings); Folder.Write("settings.json", ManagerSettings); Folder.Write("behavior.txt", behavior); Folder.Write("my demo.dem", "x");
         Folder.Write("csdm.cmd", "@echo off\r\nif \"%1\"==\"analyze\" exit /b 0\r\nif \"%1\"==\"video\" goto video\r\necho %* >> \"%~dp0watched.txt\"\r\n\"%~dp0cs2.exe\" demo 6\r\necho Counter-Strike closed\r\nexit /b 0\r\n"
             + ":video\r\n\"%~dp0csdmvideo.exe\" %3\r\nexit /b %errorlevel%\r\n");
         At = new Installation
@@ -73,7 +73,7 @@ sealed class StandIns : IDisposable
     {
         foreach (string name in new[] { "cs2", "PresentMon", "cs2-frames", "LatMon", "cs2-latency", "HWiNFO64", "cs2-sensors", "cs2-demo" }) Assert.False(Programs.IsRunning(name), $"{name} still runs\n{Log}");
         Assert.Equal(PretendPower.Balanced, Power.Now); Assert.False(File.Exists(At.PowerState));
-        Assert.Equal(Video, File.ReadAllText(VideoFile)); Assert.Equal(HwSettings, File.ReadAllText(Folder["HWiNFO64.INI"])); if (ManagerFiles.Any(File.Exists)) Assert.Equal(ManagerSettings, File.ReadAllText(Folder["settings.json"])); Assert.Empty(Directory.Exists(At.StateFolder) ? Directory.GetFileSystemEntries(At.StateFolder, "demo-cs2*") : Array.Empty<string>()); Assert.False(File.Exists(At.DemoProfile));
+        Assert.Equal(Video, File.ReadAllText(VideoFile)); Assert.DoesNotContain("-1", File.ReadAllText(LimitFile)); /* CS2 has saved that it had no limit */ Assert.False(File.Exists(At.StartCommands)); Assert.Equal(HwSettings, File.ReadAllText(Folder["HWiNFO64.INI"])); if (ManagerFiles.Any(File.Exists)) Assert.Equal(ManagerSettings, File.ReadAllText(Folder["settings.json"])); Assert.Empty(Directory.Exists(At.StateFolder) ? Directory.GetFileSystemEntries(At.StateFolder, "demo-cs2*") : Array.Empty<string>()); Assert.False(File.Exists(At.DemoProfile));
         Assert.False(File.Exists(At.DemoManagerBackup)); Assert.False(Directory.Exists(At.HwInfoBackup)); Assert.False(Directory.Exists(At.VideoBackup)); Assert.False(Directory.Exists(At.RecordingBackup)); Assert.False(Directory.Exists(At.OwnBackup)); Assert.False(File.Exists(At.RecordingState)); Assert.Empty(Directory.Exists(At.RecordingFolder) ? Directory.GetFileSystemEntries(At.RecordingFolder) : Array.Empty<string>()); Assert.False(Directory.Exists(Path.Combine(At.Csgo, "movie"))); Assert.False(Directory.Exists(Path.Combine(At.Csgo, "csdm", "movie"))); Assert.False(File.Exists(At.ConsoleLog)); Assert.Equal(Info, File.ReadAllText(Path.Combine(At.Csgo, "gameinfo.gi"))); Assert.False(Directory.Exists(Path.Combine(At.Csgo, "csdm", "bin"))); Assert.False(File.Exists(Path.Combine(At.Csgo, "gameinfo.gi.backup"))); Assert.Equal(problems, Said.Count(m => m.Kind == MessageKind.Problem));
     }
 

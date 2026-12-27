@@ -107,6 +107,7 @@ public sealed record VideoRequest
         var lines = new List<string>(OwnSettings); if (ConfigFile.Length > 0) lines.Add($"exec {(ConfigFile.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase) ? ConfigFile.Substring(0, ConfigFile.Length - 4) : ConfigFile)}");
         // CS Demo Manager has set these for the video before, and the own settings may have changed them again
         if (lines.Count > 0) lines.AddRange(new[] { "volume 1", "cl_hud_telemetry_frametime_show 0", "cl_hud_telemetry_ping_show 0", "cl_hud_telemetry_net_misdelivery_show 0", "cl_hud_telemetry_serverrecvmargin_graph_show 0", $"cl_draw_only_deathnotices {(OnlyKillFeed ? 1 : 0)}", $"spec_show_xray {(XRay ? 1 : 0)}" });
+        lines.Add(GameSettings.NoFpsLimit); // the pictures come as fast as the PC can make them
         lines.AddRange(Commands.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("//", StringComparison.Ordinal)));
         return string.Join("\n", lines);
     }

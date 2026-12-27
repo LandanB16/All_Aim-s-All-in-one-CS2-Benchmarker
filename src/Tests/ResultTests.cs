@@ -154,10 +154,10 @@ public sealed class ResultTests : IDisposable
     [Fact]
     public void What_changed_on_the_PC_is_named()
     {
-        PcState Of(string plan, string video) { var s = new PcState(); s.Add("power plan", plan); s.Add("BIOS", " "); s.AddVideoSettings(video); s.AddFpsLimit("\"fps_max\"\t\t\"400\""); return s; }
+        PcState Of(string plan, string video) { var s = new PcState(); s.Add("power plan", plan); s.Add("BIOS", " "); s.AddVideoSettings(video); return s; }
         PcState old = Of("Balanced", "\"setting.msaa_samples\" \"4\"\n\"setting.defaultres\" \"1280\"\n\"setting.something_new\" \"1\""), now = Of("High performance", "\"setting.msaa_samples\"\t\t\"8\"\n\"setting.defaultres\" \"1920\"\n\"setting.mat_vsync\" \"1\"");
         Directory.CreateDirectory(tmp["a"]); Directory.CreateDirectory(tmp["b"]); old.Save(tmp["a"]); now.Save(tmp["b"]); now.Save(tmp["b"]);
-        Assert.Equal(new[] { "power plan", "MSAA", "CS2 setting something_new", "fps_max" }, PcState.Read(tmp["a"])!.Values.Select(v => v.Key));
+        Assert.Equal(new[] { "power plan", "MSAA", "CS2 setting something_new" }, PcState.Read(tmp["a"])!.Values.Select(v => v.Key));
         Assert.Equal(new[] { "power plan (Balanced, then High performance)", "MSAA (4, then 8)" }, PcState.Changes(PcState.Read(tmp["a"]), PcState.Read(tmp["b"]))); // what is known of only one set says nothing
         Assert.Empty(PcState.Changes(old, null)); Assert.Empty(PcState.Changes(old, old)); tmp.Write(@"a/pc.json", "{ \"power"); Assert.Null(PcState.Read(tmp["a"])); Assert.Null(PcState.Read(tmp["none"]));
     }
