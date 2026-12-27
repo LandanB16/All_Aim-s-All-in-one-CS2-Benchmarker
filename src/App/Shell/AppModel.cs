@@ -38,12 +38,18 @@ sealed class AppModel
     /// <summary>The demos on this PC.</summary>
     public DemoLibrary Demos { get; }
     public Leetify Leetify { get; }
+    /// <summary>The events and results of professional matches.</summary>
+    public PandaScore PandaScore { get; }
+    /// <summary>The demos of them on this PC.</summary>
+    public ProDemos ProDemos { get; }
+    /// <summary>Another page wants to test or record this round of a demo.</summary>
+    public event Action<string, int, bool>? DemoWanted;
     /// <summary>CS2 plays a demo for a video, so no test can start.</summary>
     public bool Recording { get; set; }
 
-    public AppModel(string root, DemoLibrary? demos = null, Leetify? leetify = null)
+    public AppModel(string root, DemoLibrary? demos = null, Leetify? leetify = null, PandaScore? pandaScore = null)
     {
-        Demos = demos ?? new DemoLibrary(root); Leetify = leetify ?? new Leetify();
+        Demos = demos ?? new DemoLibrary(root); Leetify = leetify ?? new Leetify(); PandaScore = pandaScore ?? new PandaScore(); ProDemos = new ProDemos(root);
         Root = root; Settings = AppSettings.Load(root, out string? problem); FirstProblem = problem;
         foreach (TestKind test in new[] { TestKind.Dust2, TestKind.Demo }) Load(test);
     }
@@ -77,6 +83,13 @@ sealed class AppModel
             Settings.Colors[k] = Palette.OrderBy(p => used.Count(u => u.Equals(p, StringComparison.OrdinalIgnoreCase))).First();
         }
         SaveSettings(); return Look.FromHex(Settings.Colors[key]);
+    }
+
+    /// <summary>Takes a round of a demo to the Test page, or to the Record page.</summary>
+    public void UseDemo(string file, int round, bool forVideo)
+    {
+        if (Recording) { Say("A video is being recorded on the Record page. Wait until it is done"); return; }
+        DemoWanted?.Invoke(file, round, forVideo);
     }
 
     public void ShowInGraphs(TestKind test, IEnumerable<SavedRun> runs) => GraphsWanted?.Invoke(test, runs.ToList());

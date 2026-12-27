@@ -107,6 +107,16 @@ Choose a demo of a match you played, and the app reads it in a few seconds. It f
 
 **Leetify (optional).** With your own Leetify key in Settings, the app also names your recent match with the most grenades per round, even when its demo is not on your PC. Without a key, nothing is sent to Leetify. The key is encrypted on your PC.
 
+### Pro events and their demos
+
+The page **Pro events** shows professional CS2: the LAN events that run now, what comes next, and every event since the last Major, with its matches, results, teams and players. At the end of 2026 that is the PGL Major Singapore 2026.
+
+**Getting a demo.** Choose a match and press "Get the demo". HLTV has the demos, but does not let programs download them. So your browser opens with a search for the match, and you press the demo button on HLTV yourself. The app finds the finished download, unpacks it into `C:\Demos\Pro` and reads it. "Add file" takes in demos that you already have.
+
+**Testing with it.** Each round gets the same score as your own demos: how much CS2 has to draw, compared with the other rounds of that match. "Test round" takes the round to the Test page, and "Record it" to the Record page. "Players" counts kills and deaths in the demo.
+
+Events and results come from [PandaScore](https://www.pandascore.co/). You need your own key for that. The free plan is enough and has no player statistics, which is why those are counted from the demos. Without a key nothing is sent, and demos can still be added and tested. The key is encrypted on your PC.
+
 ### Record a video
 
 The Record page makes a video of a round, of all your kills, of all your rounds or of the whole match. CS2 opens, plays the demo and closes by itself, with your own graphics, crosshair, viewmodel and HUD. You can choose any cfg file and add console commands. This is no test: nothing is measured, and your results stay as they are.
@@ -282,4 +292,4 @@ Some of my clips:
 
 The windows are the real app, run in Wine. Results and Compare show my own results. The recordings on the Graphs page and the demos are made up for the pictures. The benchmark numbers come from `dust2_results.csv` and a frame time report from December 25, 2026. Some curves were read off that report's graphs, and their cards say so. Player stats are from December 26, 2026 and will change.
 
-Free to use under the [MIT License](LICENSE). The graphs are drawn with [ScottPlot](https://scottplot.net/) and [SkiaSharp](https://github.com/mono/SkiaSharp) (MIT License), and the font is [Geist](https://github.com/vercel/geist-font) (SIL Open Font License). Match data comes from [Leetify](https://leetify.com/), if you use a key.
+Free to use under the [MIT License](LICENSE). The graphs are drawn with [ScottPlot](https://scottplot.net/) and [SkiaSharp](https://github.com/mono/SkiaSharp) (MIT License), and the font is [Geist](https://github.com/vercel/geist-font) (SIL Open Font License). Match data comes from [Leetify](https://leetify.com/) and [PandaScore](https://www.pandascore.co/), if you use their keys.

@@ -30,7 +30,7 @@ partial class MainWindow : Window
         Test = new TestPage(model, this); Night = new NightSky(this, Test.MoonGlow); Sky.Child = Night;
         pages = new()
         {
-            (NavTest, () => Test), (NavResults, () => new ResultsPage(model)), (NavGraphs, () => new GraphsPage(model)), (NavCompare, () => new ComparePage(model)), (NavSensors, () => new SensorsPage(model)), (NavRecord, () => new RecordPage(model, this)), (NavSettings, () => new SettingsPage(model, this))
+            (NavTest, () => Test), (NavResults, () => new ResultsPage(model)), (NavGraphs, () => new GraphsPage(model)), (NavCompare, () => new ComparePage(model)), (NavSensors, () => new SensorsPage(model)), (NavRecord, () => new RecordPage(model, this)), (NavPro, () => new ProPage(model)), (NavSettings, () => new SettingsPage(model, this))
         };
         foreach ((RadioButton button, _) in pages) button.Checked += delegate { Show(button); };
         for (int i = 0; i < pages.Count; i++) { RadioButton b = pages[i].Button; InputBindings.Add(new KeyBinding(new Command(() => b.IsChecked = true), Key.D1 + i, ModifierKeys.Control)); }
@@ -39,6 +39,11 @@ partial class MainWindow : Window
         IsVisibleChanged += delegate { double now = VisualTreeHelper.GetDpi(this).DpiScaleX; if (IsVisible && painted > 0 && now != painted) UseScreen(now); };
         model.TestWanted += ShowTest; model.Said += Tell; CloseNotice.Click += delegate { Notice.Visibility = Visibility.Collapsed; };
         model.GraphsWanted += (test, runs) => { NavGraphs.IsChecked = true; ((GraphsPage)made[NavGraphs].Child).Show(test, runs); };
+        model.DemoWanted += (file, round, forVideo) =>
+        {
+            if (forVideo) { NavRecord.IsChecked = true; ((RecordPage)made[NavRecord].Child).Picker.Choose(file, round); }
+            else { ShowTest(); Test.Demo.IsChecked = true; Test.Picker.Choose(file, round); }
+        };
         Restore(); UpdateMotion(); NavTest.IsChecked = true;
         // the mark can only move to its place when the navigation has one
         Loaded += delegate { MovePill(pages.First(p => p.Button.IsChecked == true).Button, false); };

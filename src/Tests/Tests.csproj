@@ -35,6 +35,8 @@
     <ProjectReference Include="../StandIns/StandIns.csproj" />
     <ProjectReference Include="../App/App.csproj" />
     <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <!-- Microsoft's test program insists on this version of a library that SkiaSharp uses. The app itself is not affected. -->
     <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.1.2" />

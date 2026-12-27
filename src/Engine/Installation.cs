@@ -40,6 +40,13 @@ public sealed record Installation
     /// <summary>The program that reads a demo.</summary>
     public string DemoReader(OwnTools tools) => tools.Demos ? OwnDemo : DemoAnalyzer;
     public string DemoManagerSettings { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".csdm", "settings.json");
+    /// <summary>Where the demos of professional matches are. CS2 can only play a demo from a folder with a plain name.</summary>
+    public string ProDemos { get; init; } = Path.Combine(Engine.DemoManager.SafeFolder, "Pro");
+    /// <summary>Where the browser puts its files. Empty for the usual places.</summary>
+    public string Downloads { get; init; } = "";
+    /// <summary>Windows' own program that unpacks files, and another one that knows more kinds of them.</summary>
+    public string Tar { get; init; } = Path.Combine(Environment.SystemDirectory, "tar.exe");
+    public string SevenZip { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "7-Zip", "7z.exe");
     /// <summary>The name of the recording session. Another one keeps the tests away from a real recording.</summary>
     public string Session { get; init; } = "XosCs2Bench";
     /// <summary>What has to be put back after a test or a crash is kept here.</summary>

@@ -1,0 +1,73 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls.Primitives;
+using Cs2Benchmark.App.Pages;
+using Cs2Benchmark.App.Shell;
+using Cs2Benchmark.Core;
+using Cs2Benchmark.Engine;
+using Xunit;
+
+namespace Cs2Benchmark.Tests.Windows;
+
+/// <summary>The page of professional matches in the real window, with a stand-in for PandaScore. Its answers are made up, except for the names.</summary>
+[Collection("Windows")]
+public sealed class ProPageTests : IDisposable
+{
+    static readonly string? Folder = Environment.GetEnvironmentVariable("CS2BENCH_PICTURES");
+    readonly StandIns pc = new(); readonly PretendPandaScore server = new(); readonly string root, pictures;
+
+    public ProPageTests()
+    {
+        root = pc.Folder["samples"]; pictures = Folder ?? pc.Folder["pictures"]; Samples.Make(root); File.Delete(Path.Combine(root, AppSettings.FileName)); Directory.CreateDirectory(pc.At.Downloads); File.Copy(DemoTests.RealMatch, pc.Folder["real.json"]);
+        Environment.SetEnvironmentVariable("CS2BENCH_STANDIN", pc.Folder.Path); Installation.InTests = pc.At; string Iso(double days) => DateTime.UtcNow.AddDays(days).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'");
+        server.Answers["/tournaments/running"] = $"[{ProTests.Stage(5, 8, "Test League", "Winter Finals", "Group A", Iso(-2), Iso(3))},{ProTests.Stage(6, 11, "Test League", "Online Cup", "Group A", Iso(-2), Iso(3), "online")}]"; server.Answers["/tournaments/upcoming"] = $"[{ProTests.Stage(7, 9, "Test League", "Spring Finals", "Group A", Iso(30), Iso(35))}]";
+        server.Answers["/tournaments/past"] = $"[{ProTests.Stage(1, 7, "PGL", "Major Singapore 2026", "Playoffs", "2026-11-24T02:00:00Z", "2026-12-13T14:00:00Z")}]";
+        server.Answers["filter[serie_id]=7"] = $"[{ProTests.Match(9, ProTests.Furia, ProTests.Navi, "2026-12-13T09:00:00Z", "finished", 3, 1, 1, 5)},{ProTests.Match(8, ProTests.Navi, ProTests.Vitality, "2026-12-12T09:00:00Z", "finished", 0, 2, 2)}]"; server.Answers["filter[serie_id]=8"] = $"[{ProTests.Match(12, ProTests.Furia, ProTests.Navi, Iso(1), "not_started", 0, 0, 0)}]";
+    }
+
+    public void Dispose() { Installation.InTests = null; server.Dispose(); pc.Dispose(); }
+
+    static async Task Until(Func<bool> done, string what) { for (int i = 0; i < 200; i++) { if (done()) return; await Task.Delay(50); } Assert.Fail($"Waited too long: {what}"); }
+    static void Click(ButtonBase b) => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    void Save(MainWindow w, string name) => WindowHost.Picture((FrameworkElement)w.Content, Path.Combine(pictures, name + ".png"));
+    static ProPage Page(MainWindow w) => (ProPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child;
+    static IEnumerable<string> Names(System.Windows.Controls.DataGrid t) => t.Items.Cast<object>().Select(o => o is ProPage.EventLine e ? e.Name : ((ProPage.MatchLine)o).Name);
+
+    [Fact]
+    public void From_the_key_to_a_test_of_the_hardest_round()
+    {
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root, pandaScore: new PandaScore(server.Address)); w.NavPro.IsChecked = true; await Task.Delay(400); ProPage p = Page(w); var opened = new List<string>(); p.OpenPage = opened.Add; Save(w, "7-pro-no-key"); Assert.True(p.KeyCard.IsVisible); Assert.Empty(server.Asked); Assert.False(p.GetDemo.IsEnabled); // nothing is asked without a key
+            p.KeyBox.Password = "bad"; Click(p.SaveKey); await p.Asking; Assert.Equal("PandaScore does not accept this key. The key was not saved.", p.KeyNote.Text); p.KeyBox.Password = "good"; Click(p.SaveKey); await p.Asking; Assert.False(p.KeyCard.IsVisible); Assert.DoesNotContain("good", w.Model.Settings.PandaScoreKey);
+
+            Assert.Equal(new[] { "Test League Winter Finals" }, Names(p.Events)); Assert.Equal(new[] { "FURIA vs Natus Vincere" }, Names(p.Matches)); Assert.False(p.GetDemo.IsEnabled); Assert.StartsWith("There is a demo when", p.DemoNote.Text); p.LanOnly.IsChecked = false; Click(p.LanOnly); await p.Asking; Assert.Equal(2, p.Events.Items.Count); p.LanOnly.IsChecked = true; Click(p.LanOnly);
+            p.Times.SelectedIndex = 1; await p.Asking; Assert.Equal(new[] { "Test League Spring Finals" }, Names(p.Events)); p.Times.SelectedIndex = 2; await p.Asking; Assert.Equal(new[] { "PGL Major Singapore 2026" }, Names(p.Events)); Assert.Equal(new[] { "FURIA vs Natus Vincere", "Natus Vincere vs Team Vitality" }, Names(p.Matches)); Assert.Equal("Since PGL Major Singapore 2026, the last Major. Source: PandaScore", p.Source.Text);
+            p.What.SelectedIndex = 1; await Task.Delay(200); Assert.Equal(("FURIA", "1 - 0", "KSCERATO, yuurih"), (((ProPage.TeamLine)p.Teams.Items[0]).Name, ((ProPage.TeamLine)p.Teams.Items[0]).Matches, ((ProPage.TeamLine)p.Teams.Items[0]).Players)); Save(w, "7-pro-teams"); p.What.SelectedIndex = 0;
+
+            Assert.True(p.GetDemo.IsEnabled); Click(p.GetDemo); Assert.StartsWith("https://duckduckgo.com/?q=site%3Ahltv.org", Assert.Single(opened)); Assert.Equal("waiting", ((ProPage.MatchLine)p.Matches.Items[0]).Demo); ProDemoTests.Rar(Path.Combine(pc.At.Downloads, "something-else.rar"), ("x.dem", "x"));
+            Directory.CreateDirectory(pc.At.ProDemos); File.Copy(DemoTests.RealMatch, Path.Combine(pc.At.ProDemos, "2026-12-13-furia-vs-natus-vincere-m1-dust2.json")); /* what the stand-in for the reader answers */ ProDemoTests.Rar(Path.Combine(pc.At.Downloads, "pgl-furia-vs-natus-vincere-bo5.rar"), ("furia-vs-natus-vincere-m1-dust2.dem", "demo"));
+            await Until(() => p.TestIt.IsEnabled, "the demo to be found, unpacked and read"); Assert.Equal("on this PC", ((ProPage.MatchLine)p.Matches.Items[0]).Demo); Assert.StartsWith("1 demo is ready.", p.DemoNote.Text); Assert.Single(p.Demos.Items); // the other download was left alone
+            DemoMatch m = w.Model.Demos.Known(Path.Combine(pc.At.ProDemos, "2026-12-13-furia-vs-natus-vincere-m1-dust2.dem"))!; int hardest = UtilityScore.Best(UtilityScore.Rate(m, ""), m.TickRate, 60, 3).Round.Number; Assert.Equal($"Test round {hardest}", p.TestIt.Content); Assert.Equal(m.Rounds.Count, p.Rounds.Items.Count); await Task.Delay(300); Save(w, "7-pro"); await WindowHost.TablesFit(w); p.Inside.SelectedIndex = 1; await Task.Delay(200); Assert.Equal(10, p.Players.Items.Count); Save(w, "7-pro-players"); p.Inside.SelectedIndex = 0;
+            w.Width = 1000; w.Height = 640; await Task.Delay(300); Save(w, "7-smallest-pro"); await WindowHost.TablesFit(w); w.Width = 1320; w.Height = 880;
+
+            p.Rounds.SelectedItem = p.Rounds.Items.Cast<RoundLine>().First(r => r.Number != hardest); int other = ((RoundLine)p.Rounds.SelectedItem).Number, score = ((RoundLine)p.Rounds.SelectedItem).Score; Click(p.TestIt); await Until(() => w.Test.Picker.Match != null, "the Test page"); Assert.True(w.NavTest.IsChecked); Assert.True(w.Test.Demo.IsChecked); Assert.Equal((other, score), (w.Test.Picker.Chosen!.Round.Number, w.Test.Picker.Chosen.Score));
+            w.NavPro.IsChecked = true; await Until(() => p.RecordIt.IsEnabled, "the page again"); Click(p.RecordIt); await Until(() => w.NavRecord.IsChecked == true, "the Record page"); RecordPage r = (RecordPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Until(() => r.Picker.Match != null, "the demo on the Record page"); Assert.Equal(other, r.Picker.Chosen!.Round.Number);
+            w.NavPro.IsChecked = true; Click(p.ChangeKey); Click(p.RemoveKey); Assert.Equal("", w.Model.Settings.PandaScoreKey); Assert.True(p.KeyCard.IsVisible); Assert.True(p.TestIt.IsEnabled); /* the demos can still be used */ w.Close();
+        });
+    }
+
+    [Fact]
+    public void A_problem_is_shown_and_the_page_goes_on()
+    {
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root, pandaScore: new PandaScore("http://127.0.0.1:9")); w.Model.Settings.PandaScoreKey = Leetify.Hide("good"); w.NavPro.IsChecked = true; ProPage p = Page(w); await p.Asking; Assert.StartsWith("PandaScore cannot be reached", p.Source.Text); Assert.True(p.Refresh.IsEnabled);
+            string broken = pc.Folder.Write("broken.rar", "x"); await p.Take(broken, null); Assert.Contains("could not be unpacked", p.DemoNote.Text); Assert.True(p.AddFile.IsEnabled); Assert.Equal("No demo yet", p.DemoHead.Text); w.Close();
+        });
+    }
+}

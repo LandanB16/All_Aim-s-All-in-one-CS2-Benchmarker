@@ -31,7 +31,7 @@ public sealed class DemoLibrary
     /// <summary>Desktop, downloads, C:\Demos, the demos of CS2 itself, and the folders that the user has set up in CS Demo Manager.</summary>
     IEnumerable<(string Path, bool Below)> Folders()
     {
-        foreach (string f in DemoManager.UserFolders()) yield return (f, false); yield return (DemoManager.SafeFolder, false);
+        foreach (string f in DemoManager.UserFolders()) yield return (f, false); yield return (DemoManager.SafeFolder, false); yield return (at.ProDemos, false);
         yield return (at.Csgo, false); yield return (Path.Combine(at.Csgo, "replays"), false);
         Json.Map? settings = null;
         try { if (File.Exists(at.DemoManagerSettings)) settings = Json.Parse(File.ReadAllText(at.DemoManagerSettings)) as Json.Map; }
@@ -96,8 +96,8 @@ public sealed class DemoLibrary
         lock (gate) return f.Exists && Kept().TryGetValue(f.FullName, out Entry? e) && e.Size == f.Length && e.Changed == f.LastWriteTimeUtc.Ticks ? e.Match : null;
     }
 
-    /// <summary>Everything that was found in demos so far.</summary>
-    public IReadOnlyList<DemoMatch> All { get { lock (gate) return Kept().Values.Select(e => e.Match).ToList(); } }
+    /// <summary>Everything that was found so far in demos that can be the user's own. Who is in most of them is likely the user, so the demos of professional matches do not count.</summary>
+    public IReadOnlyList<DemoMatch> All { get { lock (gate) return Kept().Where(p => !p.Key.StartsWith(at.ProDemos + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).Select(p => p.Value.Match).ToList(); } }
 
     /// <summary>Reads a demo at low priority, or returns what is already known. Takes a few seconds, so never call it from the window's own thread.</summary>
     public DemoMatch Read(string file, OwnTools tools, CancellationToken stop)

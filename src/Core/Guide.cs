@@ -12,7 +12,7 @@ public sealed record GuideEntry(string Topic, string Page, string Title, string 
 /// <summary>What the question marks in the app say. All of it is also in one list, so it can be read and searched like a small manual.</summary>
 public static class Guide
 {
-    const string Test = "Test", Demo = "Choosing a demo", Record = "Record", Results = "Results", Graphs = "Graphs", Compare = "Compare", Sensors = "Sensors", Settings = "Settings", Values = "What the numbers mean";
+    const string Test = "Test", Demo = "Choosing a demo", Record = "Record", Pro = "Pro events", Results = "Results", Graphs = "Graphs", Compare = "Compare", Sensors = "Sensors", Settings = "Settings", Values = "What the numbers mean";
     public const string Options = "Recording options";
 
     public static readonly IReadOnlyList<GuideEntry> All = new GuideEntry[]
@@ -45,6 +45,10 @@ public static class Guide
         new("Record.Folder", Record, "Save in", "The folder for finished videos. While it records, the unfinished files are there too, so take a drive with enough space."),
         new("Record.Recorder", Record, "Record with", "HLAE takes the pictures out of the game and packs them at once. It needs little space, but often an update after one of CS2. CS2 itself needs no other tool in the game, but writes every picture as a file first, which is many gigabytes."),
         new("Record.Options", Record, "All recording options", "Everything else that CS Demo Manager, HLAE and FFmpeg can do: file type, codec, quality, sound, single pictures, names of players, seconds around a kill and more. What you do not change stays as it is in CS Demo Manager."),
+
+        new("Pro.Page", Pro, "Pro events", "Professional CS2: which events run, what comes next, and all matches since the last Major. Choose a match and get its demo. HLTV does not let programs download demos, so your browser opens and you press the button there. The app then finds the file, unpacks it into C:\\Demos\\Pro and rates every round."),
+        new("Pro.Lan", Pro, "Only LAN events", "Shows only events that are played on site, at least in part. Without it, online leagues and cups are listed too. The very smallest cups are never listed."),
+        new("Pro.Score", Pro, "Rounds and players of a demo", "The same score as when you choose a demo for a test. It says how much CS2 has to draw in a round, compared with the other rounds of this match. \"Test\" takes the round to the Test page, so you can measure your PC with it. A score is no measure for how well somebody played. \"Players\" counts kills and deaths in this demo."),
 
         new("Results.Page", Results, "Results", "Every scored run. Click on a head to sort. The runs of one test are one set. Hold Ctrl to choose several runs. \"Show in graphs\" draws them, \"Copy\" puts the numbers into a spreadsheet, and \"Rename\" gives a set another name."),
         new("Results.Search", Results, "Search", "Shows only the runs whose name or note has these letters."),
