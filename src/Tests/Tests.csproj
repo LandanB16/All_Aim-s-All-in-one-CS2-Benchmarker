@@ -6,6 +6,8 @@
     <RootNamespace>Cs2Benchmark.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- the polyfills are also in the engine, whose internals the tests can see -->
+    <NoWarn>$(NoWarn);CS0436</NoWarn>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
   <PropertyGroup Condition="'$(TargetFramework)' == 'net48'">
@@ -23,6 +25,9 @@
     <Using Include="System.Linq" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <ProjectReference Include="../Engine/Engine.csproj" />
+    <ProjectReference Include="../StandIns/StandIns.csproj" />
+    <Reference Include="System.Windows.Forms" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' != 'net48'">

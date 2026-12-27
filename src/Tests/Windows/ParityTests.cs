@@ -21,6 +21,7 @@ public class ParityTests
         using var tmp = new TempFolder();
         for (int i = 1; i <= 3; i++) { Recordings.Save(tmp[$"dust2-before-{i}.csv"], Recordings.Dust2(i)); Recordings.Save(tmp[$"dust2-after-{i}.csv"], Recordings.Dust2(i + 10, 1.06)); }
         File.Copy(Path.Combine(repo, "xme", "Cs2 Benchmark backup before the update", "dust2_results.csv"), tmp["real_results.csv"]);
+        for (int i = 0; i < 9; i++) tmp.Write($"demo-{i}.json", Demo(i));
         SensorLog(tmp["ps-hw-full.csv"]); File.Copy(tmp["ps-hw-full.csv"], tmp["cs-hw-full.csv"]);
 
         var p = Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{Path.Combine(repo, "src", "Tests", "Windows", "Reference.ps1")}\" -Lib \"{Path.Combine(repo, "lib")}\" -Folder \"{tmp.Path}\"") { UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true })!;
@@ -33,6 +34,20 @@ public class ParityTests
         Assert.Equal(File.ReadAllText(tmp["reference_results.csv"]), File.ReadAllText(tmp["cs_results.csv"]));
         Assert.Equal(File.ReadAllText(tmp["ps-hw-summary.csv"]), File.ReadAllText(tmp["cs-hw-summary.csv"]));
         Assert.Equal(File.ReadAllBytes(tmp["ps-hw.csv"]), File.ReadAllBytes(tmp["cs-hw.csv"]));
+    }
+
+    /// <summary>A match of 24 rounds with ten players, in the format of the analyzer.</summary>
+    static string Demo(int seed)
+    {
+        var r = new Random(seed); string[] buys = { "eco", "semi", "force-buy", "full", "full" }; int tick = 5000; var rounds = new Json.List(); var kills = new Json.List(); var players = new Json.Map();
+        for (int p = 1; p <= 10; p++) players[$"7656119800000000{p % 10}"] = new Json.Map { ["name"] = $"player {p}", ["steamId"] = $"7656119800000000{p % 10}" };
+        for (int n = 1; n <= 24; n++)
+        {
+            int begin = tick + 15 * 64, end = begin + (int)((35 + 80 * r.NextDouble()) * 64); tick = end + 5 * 64;
+            rounds.Add(new Json.Map { ["number"] = n, ["freezeTimeEndTick"] = begin, ["endTick"] = end, ["teamAEconomyType"] = seed == 8 ? "eco" : buys[r.Next(5)], ["teamBEconomyType"] = buys[r.Next(5)], ["teamAEquipmentValue"] = r.Next(30000), ["teamBEquipmentValue"] = r.Next(30000) });
+            for (int p = 1; p <= 10; p++) if (r.Next(3) > 0) kills.Add(new Json.Map { ["roundNumber"] = n, ["victimSteamId"] = 76561198000000000L + p % 10, ["tick"] = r.Next(begin, end) });
+        }
+        return new Json.Map { ["tickrate"] = 64, ["players"] = players, ["rounds"] = rounds, ["kills"] = kills }.ToText();
     }
 
     static void SensorLog(string file)
@@ -81,5 +96,12 @@ public class ParityTests
         }
         HwSummary.Save(tmp["cs-hw"], new DateTime(2026, 12, 25, 9, 0, 1), new DateTime(2026, 12, 25, 9, 0, 11));
         foreach (CoreSpeed c in CoreSpeed.From(HwLog.Read(tmp["cs-hw.csv"]))) { yield return $"core {c.Core}|{Value(c.Percent)}"; yield return $"core {c.Core} awake|{Value(c.Awake)}"; }
+        for (int i = 0; i < 9; i++)
+            foreach (string id in new[] { "76561198000000001", "99" })
+            {
+                DemoRound d = DemoRound.Select((Json.Map)Json.Parse(File.ReadAllText(tmp[$"demo-{i}.json"]))!, id, 60, 10, 3); string N(double v) => Numbers.Write(v);
+                yield return $"demo-{i} {id}|{d.Round} {d.FullBuy} {N(d.Live)} {N(d.Alive)} {N(d.Over)} {N(d.Into)} {d.StartTick} {d.Player} {d.PlayerName} {d.Own}";
+                foreach (string line in d.Describe(60)) yield return $"demo-{i} {id}|{line}";
+            }
     }
 }

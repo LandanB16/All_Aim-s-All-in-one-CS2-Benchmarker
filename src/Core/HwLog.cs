@@ -47,10 +47,17 @@ public sealed class HwLog
         _ => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : double.NaN
     };
 
+    /// <summary>Also reads a file that is open in another program.</summary>
+    static IEnumerable<string> Lines(string path)
+    {
+        using var r = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), Ansi.Value);
+        while (r.ReadLine() is string line) yield return line;
+    }
+
     public static HwLog Read(string path)
     {
         var times = new List<DateTime>(); var rows = new List<List<string>>(); List<string>? names = null, devices = null;
-        foreach (string line in File.ReadLines(path, Ansi.Value))
+        foreach (string line in Lines(path))
         {
             if (TimeOf(line, out DateTime t)) { times.Add(t); rows.Add(Split(line)); }
             else if (names == null && line.StartsWith("Date,Time,", StringComparison.Ordinal)) names = Split(line);
@@ -74,7 +81,7 @@ public sealed class HwLog
     {
         int n = 0;
         using var w = new StreamWriter(target, false, Ansi.Value);
-        foreach (string line in File.ReadLines(source, Ansi.Value))
+        foreach (string line in Lines(source))
         {
             if (!TimeOf(line, out DateTime t)) w.WriteLine(line);
             else if (t >= from && t <= to) { w.WriteLine(line); n++; }

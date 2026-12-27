@@ -3,9 +3,11 @@ using Cs2Benchmark.Core;
 
 namespace Cs2Benchmark.Tests;
 
-public class FrameTests
+public sealed class FrameTests : IDisposable
 {
     readonly TempFolder tmp = new();
+    public void Dispose() => tmp.Dispose();
+
 
     [Fact]
     public void A_recording_has_the_known_numbers()
@@ -133,12 +135,18 @@ public class FrameTests
     }
 
     [Fact]
-    public void A_saved_part_is_used_and_a_damaged_one_is_an_error()
+    public void A_saved_part_is_used_only_when_it_fits()
     {
-        Frame[] all = Recordings.Dust2(6, seconds: 20); var part = new MeasuredPart(all[100].Time, all[900].Time, true);
-        part.Save(tmp["run2.csv"]);
-        Assert.Equal(part, MeasuredPart.Find(tmp["run2.csv"], all, true, new CsvTable.Row()));
-        tmp.Write("run2-part.json", "{\"From\":");
-        Assert.Throws<FormatException>(() => MeasuredPart.Find(tmp["run2.csv"], all, true, new CsvTable.Row()));
+        Frame[] all = Recordings.Dust2(6); MeasuredPart right = MeasuredPart.AfterStartFrame(MeasuredPart.StartFrame(all, 5_012_200));
+        CsvTable.Row row = RowOf(FrameStats.Measure(right.Cut(all)), ("StartFrameMs", Numbers.Write(Math.Round(MeasuredPart.StartFrame(all, 5_012_200).FrameTime, 2))));
+        var other = new MeasuredPart(all[100].Time, all[900].Time, true); other.Save(tmp["run2.csv"]);
+        Assert.Equal(other, MeasuredPart.Find(tmp["run2.csv"], all, true, new CsvTable.Row())); // the results do not say how many frames there are
+        Assert.Equal(right, MeasuredPart.Find(tmp["run2.csv"], all, true, row)); // it belongs to another recording
+        right.Save(tmp["run2.csv"]); Assert.Equal(right, MeasuredPart.Find(tmp["run2.csv"], all, true, row));
+        foreach (string damaged in new[] { "", "{\"From\":", "\0\0\0", "{\"From\":9,\"To\":1}", "{\"From\":1,\"To\":2}" })
+        {
+            tmp.Write("run2-part.json", damaged);
+            Assert.Equal(right, MeasuredPart.Find(tmp["run2.csv"], all, true, row));
+        }
     }
 }

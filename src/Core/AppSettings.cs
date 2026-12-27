@@ -45,6 +45,8 @@ public sealed class AppSettings
     public double? WindowWidth { get; set; }
     public double? WindowHeight { get; set; }
     public bool Maximized { get; set; }
+    /// <summary>The file could not be opened. It is left alone then, because saving would replace good settings with the normal ones.</summary>
+    public bool Untouchable { get; private set; }
 
     public static string ColorKey(TestKind test, string label) => $"{test}|{label}";
 
@@ -57,8 +59,13 @@ public sealed class AppSettings
     {
         string file = Path.Combine(root, FileName); problem = null;
         if (!File.Exists(file)) return new AppSettings();
-        try { return Parse(File.ReadAllText(file)); }
-        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
+        try { return Parse(ReadShared(file)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            problem = $"Your settings could not be opened, so changes to them are not saved this time: {e.Message}";
+            return new AppSettings { Untouchable = true };
+        }
+        catch (FormatException e)
         {
             problem = $"Your settings could not be read, so the normal ones are used: {e.Message}";
             try { File.Copy(file, file + ".damaged", true); problem += $". The old file is kept as {FileName}.damaged"; }
@@ -67,8 +74,16 @@ public sealed class AppSettings
         }
     }
 
+    static string ReadShared(string file)
+    {
+        for (int i = 1; ; i++)
+            try { using var r = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)); return r.ReadToEnd(); }
+            catch (IOException) when (i < 5) { System.Threading.Thread.Sleep(50); } // a virus scanner or a backup looks at a file only for a moment
+    }
+
     public void Save(string root)
     {
+        if (Untouchable) return;
         string file = Path.Combine(root, FileName), fresh = file + ".new";
         File.WriteAllText(fresh, ToText());
         ResultFile.Replace(fresh, file);

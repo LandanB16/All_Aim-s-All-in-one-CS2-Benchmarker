@@ -56,9 +56,11 @@ public sealed record EngineRequest
         string Text(string key) => m.Text(key) ?? throw new FormatException($"The request has no {key}");
         int Number(string key) => (int)(m.Number(key) ?? throw new FormatException($"The request has no {key}"));
         bool Flag(string key) => m.Flag(key) ?? throw new FormatException($"The request has no {key}");
+        if (!Enum.TryParse(Text(nameof(Test)), out TestKind test) || !Enum.IsDefined(typeof(TestKind), test)) throw new FormatException("The request has an unknown test");
+        if (Number(nameof(Runs)) is < 1 or > BenchPlan.MostRuns) throw new FormatException($"The request must have 1 to {BenchPlan.MostRuns} runs");
         return new EngineRequest
         {
-            Root = Text(nameof(Root)), Test = (TestKind)Enum.Parse(typeof(TestKind), Text(nameof(Test))), Label = Text(nameof(Label)), Runs = Number(nameof(Runs)), HwInfoOnly = Flag(nameof(HwInfoOnly)),
+            Root = Text(nameof(Root)), Test = test, Label = Text(nameof(Label)), Runs = Number(nameof(Runs)), HwInfoOnly = Flag(nameof(HwInfoOnly)),
             Details = Flag(nameof(Details)), Width = Number(nameof(Width)), Height = Number(nameof(Height)), DemoFile = Text(nameof(DemoFile)), OwnResolution = Flag(nameof(OwnResolution))
         };
     }
@@ -77,6 +79,7 @@ public static class BenchPlan
     /// <summary>How long one start of the game with its test takes. Only used for the progress and the estimate.</summary>
     static double UnitSeconds(TestKind test) => test == TestKind.Dust2 ? 165 : 110;
 
+    public const int MostRuns = 10;
     static readonly TestKind[] Tests = { TestKind.Dust2, TestKind.Demo };
 
     public static string SafeLabel(string label) => Regex.Replace(label, @"[^\w\-]", "_");
@@ -115,12 +118,23 @@ public static class BenchPlan
             foreach (TestKind test in Tests.Where(o.Includes))
             {
                 string folder = Folder(root, test, o.Label);
-                if (o.HwInfoOnly ? File.Exists(Path.Combine(folder, "hwinfo.csv")) : Directory.Exists(folder) || File.Exists(folder))
+                if (o.Runs is < 1 or > MostRuns && !o.HwInfoOnly) { problems.Add($"Choose 1 to {MostRuns} scored runs"); break; }
+                if (o.HwInfoOnly ? File.Exists(Path.Combine(folder, "hwinfo.csv")) : Directory.Exists(folder) || File.Exists(folder) || IsInResults(root, test, o.Label))
                     problems.Add($"The name '{o.Label}' was already used for {test}. Choose another name");
             }
         if (o.Dust2 && !(InRange(o.Width, 640, 7680) && InRange(o.Height, 480, 4320))) problems.Add("The resolution needs two numbers, for example 1280 and 720 (at least 640 and 480)");
         if (o.Demo && !File.Exists(o.DemoFile)) problems.Add("The demo file was not found");
         return problems;
+    }
+
+    /// <summary>
+    /// Whether the results already have this name, also when its folder was deleted. Two names that make the same folder, such as "a b" and "a_b",
+    /// count as the same.
+    /// </summary>
+    static bool IsInResults(string root, TestKind test, string label)
+    {
+        try { return CsvTable.ReadIfThere(ResultsFile(root, test)).Rows.Any(r => string.Equals(SafeLabel(r["Label"]), SafeLabel(label), StringComparison.OrdinalIgnoreCase)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } // open in another program, which is a problem of its own that the engine names
     }
 
     static bool InRange(string text, int low, int high) => Regex.IsMatch(text, @"^[0-9]{3,4}\z") && int.Parse(text, Numbers.Invariant) is int n && n >= low && n <= high;

@@ -28,6 +28,19 @@ public class GraphTests
         Assert.Equal(new[] { 2.0, 7 }, c.Y); Assert.Equal(0.05, c.X[0], 6); Assert.Equal(0.35, c.X[1], 6);
     }
 
+    /// <summary>Rounding once put a frame exactly between two steps, and this never ended.</summary>
+    [Fact]
+    public void Averages_always_end_and_count_every_frame_once()
+    {
+        for (int seed = 1; seed <= 3; seed++)
+        {
+            Frame[] all = Recordings.Dust2(seed); double[] seconds = Array.ConvertAll(all, f => (f.Time - all[0].Time) / 1000), ones = Array.ConvertAll(all, _ => 1.0);
+            foreach (double step in new[] { 0.1, 0.05, 0.01, 0.001, 1.0 / 3 }) { Curve c = GraphMath.Average(seconds, ones, step); Assert.All(c.Y, y => Assert.Equal(1, y)); Assert.InRange(c.X.Length, 1, seconds[^1] / step + 2); }
+        }
+        Assert.Single(GraphMath.Average(new[] { 4.3 }, new[] { 1.0 }, 0.1).X);
+        Assert.Throws<ArgumentOutOfRangeException>(() => GraphMath.Average(new[] { 1.0 }, new[] { 1.0 }, 0));
+    }
+
     [Fact]
     public void The_spread_has_every_frame()
     {
@@ -49,6 +62,7 @@ public class GraphTests
     {
         RunData r = Run(Many(100, 1).Concat(new[] { (6.0, 5.0, 1.0), (9, 1, 1), (7, 1, 6) }).Concat(Many(100, 1)).Append((20, 1, 19)).Concat(Many(5, 1)).ToArray());
         Assert.Equal(new[] { 20.0, 9 }, r.Stutters(5, 10).Select(i => r.FrameMs[i])); Assert.Single(r.Stutters(5, 1)); Assert.Empty(r.Stutters(100, 5));
+        Assert.Single(Run(Many(50, 1).Concat(Many(41, 6)).Concat(Many(50, 1)).ToArray()).Stutters(5, 99)); Assert.Single(Run((80, 1, 1), (70, 1, 1)).Stutters(5, 99));
         FrameDetails d = r.Details(r.Stutters(5, 10)[1]); Assert.Equal((1, 9, FrameLimit.Waiting), (d.UsualMs, d.Times, d.Limit));
         Assert.Equal(FrameLimit.Gpu, r.Details(r.Stutters(5, 1)[0]).Limit); Assert.Equal(FrameLimit.Cpu, r.Details(100).Limit); Assert.Equal(FrameLimit.Unknown, new FrameDetails(0, 0, 1, double.NaN, 1, 1, 1).Limit);
     }
@@ -91,6 +105,16 @@ public class GraphTests
         using var tmp = new TempFolder(); tmp.Write(AppSettings.FileName, text);
         AppSettings s = AppSettings.Load(tmp.Path, out string? problem);
         Assert.Contains("could not be read", problem); Assert.Equal(GraphSetup.DefaultPanels, s.Graphs.Panels); Assert.Equal(text, File.ReadAllText(tmp[AppSettings.FileName + ".damaged"]));
+    }
+
+    [Fact]
+    public void Settings_that_cannot_be_opened_are_left_alone()
+    {
+        using var tmp = new TempFolder(); var good = new AppSettings(); good.Colors["a"] = "#123456"; good.Save(tmp.Path); string text = File.ReadAllText(tmp[AppSettings.FileName]);
+        AppSettings s; string? problem;
+        using (new FileStream(tmp[AppSettings.FileName], FileMode.Open, FileAccess.ReadWrite, FileShare.None)) s = AppSettings.Load(tmp.Path, out problem);
+        Assert.Contains("not saved this time", problem); s.Save(tmp.Path);
+        Assert.Equal(text, File.ReadAllText(tmp[AppSettings.FileName])); Assert.False(File.Exists(tmp[AppSettings.FileName + ".damaged"]));
     }
 
     [Fact]

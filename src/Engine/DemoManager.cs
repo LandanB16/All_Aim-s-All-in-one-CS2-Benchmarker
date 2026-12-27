@@ -1,0 +1,124 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Cs2Benchmark.Core;
+using Microsoft.Win32;
+
+namespace Cs2Benchmark.Engine;
+
+/// <summary>CS Demo Manager: it plays demos in CS2, and its analyzer finds the rounds in them.</summary>
+sealed class DemoManager
+{
+    readonly Installation at;
+    public DemoManager(Installation at) => this.at = at;
+
+    /// <summary>The newest demo on the desktop or in the downloads, or nothing.</summary>
+    public static string NewestDemo()
+    {
+        string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var folders = new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Path.Combine(user, "Desktop"), Path.Combine(user, "Downloads") };
+        return folders.Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists).SelectMany(f =>
+        {
+            try { return Directory.GetFiles(f, "*.dem"); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Array.Empty<string>(); } // only a suggestion, the user can choose any file
+        }).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault() ?? "";
+    }
+
+    /// <summary>The Steam ID of the account that is signed in, or the last one that was. Empty if Steam does not say.</summary>
+    public string OwnSteamId()
+    {
+        using (RegistryKey? k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\ActiveProcess"))
+            if (k?.GetValue("ActiveUser") is int user && user != 0) return (76561197960265728L + (uint)user).ToString(Numbers.Invariant);
+        string file = Path.Combine(at.SteamFolder, "config", "loginusers.vdf");
+        return File.Exists(file) ? LastUser(File.ReadAllText(file)) : "";
+    }
+
+    internal static string LastUser(string text)
+    {
+        Match[] all = Regex.Matches(text, "\"(7656\\d{13})\"\\s*\\{([^}]*)\\}").Cast<Match>().ToArray();
+        Match? last = all.FirstOrDefault(m => Regex.IsMatch(m.Groups[2].Value, "\"MostRecent\"\\s+\"1\"", RegexOptions.IgnoreCase)) ?? (all.Length == 1 ? all[0] : null);
+        return last?.Groups[1].Value ?? "";
+    }
+
+    /// <summary>Everything the analyzer finds in a demo. It takes a few seconds and needs no database.</summary>
+    public Json.Map Analyze(string demo, StopSignal stop)
+    {
+        if (!File.Exists(at.DemoAnalyzer)) throw new FileNotFoundException($"Not found: {at.DemoAnalyzer}. Update CS Demo Manager");
+        string folder = Path.Combine(Path.GetTempPath(), "cs2bench_demo_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
+        try
+        {
+            string output = Path.Combine(folder, "out.txt"), errors = Path.Combine(folder, "err.txt");
+            using Process p = Programs.StartHidden(at.DemoAnalyzer, $"-demo-path \"{demo}\" -output \"{folder}\" -format json -minify", output, errors);
+            for (var t = Stopwatch.StartNew(); !p.WaitForExit(250);)
+            {
+                if (stop.IsStopped || t.Elapsed.TotalMinutes >= 2) { Programs.Kill(p); p.WaitForExit(5000); stop.Check(); throw new TimeoutException("The demo could not be analyzed within 2 minutes"); }
+            }
+            string? file = Directory.GetFiles(folder, "*.json").FirstOrDefault();
+            if (p.ExitCode != 0 || file == null) throw new InvalidDataException($"The demo could not be analyzed: {ReadText(output)} {ReadText(errors)}");
+            return Json.Parse(File.ReadAllText(file)) as Json.Map ?? throw new InvalidDataException("The demo could not be analyzed: the result is empty");
+        }
+        finally { TryDelete(folder); }
+    }
+
+    static void TryDelete(string folder) { try { Directory.Delete(folder, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } } // only temporary files stay
+
+    public static string ReadText(string file)
+    {
+        if (!File.Exists(file)) return "";
+        using var s = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        return Regex.Replace(s.ReadToEnd(), @"\s+", " ").Trim();
+    }
+
+    /// <summary>CS Demo Manager can only follow a player of a demo that is in its own database. A demo that is already there is skipped.</summary>
+    public void AddDemo(string demo, string folder, StopSignal stop)
+    {
+        string output = Path.Combine(folder, "analyze.log"), errors = Path.Combine(folder, "analyze.err.log");
+        using Process p = Programs.StartHidden(at.DemoManager, $"analyze \"{demo}\"", output, errors);
+        try { while (!p.WaitForExit(250)) stop.Check(); }
+        catch (StoppedException) { Programs.KillChildren(p.Id); Programs.Kill(p); throw; }
+        if (p.ExitCode != 0) throw new InvalidOperationException($"CS Demo Manager could not analyze the demo, which it needs to follow a player: {ReadText(output)} {ReadText(errors)}");
+    }
+
+    /// <summary>CS Demo Manager adds a plugin to CS2 for each playback and removes it when the game has closed.</summary>
+    public bool PluginIsInstalled()
+    {
+        string file = Path.Combine(at.Csgo, "gameinfo.gi");
+        return File.Exists(file) && File.ReadAllText(file).IndexOf("csgo/csdm", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    // ---------- its playback settings ----------
+
+    static readonly Regex Playback = new(@"(""playback"":\s*\{\s*""width"":\s*)\d+(,\s*""height"":\s*)\d+(,\s*""displayMode"":\s*)""[^""]*""");
+
+    /// <summary>The settings with another playback size in fullscreen, or null when they look different than expected.</summary>
+    internal static string? WithSize(string settings, string width, string height)
+    {
+        if (Playback.Matches(settings).Count != 1) return null;
+        string changed = Playback.Replace(settings, m => $"{m.Groups[1].Value}{width}{m.Groups[2].Value}{height}{m.Groups[3].Value}\"fullscreen\"");
+        try { Json.Parse(changed); return changed; } catch (FormatException) { return null; }
+    }
+
+    public void UseSettings(string changed) { File.Copy(at.DemoManagerSettings, at.DemoManagerBackup); File.WriteAllText(at.DemoManagerSettings, changed); }
+
+    public void RestoreSettings()
+    {
+        File.Copy(at.DemoManagerBackup, at.DemoManagerSettings, true);
+        if (!File.ReadAllBytes(at.DemoManagerSettings).SequenceEqual(File.ReadAllBytes(at.DemoManagerBackup))) throw new IOException("the file is different from the copy");
+        File.Delete(at.DemoManagerBackup);
+    }
+
+    /// <summary>
+    /// Puts the settings back when an earlier test was interrupted. The settings written since then are kept in a dated folder. Returns a message,
+    /// or null when there was nothing to do.
+    /// </summary>
+    public string? Repair()
+    {
+        if (!File.Exists(at.DemoManagerBackup)) return null;
+        string kept = Path.Combine(Path.GetDirectoryName(at.DemoManagerSettings)!, $"bench-replaced-{DateTime.Now:yyyy-MM-dd_HHmmss}"); Directory.CreateDirectory(kept);
+        if (File.Exists(at.DemoManagerSettings)) { File.Copy(at.DemoManagerSettings, Path.Combine(kept, "settings.json"), true); File.Delete(at.DemoManagerSettings); }
+        File.Move(at.DemoManagerBackup, at.DemoManagerSettings);
+        return $"An earlier test was interrupted. Your CS Demo Manager settings from before it were put back. The ones they replaced are in {kept}";
+    }
+}

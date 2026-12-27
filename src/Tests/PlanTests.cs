@@ -3,9 +3,11 @@ using Cs2Benchmark.Core;
 
 namespace Cs2Benchmark.Tests;
 
-public class PlanTests
+public sealed class PlanTests : IDisposable
 {
     readonly TempFolder tmp = new();
+    public void Dispose() => tmp.Dispose();
+
     BenchOptions Options => new() { Dust2 = true, Demo = true, HwInfoAtEnd = true, Details = true, OwnResolution = true, Label = "plan test", Runs = 2, Width = "1280", Height = "720", DemoFile = tmp.Write("a b.dem", "x") };
     static string Show(IEnumerable<PlanStep> plan) => string.Join(", ", plan.Select(s => $"{s.Test} {(s.HwInfo ? "HWiNFO64" : "Scored")} {s.Units}"));
 
@@ -26,6 +28,8 @@ public class PlanTests
     public void A_request_survives_the_way_to_the_engine()
     {
         foreach (PlanStep s in BenchPlan.Make(Options with { Label = "a b-c_\u00FC" }, tmp.Path)) Assert.Equal(s.Request, EngineRequest.Parse(s.Request.ToText()));
+        string good = new EngineRequest { Root = "r", Label = "x" }.ToText();
+        foreach (string bad in new[] { good.Replace("Dust2", "Mirage"), good.Replace("Dust2", "7"), good.Replace("\"Runs\": 3", "\"Runs\": 0"), good.Replace("\"Runs\": 3", "\"Runs\": 11") }) { Assert.NotEqual(good, bad); Assert.Throws<FormatException>(() => EngineRequest.Parse(bad)); }
         Assert.Throws<FormatException>(() => EngineRequest.Parse("{}")); Assert.Throws<FormatException>(() => EngineRequest.Parse("[]"));
     }
 
@@ -36,6 +40,7 @@ public class PlanTests
         BenchOptions dust2 = Options with { Demo = false };
         Assert.Equal(2, Count(dust2 with { Label = "bad\"name", Width = "abc" })); Assert.Equal(2, Count(dust2 with { Label = "-name", Width = "640", Height = "400" }));
         Assert.Equal(1, Count(Options with { Dust2 = false, Label = "Dust2_x" })); Assert.Equal(1, Count(Options with { DemoFile = tmp["none.dem"] }));
+        Assert.Equal(1, Count(dust2 with { Runs = 0 })); Assert.Equal(1, Count(dust2 with { Runs = 11 }));
         Assert.Equal(1, Count(dust2 with { Dust2 = false })); Assert.Equal(1, Count(dust2 with { Label = "" })); Assert.Equal(1, Count(dust2 with { Label = "x\n" }));
     }
 
@@ -45,7 +50,10 @@ public class PlanTests
         tmp.Write("dust2_plan_test/run1.csv", "");
         Assert.Contains("already used for Dust2", Assert.Single(BenchPlan.Problems(Options, tmp.Path)));
         Assert.Empty(BenchPlan.Problems(Options with { HwInfoOnly = true }, tmp.Path)); // can be added to an earlier test
-        tmp.Write("dust2_plan_test/hwinfo.csv", ""); Assert.Single(BenchPlan.Problems(Options with { HwInfoOnly = true }, tmp.Path));
+        Directory.Delete(tmp["dust2_plan_test"], true); Assert.Empty(BenchPlan.Problems(Options, tmp.Path));
+        tmp.Write("dust2_results.csv", "Label,Run\nPLAN_test,1\n"); Assert.Contains("already used for Dust2", Assert.Single(BenchPlan.Problems(Options, tmp.Path))); // the folder was deleted, the results were not
+        using (new FileStream(tmp["dust2_results.csv"], FileMode.Open, FileAccess.ReadWrite, FileShare.None)) Assert.Empty(BenchPlan.Problems(Options, tmp.Path));
+        File.Delete(tmp["dust2_results.csv"]); tmp.Write("dust2_plan_test/hwinfo.csv", ""); Assert.Single(BenchPlan.Problems(Options with { HwInfoOnly = true }, tmp.Path));
     }
 
     // ---------- the map's log, with lines copied from real runs ----------

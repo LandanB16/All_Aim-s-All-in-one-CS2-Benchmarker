@@ -49,12 +49,14 @@ public static class Comparison
     };
 
     /// <summary>What each view shows. The other views get their numbers from HWiNFO64 and LatencyMon.</summary>
-    static readonly IReadOnlyDictionary<string, string[]> Views = new Dictionary<string, string[]>
+    static readonly IReadOnlyDictionary<string, string[]> ScoreViews = new Dictionary<string, string[]>
     {
         [OverviewView] = new[] { "AvgFps", "P1Fps", "Low1", "Low01", "MedianMs", "P99Ms", "LongestMs", "StartFrameMs", "Over5ms", "CpuBusyMs", "GpuBusyMs", "LatencyMs", "LatencyP99Ms" },
         ["Latency"] = new[] { "LatencyMs", "LatencyP99Ms", "LongestMs", "Over5ms", "Over8ms", "SlowPercent" },
         ["CPU and frame pacing"] = new[] { "CpuBusyMs", "GpuBusyMs", "GpuBoundPercent", "StdDevMs", "PaceMs" }
     };
+    /// <summary>Whether a view shows numbers of the results file. Only for these there is <see cref="OfScores"/>.</summary>
+    public static bool IsScoreView(string view) => ScoreViews.ContainsKey(view);
     public static readonly IReadOnlyList<string> AllViews = new[] { OverviewView, "Latency", "CPU and frame pacing", StretchView, DpcView, SensorView };
 
     static readonly (string Column, string Name)[] Conditions =
@@ -74,9 +76,10 @@ public static class Comparison
     /// <summary>Two runs of the same setup are never exactly equal. If the runs of both sets overlap, the difference may be chance.</summary>
     public static List<ComparedValue> OfScores(CsvTable table, string before, string after, string view = OverviewView)
     {
+        if (!ScoreViews.TryGetValue(view, out string[]? columns)) throw new ArgumentException($"'{view}' does not show numbers of the results file", nameof(view));
         List<CsvTable.Row> a = ResultFile.Runs(table, before), b = ResultFile.Runs(table, after);
         var result = new List<ComparedValue>();
-        foreach (string column in Views[view])
+        foreach (string column in columns)
         {
             Stat stat = Stats.First(s => s.Column == column);
             List<double> va = Values(a, column), vb = Values(b, column);

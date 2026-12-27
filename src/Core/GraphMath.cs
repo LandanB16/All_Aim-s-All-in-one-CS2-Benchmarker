@@ -31,13 +31,16 @@ public static class GraphMath
     /// </summary>
     public static Curve Average(double[] seconds, double[] values, double step)
     {
-        var x = new List<double>(); var y = new List<double>();
-        for (int i = 0; i < seconds.Length;)
+        if (!(step > 0)) throw new ArgumentOutOfRangeException(nameof(step));
+        var x = new List<double>(); var y = new List<double>(); long group = long.MinValue; double sum = 0; int n = 0;
+        void Finish() { if (n > 0) { x.Add((group + 0.5) * step); y.Add(sum / n); } sum = 0; n = 0; }
+        for (int i = 0; i < seconds.Length; i++)
         {
-            double end = (Math.Floor(seconds[i] / step) + 1) * step, sum = 0; int n = 0;
-            for (; i < seconds.Length && seconds[i] < end; i++) if (!double.IsNaN(values[i])) { sum += values[i]; n++; }
-            if (n > 0) { x.Add(end - step / 2); y.Add(sum / n); }
+            long at = (long)Math.Floor(seconds[i] / step); // a whole number, so that rounding can never leave a frame between two steps
+            if (at != group) { Finish(); group = at; }
+            if (!double.IsNaN(values[i])) { sum += values[i]; n++; }
         }
+        Finish();
         return new Curve(x.ToArray(), y.ToArray());
     }
 

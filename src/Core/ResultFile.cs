@@ -20,9 +20,9 @@ public static class ResultFile
     /// </summary>
     public static void AddRow(string file, IEnumerable<KeyValuePair<string, string>> row, Action<string>? say = null, int tries = 300)
     {
-        CsvTable table = CsvTable.ReadIfThere(file);
+        CsvTable table = CsvTable.ReadIfThere(file); string fresh = file + ".new";
+        AddLeftBehind(table, fresh);
         table.Add(row);
-        string fresh = file + ".new";
         table.Write(fresh);
         for (int i = 1; ; i++)
         {
@@ -34,6 +34,16 @@ public static class ResultFile
                 Thread.Sleep(1000);
             }
         }
+    }
+
+    /// <summary>When a results file stayed open for too long, its new row is still in the file beside it.</summary>
+    static void AddLeftBehind(CsvTable table, string fresh)
+    {
+        if (!File.Exists(fresh)) return;
+        string Key(CsvTable.Row r) => $"{r["Label"]}|{r["Run"]}|{r["Date"]}";
+        var known = new HashSet<string>(table.Rows.Select(Key), StringComparer.OrdinalIgnoreCase);
+        CsvTable left = CsvTable.Read(fresh);
+        foreach (CsvTable.Row r in left.Rows) if (r["Label"].Length > 0 && known.Add(Key(r))) table.Add(r);
     }
 
     /// <summary>Puts a finished file in the place of another one, so that there is never half a file.</summary>

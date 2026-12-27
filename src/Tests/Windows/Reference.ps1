@@ -1,7 +1,7 @@
 # Calculates the same things with the PowerShell version, so that both versions can be compared. Each line of the output is a name and a value.
 param([string]$Lib, [string]$Folder)
 $ErrorActionPreference = 'Stop'
-foreach ($m in 'BenchCommon', 'BenchHwInfo', 'BenchCompare') { Import-Module "$Lib\$m.psm1" -Force -DisableNameChecking }
+foreach ($m in 'BenchCommon', 'BenchHwInfo', 'BenchCompare', 'BenchDemo') { Import-Module "$Lib\$m.psm1" -Force -DisableNameChecking }
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $lines = New-Object 'Collections.Generic.List[string]'
 function Out-Value([string]$Name, $Value) { $script:lines.Add("$Name|$(if ($Value -is [double]) { $Value.ToString('R', $script:inv) } else { "$Value" })") }
@@ -26,4 +26,8 @@ foreach ($file in 'reference_results.csv', 'real_results.csv') {
 }
 [void](Save-HwInfoResult "$Folder\ps-hw" ([DateTime]'2026-12-25 09:00:01') ([DateTime]'2026-12-25 09:00:11'))
 foreach ($c in Get-CoreSpeed ([HwLog]::Read("$Folder\ps-hw.csv"))) { Out-Value "core $($c.Core)" $c.Percent; Out-Value "core $($c.Core) awake" $c.Awake }
+foreach ($f in Get-ChildItem $Folder -Filter 'demo-*.json' | Sort-Object Name) {
+  $game = [IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json
+  foreach ($id in '76561198000000001', '99') { $r = Select-DemoRound $game $id 60 10 3; Out-Value "$($f.BaseName) $id" "$($r.Round) $($r.FullBuy) $($r.Live) $($r.Alive) $($r.Over) $($r.Into) $($r.StartTick) $($r.Player) $($r.PlayerName) $($r.Own)"; foreach ($t in Get-DemoRoundText $r 60) { Out-Value "$($f.BaseName) $id" $t } }
+}
 [IO.File]::WriteAllLines("$Folder\reference.txt", $lines)

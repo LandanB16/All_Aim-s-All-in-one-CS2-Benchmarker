@@ -1,0 +1,196 @@
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using Cs2Benchmark.Core;
+using Cs2Benchmark.Engine;
+using Microsoft.Win32;
+
+namespace Cs2Benchmark.Tests.Windows;
+
+public sealed class EngineTests : IDisposable
+{
+    readonly TempFolder tmp = new(); readonly List<string> said = new(); readonly Reporter report; readonly string key = @"SOFTWARE\CS2BenchTest" + Guid.NewGuid().ToString("N");
+    Installation At => new() { StateFolder = tmp["state"], HwInfo = tmp["HWiNFO64.EXE"], HwInfoSettings = tmp["HWiNFO64.INI"], HwInfoKey = key, TrayKey = key + @"\Tray", DemoManagerSettings = tmp["settings.json"], SteamFolder = tmp["steam"] };
+    public EngineTests() => report = new Reporter(m => said.Add(m.Text));
+    public void Dispose() { Registry.CurrentUser.DeleteSubKeyTree(key, false); tmp.Dispose(); }
+
+    // ---------- stopping ----------
+
+    [Fact]
+    public void A_stop_is_noticed_at_once_and_says_why()
+    {
+        string name = "test" + Guid.NewGuid().ToString("N"); using var window = new StopSignal(name); using var engine = new StopSignal(name);
+        engine.Check(); engine.Wait(1); Assert.False(engine.ByInput);
+        var t = Stopwatch.StartNew(); ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(100); window.Stop(true); });
+        Assert.Contains("Input", Assert.Throws<StoppedException>(() => engine.Wait(20000)).Message); Assert.True(t.ElapsedMilliseconds < 5000); Assert.True(engine.ByInput);
+        using var other = new StopSignal(name + "2"); other.Stop(false); Assert.Contains("You stopped", Assert.Throws<StoppedException>(other.Check).Message); Assert.False(other.ByInput);
+    }
+
+    [Fact]
+    public void A_spoiled_run_is_repeated_once_and_other_errors_are_not()
+    {
+        using var stop = new StopSignal("t" + Guid.NewGuid().ToString("N")); int tries = 0; string old = tmp.Write("run1.csv", "half");
+        T Retry<T>(Func<T> f) => (T)(object)BenchTest.WithRetry(() => { tries++; return f(); }, stop, report, 0, old)!;
+        Assert.Equal("good", Retry(() => tries == 1 ? throw new SpoiledRunException("lost") : "good")); Assert.Equal((2, false), (tries, File.Exists(old))); Assert.Contains("lost. Trying once more", said[0]);
+        tries = 0; Assert.Throws<SpoiledRunException>(() => Retry<int>(() => throw new SpoiledRunException("again"))); Assert.Equal(2, tries);
+        tries = 0; Assert.Throws<InvalidOperationException>(() => Retry<int>(() => throw new InvalidOperationException())); Assert.Equal(1, tries);
+        tries = 0; Assert.Throws<StoppedException>(() => Retry<int>(() => { stop.Stop(false); throw new SpoiledRunException("lost"); })); Assert.Equal(1, tries);
+    }
+
+    [Fact]
+    public void Cleanup_goes_on_after_an_error()
+    {
+        bool next = false; report.Safely("testing", () => throw new IOException("on purpose")); report.Safely("testing", () => next = true);
+        Assert.True(next); Assert.Equal("Problem while testing: on purpose", Assert.Single(said));
+    }
+
+    [Fact]
+    public void Messages_survive_the_way_to_the_window()
+    {
+        foreach (var m in new[] { new EngineMessage(MessageKind.Text, "  a|b"), new EngineMessage(MessageKind.Error, "one\r\ntwo"), new EngineMessage(MessageKind.Unit, "") }) Assert.Equal(m with { Text = m.Text.Replace("\r", "") }, EngineMessage.Parse(m.ToLine()));
+        Assert.Equal(new EngineMessage(MessageKind.Text, "Unhandled | x"), EngineMessage.Parse("Unhandled | x")); Assert.Equal(MessageKind.Text, EngineMessage.Parse("3|x").Kind);
+    }
+
+    // ---------- programs ----------
+
+    [Fact]
+    public void A_program_writes_into_files_and_is_not_waited_for_by_its_helpers()
+    {
+        using Process p = Programs.StartHidden("cmd.exe", "/c echo out& echo bad 1>&2& start /b ping -n 6 127.0.0.1 >nul& exit 7", tmp["out.txt"], tmp["err.txt"]); var t = Stopwatch.StartNew();
+        Assert.True(p.WaitForExit(20000)); Assert.Equal(7, p.ExitCode); Assert.True(t.Elapsed.TotalSeconds < 4.5); Assert.Equal("out", DemoManager.ReadText(tmp["out.txt"])); Assert.Equal("bad", DemoManager.ReadText(tmp["err.txt"]));
+        Assert.ThrowsAny<Exception>(() => Programs.StartHidden(tmp["none.exe"], "", tmp["out.txt"], tmp["err.txt"]));
+    }
+
+    [Fact]
+    public void Programs_are_found_with_their_parent_and_command_line()
+    {
+        using Process p = Programs.StartHidden("cmd.exe", "/c \"ping -n 30 127.0.0.1 >nul\""); using Process self = Process.GetCurrentProcess();
+        try { Assert.Equal(self.Id, Programs.Parents()[p.Id]); if (!WindowsFactAttribute.Wine) Assert.Contains("ping -n 30", Programs.CommandLine(p)); Assert.False(Programs.HasEnded(p)); }
+        finally { Programs.KillChildren(p.Id); Programs.Kill(p); }
+        Assert.True(p.WaitForExit(5000)); Programs.Kill(p); Assert.True(Programs.HasEnded(p)); // ending it twice does no harm
+        Assert.InRange((DateTime.Now - Programs.BootTime()).TotalDays, 0, 400);
+    }
+
+    [Fact]
+    public void Input_made_by_a_program_does_not_count()
+    {
+        using var input = new RawInput(); int heard = 0; input.Counted += _ => heard++; Thread.Sleep(1100);
+        WindowTools.BringToFront((IntPtr)1); Thread.Sleep(200); Assert.Equal((0, 0), (input.Counter.Presses, heard)); // it taps a key itself
+        byte[] Message(int kind, bool device, params (int At, int Value)[] parts) { var b = new byte[48]; BitConverter.GetBytes(kind).CopyTo(b, 0); if (device) b[8] = 1; foreach (var p in parts) BitConverter.GetBytes(p.Value).CopyTo(b, 24 + p.At); return b; }
+        const long Later = long.MaxValue / 4; const int Mouse = 0, Key = 1;
+        Assert.False(input.Interpret(Message(Key, false, (6, 0x41)), 48, Later)); Assert.False(input.Interpret(Message(Key, true, (0, 1 << 16), (6, 0x41)), 48, Later)); // made by a program; a key that goes up
+        Assert.True(input.Interpret(Message(Key, true, (6, 0x41)), 48, Later)); Assert.True(input.Interpret(Message(Mouse, true, (4, 1)), 48, Later)); // a key, a click
+        Assert.False(input.Interpret(Message(Mouse, true), 48, Later)); Assert.True(input.Interpret(Message(Mouse, true, (12, -9)), 48, Later)); Assert.False(input.Interpret(Message(Mouse, true), 20, Later));
+    }
+
+    // ---------- settings of other programs ----------
+
+    [Fact]
+    public void Only_the_settings_for_the_log_are_replaced() =>
+        Assert.Equal("[Settings]|SensorInterval=250|SensorLogMaxTime=0|SensorsTopmost=0|SensorsOnly=1|OpenSystemSummary=0|AutoUpdate=0|Theme=1|MySensorInterval=5|[LogfileSettings]|COMP_User=1|",
+            HwInfo.ForLogging("[Settings]\r\nTheme=1\r\nSensorLogMaxTime=115\r\nSensorsTopmost=1\r\nMySensorInterval=5\r\n[LogfileSettings]\r\nCOMP_User=1\r\n").Replace("\r\n", "|"));
+
+    object? Fan => Registry.CurrentUser.OpenSubKey(key + @"\Sensors\Fan")?.GetValue("Enabled");
+    bool NewList => Registry.CurrentUser.OpenSubKey(key + @"\Sensors\New") != null;
+    void Make(string below) => Registry.CurrentUser.CreateSubKey(key + below)!.Dispose();
+
+    [Fact]
+    public void HWiNFO64_settings_always_come_back()
+    {
+        const string Own = "[Settings]\r\nTheme=1\r\nSensorLogMaxTime=115\r\n"; tmp.Write("HWiNFO64.INI", Own); using (RegistryKey k = Registry.CurrentUser.CreateSubKey(key + @"\Sensors\Fan")!) k.SetValue("Enabled", 0);
+        var hw = new HwInfo(At, report); string Ini() => File.ReadAllText(tmp["HWiNFO64.INI"]);
+        hw.UseLogSettings(); Assert.NotEqual(Own, Ini()); Assert.Null(Fan); Make(@"\Sensors\New"); // HWiNFO64 writes its own list during the test
+        hw.RestoreSettings(); Assert.Equal((Own, 0, false, false), (Ini(), Fan, NewList, Directory.Exists(At.HwInfoBackup))); Assert.Null(hw.Repair());
+
+        hw.UseLogSettings(); Make(@"\Sensors\New"); tmp.Write("HWiNFO64.INI", "newer"); // a crash, then the user changed something
+        Assert.Contains("were put back", hw.Repair()); Assert.Equal((Own, 0, false, false), (Ini(), Fan, NewList, Directory.Exists(At.HwInfoBackup)));
+        string kept = Assert.Single(Directory.GetDirectories(tmp["state"], "hwinfo-replaced-*")); Assert.Equal("newer", File.ReadAllText(Path.Combine(kept, "HWiNFO64.INI"))); Assert.Contains(@"Sensors\New", File.ReadAllText(Path.Combine(kept, "HWiNFO64.reg")));
+    }
+
+    [Fact]
+    public void CS_Demo_Manager_settings_always_come_back()
+    {
+        const string Own = "{\"a\":1,\"playback\": { \"width\": 800, \"height\": 600, \"displayMode\": \"windowed\", \"x\":2 }}"; File.WriteAllText(tmp["settings.json"], Own, new System.Text.UTF8Encoding(true)); var m = new DemoManager(At); byte[] before = File.ReadAllBytes(tmp["settings.json"]);
+        string changed = DemoManager.WithSize(Own, "1280", "960")!; Assert.Contains("\"width\": 1280, \"height\": 960, \"displayMode\": \"fullscreen\", \"x\":2", changed); Assert.Null(DemoManager.WithSize("{}", "1", "1")); Assert.Null(DemoManager.WithSize(Own + "}", "1", "1"));
+        m.UseSettings(changed); m.RestoreSettings(); Assert.Equal(before, File.ReadAllBytes(tmp["settings.json"])); Assert.Null(m.Repair());
+        m.UseSettings(changed); Assert.Contains("were put back", m.Repair()); Assert.Equal(before, File.ReadAllBytes(tmp["settings.json"])); Assert.False(File.Exists(At.DemoManagerBackup)); Assert.Single(Directory.GetDirectories(tmp.Path, "bench-replaced-*"));
+    }
+
+    [Fact]
+    public void The_last_Steam_user_is_found()
+    {
+        const string One = "\"76561198000000011\" { \"AccountName\" \"a\" \"MostRecent\" \"0\" }", Two = "\"76561198000000022\" { \"mostrecent\"\t\t\"1\" }";
+        Assert.Equal("76561198000000022", DemoManager.LastUser(One + Two)); Assert.Equal("76561198000000011", DemoManager.LastUser(One)); Assert.Equal("", DemoManager.LastUser(One + One.Replace("11", "12"))); Assert.Equal("", DemoManager.LastUser(""));
+    }
+
+    // ---------- background apps ----------
+
+    public static TheoryData<string, string, string?> Known()
+    {
+        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows); const string Files = @"C:\Program Files";
+        return new TheoryData<string, string, string?>
+        {
+            { "explorer", windows + @"\explorer.exe", "Windows" }, { "dwm", windows.ToUpperInvariant() + @"\System32\dwm.exe", "Windows" }, { "csrss", "", "protected" }, { "steamwebhelper", Files + @" (x86)\Steam\bin\steamwebhelper.exe", "Steam" },
+            { "MSIAfterburner", Files + @" (x86)\MSI Afterburner\MSIAfterburner.exe", "GPU overclock tool" }, { "RTSSHooksLoader64", Files + @" (x86)\RivaTuner Statistics Server\RTSSHooksLoader64.exe", "GPU overclock tool" }, { "GPU Tweak III", Files + @" (x86)\ASUS\GPUTweakIII\GPU Tweak III.exe", "GPU overclock tool" },
+            { "Monitor", Files + @" (x86)\ASUS\GPUTweakIII\Monitor.exe", "GPU overclock tool" }, { "faceitclient", Files + @"\FACEIT AC\faceitclient.exe", "anti-cheat" }, { "StartMenu", Files + @"\Open-Shell\StartMenu.exe", "Start menu" }, { "FanControl", @"C:\Tools\FanControl.exe", "fan control" },
+            { "Discord", @"C:\Users\x\AppData\Local\Discord\Discord.exe", null }, { "OneDrive", Files + @"\Microsoft OneDrive\OneDrive.exe", null }, { "steamvr_fake", @"C:\Windows2\a.exe", null }
+        };
+    }
+
+    [Theory, MemberData(nameof(Known))]
+    public void What_must_stay_open_is_known(string name, string path, string? reason) => Assert.Equal(reason, AppFinder.KeepReason(name, path));
+
+    [Fact]
+    public void This_program_and_Windows_are_never_on_the_list()
+    {
+        List<RunningApp> apps = AppFinder.Find(); int self = Process.GetCurrentProcess().Id;
+        Assert.DoesNotContain(apps, a => a.Processes.Any(p => p.Id == self)); Assert.DoesNotContain(apps, a => a.Keep == null && a.Name.ToLowerInvariant() is "explorer" or "dwm" or "csrss" or "winlogon" or "sihost");
+        if (!WindowsFactAttribute.Wine) { string system = Environment.SystemDirectory; Assert.True(AppFinder.IsConsoleProgram(system + @"\cmd.exe")); Assert.False(AppFinder.IsConsoleProgram(system + @"\..\explorer.exe")); }
+        Assert.False(AppFinder.IsConsoleProgram(tmp["none.exe"])); Assert.False(AppFinder.IsConsoleProgram(tmp.Write("tiny.exe", "MZ")));
+    }
+
+    [Fact]
+    public void Command_lines_and_install_folders()
+    {
+        Assert.Equal(new[] { "--min \"c d\"", "-a", "" }, new[] { "\"C:\\a b\\x.exe\" --min \"c d\"", "C:\\x.exe -a", "\"C:\\a b\\x.exe\" " }.Select(AppFinder.Arguments));
+        Assert.Equal(new[] { @"C:\Program Files\Epic Games", @"C:\Users\u\AppData\Local\Programs\Ollama", @"D:\s\steamapps\common\G", @"C:\t" }, new[] { @"C:\Program Files\Epic Games\a\b\x.exe", @"C:\Users\u\AppData\Local\Programs\Ollama\lib\y.exe", @"D:\s\steamapps\common\G\bin\g.exe", @"C:\t\z.exe" }.Select(AppFinder.InstallFolder));
+    }
+
+    [Fact]
+    public void Only_missing_copies_are_started_again()
+    {
+        var two = new ClosedApp("", "", new[] { "a", "b" }, false); var was = new ClosedApp("", "", new[] { "a" }, true);
+        Assert.Equal(new[] { "a", "b" }, BackgroundApps.Missing(two, null, false)); Assert.Equal(new[] { "a" }, BackgroundApps.Missing(two, new[] { "b" }, true)); Assert.Empty(BackgroundApps.Missing(was, new[] { "b" }, true)); Assert.Equal(new[] { "a" }, BackgroundApps.Missing(was, new[] { "x" }, false));
+    }
+
+    [Fact]
+    public void Icons_are_hidden_and_come_back()
+    {
+        for (int i = 0; i < 3; i++) using (RegistryKey k = Registry.CurrentUser.CreateSubKey($@"{key}\Tray\{i}")!) { k.SetValue("ExecutablePath", $@"C:\a\app{i}.exe"); if (i < 2) k.SetValue("IsPromoted", i); }
+        string Icons() => string.Concat(Enumerable.Range(0, 3).Select(i => { using RegistryKey k = Registry.CurrentUser.OpenSubKey($@"{key}\Tray\{i}")!; return $"[{k.GetValue("IsPromoted")}]"; })); var b = new BackgroundApps(At);
+        Assert.Equal(new[] { "app1" }, b.HideIcons()); Assert.Equal("[0][0][]", Icons()); Assert.True(b.HasSomethingToBringBack);
+        Assert.Equal(new[] { "The icons beside the clock are visible again" }, b.BringBack()); Assert.Equal("[0][1][]", Icons()); Assert.False(b.HasSomethingToBringBack); Assert.Empty(b.BringBack());
+    }
+
+    [Fact]
+    public void An_app_that_is_gone_is_named_once()
+    {
+        void Remember(DateTime boot) => tmp.Write("state/apps-to-bring-back.json", $"{{\"Boot\":\"{boot:s}\",\"Apps\":[{{\"Title\":\"Gone\",\"Path\":\"C:\\\\gone\\\\gone_app.exe\",\"Starts\":[\"\"],\"HadWindow\":false}}],\"Icons\":[],\"Windows\":[]}}"); // as PowerShell writes it
+        var b = new BackgroundApps(At); Remember(Programs.BootTime()); Assert.Equal(new[] { @"Please start these yourself: Gone (C:\gone\gone_app.exe is gone)" }, b.BringBack()); Assert.Empty(b.BringBack());
+        Remember(new DateTime(2020, 1, 1)); Assert.Empty(b.BringBack()); Assert.False(b.HasSomethingToBringBack); // nothing is started after a restart of the PC
+        foreach (string bad in new[] { "{\"Boot\":\"2026", new string('\0', 200), "", "[]" }) { tmp.Write("state/apps-to-bring-back.json", bad); Assert.Empty(b.BringBack()); Assert.False(b.HasSomethingToBringBack); }
+    }
+
+    [Fact]
+    public void An_app_is_closed_and_comes_back()
+    {
+        // a copy of the stand-in game under another name is an ordinary app with a window
+        string app = tmp["SomeApp.exe"]; File.Copy(StandIns.Program, app); using Process p = StandIns.Start(app, "", tmp.Path); if (WindowsFactAttribute.Wine) { p.Kill(); return; } // Wine has no desktop that could start it again
+        try
+        {
+            RunningApp found = Assert.Single(AppFinder.Find(), a => a.Path.Equals(app, StringComparison.OrdinalIgnoreCase)); Assert.Null(found.Keep); var b = new BackgroundApps(At);
+            (List<string> closed, List<string> open) = b.Close(new[] { found }); Assert.Empty(open.Concat(closed).Except(new[] { found.Title })); Assert.True(b.HasSomethingToBringBack);
+        }
+        finally { Programs.Kill(p); }
+    }
+}

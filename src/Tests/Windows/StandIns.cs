@@ -1,0 +1,66 @@
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using Cs2Benchmark.Core;
+using Cs2Benchmark.Engine;
+
+namespace Cs2Benchmark.Tests.Windows;
+
+/// <summary>A PC with stand-ins for all programs, in a folder of its own.</summary>
+sealed class StandIns : IDisposable
+{
+    public static string Program => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "StandIn.exe");
+    public TempFolder Folder { get; } = new(); public Installation At { get; } public List<EngineMessage> Said { get; } = new(); readonly Process steam; readonly string stopName = "standin" + Guid.NewGuid().ToString("N");
+    public const string Video = "\"setting.defaultres\" \"1280\"\n\"setting.defaultresheight\" \"720\"\n", HwSettings = "[Settings]\r\nTheme=1\r\n", ManagerSettings = "{ \"playback\": { \"width\": 800, \"height\": 600, \"displayMode\": \"windowed\" } }";
+    public string VideoFile => Folder[@"userdata\1\730\local\cfg\cs2_video.txt"]; public string HwKey { get; } = @"SOFTWARE\CS2BenchStandIn" + Guid.NewGuid().ToString("N");
+
+    public StandIns(string behavior = "")
+    {
+        foreach (string name in new[] { "steam.exe", "cs2.exe", "PresentMon.exe", "LatMon.exe", "HWiNFO64.exe", "csda.exe" }) File.Copy(Program, Folder[name]);
+        const string Game = @"steamapps\common\Counter-Strike Global Offensive\game\csgo\";
+        Folder.Write(Game + "steam.inf", "PatchVersion=1.42.0.2\n"); Folder.Write(Game + "gameinfo.gi", "Game csgo"); Folder.Write(@"steamapps\workshop\content\730\" + Installation.MapId + @"\publish_data.txt", "\"publish_time\" \"1796867693\"");
+        File.WriteAllText(VideoFileFolder(), Video); Folder.Write("HWiNFO64.INI", HwSettings); Folder.Write("settings.json", ManagerSettings); Folder.Write("behavior.txt", behavior); Folder.Write("my demo.dem", "x");
+        Folder.Write("csdm.cmd", "@echo off\r\nif \"%1\"==\"analyze\" exit /b 0\r\necho %* >> \"%~dp0watched.txt\"\r\n\"%~dp0cs2.exe\" demo 6\r\necho Counter-Strike closed\r\n");
+        At = new Installation
+        {
+            SteamFolder = Folder.Path, PresentMon = Folder["PresentMon.exe"], LatencyMon = Folder["LatMon.exe"], HwInfo = Folder["HWiNFO64.exe"], HwInfoSettings = Folder["HWiNFO64.INI"], HwInfoKey = HwKey, DemoManager = Folder["csdm.cmd"], DemoAnalyzer = Folder["csda.exe"],
+            DemoManagerSettings = Folder["settings.json"], StateFolder = Folder["state"], Session = stopName,
+            Times = new Timing { Dust2Measured = 2.5, Dust2Load = 20, Dust2Finish = 12, DemoWarmUp = 1, DemoMeasured = 2, DemoTail = 1, DemoLoad = 20, FocusGrace = 1.5, BetweenRuns = 0.1, ShowGame = 0.5, Frozen = 4, CloseGame = 5 }
+        };
+        steam = Start(Folder["steam.exe"], "", Folder.Path);
+    }
+
+    string VideoFileFolder() { Directory.CreateDirectory(Path.GetDirectoryName(VideoFile)!); return VideoFile; }
+
+    public static Process Start(string file, string arguments, string home)
+    {
+        Environment.SetEnvironmentVariable("CS2BENCH_STANDIN", home); return Process.Start(new ProcessStartInfo(file, arguments) { UseShellExecute = false })!;
+    }
+
+    public EngineRequest Request(TestKind test) => new() { Root = Folder["results"], Test = test, Label = "a test", Runs = 1, Width = 1280, Height = 720, DemoFile = Folder["my demo.dem"], OwnResolution = true };
+
+    /// <param name="stopAfter">Stops the test when this many milliseconds have passed since the game was started.</param>
+    public EngineExit Run(EngineRequest request, int? stopAfter = null, bool byInput = false)
+    {
+        Directory.CreateDirectory(request.Root); Environment.SetEnvironmentVariable("CS2BENCH_STANDIN", Folder.Path); using var stop = new StopSignal(stopName);
+        if (stopAfter is int wait) ThreadPool.QueueUserWorkItem(_ => { while (!Programs.IsRunning("cs2")) Thread.Sleep(50); Thread.Sleep(wait); using var window = new StopSignal(stopName); window.Stop(byInput); });
+        return EngineMain.Run(request, stop, new Reporter(m => { lock (Said) Said.Add(m); }), At);
+    }
+
+    public string Log => string.Join("\n", Said.Select(m => $"{m.Kind}: {m.Text}")) + (File.Exists(Folder["standin-errors.txt"]) ? "\n" + File.ReadAllText(Folder["standin-errors.txt"]) : "");
+    public string Result(string name) => Path.Combine(Folder["results"], name);
+
+    /// <summary>Whatever happened, everything has to be as it was before.</summary>
+    public void AssertCleanedUp()
+    {
+        foreach (string name in new[] { "cs2", "PresentMon", "LatMon", "HWiNFO64" }) Assert.False(Programs.IsRunning(name), $"{name} still runs\n{Log}");
+        Assert.Equal(Video, File.ReadAllText(VideoFile)); Assert.Equal(HwSettings, File.ReadAllText(Folder["HWiNFO64.INI"])); Assert.Equal(ManagerSettings, File.ReadAllText(Folder["settings.json"]));
+        Assert.False(File.Exists(At.DemoManagerBackup)); Assert.False(Directory.Exists(At.HwInfoBackup)); Assert.False(File.Exists(At.ConsoleLog)); Assert.DoesNotContain(Said, m => m.Kind == MessageKind.Problem);
+    }
+
+    public void Dispose()
+    {
+        Programs.Kill(steam); foreach (string name in new[] { "cs2", "LatMon", "HWiNFO64", "PresentMon" }) Programs.KillAll(name); steam.WaitForExit(3000);
+        Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(HwKey, false); Thread.Sleep(200); Folder.Dispose();
+    }
+}

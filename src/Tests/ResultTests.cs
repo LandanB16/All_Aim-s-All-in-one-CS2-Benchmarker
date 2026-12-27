@@ -4,9 +4,11 @@ using Cs2Benchmark.Core;
 
 namespace Cs2Benchmark.Tests;
 
-public class ResultTests
+public sealed class ResultTests : IDisposable
 {
     readonly TempFolder tmp = new();
+    public void Dispose() => tmp.Dispose();
+
     static KeyValuePair<string, string>[] Cells(params (string, string)[] cells) => cells.Select(c => new KeyValuePair<string, string>(c.Item1, c.Item2)).ToArray();
 
     static readonly CsvTable Sets = CsvTable.Parse("""
@@ -30,6 +32,17 @@ public class ResultTests
         Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, File.ReadAllBytes(tmp["r.csv"]).Take(3));
         Assert.False(File.Exists(tmp["r.csv.new"]));
     }
+
+    [Fact]
+    public void A_sensor_log_can_be_read_while_another_program_writes_it()
+    {
+        string file = tmp.Lines("hw.csv", "Date,Time,\"A [W]\",", "25.12.2026,9:0:0.900,99,");
+        using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite)) Assert.Equal(99, HwLog.Read(file).Values[0][0]);
+    }
+
+    [Fact]
+    public void Only_views_of_the_results_file_can_be_asked_for() =>
+        Assert.Equal(3, Comparison.AllViews.Count(v => { if (Comparison.IsScoreView(v)) return true; Assert.Throws<ArgumentException>(() => Comparison.OfScores(Sets, "old", "new", v)); return false; }));
 
     [Fact]
     public void Quotes_commas_and_line_breaks_in_a_cell_survive()

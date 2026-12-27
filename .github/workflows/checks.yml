@@ -27,7 +27,7 @@ jobs:
   csharp:
     name: C# version
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Get the code
         shell: pwsh

@@ -26,10 +26,10 @@ public sealed record MeasuredPart(double From, double To, bool Certain)
         return longest;
     }
 
-    public static MeasuredPart AfterStartFrame(Frame start)
+    public static MeasuredPart AfterStartFrame(Frame start, double seconds = Dust2Seconds)
     {
         double from = start.Time + 1000 * Dust2SkipSeconds;
-        return new MeasuredPart(from, from + 1000 * Dust2Seconds, true);
+        return new MeasuredPart(from, from + 1000 * seconds, true);
     }
 
     /// <summary>A demo ends on a fixed tick, so counting back from the last frame always gives the same part of it.</summary>
@@ -55,21 +55,32 @@ public sealed record MeasuredPart(double From, double To, bool Certain)
 
     static string FileFor(string recording) => Path.Combine(Path.GetDirectoryName(recording) ?? "", Path.GetFileNameWithoutExtension(recording) + "-part.json");
 
-    public void Save(string recording) =>
-        File.WriteAllText(FileFor(recording), new Json.Map { ["From"] = From, ["To"] = To }.ToText());
+    public void Save(string recording)
+    {
+        string file = FileFor(recording), fresh = file + ".new";
+        File.WriteAllText(fresh, new Json.Map { ["From"] = From, ["To"] = To }.ToText());
+        ResultFile.Replace(fresh, file);
+    }
+
+    /// <summary>The part that was saved with the run, or null when there is none that can be used.</summary>
+    static MeasuredPart? Saved(string recording)
+    {
+        string file = FileFor(recording); if (!File.Exists(file)) return null;
+        try { return Json.Parse(File.ReadAllText(file)) is Json.Map m && m.Number("From") is double from && m.Number("To") is double to && to > from ? new MeasuredPart(from, to, true) : null; }
+        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException) { return null; } // the part is searched for instead, as for older runs
+    }
 
     /// <summary>
-    /// The measured part of a saved run. New runs saved it. For older ones it is found again from what the results say about the run:
+    /// The measured part of a saved run. New runs saved it, and it is used when it fits to the results. For older ones it is found again from what the results say about the run:
     /// the part that has exactly as many frames and the same longest frame is the right one. Without a match the best guess is not certain.
     /// </summary>
     public static MeasuredPart Find(string recording, Frame[] all, bool dust2, IReadOnlyDictionary<string, string> row)
     {
         if (all.Length == 0) throw new InvalidDataException("No frames were recorded");
-        string saved = FileFor(recording);
-        if (File.Exists(saved))
+        if (Saved(recording) is MeasuredPart saved)
         {
-            var map = Json.Parse(File.ReadAllText(saved)) as Json.Map;
-            if (map?.Number("From") is double from && map.Number("To") is double to && to > from) return new MeasuredPart(from, to, true);
+            Frame[] frames = saved.Cut(all);
+            if (frames.Length > 0 && (Value(row, "Frames") == null || Matches(frames, row))) return saved;
         }
         return dust2 ? FindDust2(all, row) : FindDemo(all, row);
     }

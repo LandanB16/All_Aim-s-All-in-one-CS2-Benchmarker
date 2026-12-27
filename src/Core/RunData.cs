@@ -103,13 +103,14 @@ public sealed class RunData
     public List<int> Stutters(double limitMs, int most)
     {
         const double Apart = 0.05; // seconds
-        var peaks = new List<int>();
+        var peaks = new List<int>(); double ended = double.MinValue; // when the last long frame was over
         for (int i = 0; i < FrameMs.Length; i++)
         {
             if (!(FrameMs[i] > limitMs)) continue;
             int last = peaks.Count - 1;
-            if (last >= 0 && Seconds[i] - Seconds[peaks[last]] < Apart) { if (FrameMs[i] > FrameMs[peaks[last]]) peaks[last] = i; }
+            if (last >= 0 && Seconds[i] - FrameMs[i] / 1000 - ended < Apart) { if (FrameMs[i] > FrameMs[peaks[last]]) peaks[last] = i; }
             else peaks.Add(i);
+            ended = Seconds[i];
         }
         return peaks.OrderByDescending(i => FrameMs[i]).Take(most).ToList();
     }
