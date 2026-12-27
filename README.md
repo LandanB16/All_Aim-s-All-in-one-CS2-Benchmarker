@@ -111,15 +111,18 @@ Choose a demo of a match you played, and the app reads it in a few seconds. It f
 
 The page **Pro events** shows professional CS2: the LAN events that run now, what comes next, and every event since the last Major, with its matches, results, teams and players. At the end of 2026 that is the PGL Major Singapore 2026.
 
-**Getting a demo.** Choose a match and press "Get the demo". HLTV has the demos, but does not let programs download them. So your browser opens with a search for the match, and you press the demo button on HLTV yourself. The app finds the finished download, unpacks it into `C:\Demos\Pro` and reads it. "Add file" takes in demos that you already have.
+**No key is needed.** The page shows HLTV's matches, events and results and FACEIT's website in a Chromium view inside the app (Microsoft WebView2). You move around with the app's own buttons. The view is locked to those two sites, opens no popups and hides the buttons for signing in.
+
+**Getting a demo.** Open a match and press its demo download. The app saves the file, unpacks it into `C:\Demos\Pro` and reads it. If FACEIT wants you to sign in for a demo, "Open in browser" shows the page in your own browser, and the app still finds the finished download. "Add file" takes in demos that you already have.
 
 **Testing with it.** Each round gets the same score as your own demos: how much CS2 has to draw, compared with the other rounds of that match. "Test round" takes the round to the Test page, and "Record it" to the Record page. "Players" counts kills and deaths in the demo.
 
-**FACEIT top 10.** The last switch shows the ten best players of every region on FACEIT. "Get demo" beside a player looks for the last match with a demo and opens its page. FACEIT does not let programs download demos either, so you press "Watch demo" there, and the app does the rest. FACEIT keeps demos for about a month.
+**With free keys** you get the app's own tables instead of the web pages. "Use a key" asks for them:
 
-For FACEIT you need your own free key from [FACEIT for developers](https://developers.faceit.com/): make an app in the App Studio, and a client side key under API Keys.
+- [PandaScore](https://www.pandascore.co/) for events, teams and results. The free plan is enough and has no player statistics, which is why those are counted from the demos.
+- [FACEIT for developers](https://developers.faceit.com/) for the ten best players of every region, each with a button for the latest demo. Make an app in the App Studio, and a client side key under API Keys. FACEIT keeps demos for about a month.
 
-Events and results come from [PandaScore](https://www.pandascore.co/). You need your own key for that. The free plan is enough and has no player statistics, which is why those are counted from the demos. Without a key nothing is sent, and demos can still be added and tested. Both keys are encrypted on your PC.
+Both keys are encrypted on your PC.
 
 ### Record a video
 
@@ -296,4 +299,4 @@ Some of my clips:
 
 The windows are the real app, run in Wine. Results and Compare show my own results. The recordings on the Graphs page and the demos are made up for the pictures. The benchmark numbers come from `dust2_results.csv` and a frame time report from December 25, 2026. Some curves were read off that report's graphs, and their cards say so. Player stats are from December 26, 2026 and will change.
 
-Free to use under the [MIT License](LICENSE). The graphs are drawn with [ScottPlot](https://scottplot.net/) and [SkiaSharp](https://github.com/mono/SkiaSharp), demos of FACEIT are unpacked with [ZstdSharp](https://github.com/oleg-st/ZstdSharp) (all MIT License), and the font is [Geist](https://github.com/vercel/geist-font) (SIL Open Font License). Match data comes from [Leetify](https://leetify.com/), [PandaScore](https://www.pandascore.co/) and [FACEIT](https://www.faceit.com/), if you use their keys.
+Free to use under the [MIT License](LICENSE). The graphs are drawn with [ScottPlot](https://scottplot.net/) and [SkiaSharp](https://github.com/mono/SkiaSharp), demos of FACEIT are unpacked with [ZstdSharp](https://github.com/oleg-st/ZstdSharp) (all MIT License), web pages are shown with [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) (BSD License), and the font is [Geist](https://github.com/vercel/geist-font) (SIL Open Font License). Match data comes from [Leetify](https://leetify.com/), [PandaScore](https://www.pandascore.co/) and [FACEIT](https://www.faceit.com/), if you use their keys.

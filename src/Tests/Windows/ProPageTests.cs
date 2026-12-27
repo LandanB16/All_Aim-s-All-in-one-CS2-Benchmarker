@@ -19,11 +19,11 @@ namespace Cs2Benchmark.Tests.Windows;
 public sealed class ProPageTests : IDisposable
 {
     static readonly string? Folder = Environment.GetEnvironmentVariable("CS2BENCH_PICTURES");
-    readonly StandIns pc = new(); readonly PretendPandaScore server = new(); readonly string root, pictures;
+    readonly StandIns pc; readonly PretendPandaScore server = new(); readonly string root, pictures;
 
     public ProPageTests()
     {
-        root = pc.Folder["samples"]; pictures = Folder ?? pc.Folder["pictures"]; Samples.Make(root); File.Delete(Path.Combine(root, AppSettings.FileName)); Directory.CreateDirectory(pc.At.Downloads); File.Copy(DemoTests.RealMatch, pc.Folder["real.json"]);
+        pc = new(web: server.Address); foreach (string page in new[] { "/matches", "/events", "/results", "/en" }) server.Pages[page] = ($"<title>Page {page}</title><body>{page} <a id=log href=/login>Sign in</a>", null); root = pc.Folder["samples"]; pictures = Folder ?? pc.Folder["pictures"]; Samples.Make(root); File.Delete(Path.Combine(root, AppSettings.FileName)); Directory.CreateDirectory(pc.At.Downloads); File.Copy(DemoTests.RealMatch, pc.Folder["real.json"]);
         Environment.SetEnvironmentVariable("CS2BENCH_STANDIN", pc.Folder.Path); Installation.InTests = pc.At; string Iso(double days) => DateTime.UtcNow.AddDays(days).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'");
         server.Answers["/tournaments/running"] = $"[{ProTests.Stage(5, 8, "Test League", "Winter Finals", "Group A", Iso(-2), Iso(3))},{ProTests.Stage(6, 11, "Test League", "Online Cup", "Group A", Iso(-2), Iso(3), "online")}]"; server.Answers["/tournaments/upcoming"] = $"[{ProTests.Stage(7, 9, "Test League", "Spring Finals", "Group A", Iso(30), Iso(35))}]";
         server.Answers["/tournaments/past"] = $"[{ProTests.Stage(1, 7, "PGL", "Major Singapore 2026", "Playoffs", "2026-11-24T02:00:00Z", "2026-12-13T14:00:00Z")}]";
@@ -43,7 +43,7 @@ public sealed class ProPageTests : IDisposable
     {
         WindowHost.Run(async () =>
         {
-            MainWindow w = WindowHost.Open(root, pandaScore: new PandaScore(server.Address)); w.NavPro.IsChecked = true; await Task.Delay(400); ProPage p = Page(w); var opened = new List<string>(); p.OpenPage = opened.Add; Save(w, "7-pro-no-key"); Assert.True(p.PandaKey.IsVisible); Assert.Empty(server.Asked); Assert.False(p.GetDemo.IsEnabled); // nothing is asked without a key
+            MainWindow w = WindowHost.Open(root, pandaScore: new PandaScore(server.Address)); w.NavPro.IsChecked = true; await Task.Delay(400); ProPage p = Page(w); var opened = new List<string>(); p.OpenPage = opened.Add; Assert.False(p.PandaKey.IsVisible); Assert.True(p.Web.IsVisible); Click(p.ChangeKey); await Task.Delay(100); Save(w, "7-pro-key"); Assert.True(p.PandaKey.IsVisible); Assert.False(p.Web.IsVisible); Assert.Empty(server.Asked); Assert.False(p.GetDemo.IsEnabled); // nothing is asked without a key
             KeyForm k = p.PandaKey; k.Box.Password = "bad"; Click(k.SaveIt); await k.Saving; Assert.Equal("PandaScore does not accept this key. The key was not saved.", k.Note.Text); k.Box.Password = "good"; Click(k.SaveIt); await k.Saving; await p.Asking; Assert.False(k.IsVisible); Assert.DoesNotContain("good", w.Model.Settings.PandaScoreKey);
 
             Assert.Equal(new[] { "Test League Winter Finals" }, Names(p.Events)); Assert.Equal(new[] { "FURIA vs Natus Vincere" }, Names(p.Matches)); Assert.False(p.GetDemo.IsEnabled); Assert.StartsWith("There is a demo when", p.DemoNote.Text); p.LanOnly.IsChecked = false; Click(p.LanOnly); await p.Asking; Assert.Equal(2, p.Events.Items.Count); p.LanOnly.IsChecked = true; Click(p.LanOnly);
@@ -58,7 +58,7 @@ public sealed class ProPageTests : IDisposable
 
             p.Rounds.SelectedItem = p.Rounds.Items.Cast<RoundLine>().First(r => r.Number != hardest); int other = ((RoundLine)p.Rounds.SelectedItem).Number, score = ((RoundLine)p.Rounds.SelectedItem).Score; Click(p.TestIt); await Until(() => w.Test.Picker.Match != null, "the Test page"); Assert.True(w.NavTest.IsChecked); Assert.True(w.Test.Demo.IsChecked); Assert.Equal((other, score), (w.Test.Picker.Chosen!.Round.Number, w.Test.Picker.Chosen.Score));
             w.NavPro.IsChecked = true; await Until(() => p.RecordIt.IsEnabled, "the page again"); Click(p.RecordIt); await Until(() => w.NavRecord.IsChecked == true, "the Record page"); RecordPage r = (RecordPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Until(() => r.Picker.Match != null, "the demo on the Record page"); Assert.Equal(other, r.Picker.Chosen!.Round.Number);
-            w.NavPro.IsChecked = true; Click(p.ChangeKey); Click(k.Remove); Assert.Equal("", w.Model.Settings.PandaScoreKey); Assert.True(k.IsVisible); Assert.True(p.TestIt.IsEnabled); /* the demos can still be used */ w.Close();
+            w.NavPro.IsChecked = true; Click(p.ChangeKey); Click(k.Remove); Assert.Equal("", w.Model.Settings.PandaScoreKey); Assert.False(k.IsVisible); Assert.True(p.Web.IsVisible); Assert.True(p.TestIt.IsEnabled); /* the demos can still be used */ w.Close();
         });
     }
 
@@ -71,7 +71,7 @@ public sealed class ProPageTests : IDisposable
         server.Answers["/matches/" + Id] = $"{{\"match_id\":\"{Id}\",\"faceit_url\":\"https://www.faceit.com/{{lang}}/cs2/room/{Id}\",\"finished_at\":1798200000,\"demo_url\":[\"https://demos.example/x.dem.zst\"],\"voting\":{{\"map\":{{\"pick\":[\"de_mirage\"]}}}}}}";
         WindowHost.Run(async () =>
         {
-            MainWindow w = WindowHost.Open(root, pandaScore: new PandaScore(server.Address), faceit: new Faceit(server.Address)); w.NavPro.IsChecked = true; ProPage p = Page(w); var opened = new List<string>(); p.OpenPage = opened.Add; p.Times.SelectedIndex = 3; await Task.Delay(300); FaceitView f = p.Ranking; Save(w, "7-pro-faceit-no-key"); Assert.True(f.Key.IsVisible); Assert.Empty(server.Asked);
+            MainWindow w = WindowHost.Open(root, pandaScore: new PandaScore(server.Address), faceit: new Faceit(server.Address)); w.NavPro.IsChecked = true; ProPage p = Page(w); var opened = new List<string>(); p.OpenPage = opened.Add; p.Times.SelectedIndex = 3; await Task.Delay(300); FaceitView f = p.Ranking; Assert.True(p.Web.IsVisible); Click(p.ChangeKey); await Task.Delay(100); Save(w, "7-pro-faceit-key"); Assert.True(f.Key.IsVisible); Assert.Empty(server.Asked);
             f.Key.Box.Password = "bad"; Click(f.Key.SaveIt); await f.Key.Saving; Assert.StartsWith("FACEIT does not accept this key", f.Key.Note.Text); f.Key.Box.Password = "good"; Click(f.Key.SaveIt); await f.Key.Saving; await f.Asking; Assert.Equal(new[] { "All regions", "Europe", "North America", "Oceania", "South America", "Southeast Asia" }, f.Regions.Items.Cast<FaceitView.RegionLine>().Select(l => l.Name)); Assert.Equal(50, f.Players.Items.Count); await Task.Delay(300); Save(w, "7-pro-faceit"); await WindowHost.TablesFit(w);
             f.Regions.SelectedIndex = 1; Assert.Equal(10, f.Players.Items.Count); f.UpdateLayout(); await Task.Delay(200); Button Of(int i) => Below<Button>(f.Players).Single(b => b.IsVisible && ((b.DataContext as FaceitView.PlayerLine)?.Place ?? 0) == i); Click(Of(3)); await p.Asking; Assert.Equal("EU player 3 has played no match in the last month.", p.DemoNote.Text); Assert.Empty(opened);
             Click(Of(2)); await p.Asking; Assert.Equal($"https://www.faceit.com/en/cs2/room/{Id}", Assert.Single(opened)); Assert.StartsWith("The newest match has no demo yet", p.DemoNote.Text);
@@ -79,6 +79,25 @@ public sealed class ProPageTests : IDisposable
             await Until(() => p.TestIt.IsEnabled, "the demo to be found, unpacked and read"); Assert.Equal("2026-12-25-faceit-eu-player-2-mirage", ((ProPage.DemoLine)p.Demos.Items[0]).Name); Assert.StartsWith("1 demo is ready", p.DemoNote.Text); await Task.Delay(300); Save(w, "7-pro-faceit-demo"); w.Width = 1000; w.Height = 640; await Task.Delay(300); Save(w, "7-smallest-pro-faceit"); await WindowHost.TablesFit(w); w.Close();
         });
     }
+
+    [Fact]
+    public void Without_a_key_the_public_pages_are_shown_and_a_demo_is_taken_from_them()
+    {
+        const string Demo = "furia-vs-navi-m1-dust2.dem"; server.Pages["/results"] = ($"<title>Results</title><body>Results <a id=log href=/login>Sign in</a> <a id=other href='https://example.com/'>x</a> <a id=popup target=_blank href=/events>y</a> <a id=get href='/files/{Demo}'>Demo</a> <a id=bad href='/files/setup.exe'>z</a>", null); server.Pages["/files/" + Demo] = (null, System.Text.Encoding.ASCII.GetBytes("demo")); server.Pages["/files/setup.exe"] = (null, new byte[] { 1 });
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root, pandaScore: new PandaScore(server.Address)); w.NavPro.IsChecked = true; ProPage p = Page(w); var opened = new List<string>(); p.OpenPage = opened.Add; WebPane web = p.Web; Task Script(string text) => web.Browser!.ExecuteScriptAsync(text); string Source() => web.Browser?.Source ?? "";
+            async Task At(string path, string title) => await Until(() => Source().StartsWith(server.Address + path) && web.Browser!.DocumentTitle == title, $"{path}, but it is {Source()}"); await At("/matches", "Page /matches"); p.Times.SelectedIndex = 1; await At("/events", "Page /events"); p.Times.SelectedIndex = 2; await At("/results?startDate=2026-11-2", "Results"); Assert.EndsWith("&matchType=Lan", Source()); Click(p.LanOnly); await Task.Delay(100); Assert.Empty(server.Asked);
+            await Task.Delay(400); Assert.Equal("\"none\"", await web.Browser!.ExecuteScriptAsync("getComputedStyle(document.getElementById('log')).display")); string before = Source(); foreach (string id in new[] { "log", "other" }) await Script($"document.getElementById('{id}').click()"); await Script("window.open('/matches')"); await Task.Delay(500); Assert.Equal(before, Source()); Assert.Empty(opened); // it stays on the site, and there is no other window
+            using (var s = new MemoryStream()) { await web.Browser.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, s); Assert.True(s.Length > 0); } Save(w, "7-pro-web"); await Script("document.getElementById('bad').click()"); await Until(() => p.DemoNote.Text.StartsWith("setup.exe is no demo"), "the refusal"); Assert.Empty(Directory.GetFiles(pc.At.Downloads));
+            Directory.CreateDirectory(pc.At.ProDemos); File.Copy(DemoTests.RealMatch, Path.Combine(pc.At.ProDemos, "furia-vs-navi-m1-dust2.json")); await Script("document.getElementById('get').click()"); await Until(() => p.TestIt.IsEnabled, $"the demo to be taken in: {p.DemoNote.Text}"); Assert.Equal("furia-vs-navi-m1-dust2", ((ProPage.DemoLine)Assert.Single(p.Demos.Items.Cast<object>())).Name); Assert.StartsWith("1 demo is ready", p.DemoNote.Text);
+            Click(web.Size); await Task.Delay(100); Assert.False(p.DemoArea.IsVisible); Click(web.Size); Click(web.Outside); Assert.Equal(before, Assert.Single(opened)); w.NavTest.IsChecked = true; await Until(() => web.Browser == null, "the browser to close when the page is left"); w.NavPro.IsChecked = true; await At("/results", "Results"); p.Times.SelectedIndex = 3; await At("/en", "Page /en"); w.Close();
+        });
+    }
+
+    [Theory]
+    [InlineData("https://www.hltv.org/matches", true, false)] [InlineData("https://hltv.org/x", true, false)] [InlineData("https://evilhltv.org/x", false, false)] [InlineData("http://www.hltv.org/x", false, false)] [InlineData("https://www.hltv.org/login", true, true)] [InlineData("https://accounts.hltv.org/", true, true)]
+    public void The_pages_stay_on_their_site(string address, bool on, bool signIn) => Assert.Equal((on, signIn), (WebPane.At(address, "https://www.hltv.org"), WebPane.IsSignIn(address)));
 
     static IEnumerable<T> Below<T>(DependencyObject of) where T : DependencyObject { for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(of); i++) { DependencyObject c = System.Windows.Media.VisualTreeHelper.GetChild(of, i); if (c is T t) yield return t; foreach (T deeper in Below<T>(c)) yield return deeper; } }
 

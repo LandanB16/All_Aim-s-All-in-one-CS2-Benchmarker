@@ -2,7 +2,7 @@
   <DockPanel Margin="0,0,0,18">
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
       <TextBlock Text="Pro events" theme:Help.Topic="Pro.Page" Style="{StaticResource PageTitle}" DockPanel.Dock="Left" Margin="0,0,20,0"/>
-      <Button x:Name="ChangeKey" DockPanel.Dock="Right" Content="Key" Margin="10,0,0,0" ToolTip="Enter another key, or remove it"/>
+      <Button x:Name="ChangeKey" DockPanel.Dock="Right" Content="Key" Margin="10,0,0,0" ToolTip="Shows this in tables of the app instead of on the web pages. It needs a free key"/>
       <Button x:Name="Refresh" DockPanel.Dock="Right" Content="Refresh" Margin="12,0,0,0"/>
       <StackPanel Orientation="Horizontal">
         <ListBox x:Name="Times" Style="{StaticResource Segments}" AutomationProperties.Name="Events"><ListBoxItem Content="Now"/><ListBoxItem Content="Upcoming"/><ListBoxItem Content="Finished"/><ListBoxItem Content="FACEIT top 10"/></ListBox>
@@ -10,7 +10,7 @@
       </StackPanel>
     </DockPanel>
     <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="1*"/><RowDefinition Height="14"/><RowDefinition Height="1.1*"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition x:Name="Above" Height="1*"/><RowDefinition x:Name="Between" Height="14"/><RowDefinition x:Name="Below" Height="1.1*"/></Grid.RowDefinitions>
 
       <!-- events and their matches -->
       <Grid x:Name="EventsArea">
@@ -32,12 +32,13 @@
         </Border>
       </Grid>
 
-      <!-- instead of them, until there is a key -->
+      <!-- instead of them, as long as there is no key: the public pages. The key is only asked for when the user wants to enter one -->
+      <Border x:Name="WebHost"/>
       <Border x:Name="KeyHost"/>
       <pages:FaceitView x:Name="Ranking" Visibility="Collapsed"/>
 
       <!-- the demos -->
-      <Grid Grid.Row="2">
+      <Grid x:Name="DemoArea" Grid.Row="2">
         <Grid.ColumnDefinitions><ColumnDefinition Width="1*" MinWidth="270" MaxWidth="400"/><ColumnDefinition Width="14"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
         <Border Style="{StaticResource Card}" Padding="1">
           <DockPanel>

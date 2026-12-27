@@ -44,6 +44,11 @@ public sealed record Installation
     public string ProDemos { get; init; } = Path.Combine(Engine.DemoManager.SafeFolder, "Pro");
     /// <summary>Where the browser puts its files. Empty for the usual places.</summary>
     public string Downloads { get; init; } = "";
+    /// <summary>The public pages that the user can look at in the app.</summary>
+    public string Hltv { get; init; } = "https://www.hltv.org";
+    public string FaceitSite { get; init; } = "https://www.faceit.com";
+    /// <summary>The cookies and sign-ins of those pages.</summary>
+    public string WebData => Path.Combine(StateFolder, "web");
     /// <summary>Windows' own program that unpacks files, and another one that knows more kinds of them.</summary>
     public string Tar { get; init; } = Path.Combine(Environment.SystemDirectory, "tar.exe");
     public string SevenZip { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "7-Zip", "7z.exe");

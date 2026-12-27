@@ -33,8 +33,10 @@ sealed class KeyForm : Border
 
     /// <summary>Empty when there is none, or when it cannot be read here.</summary>
     public string Key => Leetify.Show(hidden());
-    /// <summary>The form has to be seen.</summary>
+    /// <summary>Nothing can be asked now.</summary>
     public bool Needed => changing || Key.Length == 0;
+    /// <summary>The user wants to see the form.</summary>
+    public bool Open => changing;
 
     public void Change() { changing = true; Show(""); Changed?.Invoke(); Box.Focus(); }
     void Close(string note) { changing = false; Box.Clear(); Show(note); Changed?.Invoke(); }
@@ -42,7 +44,7 @@ sealed class KeyForm : Border
     void Show(string note)
     {
         bool saved = hidden().Length > 0; if (note.Length == 0 && saved && Key.Length == 0) note = "The saved key cannot be read, because it was saved by another Windows user or on another PC. Enter it again.";
-        SaveIt.IsEnabled = Box.Password.Trim().Length > 0; Remove.Visibility = saved ? Visibility.Visible : Visibility.Collapsed; Cancel.Visibility = changing && Key.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Tell(note);
+        SaveIt.IsEnabled = Box.Password.Trim().Length > 0; Remove.Visibility = saved ? Visibility.Visible : Visibility.Collapsed; Cancel.Visibility = changing ? Visibility.Visible : Visibility.Collapsed; Tell(note);
     }
 
     void Tell(string note) { Look.Tell(Note, note); Note.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }

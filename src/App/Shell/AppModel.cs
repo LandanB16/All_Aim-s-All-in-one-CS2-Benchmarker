@@ -41,6 +41,8 @@ sealed class AppModel
     /// <summary>The events and results of professional matches.</summary>
     public PandaScore PandaScore { get; }
     public Faceit Faceit { get; }
+    /// <summary>Where the pages are that are shown, and where their cookies go.</summary>
+    public Installation At { get; }
     /// <summary>The demos of them on this PC.</summary>
     public ProDemos ProDemos { get; }
     /// <summary>Another page wants to test or record this round of a demo.</summary>
@@ -50,7 +52,7 @@ sealed class AppModel
 
     public AppModel(string root, DemoLibrary? demos = null, Leetify? leetify = null, PandaScore? pandaScore = null, Faceit? faceit = null)
     {
-        Demos = demos ?? new DemoLibrary(root); Leetify = leetify ?? new Leetify(); PandaScore = pandaScore ?? new PandaScore(); Faceit = faceit ?? new Faceit(); ProDemos = new ProDemos(root);
+        Demos = demos ?? new DemoLibrary(root); Leetify = leetify ?? new Leetify(); PandaScore = pandaScore ?? new PandaScore(); Faceit = faceit ?? new Faceit(); At = Installation.For(root); ProDemos = new ProDemos(root);
         Root = root; Settings = AppSettings.Load(root, out string? problem); FirstProblem = problem;
         foreach (TestKind test in new[] { TestKind.Dust2, TestKind.Demo }) Load(test);
     }

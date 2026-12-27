@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -54,21 +55,21 @@ partial class ProPage : UserControl
     /// <param name="Name">The new name of a demo in it.</param>
     internal sealed record Awaited(string Id, string Title, Func<string, bool> Fits, Func<string, string> Name, DateTime Since);
     readonly List<Awaited> wanted = new(); readonly HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
-    List<ProEvent> events = new(); List<ProMatch> matches = new(); DemoMatch? read; List<UtilityScore> scores = new(); CancellationTokenSource? asking, reading, taking; bool filling, loaded; string trouble = "", taken = ""; int turn; (string File, Awaited? For)? unfinished; KeyForm key = null!;
+    List<ProEvent> events = new(); List<ProMatch> matches = new(); DemoMatch? read; List<UtilityScore> scores = new(); CancellationTokenSource? asking, reading, taking; bool filling, loaded; string trouble = "", taken = ""; int turn; (string File, Awaited? For)? unfinished; KeyForm key = null!; WebPane web = null!; bool large;
 
     /// <summary>Done when nothing is asked, read or taken in any more. For the tests.</summary>
     internal Task Asking { get; private set; } = Task.CompletedTask; internal Task Reading { get; private set; } = Task.CompletedTask; internal Task Taking { get; private set; } = Task.CompletedTask;
-    internal KeyForm PandaKey => key;
+    internal KeyForm PandaKey => key; internal WebPane Web => web;
     /// <summary>Opens a page in the browser. The tests only look at the address.</summary>
     internal Action<string> OpenPage { get; set; }
 
     public ProPage(AppModel model)
     {
-        this.model = model; OpenPage = address => Links.Open(address, model); InitializeComponent(); Theme.Help.AddTo(this); Prepare(); Connect(); filling = true; Times.SelectedIndex = What.SelectedIndex = Inside.SelectedIndex = 0; filling = false;
-        Times.SelectionChanged += delegate { if (!filling) { ShowArea(); ShowOther(); } }; LanOnly.Click += delegate { ShowOther(); }; Events.SelectionChanged += delegate { if (!filling) Asking = LoadMatches(); };
+        this.model = model; OpenPage = address => Links.Open(address, model); InitializeComponent(); Theme.Help.AddTo(this); Prepare(); Connect(); ConnectWeb(); filling = true; Times.SelectedIndex = What.SelectedIndex = Inside.SelectedIndex = 0; filling = false;
+        Times.SelectionChanged += delegate { if (!filling) { ShowArea(); ShowOther(); } }; LanOnly.Click += delegate { ShowArea(); ShowOther(); }; Events.SelectionChanged += delegate { if (!filling) Asking = LoadMatches(); };
         What.SelectionChanged += delegate { ShowOne(Matches, Teams, What.SelectedIndex == 0); }; Inside.SelectionChanged += delegate { ShowOne(Rounds, Players, Inside.SelectedIndex == 0); };
         Matches.SelectionChanged += delegate { if (!filling) { taken = ""; ChooseDemoOfMatch(); ShowDemoState(); } }; Demos.SelectionChanged += delegate { if (!filling) StartReading(); }; Rounds.SelectionChanged += delegate { if (!filling) ShowRound(); };
-        Refresh.Click += delegate { if (OnFaceit) { Ranking.Refresh(); return; } model.PandaScore.Forget(); Asking = LoadEvents(); }; GetDemo.Click += delegate { if (!OnFaceit) AskForDemo(); else if (Ranking.Chosen is FaceitPlayer p) Asking = AskForDemo(p); }; AddFile.Click += delegate { ChooseFile(); }; TestIt.Click += delegate { Use(false); }; RecordIt.Click += delegate { Use(true); };
+        Refresh.Click += delegate { if (OnWeb) { web.Home(); return; } if (OnFaceit) { Ranking.Refresh(); return; } model.PandaScore.Forget(); Asking = LoadEvents(); }; GetDemo.Click += delegate { if (!OnFaceit) AskForDemo(); else if (Ranking.Chosen is FaceitPlayer p) Asking = AskForDemo(p); }; AddFile.Click += delegate { ChooseFile(); }; TestIt.Click += delegate { Use(false); }; RecordIt.Click += delegate { Use(true); };
         ChangeKey.Click += delegate { (OnFaceit ? Ranking.Key : key).Change(); };
         look.Tick += delegate { LookForDownloads(); }; IsVisibleChanged += delegate { if (IsVisible) Resume(); else Rest(); }; model.ToolsChanged += delegate { read = null; if (IsVisible) StartReading(); }; ShowArea(); ShowOther();
     }
@@ -121,11 +122,33 @@ partial class ProPage : UserControl
 
     /// <summary>The ranking of FACEIT is shown, and not the events.</summary>
     bool OnFaceit => Times.SelectedIndex == 3;
+    KeyForm KeyNow => OnFaceit ? Ranking.Key : key;
+    /// <summary>Without a key there are the public pages.</summary>
+    bool OnWeb => KeyNow.Key.Length == 0 && !KeyNow.Open;
+
+    WebPane.Place PlaceNow()
+    {
+        string hltv = model.At.Hltv, faceit = model.At.FaceitSite, saved = model.Settings.FaceitPage; if (OnFaceit) return new("faceit", WebPane.At(saved, faceit) ? saved : faceit + "/en", faceit); string Day(DateTime t) => t.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return (ProTime)Times.SelectedIndex switch { ProTime.Now => new("now", hltv + "/matches", hltv), ProTime.Upcoming => new("upcoming", hltv + "/events", hltv), _ => new(LanOnly.IsChecked == true ? "lan" : "over", $"{hltv}/results?startDate={Day(ProMajor.Last(DateTime.UtcNow).Begin)}&endDate={Day(DateTime.UtcNow)}{(LanOnly.IsChecked == true ? "&matchType=Lan" : "")}", hltv) };
+    }
+
+    void ConnectWeb()
+    {
+        WebHost.Child = web = new WebPane(model.At.WebData, model.ProDemos.DownloadFolder); web.Leaving += address => { OpenPage(address); if (ProFiles.OfPage(address) is not { } fits) return; wanted.RemoveAll(w => w.Id == address); wanted.Add(new(address, "", fits, demo => NewName(demo, demo), DateTime.UtcNow)); look.Start(); Say("Download the demo in your browser. When it is done, it is unpacked and shown here."); }; web.Said += (text, problem) => { taken = ""; Say(text, problem); }; web.Size.Click += delegate { large = !large; ShowArea(); };
+        web.Moved += (p, address) => { if (p.Id == "faceit" && model.Settings.FaceitPage != address) { model.Settings.FaceitPage = address; model.SaveSettings(); } };
+        web.Downloaded += file => { string name = Path.GetFileName(file); Taking = TakeNext(file, new(file, name, _ => true, demo => NewName(name, demo), DateTime.UtcNow)); };
+    }
+
+    /// <summary>FACEIT names a demo only after the number of its match, so it gets the day and the beginning of that.</summary>
+    static string NewName(string download, string demo) => Regex.Match(download, "^1-([0-9a-f]{8})-", RegexOptions.IgnoreCase) is { Success: true } m ? $"{DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}-faceit-{m.Groups[1].Value}.dem" : ProFiles.Name(demo, null);
+
+    async Task TakeNext(string file, Awaited of) { while (taking != null) await Task.Delay(200); await Take(file, of); }
 
     void ShowArea()
     {
-        bool ask = (OnFaceit ? Ranking.Key : key).Needed; Ranking.Visibility = OnFaceit ? Visibility.Visible : Visibility.Collapsed; KeyHost.Visibility = !OnFaceit && ask ? Visibility.Visible : Visibility.Collapsed; EventsArea.Visibility = !OnFaceit && !ask ? Visibility.Visible : Visibility.Collapsed;
-        Refresh.IsEnabled = ChangeKey.IsEnabled = !ask; LanOnly.IsEnabled = !OnFaceit && !ask; if (OnFaceit && IsVisible) Ranking.Load(); ShowDemoState();
+        bool ask = KeyNow.Needed, onWeb = OnWeb; if (!onWeb) large = false; Ranking.Visibility = OnFaceit && !onWeb ? Visibility.Visible : Visibility.Collapsed; KeyHost.Visibility = !OnFaceit && KeyNow.Open ? Visibility.Visible : Visibility.Collapsed; EventsArea.Visibility = !OnFaceit && !ask ? Visibility.Visible : Visibility.Collapsed;
+        Above.Height = new GridLength(onWeb ? 1.5 : 1, GridUnitType.Star); Between.Height = new GridLength(large ? 0 : 14); Below.Height = large ? new GridLength(0) : new GridLength(1.1, GridUnitType.Star); DemoArea.Visibility = large ? Visibility.Collapsed : Visibility.Visible; web.Size.Content = large ? "Smaller" : "Larger"; ChangeKey.Content = onWeb ? "Use a key" : "Key"; Refresh.Content = onWeb ? "First page" : "Refresh"; if (onWeb) web.Show(PlaceNow()); WebHost.Visibility = onWeb ? Visibility.Visible : Visibility.Collapsed;
+        Refresh.IsEnabled = ChangeKey.IsEnabled = onWeb || !ask; LanOnly.IsEnabled = !OnFaceit && !ask || onWeb && Times.SelectedIndex == 2; if (OnFaceit && IsVisible) Ranking.Load(); ShowDemoState();
     }
 
     // ---------- events, matches and teams ----------
@@ -182,10 +205,10 @@ partial class ProPage : UserControl
 
     void ShowDemoState()
     {
-        ProMatch? m = OnFaceit || key.Needed ? null : Match; FaceitPlayer? p = OnFaceit ? Ranking.Chosen : null; bool can = m is { Played: true } || p != null, waits = wanted.Any(w => m != null && w.Id == IdOf(m) || p != null && w.Id == IdOf(p)), busy = taking != null;
-        GetDemo.IsEnabled = can && !busy; AddFile.IsEnabled = !busy; GetDemo.Content = waits ? "Open the page again" : p != null ? "Get the latest demo" : "Get the demo"; if (busy) return; // it says itself how far it is
+        if (web.Loading) return; ProMatch? m = OnFaceit || key.Needed ? null : Match; FaceitPlayer? p = OnFaceit ? Ranking.Chosen : null; bool can = m is { Played: true } || p != null, waits = wanted.Any(w => m != null && w.Id == IdOf(m) || p != null && w.Id == IdOf(p)), busy = taking != null;
+        GetDemo.Visibility = OnWeb ? Visibility.Collapsed : Visibility.Visible; GetDemo.IsEnabled = can && !busy; AddFile.IsEnabled = !busy; GetDemo.Content = waits ? "Open the page again" : p != null ? "Get the latest demo" : "Get the demo"; if (busy) return; // it says itself how far it is
         Say(taken.Length > 0 ? taken : p != null ? waits ? $"Press \"Watch demo\" on the page of the match. You may have to sign in to FACEIT. When the download is done, it is unpacked and shown here." : $"{p.Name}: FACEIT does not let programs download demos. So the page of the last match opens in your browser, and the rest is done here."
-            : waits ? $"Open the page of {m!.Name} on HLTV and press its demo button. When the download is done, it is unpacked and shown here." : m is { Played: true } ? $"{m.Name}: HLTV has the demo, but only lets people download it, not programs. So your browser opens, and the rest is done here." : m != null ? "There is a demo when this match is over." : "Demos that you download yourself can be added here.");
+            : waits ? $"Open the page of {m!.Name} on HLTV and press its demo button. When the download is done, it is unpacked and shown here." : m is { Played: true } ? $"{m.Name}: HLTV has the demo, but only lets people download it, not programs. So your browser opens, and the rest is done here." : m != null ? "There is a demo when this match is over." : OnWeb ? OnFaceit ? "Open the ranking on FACEIT, then a player and the last match. Press \"Watch demo\" there, and the demo comes here by itself. If FACEIT wants you to sign in, use \"Open in browser\" on that page." : "Open a match that is over and press its demo download. The demo comes here by itself." : "Demos that you download yourself can be added here.");
     }
 
     void Say(string text, bool problem = false) { DemoNote.Foreground = Look.Brush(problem ? "Alert" : "Muted"); Look.Tell(DemoNote, text); }

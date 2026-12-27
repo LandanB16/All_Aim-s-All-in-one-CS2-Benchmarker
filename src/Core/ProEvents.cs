@@ -168,6 +168,13 @@ public static class ProFiles
         Match map = Regex.Match(own, @"(?:^|-)((?:m|map-?)\d+(?:-.*)?)$"); return $"{Prefix(m)}{(map.Success ? map.Groups[1].Value : own)}.dem"; // the number of the map and its name come after the teams
     }
 
+    /// <summary>Whether a file is a demo of the match that has this page on HLTV or FACEIT. Null when it is no page of a match.</summary>
+    public static Func<string, bool>? OfPage(string address)
+    {
+        if (Regex.Match(address, "/room/(1-[0-9a-f-]{36})", RegexOptions.IgnoreCase) is { Success: true } room) return new FaceitMatch { Id = room.Groups[1].Value }.Fits;
+        if (Regex.Match(address, @"/matches/\d+/([a-z0-9-]+?-vs-[a-z0-9]+)", RegexOptions.IgnoreCase) is { Success: true } teams) return file => file.IndexOf(teams.Groups[1].Value, StringComparison.OrdinalIgnoreCase) >= 0; return null;
+    }
+
     /// <summary>Searches the web for the page of the match on HLTV, where a person can download the demo.</summary>
     public static string SearchPage(ProMatch m, string at) => "https://duckduckgo.com/?q=" + Uri.EscapeDataString($"site:hltv.org/matches {m.A?.Name} vs {m.B?.Name} {at}");
 }

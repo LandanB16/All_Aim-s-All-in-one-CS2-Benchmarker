@@ -80,5 +80,12 @@ public sealed class ProTests
     }
 
     [Fact]
+    public void The_demo_of_a_page_is_known_by_its_name()
+    {
+        Func<string, bool> hltv = ProFiles.OfPage("https://www.hltv.org/matches/2380000/furia-vs-natus-vincere-pgl-major-singapore-2026")!, faceit = ProFiles.OfPage("https://www.faceit.com/en/cs2/room/1-0f0e0d0c-1111-2222-3333-444455556666/scoreboard")!;
+        Assert.True(hltv("PGL-Major-furia-vs-natus-vincere-bo5.rar")); Assert.False(hltv("furia-vs-vitality.rar")); Assert.True(faceit("1-0f0e0d0c-1111-2222-3333-444455556666-1-1.dem.zst")); Assert.False(faceit("other.dem.zst")); Assert.Null(ProFiles.OfPage("https://www.hltv.org/events"));
+    }
+
+    [Fact]
     public void The_key_is_kept_with_the_settings() => Assert.Equal("abcdef", AppSettings.Parse(new AppSettings { PandaScoreKey = "abc", FaceitKey = "def" }.ToText()) is var s ? s.PandaScoreKey + s.FaceitKey : "");
 }

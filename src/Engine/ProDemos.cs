@@ -13,7 +13,7 @@ namespace Cs2Benchmark.Engine;
 
 /// <summary>
 /// The demos of professional matches on this PC. The app never downloads one by itself: HLTV and FACEIT have the demos, but do not let programs fetch them. The user
-/// downloads one in the browser. It is found in the downloads then, unpacked, and put where CS2 can play it.
+/// downloads one on their pages. It is found in the downloads then, unpacked, and put where CS2 can play it.
 /// </summary>
 public sealed class ProDemos
 {
@@ -35,6 +35,7 @@ public sealed class ProDemos
     // ---------- the downloads ----------
 
     /// <summary>The user can have moved the downloads to another drive. Windows keeps their place under this number.</summary>
+    public string DownloadFolder => Downloads().FirstOrDefault(Directory.Exists) ?? Path.Combine(at.StateFolder, "downloads");
     IEnumerable<string> Downloads()
     {
         if (at.Downloads.Length > 0) return new[] { at.Downloads };
@@ -54,7 +55,8 @@ public sealed class ProDemos
 
     static bool IsPacked(string name) => Packed.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase);
     static bool IsPressed(string name) => Pressed.Any(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase));
-    static bool IsDemo(string name) => IsPacked(name) || IsPressed(name) || Path.GetExtension(name).Equals(".dem", StringComparison.OrdinalIgnoreCase);
+    /// <summary>A demo, or a package that can have some in it.</summary>
+    public static bool IsDemo(string name) => IsPacked(name) || IsPressed(name) || Path.GetExtension(name).Equals(".dem", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Nobody writes to it any more.</summary>
     static bool Closed(string file) { try { using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) return true; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } }
