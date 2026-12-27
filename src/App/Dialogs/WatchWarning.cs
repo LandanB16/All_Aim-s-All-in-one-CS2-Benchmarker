@@ -11,8 +11,10 @@ sealed class WatchWarning : Dialog
 {
     internal readonly CheckBox Overlay, Never; internal readonly Button Accept;
 
+    readonly WatchChoice before;
     public WatchWarning(Window owner, WatchChoice choice) : base(owner)
     {
+        before = choice;
         SizeToContent = SizeToContent.Height; Width = 500; TextBlock title = Text("Before your demo opens in CS2", "Title", new Thickness(0, 0, 0, 12)); title.FontSize = 19; Accept = Answer("Open the demo", true); Accept.Click += delegate { DialogResult = true; };
         Button cancel = Answer("Cancel", false); cancel.IsCancel = true; StackPanel row = Row(cancel, Accept); row.Margin = new Thickness(0, 22, 0, 0); var parts = new StackPanel { Margin = new Thickness(26, 22, 26, 24) }; parts.Children.Add(title);
         foreach (string t in new[]
@@ -26,5 +28,5 @@ sealed class WatchWarning : Dialog
 
     static CheckBox Box(string text, bool on) { var b = new CheckBox { Content = text, IsChecked = on, Margin = new Thickness(0, 6, 0, 0) }; AutomationProperties.SetName(b, text); System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(b, true); return b; }
 
-    public WatchChoice Choice => new() { Overlay = Overlay.IsChecked == true, Warn = Never.IsChecked != true };
+    public WatchChoice Choice => before with { Overlay = Overlay.IsChecked == true, Warn = Never.IsChecked != true };
 }

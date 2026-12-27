@@ -34,8 +34,16 @@
 
       <TextBlock Text="Watching demos" Style="{StaticResource Head}" Margin="0,18,0,8"/>
       <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="WatchOffered" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Watch in CS2"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Watch in CS2" Style="{StaticResource Name}" theme:Help.Topic="Settings.Watch"/><TextBlock Style="{StaticResource Note}" Text="The button on the Record page that opens a demo in CS2, with a second window for marking what to record."/></StackPanel>
+      </DockPanel></Border>
+      <Border Style="{StaticResource Row}"><DockPanel>
         <CheckBox x:Name="WatchOverlay" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Overlay in CS2"/>
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Overlay in CS2" Style="{StaticResource Name}" theme:Help.Topic="Settings.Overlay"/><TextBlock Style="{StaticResource Note}" Text="Shows latency, CPU load, GPU load and FPS above the game while you watch a demo. Never in a match or a test."/></StackPanel>
+      </DockPanel></Border>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <StackPanel x:Name="OverlayValues" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><CheckBox x:Name="ShowLatency" Content="Latency" Margin="16,0,0,0"/><CheckBox x:Name="ShowCPU" Content="CPU" Margin="16,0,0,0"/><CheckBox x:Name="ShowGPU" Content="GPU" Margin="16,0,0,0"/><CheckBox x:Name="ShowFPS" Content="FPS" Margin="16,0,0,0"/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Values in the overlay" Style="{StaticResource Name}" theme:Help.Topic="Settings.OverlayValues"/><TextBlock Style="{StaticResource Note}" Text="Only the ticked ones are shown."/></StackPanel>
       </DockPanel></Border>
       <Border Style="{StaticResource Row}"><DockPanel>
         <CheckBox x:Name="WatchWarn" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Warning before a demo opens"/>
@@ -76,6 +84,10 @@
       </DockPanel></Border>
 
       <TextBlock Text="Leetify" Style="{StaticResource Head}" Margin="0,18,0,8"/>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="UseLeetify" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Ask Leetify"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Ask Leetify" Style="{StaticResource Name}" theme:Help.Topic="Settings.UseLeetify"/><TextBlock Style="{StaticResource Note}" Text="Only with your key below. Off keeps the key, but nothing is sent to Leetify."/></StackPanel>
+      </DockPanel></Border>
       <Border Style="{StaticResource Row}"><StackPanel>
         <DockPanel>
           <Button x:Name="LeetifyGet" DockPanel.Dock="Right" Content="Get a key" VerticalAlignment="Center" ToolTip="Opens Leetify in your browser"/>

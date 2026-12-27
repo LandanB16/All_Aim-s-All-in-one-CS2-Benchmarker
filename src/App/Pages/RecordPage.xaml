@@ -15,7 +15,7 @@
               <Button x:Name="Start" Style="{StaticResource Primary}" Content="Record video" Height="44" FontSize="15"/>
               <Button x:Name="Stop" Grid.Column="1" Content="Stop" Height="44" Width="88" Margin="10,0,0,0" Visibility="Collapsed"/>
             </Grid>
-            <Grid Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Button x:Name="Watch" Content="Watch in CS2" Height="36"/><TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0" theme:Help.Topic="Record.Watch"/></Grid>
+            <Grid x:Name="WatchRow" Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Button x:Name="Watch" Content="Watch in CS2" Height="36"/><TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0" theme:Help.Topic="Record.Watch"/></Grid>
           </StackPanel>
         </Border>
         <ScrollViewer VerticalScrollBarVisibility="Auto" KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Local">

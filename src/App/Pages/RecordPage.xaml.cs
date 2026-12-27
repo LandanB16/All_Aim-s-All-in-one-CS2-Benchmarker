@@ -41,6 +41,7 @@ partial class RecordPage : UserControl
         foreach (TextBox b in new[] { Wide, High, Folder, Commands, Config }) b.TextChanged += delegate { Update(); }; Fps.SelectionChanged += delegate { Update(); }; Pieces.SelectionChanged += delegate { if (filling || Pieces.SelectedIndex < 0) return; options.Set(VideoOptions.RoundsPerPiece, $"{(Pieces.SelectedItem as ComboBoxItem)?.Tag ?? 0}"); Update(); }; BrowseConfig.Click += delegate { AskForConfig(); }; MoreOptions.Click += delegate { AskForOptions(); }; Recorder.SelectionChanged += delegate { Update(); };
         Rounds.SelectionChanged += delegate { if (!filling && Rounds.SelectedItem is RoundLine l) { Picker.ChooseRound(l.Number); if (Picker.Part.Round != l.Number) ShowRounds(); } }; // a round without this player cannot be chosen
         BrowseFolder.Click += delegate { try { if (FolderDialog.Ask(window, "Where should the videos be saved?", Folder.Text) is string chosen) Folder.Text = chosen; } catch (System.Runtime.InteropServices.COMException e) { ShowProblem($"Windows could not show its folder dialog: {e.Message}. Type the folder instead"); } };
+        void Offer() => WatchRow.Visibility = model.Settings.Watching.Offered ? Visibility.Visible : Visibility.Collapsed; Offer(); Loaded += delegate { Offer(); };
         Start.Click += delegate { if (!starting && !model.Recording) recording = Record(); }; Watch.Click += delegate { if (!starting && !model.Recording) recording = WatchDemo(); }; Stop.Click += delegate { AskToStop(); };
         Rounds.SizeChanged += delegate { if (Rounds.SelectedItem is object chosen) Rounds.ScrollIntoView(chosen); }; // it stays in view when the window gets smaller
         EmptyHelp.Click += delegate { Picker.Help(); }; Log.SizeChanged += delegate { Log.ScrollToEnd(); };
@@ -160,7 +161,7 @@ partial class RecordPage : UserControl
         {
             game.Arrived += tick => Dispatcher.BeginInvoke(new Action(() =>
             {
-                beside.Arrive(tick); if (!model.Settings.Watching.Overlay || Above != null || watched == null) return; Overlay above = Above = new Overlay(); above.Show(); above.Place(screen);
+                beside.Arrive(tick); if (!model.Settings.Watching.HasOverlay || Above != null || watched == null) return; Overlay above = Above = new Overlay(model.Settings.Watching); above.Show(); above.Place(screen);
                 stats = new LiveStats(model.Root, reading => Dispatcher.BeginInvoke(new Action(() => { if (Above != above) return; above.Say(reading); int front = WindowTools.ForegroundProcess(); above.Visibility = front == Process.GetCurrentProcess().Id || front == GameId() ? Visibility.Visible : Visibility.Hidden; })));
             }));
             await Task.Factory.StartNew(() => game.Run(message => { if (message.Kind == MessageKind.Problem) lock (left) left.Add(message.Text); }), System.Threading.CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);

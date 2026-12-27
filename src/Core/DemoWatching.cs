@@ -12,8 +12,18 @@ public sealed record WatchChoice
     /// <summary>Whether it is explained before CS2 opens.</summary>
     public bool Warn { get; init; } = true;
 
-    public Json.Map ToMap() => new() { [nameof(Overlay)] = Overlay, [nameof(Warn)] = Warn };
-    public static WatchChoice From(Json.Map? m) => m == null ? new() : new() { Overlay = m.Flag(nameof(Overlay)) ?? true, Warn = m.Flag(nameof(Warn)) ?? true };
+    /// <summary>Whether the Record page offers it at all.</summary>
+    public bool Offered { get; init; } = true;
+    /// <summary>The values that the overlay leaves out, by the names of <see cref="LiveReading.Lines"/>.</summary>
+    public string Without { get; init; } = "";
+
+    public bool Shows(string value) => !Without.Split(',').Contains(value);
+    /// <summary>An overlay without a value would only be an empty box.</summary>
+    public bool HasOverlay => Overlay && Values.Any(Shows);
+    public static readonly string[] Values = new LiveReading(null, null, null, null).Lines().Select(v => v.Name).ToArray();
+
+    public Json.Map ToMap() => new() { [nameof(Overlay)] = Overlay, [nameof(Warn)] = Warn, [nameof(Offered)] = Offered, [nameof(Without)] = Without };
+    public static WatchChoice From(Json.Map? m) => m == null ? new() : new() { Overlay = m.Flag(nameof(Overlay)) ?? true, Warn = m.Flag(nameof(Warn)) ?? true, Offered = m.Flag(nameof(Offered)) ?? true, Without = m.Text(nameof(Without)) ?? "" };
 }
 
 /// <summary>

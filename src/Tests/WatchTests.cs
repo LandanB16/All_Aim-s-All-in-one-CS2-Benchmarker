@@ -43,6 +43,6 @@ public class WatchTests
     [Fact]
     public void The_choices_are_kept()
     {
-        Assert.Equal(new WatchChoice(), WatchChoice.From(null)); var off = new WatchChoice { Overlay = false, Warn = false }; Assert.Equal(off, WatchChoice.From(off.ToMap())); Assert.True(new WatchChoice().Overlay && new WatchChoice().Warn);
+        Assert.Equal(new WatchChoice(), WatchChoice.From(null)); var off = new WatchChoice { Overlay = false, Warn = false, Offered = false, Without = "CPU,FPS" }; Assert.Equal(new[] { "Latency", "GPU" }, WatchChoice.Values.Where(off.Shows)); Assert.True(new WatchChoice { Without = "CPU,FPS" }.HasOverlay); Assert.False(new WatchChoice { Without = "Latency,CPU,GPU,FPS" }.HasOverlay); Assert.Equal(off, WatchChoice.From(off.ToMap())); Assert.True(new WatchChoice().Overlay && new WatchChoice().Warn);
     }
 }

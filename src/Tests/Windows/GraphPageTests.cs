@@ -2,6 +2,7 @@ using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using Cs2Benchmark.App.Dialogs;
 using Cs2Benchmark.App.Graphs;
 using Cs2Benchmark.App.Pages;
 using Cs2Benchmark.App.Shell;
@@ -195,6 +196,10 @@ public class GraphPageTests
             s.OwnFrames.IsChecked = false; Assert.False(s.OwnFrames.IsEnabled); /* it was on, and could be switched off */ s.OwnDemos.IsChecked = true; Assert.Equal(new OwnTools { Demos = true }, Saved(root).Tools);
             w.NavTest.IsChecked = true; await Task.Delay(100); Put("cs2-frames.exe"); File.Delete(Path.Combine(tools, "cs2-latency.exe")); w.NavSettings.IsChecked = true; await Task.Delay(200); Assert.Equal((false, true), (s.OwnLatency.IsEnabled, s.OwnFrames.IsEnabled)); Assert.Equal(Missing("cs2-latency.exe"), s.OwnLatencyNote.Text); Assert.StartsWith("It replaces the PresentMon of CapFrameX", s.OwnFramesNote.Text);
             s.OwnDemos.IsChecked = false; Assert.Equal(new OwnTools(), Saved(root).Tools);
+
+            // so can everything else that is not a test
+            s.ShowCPU.IsChecked = s.ShowFPS.IsChecked = false; s.UseLeetify.IsChecked = false; Assert.Equal((new WatchChoice { Without = "CPU,FPS" }, false), (Saved(root).Watching, Saved(root).UseLeetify)); var above = new Overlay(Saved(root).Watching); above.Say(new(8, 500, 40, 90)); Assert.Equal("Latency 8.0 ms, GPU 90 %", above.Shown); above.Close();
+            s.WatchOffered.IsChecked = false; Assert.False(s.WatchOverlay.IsEnabled || s.OverlayValues.IsEnabled); Assert.False(Saved(root).Watching.Offered); w.NavRecord.IsChecked = true; Assert.Equal(Visibility.Collapsed, ((RecordPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child).WatchRow.Visibility);
         });
     }
 

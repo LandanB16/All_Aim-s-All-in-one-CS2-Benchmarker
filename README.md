@@ -105,13 +105,13 @@ Choose a demo of a match you played, and the app reads it in a few seconds. It f
 
 <p><img src="docs/readme/demo-suggest.png" width="1000" alt="The dialog Suggest a demo, with all demos sorted by their hardest round, and the rounds of the chosen demo with their scores."></p>
 
-**Leetify (optional).** With your own Leetify key in Settings, the app also names your recent match with the most grenades per round, even when its demo is not on your PC. Without a key, nothing is sent to Leetify. The key is encrypted on your PC.
+**Leetify (optional).** With your own Leetify key in Settings, the app also names your recent match with the most grenades per round, even when its demo is not on your PC. Without a key, or with "Ask Leetify" switched off in Settings, nothing is sent to Leetify. The key is encrypted on your PC.
 
 ### Record a video
 
 The Record page makes a video of a round, of all your kills, of all your rounds or of the whole match. CS2 opens, plays the demo and closes by itself, with your own graphics, crosshair, viewmodel and HUD. You can choose any cfg file and add console commands. This is no test: nothing is measured, and your results stay as they are.
 
-**Watch first, then record.** "Watch in CS2" opens the demo in the game, with a second window beside it, on your second screen if you have one. It goes to any round, pauses, changes the speed and marks the parts you want: whole rounds, or from "Start here" to "End here" (Ctrl+Alt+R in the game). Then CS2 closes and only these parts are recorded. An overlay above the game shows latency, CPU load, GPU load and FPS. Settings turns it off. It is not in the video, and it never shows in a match or a test.
+**Watch first, then record.** "Watch in CS2" opens the demo in the game, with a second window beside it, on your second screen if you have one. It goes to any round, pauses, changes the speed and marks the parts you want: whole rounds, or from "Start here" to "End here" (Ctrl+Alt+R in the game). Then CS2 closes and only these parts are recorded. Settings turns all of this off, or only the overlay or some of its values. An overlay above the game shows latency, CPU load, GPU load and FPS. Settings turns it off. It is not in the video, and it never shows in a match or a test.
 
 <p><img src="docs/readme/record.png" width="1000" alt="The Record page with the options for the video on the left and the rounds of the demo on the right."></p>
 

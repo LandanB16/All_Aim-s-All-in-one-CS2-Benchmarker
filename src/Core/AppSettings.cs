@@ -106,6 +106,8 @@ public sealed class AppSettings
     public bool Maximized { get; set; }
     /// <summary>The key for Leetify, encrypted by Windows. Empty means that Leetify is not used.</summary>
     public string LeetifyKey { get; set; } = "";
+    /// <summary>Off keeps the key, but asks Leetify nothing.</summary>
+    public bool UseLeetify { get; set; } = true;
     /// <summary>What was chosen on the Record page.</summary>
     public Json.Map? Recording { get; set; }
     /// <summary>What the last test was made with, so that the next one measures the same.</summary>
@@ -181,7 +183,7 @@ public sealed class AppSettings
         var colors = new Json.Map(); foreach (var c in Colors) colors[c.Key] = c.Value;
         return new Json.Map
         {
-            ["AnimatedSky"] = AnimatedSky, ["WindowWidth"] = WindowWidth, ["WindowHeight"] = WindowHeight, ["Maximized"] = Maximized, ["LeetifyKey"] = LeetifyKey, ["Recording"] = Recording, ["Testing"] = Testing.ToMap(), ["Tools"] = Tools.ToMap(), ["OwnToolsOffered"] = OwnToolsOffered, ["HighPower"] = HighPower, ["Forgiven"] = Forgiven, ["EndSound"] = EndSound, ["Watching"] = Watching.ToMap(), ["Background"] = Background.ToMap(), ["Graphs"] = Write(Graphs), ["Colors"] = colors,
+            ["AnimatedSky"] = AnimatedSky, ["WindowWidth"] = WindowWidth, ["WindowHeight"] = WindowHeight, ["Maximized"] = Maximized, ["LeetifyKey"] = LeetifyKey, ["UseLeetify"] = UseLeetify, ["Recording"] = Recording, ["Testing"] = Testing.ToMap(), ["Tools"] = Tools.ToMap(), ["OwnToolsOffered"] = OwnToolsOffered, ["HighPower"] = HighPower, ["Forgiven"] = Forgiven, ["EndSound"] = EndSound, ["Watching"] = Watching.ToMap(), ["Background"] = Background.ToMap(), ["Graphs"] = Write(Graphs), ["Colors"] = colors,
             ["Views"] = new Json.List(Views.Select(v => (object?)new Json.Map { ["Name"] = v.Name, ["Test"] = v.Test.ToString(), ["Runs"] = new Json.List(v.Runs), ["Setup"] = Write(v.Setup) }))
         }.ToText();
     }
@@ -200,7 +202,7 @@ public sealed class AppSettings
         {
             AnimatedSky = m.Flag("AnimatedSky") ?? true, Maximized = m.Flag("Maximized") ?? false,
             WindowWidth = Between(m.Number("WindowWidth"), 200, 20000), WindowHeight = Between(m.Number("WindowHeight"), 200, 20000), Graphs = ReadSetup(m.Child("Graphs")),
-            LeetifyKey = m.Text("LeetifyKey") ?? "", Recording = m.Child("Recording"), Testing = LastTest.From(m.Child("Testing")), Tools = OwnTools.From(m.Child("Tools")), OwnToolsOffered = m.Flag("OwnToolsOffered") ?? false, HighPower = m.Flag("HighPower") ?? false, Forgiven = m.Number("Forgiven") is double n && InputCounter.Choices.Any(c => c == n) ? (int)n : 1, EndSound = m.Flag("EndSound") ?? true, Watching = WatchChoice.From(m.Child("Watching")), Background = AppChoice.From(m.Child("Background"))
+            LeetifyKey = m.Text("LeetifyKey") ?? "", UseLeetify = m.Flag("UseLeetify") ?? true, Recording = m.Child("Recording"), Testing = LastTest.From(m.Child("Testing")), Tools = OwnTools.From(m.Child("Tools")), OwnToolsOffered = m.Flag("OwnToolsOffered") ?? false, HighPower = m.Flag("HighPower") ?? false, Forgiven = m.Number("Forgiven") is double n && InputCounter.Choices.Any(c => c == n) ? (int)n : 1, EndSound = m.Flag("EndSound") ?? true, Watching = WatchChoice.From(m.Child("Watching")), Background = AppChoice.From(m.Child("Background"))
         };
         if (m.Child("Colors") is Json.Map colors) foreach (string key in colors.Keys) if (colors.Text(key) is string c && IsColor(c)) s.Colors[key] = c;
         foreach (Json.Map v in m.Items("Views").Maps)

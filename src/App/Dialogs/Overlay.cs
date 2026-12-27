@@ -41,11 +41,11 @@ sealed class Overlay : Window
 {
     readonly Dictionary<string, TextBlock> values = new(); internal string Shown => string.Join(", ", values.Select(v => $"{v.Key} {v.Value.Text}"));
 
-    public Overlay()
+    public Overlay(WatchChoice choice)
     {
         WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ShowInTaskbar = false; ShowActivated = false; Topmost = true; Focusable = false; IsHitTestVisible = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight; WindowStartupLocation = WindowStartupLocation.Manual; Title = "CS2 Benchmark overlay";
         var table = new Grid(); table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(76) });
-        foreach ((string name, string value) in new LiveReading(null, null, null, null).Lines())
+        foreach ((string name, string value) in new LiveReading(null, null, null, null).Lines().Where(v => choice.Shows(v.Name)))
         {
             int row = table.RowDefinitions.Count; table.RowDefinitions.Add(new RowDefinition()); var label = new TextBlock { Text = name, Foreground = Look.Brush("Muted"), FontSize = 13, Margin = new Thickness(0, 2, 0, 2) }; var number = new TextBlock { Text = value, Foreground = Look.Brush("Ink"), FontSize = 14, FontFamily = (FontFamily)Application.Current.Resources["Mono"], TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetRow(label, row); Grid.SetRow(number, row); Grid.SetColumn(number, 1); table.Children.Add(label); table.Children.Add(number); values[name] = number;
@@ -54,7 +54,7 @@ sealed class Overlay : Window
         SourceInitialized += delegate { const int Extended = -20, Through = 0x20, Tool = 0x80, NoFocus = 0x08000000; IntPtr h = new WindowInteropHelper(this).Handle; Screens.SetWindowLong(h, Extended, Screens.GetWindowLong(h, Extended) | Through | Tool | NoFocus); };
     }
 
-    public void Say(LiveReading r) { foreach ((string name, string value) in r.Lines()) values[name].Text = value; }
+    public void Say(LiveReading r) { foreach ((string name, string value) in r.Lines()) if (values.TryGetValue(name, out TextBlock? t)) t.Text = value; }
 
     /// <summary>At the left edge, below the radar and above the health.</summary>
     public void Place(Screens.Area screen) => Screens.Move(this, screen.Left + screen.Width / 80, screen.Top + screen.Height * 45 / 100);
