@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Cs2Benchmark.Core;
@@ -31,9 +32,10 @@ public sealed class Leetify : IDisposable
     /// <summary>The last matches of this player. An <see cref="InvalidOperationException"/> says in plain words why there are none.</summary>
     public async Task<IReadOnlyList<LeetifyMatch>> Matches(string key, string steamId, CancellationToken stop)
     {
+        if (!Regex.IsMatch(key, @"^[\x21-\x7E]+\z")) throw new InvalidOperationException("The Leetify key has signs in it that cannot be in a key");
         string of = $"{key}|{steamId}"; if (last is { } l && l.For == of && DateTime.UtcNow - l.At < Fresh) return l.Matches;
         using var ask = new HttpRequestMessage(HttpMethod.Get, $"/v3/profile/matches?steam64_id={Uri.EscapeDataString(steamId)}");
-        if (!ask.Headers.TryAddWithoutValidation("Authorization", $"Bearer {key}")) throw new InvalidOperationException("The Leetify key has signs in it that cannot be in a key");
+        ask.Headers.TryAddWithoutValidation("Authorization", $"Bearer {key}");
         HttpResponseMessage answer;
         try { answer = await http.SendAsync(ask, stop).ConfigureAwait(false); }
         catch (HttpRequestException e) { throw new InvalidOperationException($"Leetify cannot be reached: {(e.InnerException ?? e).Message}"); }

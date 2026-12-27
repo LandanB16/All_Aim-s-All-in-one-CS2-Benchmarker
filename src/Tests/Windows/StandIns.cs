@@ -20,7 +20,10 @@ sealed class StandIns : IDisposable
         const string Game = @"steamapps\common\Counter-Strike Global Offensive\game\csgo\";
         Folder.Write(Game + "steam.inf", "PatchVersion=1.42.0.2\n"); Folder.Write(Game + "gameinfo.gi", "Game csgo"); Folder.Write(@"steamapps\workshop\content\730\" + Installation.MapId + @"\publish_data.txt", "\"publish_time\" \"1796867693\"");
         File.WriteAllText(VideoFileFolder(), Video); Folder.Write("HWiNFO64.INI", HwSettings); Folder.Write("settings.json", ManagerSettings); Folder.Write("behavior.txt", behavior); Folder.Write("my demo.dem", "x");
-        Folder.Write("csdm.cmd", "@echo off\r\nif \"%1\"==\"analyze\" exit /b 0\r\necho %* >> \"%~dp0watched.txt\"\r\n\"%~dp0cs2.exe\" demo 6\r\necho Counter-Strike closed\r\n");
+        Folder.Write("csdm.cmd", "@echo off\r\nif \"%1\"==\"analyze\" exit /b 0\r\nif \"%1\"==\"video\" goto video\r\necho %* >> \"%~dp0watched.txt\"\r\n\"%~dp0cs2.exe\" demo 6\r\necho Counter-Strike closed\r\nexit /b 0\r\n"
+            // the game saves another resolution, as CS2 can
+            + ":video\r\ncopy /y %3 \"%~dp0video.json\" >nul\r\necho Recording 1 sequence...\r\necho other> \"%~dp0userdata\\1\\730\\local\\cfg\\cs2_video.txt\"\r\n\"%~dp0cs2.exe\" demo 4\r\nif not %errorlevel%==0 goto broken\r\nif exist \"%~dp0no-film.txt\" goto broken\r\n"
+            + "echo Converting sequence #1 (1/1)...\r\nmkdir \"%~dp0videos\\id\"\r\necho film> \"%~dp0videos\\id\\clip.mp4\"\r\necho Video generated in videos\r\nexit /b 0\r\n:broken\r\necho Error while generating the video 1>&2\r\nexit /b 0\r\n");
         At = new Installation
         {
             SteamFolder = Folder.Path, PresentMon = Folder["PresentMon.exe"], LatencyMon = Folder["LatMon.exe"], HwInfo = Folder["HWiNFO64.exe"], HwInfoSettings = Folder["HWiNFO64.INI"], HwInfoKey = HwKey, DemoManager = Folder["csdm.cmd"], DemoAnalyzer = Folder["csda.exe"],

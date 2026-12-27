@@ -100,7 +100,7 @@ public sealed class DemoLibrary
     /// <summary>Reads a demo at low priority, or returns what is already known. Takes a few seconds, so never call it from the window's own thread.</summary>
     public DemoMatch Read(string file, CancellationToken stop)
     {
-        if (Known(file) is DemoMatch known) return known;
+        stop.ThrowIfCancellationRequested(); if (Known(file) is DemoMatch known) return known;
         var f = new FileInfo(file); if (!f.Exists) throw new FileNotFoundException($"Not found: {file}");
         using var signal = new StopSignal("CS2Benchmark-demo-" + Guid.NewGuid().ToString("N")); DemoMatch match;
         using (stop.Register(() => signal.Stop(false)))
