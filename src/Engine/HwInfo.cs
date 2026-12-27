@@ -61,7 +61,7 @@ sealed class HwInfo
         Directory.CreateDirectory(fresh); SafeFile.Copy(at.HwInfoSettings, Path.Combine(fresh, "HWiNFO64.INI"));
         bool hasKey = HasKey();
         if (hasKey) { string saved = Path.Combine(fresh, "HWiNFO64.reg"); Reg($"export \"HKCU\\{at.HwInfoKey}\" \"{saved}\" /y"); SafeFile.Flush(saved); }
-        Directory.Move(fresh, at.HwInfoBackup); // from here on the copy is complete
+        SafeFile.MoveFolder(fresh, at.HwInfoBackup); // from here on the copy is complete
         SafeFile.Write(at.HwInfoSettings, Ansi.GetBytes(ForLogging(File.ReadAllText(at.HwInfoSettings, Ansi))));
         if (hasKey && HasKey(@"\Sensors")) Reg($"delete \"HKCU\\{at.HwInfoKey}\\Sensors\" /f");
     }

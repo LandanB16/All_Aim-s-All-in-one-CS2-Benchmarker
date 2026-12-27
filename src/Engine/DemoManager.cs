@@ -63,7 +63,13 @@ sealed class DemoManager
     }
 
     /// <summary>Why CS Demo Manager cannot play a demo from this place, or null.</summary>
-    public static string? PathProblem(string demo) => demo.Any(c => c > 126) ? $"CS2 can only play this demo from a folder whose path has nothing but plain Latin letters, digits and signs. Move the demo, for example to {SafeFolder}" : null;
+    public static string? PathProblem(string demo)
+    {
+        if (!demo.Any(c => c > 126)) return null; bool folder = (Path.GetDirectoryName(demo) ?? "").Any(c => c > 126), name = NameIsWrong(demo);
+        return $"CS2 can only play a demo when its {(name && folder ? "name and its folder have" : name ? "name has" : "folder has")} nothing but plain Latin letters, digits and signs. {(name ? "Rename" : "Move")} the demo{(name && folder ? " and move it" : "")}{(folder ? $", for example to {SafeFolder}" : "")}";
+    }
+    /// <summary>Another folder does not help such a demo.</summary>
+    public static bool NameIsWrong(string demo) => Path.GetFileName(demo).Any(c => c > 126);
     /// <summary>A place that works on every PC. Demos are looked for there too.</summary>
     internal const string SafeFolder = @"C:\Demos";
 
@@ -133,15 +139,23 @@ sealed class DemoManager
             catch (Exception e) when (e is IOException or UnauthorizedAccessException && t.Elapsed.TotalSeconds < seconds) { }
     }
 
-    /// <summary>For the start of the window: the plugin of a playback that did not end normally. Returns a message, or null when there was nothing to do.</summary>
-    public string? RepairPlugin() => PluginIsInstalled() && !Programs.IsRunning("cs2") && RemovePlugin() ? "The plugin of CS Demo Manager was still in CS2. It was removed" : null;
+    /// <summary>
+    /// For the start of the window: the plugin of a playback that did not end normally. When it was only added a moment ago, the user works with CS Demo Manager
+    /// itself, and CS2 is about to start. Then it is left alone. Returns a message, or null when there was nothing to do.
+    /// </summary>
+    public string? RepairPlugin()
+    {
+        if (!PluginIsInstalled() || Programs.IsRunning("cs2")) return null;
+        return DateTime.UtcNow - File.GetLastWriteTimeUtc(Path.Combine(at.DemoCsgo, "gameinfo.gi")) > TimeSpan.FromMinutes(5) && RemovePlugin() ? "The plugin of CS Demo Manager was still in CS2. It was removed" : null;
+    }
 
     bool TakeOut()
     {
-        string file = Path.Combine(at.DemoCsgo, "gameinfo.gi"), plugin = Path.Combine(at.DemoCsgo, "csdm"); if (!PluginIsInstalled()) return true; if (!File.Exists(file) || Programs.IsRunning("cs2")) return false;
+        string file = Path.Combine(at.DemoCsgo, "gameinfo.gi"), plugin = Path.Combine(at.DemoCsgo, "csdm"), program = Path.Combine(plugin, "bin"); if (!PluginIsInstalled()) return true; if (!File.Exists(file) || Programs.IsRunning("cs2")) return false;
         var signs = System.Text.Encoding.GetEncoding(28591); string text = signs.GetString(File.ReadAllBytes(file)), without = Regex.Replace(text, "Game\tcsgo/csdm\r?\n\t*", ""); /* each byte stays as it is */ if (without == text) return false;
-        SafeFile.Write(file, signs.GetBytes(without)); SafeFile.Delete(file + ".backup");
-        try { if (Directory.Exists(plugin)) Directory.Delete(plugin, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // CS2 does not look into it any more
+        SafeFile.Swap(file, signs.GetBytes(without)); SafeFile.Delete(file + ".backup");
+        try { if (Directory.Exists(program)) Directory.Delete(program, true); if (Directory.Exists(plugin) && !Directory.EnumerateFileSystemEntries(plugin).Any()) Directory.Delete(plugin); } // there can be pictures of a video beside it
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // CS2 does not look into it any more
         return !PluginIsInstalled();
     }
 

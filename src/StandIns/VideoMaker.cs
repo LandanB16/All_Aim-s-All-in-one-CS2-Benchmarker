@@ -57,7 +57,6 @@ static class VideoMaker
         if (File.Exists(graphics)) File.Copy(graphics, Path.Combine(Program.Home, "graphics-in-use.txt"), true);
         foreach (string f in new[] { graphics, Path.Combine(Program.Home, @"userdata\1\730\local\cfg\cs2_video.txt") }) { Directory.CreateDirectory(Path.GetDirectoryName(f)); File.WriteAllText(f, "other"); } // CS2 can save another resolution
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(graphics), "cs2_user_convars_0_slot0.vcfg"), "cl_drawhud 0"); // and it saves what the video has changed
-        string cloud = Path.Combine(Program.Home, @"userdata\1\730\remote"); if (Directory.Exists(cloud)) foreach (string f in Directory.GetFiles(cloud)) File.WriteAllText(f, "volume 1"); // perhaps in the cloud of Steam too
         if (Program.Behaves("closed early")) shortFilm = new byte[] { 0, 0, 0, 8, (byte)'f', (byte)'t', (byte)'y', (byte)'p', 0, 0, 0, 36, (byte)'m', (byte)'o', (byte)'o', (byte)'v', 0, 0, 0, 28, (byte)'m', (byte)'v', (byte)'h', (byte)'d', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 232, 0, 0, 15, 160 }; // 4 seconds
         if (Program.Behaves("no steam")) return Fail("Failed to start the game, make sure Steam is running and you are connected.");
         if (Program.Behaves("hlae error")) // it shows an error in the window of CS2 and leaves it open, so the plugin cannot be removed
@@ -67,7 +66,9 @@ static class VideoMaker
         using (Process game = Process.Start(new ProcessStartInfo(Path.Combine(Program.Home, "cs2.exe"), "demo " + (Program.Behaves("stuck") ? "60" : Program.Behaves("long video") ? "8" : "3")) { UseShellExecute = false }))
         {
             for (int i = 1; !game.WaitForExit(300); i++) if (Program.Behaves("stuck")) { } else if (pictures) File.WriteAllText(Path.Combine(shots, i.ToString()), "x"); else File.AppendAllText(Path.Combine(Raw(0), "video" + end), "more");
+            string cloud = Path.Combine(Program.Home, @"userdata\1\730\remote"); if (Directory.Exists(cloud)) foreach (string f in Directory.GetFiles(cloud)) File.WriteAllText(f, "volume 1"); // when it closes, perhaps in the cloud of Steam too
             if (game.ExitCode != 0) return Fail("Counter-Strike exited with an error.");
+            if (Program.Behaves("closed by hand")) return Fail("Raw files not found.");
         }
         for (int i = 0; i < parts.Count; i++)
         {

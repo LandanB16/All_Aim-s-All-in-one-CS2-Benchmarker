@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -40,10 +41,10 @@ partial class DemoPicker : UserControl
     public DemoPicker()
     {
         InitializeComponent(); typed.Tick += delegate { typed.Stop(); Start(); };
-        FileBox.TextChanged += delegate { ShowName(); typed.Stop(); if (File != shown) { Cancel(); wish = null; Match = null; shown = ""; Fill(); typed.Start(); } else Describe(); };
+        FileBox.TextChanged += delegate { ShowName(); typed.Stop(); if (File != shown) { Cancel(); wish = null; Match = null; Problem = shown = ""; Fill(); typed.Start(); } else Describe(); };
         Views.SelectionChanged += delegate { if (!filling) FillParts(); }; Parts.SelectionChanged += delegate { if (!filling) Describe(); };
         Browse.Click += delegate { var d = new Microsoft.Win32.OpenFileDialog { Filter = "CS2 demo (*.dem)|*.dem" }; if (d.ShowDialog(Window.GetWindow(this)) == true) { if (d.FileName == File) ReadAgain(); else FileBox.Text = d.FileName; } };
-        Suggest.Click += delegate { if (State == DemoState.NoManager) Help(); else OpenSuggestions(); }; IsVisibleChanged += delegate { if (IsVisible) { ShowName(); LookAgain(null, EventArgs.Empty); Start(); } else Cancel(); }; FileBox.GotKeyboardFocus += delegate { ShowName(); }; FileBox.LostKeyboardFocus += delegate { ShowName(); };
+        ShowPlace.Click += delegate { Help(); }; Suggest.Click += delegate { if (State == DemoState.NoManager) Help(); else OpenSuggestions(); }; IsVisibleChanged += delegate { if (IsVisible) { ShowName(); LookAgain(null, EventArgs.Empty); Start(); } else Cancel(); }; FileBox.GotKeyboardFocus += delegate { ShowName(); }; FileBox.LostKeyboardFocus += delegate { ShowName(); };
         Loaded += delegate { if (at != null) at.Activated -= LookAgain; at = Window.GetWindow(this); if (at != null) at.Activated += LookAgain; }; Unloaded += delegate { if (at != null) at.Activated -= LookAgain; at = null; };
     }
 
@@ -72,12 +73,12 @@ partial class DemoPicker : UserControl
     public void Help() { if (model == null) return; if (State == DemoState.NoManager) Links.Open(ManagerPage, model); else if (State == DemoState.WrongPlace) Links.ShowFile(File, model); else OpenSuggestions(); }
 
     /// <summary>Chooses what an earlier test measured.</summary>
-    public void Restore(LastTest t) { FileBox.Text = t.File; wish = new Wish(t.Player, t.Part, VideoPart.Round, t.Round, true); if (Match != null) Fill(); }
+    public void Restore(LastTest t) { FileBox.Text = t.File; wish = new Wish(t.Player, t.Part, VideoPart.Round, t.Round, true); if (Match != null) Fill(); else { typed.Stop(); Start(); } }
 
     /// <summary>The demo, the view or the part is another one now, or the demo was read.</summary>
     public event Action? Changed;
 
-    public string File { get => FileBox.Text.Trim(); set => FileBox.Text = value; }
+    public string File { get => FileBox.Text.Trim().Trim('"').Trim(); set => FileBox.Text = value; }
     /// <summary>What was found in the demo, or null while it is not read.</summary>
     public DemoMatch? Match { get; private set; }
     public DemoOwner Owner { get; private set; } = DemoOwner.Nobody;
@@ -122,11 +123,12 @@ partial class DemoPicker : UserControl
             reading = null; Match = match; Owner = owner; Fill();
         }
         catch (OperationCanceledException) { } // another demo was chosen, or a test starts
-        catch (Exception e) when (!stop.IsCancellationRequested) { reading = null; Problem = e is NotSupportedException ? e.Message + "." : Why(e); Describe(); }
+        catch (Exception e) when (!stop.IsCancellationRequested) { reading = null; Problem = Why(e); Describe(); }
         catch (Exception) { } // nobody waits for this demo any more
     }
 
-    internal static string Why(Exception e) => e.Message.StartsWith("The demo could not", StringComparison.Ordinal) ? e.Message : $"This demo could not be read: {e.Message}";
+    /// <summary>What the user can do comes first, and what the analyzer said after it.</summary>
+    internal static string Why(Exception e) => e is NotSupportedException ? $"{e.Message}." : e is InvalidDataException or FormatException ? $"This demo could not be read. Download it again, or update CS Demo Manager. It says: {Regex.Replace(e.Message, "^The demo could not be analyzed: ", "")}" : e.Message.StartsWith("The demo could not", StringComparison.Ordinal) ? $"{e.Message}." : $"This demo could not be read: {e.Message}";
 
     // ---------- the lists ----------
 
@@ -164,7 +166,7 @@ partial class DemoPicker : UserControl
             _ => Part.Test == DemoPart.FullBuy ? "A long round in which both sides could buy everything. Choose it to compare with older results." : Chosen is UtilityScore s ? Sentence(s, out more) : ""
         };
         PartNote.Foreground = Look.Brush(state is DemoState.NotThere or DemoState.NoManager or DemoState.Broken or DemoState.WrongPlace ? "Alert" : "Muted"); PartNote.ToolTip = more.Length > 0 ? more : null; AutomationProperties.SetHelpText(PartNote, more);
-        PartNote.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Look.Tell(PartNote, note);
+        PartNote.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Look.Tell(PartNote, note); ShowPlace.Visibility = state == DemoState.WrongPlace && !forVideo ? Visibility.Visible : Visibility.Collapsed;
         Changed?.Invoke();
     }
 

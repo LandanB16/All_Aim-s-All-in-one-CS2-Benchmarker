@@ -24,6 +24,19 @@ static class SafeFile
         finally { if (locked) File.SetAttributes(file, before!.Value); }
     }
 
+    /// <summary>For a file that has no copy, such as one of the game: the new one is complete before it takes the place of the old one, so a power cut leaves one of the two.</summary>
+    public static void Swap(string file, byte[] content)
+    {
+        string fresh = file + ".new"; Write(fresh, content); FileAttributes before = File.GetAttributes(file); bool locked = before.HasFlag(FileAttributes.ReadOnly); if (locked) File.SetAttributes(file, before & ~FileAttributes.ReadOnly);
+        try { Again(() => File.Replace(fresh, file, null, true)); }
+        finally { if (File.Exists(fresh)) Delete(fresh); if (locked) File.SetAttributes(file, before); }
+    }
+
+    /// <summary>Gives a folder another name. Windows refuses that while somebody looks at a file in it, such as a virus scanner at one that was just written.</summary>
+    public static void MoveFolder(string from, string to) => Again(() => Directory.Move(from, to));
+
+    static void Again(Action step) { for (int i = 1; ; i++) try { step(); return; } catch (Exception e) when (e is IOException or UnauthorizedAccessException && i < 20) { Thread.Sleep(100); } }
+
     /// <summary>The same for a file whose folder may not be there yet.</summary>
     public static void WriteNew(string file, byte[] content) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); Write(file, content); }
 
@@ -46,7 +59,7 @@ static class SafeFile
     /// </summary>
     public static void Discard(string folder)
     {
-        Directory.Move(folder, $"{folder}.old-{Guid.NewGuid().ToString("N").Substring(0, 8)}");
+        MoveFolder(folder, $"{folder}.old-{Guid.NewGuid().ToString("N").Substring(0, 8)}");
         foreach (string old in Directory.GetDirectories(Path.GetDirectoryName(folder)!, Path.GetFileName(folder) + ".old*"))
             try { foreach (string f in Directory.GetFiles(old, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal); Directory.Delete(old, true); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }

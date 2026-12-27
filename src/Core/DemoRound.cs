@@ -82,7 +82,7 @@ public sealed record DemoRound
         bool known = listed && best.Round.Has(player); string missing = listed && !known ? match.NameOf(player) : "";
         double from = best.Round.From, end = best.Round.To; double Until(string id) => best.Round.Deaths.TryGetValue(id, out double t) ? t : double.PositiveInfinity; // who dies at the end of the round is shown until then
         string who = known ? player : match.Players.Keys.Where(best.Round.Has).OrderByDescending(Until).ThenBy(id => id, StringComparer.Ordinal).FirstOrDefault() ?? "";
-        double at = Math.Max(best.Window(rate, seconds, tail), 1 + warmUp * rate); /* the playback cannot begin before the demo */ if (match.LastTick > 0) at = Math.Min(at, match.LastTick - (seconds + tail) * rate - 2); /* the command to quit has to come before the demo is over */ double begin = Math.Max(1, at - warmUp * rate), again = from - ViewLead * rate;
+        double at = Math.Max(best.Window(rate, seconds, tail), 1 + warmUp * rate); /* the playback cannot begin before the demo */ if (match.LastTick > 0) at = Math.Min(at, match.LastTick - (seconds + tail + 0.5) * rate); /* the command to quit has to come before the demo is over, and CS2 can jump over some ticks */ double begin = Math.Max(1, at - warmUp * rate), again = from - ViewLead * rate;
         return new DemoRound
         {
             ViewTicks = again > begin ? new[] { at, again }.Where(t => t <= again).Select(t => (int)Math.Round(t)).Distinct().ToArray() : Array.Empty<int>(), Round = best.Round.Number, FullBuy = best.Round.EconomyT == "full" && best.Round.EconomyCt == "full", Live = Math.Round((end - from) / rate, 1), Utility = best,

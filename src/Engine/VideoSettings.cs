@@ -27,7 +27,7 @@ sealed class VideoSettings
         string fresh = at.VideoBackup + ".new"; if (Directory.Exists(fresh)) SafeFile.Discard(fresh);
         byte[] content = File.ReadAllBytes(file); Directory.CreateDirectory(fresh); SafeFile.Write(Path.Combine(fresh, Path.GetFileName(Copy)), content);
         SafeFile.Write(Path.Combine(fresh, Path.GetFileName(About)), System.Text.Encoding.UTF8.GetBytes(new Json.Map { ["File"] = file, ["Print"] = Print(content) }.ToText()));
-        Directory.Move(fresh, at.VideoBackup); // from here on the copy is complete
+        SafeFile.MoveFolder(fresh, at.VideoBackup); // from here on the copy is complete
     }
 
     public static string Pending(Installation at) => $"Your CS2 video settings from an earlier test still have to be put back. Close this window and open it again. If that does not help, the copy is in {at.VideoBackup}";
@@ -57,11 +57,11 @@ sealed class VideoSettings
         if (!Directory.Exists(at.VideoBackup)) return null;
         if (Read() is not (string file, byte[] content))
         {
-            string aside = $"{at.VideoBackup}-damaged-{DateTime.Now:yyyy-MM-dd_HHmmss}"; Directory.Move(at.VideoBackup, aside); // it must not keep new tests from starting
+            string aside = $"{at.VideoBackup}-damaged-{DateTime.Now:yyyy-MM-dd_HHmmss}"; SafeFile.MoveFolder(at.VideoBackup, aside); // it must not keep new tests from starting
             return $"An earlier test was interrupted, and the copy of your CS2 video settings was damaged by it. Check your resolution in CS2. What is left of the copy is in {aside}";
         }
+        if (Programs.IsRunning("cs2")) return "An earlier test was interrupted, and your own CS2 video settings still have to be put back. Close CS2, then open this window again"; // it writes them when it closes
         if (IsSame(file, content)) { SafeFile.Discard(at.VideoBackup); return null; }
-        if (Programs.IsRunning("cs2")) return "An earlier test was interrupted, and your own CS2 video settings still have to be put back. Close CS2, then open this window again";
         string kept = Path.Combine(at.StateFolder, $"video-replaced-{DateTime.Now:yyyy-MM-dd_HHmmss}.txt"); bool any = File.Exists(file); if (any) SafeFile.Copy(file, kept); // the user may have changed them since then
         Restore();
         return "An earlier test was interrupted. Your CS2 video settings from before it were put back." + (any ? $" The ones they replaced are in {kept}" : "");

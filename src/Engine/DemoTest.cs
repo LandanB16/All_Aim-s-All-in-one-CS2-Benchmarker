@@ -15,16 +15,16 @@ namespace Cs2Benchmark.Engine;
 /// </summary>
 sealed class DemoTest : BenchTest
 {
-    const int TickRate = 64;
-    readonly DemoManager manager; DemoRound pick = new(); string arguments = "";
+    readonly DemoManager manager; readonly RecordingSettings own; DemoRound pick = new(); string arguments = "";
 
-    public DemoTest(Installation at, EngineRequest request, Reporter report, StopSignal stop) : base(at, request, report, stop) => manager = new DemoManager(at);
+    public DemoTest(Installation at, EngineRequest request, Reporter report, StopSignal stop) : base(at, request, report, stop) { manager = new DemoManager(at); own = new RecordingSettings(at, true); }
 
     public static IEnumerable<string> OwnProblems(Installation at, EngineRequest request)
     {
         foreach (string f in new[] { at.DemoManager, at.DemoAnalyzer, at.DemoManagerSettings, request.DemoFile }) if (!File.Exists(f)) yield return $"Not found: {f}";
         if (DemoManager.PathProblem(request.DemoFile) is string where) yield return where;
         if (File.Exists(at.DemoManagerBackup)) yield return $"An earlier test was interrupted. Your original CS Demo Manager settings are in {at.DemoManagerBackup}. Close this window and open it again, which puts them back";
+        if (new RecordingSettings(at, true) is { IsPending: true } earlier) yield return earlier.Pending;
         if (!request.OwnResolution) yield break;
         if (at.VideoSettings() == null) yield return "cs2_video.txt was not found";
         else if (File.Exists(at.DemoManagerSettings) && OwnSize(at) is not (_, not null)) yield return "Could not read the resolution or the CS Demo Manager playback settings";
@@ -51,7 +51,7 @@ sealed class DemoTest : BenchTest
         }
         finally
         {
-            if (changed) report.Safely($"putting back the CS Demo Manager settings (copy: {at.DemoManagerBackup})", manager.RestoreSettings);
+            if (changed) report.Safely($"putting back the CS Demo Manager settings (copy: {at.DemoManagerBackup})", manager.RestoreSettings); report.Safely($"putting back your own CS2 settings (copy: {at.OwnBackup})", own.Restore);
         }
     }
 
@@ -59,12 +59,13 @@ sealed class DemoTest : BenchTest
     {
         Timing t = at.Times; int seconds = (int)Math.Ceiling(t.DemoMeasured);
         Json.Map data = manager.Analyze(request.DemoFile, stop); DemoMatch match = DemoMatch.From(data); DemoChoice choice = request.DemoChoice;
-        DemoOwner owner = choice.Decided ? new DemoOwner(choice.Why.Length > 0 ? choice.Player : "", choice.Why) : DemoOwner.Find(match, manager.Accounts(), new DemoLibrary(at).All); string player = choice.Player.Length > 0 ? choice.Player : owner.Player; bool own = player.Length > 0 && player == owner.Player;
-        int warmUp = (int)Math.Ceiling(t.DemoWarmUp), tail = (int)Math.Ceiling(t.DemoTail);
-        pick = choice.Part == DemoPart.FullBuy ? DemoRound.Select(data, player, seconds, warmUp, tail) : DemoRound.SelectUtility(match, player, own, choice.Round, seconds, warmUp, tail); if (!own) pick = pick with { Own = false }; // a player whom the user chose is not the user
+        DemoOwner owner = choice.Decided ? new DemoOwner(choice.Why.Length > 0 ? choice.Player : "", choice.Why) : DemoOwner.Find(match, manager.Accounts(), new DemoLibrary(at).All); string player = choice.Player.Length > 0 ? choice.Player : owner.Player; bool isUser = player.Length > 0 && player == owner.Player;
+        int warmUp = (int)Math.Ceiling(t.DemoWarmUp), tail = (int)Math.Ceiling(t.DemoTail), needed = warmUp + seconds + tail + 1;
+        if (match.LastTick > 0 && match.LastTick < needed * match.TickRate) throw new InvalidDataException($"This demo is too short. A test needs {needed} s of it");
+        pick = choice.Part == DemoPart.FullBuy ? DemoRound.Select(data, player, seconds, warmUp, tail) : DemoRound.SelectUtility(match, player, isUser, choice.Round, seconds, warmUp, tail); if (!isUser) pick = pick with { Own = false }; // a player whom the user chose is not the user
         foreach (string line in pick.Describe(seconds, match.TickRate)) report.Say(line);
         if (pick.Own) report.Say($"  {match.NameOf(player)} is taken for you: {owner.Why}");
-        int quit = pick.StartTick + (int)((t.DemoWarmUp + t.DemoMeasured + t.DemoTail) * TickRate);
+        int quit = pick.StartTick + (int)((t.DemoWarmUp + t.DemoMeasured + t.DemoTail) * match.TickRate);
         arguments = Arguments(request.DemoFile, pick, data, quit);
         if (pick.Player.Length > 0) manager.AddDemo(request.DemoFile, stop);
     }
@@ -151,7 +152,7 @@ sealed class DemoTest : BenchTest
             while (!player.HasExited)
             {
                 stop.Wait(200); double now = clock.Elapsed.TotalSeconds;
-                if (game == null) { if (search.ElapsedMilliseconds >= 400) { game = GameWatch.Find(t); gameAt = now; search.Restart(); } }
+                if (game == null) { if (search.ElapsedMilliseconds >= 400) { game = GameWatch.Find(t); gameAt = now; search.Restart(); if (game != null) own.KeepOwn(report); } }
                 else if (!game.HasEnded)
                 {
                     game.CheckAlive(); game.CloseSteamWindows();

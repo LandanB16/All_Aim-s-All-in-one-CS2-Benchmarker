@@ -13,10 +13,10 @@ namespace Cs2Benchmark.Engine;
 /// <summary>The demos on this PC, and what was found in those that were already read. It can be used by several threads.</summary>
 public sealed class DemoLibrary
 {
-    const int Version = 4, MostKept = 300;
+    const int Version = 4, MostKept = 1000, Many = 200;
     sealed record Entry(long Size, long Changed, DemoMatch Match);
 
-    readonly Installation at; readonly DemoManager manager; readonly object gate = new(); Dictionary<string, Entry>? kept;
+    readonly Installation at; readonly DemoManager manager; readonly object gate = new(); Dictionary<string, Entry>? kept; int unsaved;
 
     public DemoLibrary(string root) : this(Installation.For(root)) { }
     internal DemoLibrary(Installation at) { this.at = at; manager = new DemoManager(at); }
@@ -103,14 +103,14 @@ public sealed class DemoLibrary
     public DemoMatch Read(string file, CancellationToken stop)
     {
         stop.ThrowIfCancellationRequested(); if (Known(file) is DemoMatch known) return known;
-        var f = new FileInfo(file); if (!f.Exists) throw new FileNotFoundException($"Not found: {file}"); if (HeadOf(file, 8).StartsWith("HL2DEMO", StringComparison.Ordinal)) throw new InvalidDataException("This is a demo of CS:GO, which CS2 cannot play"); // the analyzer would read all of it first
+        var f = new FileInfo(file); if (!f.Exists) throw new FileNotFoundException($"Not found: {file}"); if (HeadOf(file, 8).StartsWith("HL2DEMO", StringComparison.Ordinal)) throw new NotSupportedException("This is a demo of CS:GO, which CS2 cannot play"); // the analyzer would read all of it first
         using var signal = new StopSignal("CS2Benchmark-demo-" + Guid.NewGuid().ToString("N")); DemoMatch match;
         using (stop.Register(() => signal.Stop(false)))
         {
             try { match = DemoMatch.From(manager.Analyze(f.FullName, signal, ProcessPriorityClass.BelowNormal)); }
             catch (StoppedException) { throw new OperationCanceledException(stop); }
         }
-        lock (gate) { Kept()[f.FullName] = new Entry(f.Length, f.LastWriteTimeUtc.Ticks, match); Save(); }
+        lock (gate) { Kept()[f.FullName] = new Entry(f.Length, f.LastWriteTimeUtc.Ticks, match); if (Kept().Count < Many || ++unsaved % 10 == 0) Save(); } // the file of very many demos is large, so it is not written after each one
         return match;
     }
 

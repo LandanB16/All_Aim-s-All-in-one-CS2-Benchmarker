@@ -33,7 +33,7 @@ partial class TestPage : UserControl
     {
         this.model = model; this.window = window; background = new BackgroundApps(model.Root); InitializeComponent();
         for (int i = 1; i <= BenchPlan.MostRuns; i++) Runs.Items.Add(i);
-        Runs.SelectedIndex = 2; Label.Text = NewName(); Picker.Connect(model, false); LastTest last = model.Settings.Testing; Dust2.IsChecked = last.Dust2 || !last.Demo; Demo.IsChecked = last.Demo; OwnRes.IsChecked = last.OwnResolution;
+        LastTest last = model.Settings.Testing; Runs.SelectedItem = last.Runs; (Wide.Text, High.Text) = ($"{last.Width}", $"{last.Height}"); Label.Text = NewName(); Picker.Connect(model, false); Dust2.IsChecked = last.Dust2 || !last.Demo; Demo.IsChecked = last.Demo; OwnRes.IsChecked = last.OwnResolution;
         if (File.Exists(last.File)) Picker.Restore(last); else Picker.File = EngineChecks.NewestDemo(); // the next test measures the same as the last one, so that they can be compared
         Demo.Checked += delegate { Dispatcher.BeginInvoke(new Action(() => DemoOptions.BringIntoView(new Rect(0, 0, 1, 150))), DispatcherPriority.Loaded); }; UseLast.Click += delegate { OwnRes.IsChecked = model.Settings.Testing.OwnResolution; Picker.Restore(model.Settings.Testing); OwnRes.Focus(); }; OwnRes.Click += delegate { ShowLastUsed(); };
         foreach (CheckBox b in new[] { Dust2, Demo, Details, HwEnd }) { b.Checked += delegate { UpdateOptions(); }; b.Unchecked += delegate { UpdateOptions(); }; }
@@ -49,7 +49,7 @@ partial class TestPage : UserControl
 
     // ---------- settings ----------
 
-    BenchOptions Chosen => new()
+    internal BenchOptions Chosen => new()
     {
         Dust2 = Dust2.IsChecked == true, Demo = Demo.IsChecked == true, HwInfoOnly = HwOnly.IsChecked == true, HwInfoAtEnd = HwEnd.IsChecked == true, Details = Details.IsChecked == true, OwnResolution = OwnRes.IsChecked == true,
         Label = Label.Text.Trim(), Runs = (int)Runs.SelectedItem, Width = Wide.Text.Trim(), Height = High.Text.Trim(), DemoFile = Picker.File, DemoChoice = Picker.Choice
@@ -65,7 +65,7 @@ partial class TestPage : UserControl
     /// <summary>Start can only be pressed when there is something to test. Else the line above it says what is missing.</summary>
     void UpdateStart()
     {
-        List<PlanStep> plan = BenchPlan.Make(Chosen, model.Root); int starts = plan.Sum(s => s.Units); string missing = Demo.IsChecked != true ? "" : Picker.State switch { DemoState.None => "Choose a demo first.", DemoState.NotThere => "The demo file does not exist.", DemoState.NoManager => "The demo test needs CS Demo Manager.", DemoState.Broken => "This demo cannot be tested. Choose another one.", DemoState.WrongPlace => "Move this demo to another folder first.", _ => "" };
+        List<PlanStep> plan = BenchPlan.Make(Chosen, model.Root); int starts = plan.Sum(s => s.Units); string missing = Demo.IsChecked != true ? "" : Picker.State switch { DemoState.None => "Choose a demo first.", DemoState.NotThere => "The demo file does not exist.", DemoState.NoManager => "The demo test needs CS Demo Manager.", DemoState.Broken => "This demo cannot be tested. Choose another one.", DemoState.WrongPlace => EngineChecks.DemoPathHelp(Picker.File) + ".", _ => "" };
         Start.IsEnabled = Options.IsEnabled && plan.Count > 0 && missing.Length == 0; Look.Tell(Estimate, missing.Length > 0 ? missing : plan.Count > 0 ? $"CS2 starts {starts} {(starts == 1 ? "time" : "times")}. Takes about {Math.Ceiling(plan.Sum(s => s.Seconds) / 60)} minutes." : "Choose at least one test.");
     }
 
@@ -78,10 +78,11 @@ partial class TestPage : UserControl
         UseLast.Visibility = !same && there ? Visibility.Visible : Visibility.Collapsed; LastUsed.Visibility = Visibility.Visible;
     }
 
-    void Remember(BenchOptions o)
+    /// <param name="measured">The demo test has at least one finished run. One that was stopped before leaves nothing to compare with.</param>
+    internal void Remember(BenchOptions o, bool measured)
     {
-        LastTest t = model.Settings.Testing with { Dust2 = o.Dust2, Demo = o.Demo }; DemoRound? r = Picker.Measures;
-        if (o.Demo) t = t with { File = o.DemoFile, Part = o.DemoChoice.Part, Round = r?.Round ?? 0, Player = r?.Player ?? Picker.Player, PlayerName = r?.PlayerName ?? Picker.Match?.NameOf(Picker.Player) ?? "", OwnResolution = o.OwnResolution };
+        LastTest t = model.Settings.Testing with { Dust2 = o.Dust2, Demo = o.Demo, Runs = o.Runs }; if (o.Dust2 && int.TryParse(o.Width, out int w) && int.TryParse(o.Height, out int h)) t = t with { Width = w, Height = h }; DemoRound? r = Picker.Measures;
+        if (o.Demo && measured) t = t with { File = o.DemoFile, Part = o.DemoChoice.Part, Round = r?.Round ?? 0, Player = r?.Player ?? Picker.Player, PlayerName = r?.PlayerName ?? Picker.Match?.NameOf(Picker.Player) ?? "", OwnResolution = o.OwnResolution };
         model.Settings.Testing = t; model.SaveSettings(); ShowLastUsed();
     }
 
@@ -174,10 +175,10 @@ partial class TestPage : UserControl
         ShowProblem(string.Join("\n", problems)); if (problems.Count > 0) { Start.Focus(); return; } // it was disabled while everything was checked
 
         if (!QuestionDialog.Ask(window, "Take your hands off the mouse and keyboard", "One small mouse movement is forgiven. The second one, or any key, click or turn of the wheel, stops all tests.\n\nThis window hides itself and comes back at the end. To stop early, press any key.", "Start", "Cancel")) return;
-        Remember(options); await RunTests(plan);
+        await RunTests(plan, options);
     }
 
-    async Task RunTests(IReadOnlyList<PlanStep> plan)
+    async Task RunTests(IReadOnlyList<PlanStep> plan, BenchOptions options)
     {
         Session = new TestSession(plan, Dispatcher); NoticeWindow? notice = null; SessionResult? result = null; string? problem = null;
         Session.Said += Say; Session.Progressed += (text, share) => { Look.Tell(Status, text); SetProgress(share); };
@@ -194,7 +195,7 @@ partial class TestPage : UserControl
 
         SetRunning(false); SetProgress(result is { Stopped: false } ? 1 : 0); Look.Tell(Status, Summary(result, problem));
         window.Night.Testing = false; window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate();
-        model.Reload(); ShowNewest(); Label.Text = NewName(); Picker.Resume();
+        model.Reload(); ShowNewest(); Label.Text = NewName(); Remember(options, !options.HwInfoOnly && model.Sets(TestKind.Demo).Any(s => s.Label == options.Label)); Picker.Resume();
         if (result?.StoppedByInput != null) QuestionDialog.Tell(window, "The tests were stopped", $"Input was detected: {result.StoppedByInput}. {(result.Problems.Count > 0 ? $"Look at this:\n\n{string.Join("\n", result.Problems)}\n\n" : "Your settings were put back. ")}Runs that were already finished are saved.");
         else if (result?.Moved == true) QuestionDialog.Tell(window, "The mouse was moved once", "The tests were finished, but the log shows during which run it happened. Repeat it if its numbers look odd.");
     }

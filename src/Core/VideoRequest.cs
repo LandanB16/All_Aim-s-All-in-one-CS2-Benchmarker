@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Cs2Benchmark.Core;
 
@@ -96,7 +97,7 @@ public sealed record VideoRequest
     {
         var all = new Json.Map { ["audioBitrate"] = 256, ["constantRateFactor"] = 23, ["customLocationEnabled"] = false, ["customExecutableLocation"] = "", ["videoContainer"] = "avi", ["videoCodec"] = "libx264", ["audioCodec"] = "libmp3lame", ["inputParameters"] = "", ["outputParameters"] = "" };
         if (manager?.Child("video")?.Child("ffmpegSettings") is Json.Map own) foreach (string key in own.Keys) if (own[key] != null) all[key] = own[key];
-        if (all.Text("videoContainer") == "avi") { all["videoContainer"] = "mp4"; if (all.Text("audioCodec") == "libmp3lame") all["audioCodec"] = "aac"; }
+        if (all.Text("videoContainer") == "avi" && Regex.IsMatch(all.Text("videoCodec") ?? "", "264|265|hevc|av1")) /* others do not fit into it */ { all["videoContainer"] = "mp4"; if (all.Text("audioCodec") == "libmp3lame") all["audioCodec"] = "aac"; }
         return all;
     }
 

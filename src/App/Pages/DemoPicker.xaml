@@ -19,5 +19,6 @@
       <ComboBox x:Name="Parts" Grid.Row="2" Grid.Column="1" Margin="0,8,0,0"/>
     </Grid>
     <TextBlock x:Name="PartNote" Style="{StaticResource Note}" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
+    <Button x:Name="ShowPlace" Content="Show in folder" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed"/>
   </StackPanel>
 </UserControl>

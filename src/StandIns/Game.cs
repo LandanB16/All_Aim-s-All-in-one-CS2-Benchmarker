@@ -26,7 +26,11 @@ sealed class Game : Form
 
     void Tick(double seconds)
     {
-        if (seconds >= quitAfter) { Close(); return; }
+        if (seconds >= quitAfter)
+        {
+            string cloud = Path.Combine(Program.Home, @"userdata\1\730\remote"); if (Program.Behaves("changes own")) foreach (string f in Directory.GetFiles(cloud)) File.WriteAllText(f, "volume 1"); // it saves them when it closes
+            Close(); return;
+        }
         if (!dust2) return;
         switch (step)
         {

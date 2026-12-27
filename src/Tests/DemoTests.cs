@@ -162,8 +162,8 @@ public sealed class DemoTests
     [Fact]
     public void The_last_test_is_remembered()
     {
-        var t = new LastTest { Dust2 = false, Demo = true, File = @"C:\demos\a.dem", Part = DemoPart.FullBuy, Round = 7, Player = "76561190000000001", PlayerName = "me", OwnResolution = false }; Assert.Equal(t, AppSettings.Parse(new AppSettings { Testing = t }.ToText()).Testing);
-        Assert.Equal(new LastTest(), AppSettings.Parse("{}").Testing); Assert.Equal(new LastTest(), AppSettings.Parse("{\"Testing\":{\"Round\":-4,\"Part\":\"new\"}}").Testing);
+        var t = new LastTest { Dust2 = false, Demo = true, File = @"C:\demos\a.dem", Part = DemoPart.FullBuy, Round = 7, Player = "76561190000000001", PlayerName = "me", OwnResolution = false, Width = 1920, Height = 1080, Runs = 5 }; Assert.Equal(t, AppSettings.Parse(new AppSettings { Testing = t }.ToText()).Testing);
+        Assert.Equal(new LastTest(), AppSettings.Parse("{}").Testing); Assert.Equal(new LastTest(), AppSettings.Parse("{\"Testing\":{\"Round\":-4,\"Part\":\"new\",\"Width\":0,\"Height\":1e9,\"Runs\":99}}").Testing);
     }
 
     /// <summary>CS Demo Manager also lists who only watched or left before the first round.</summary>
@@ -315,7 +315,7 @@ public sealed class DemoTests
     public void A_test_ends_before_the_demo_does()
     {
         DemoMatch m = M(R(1, 100, 1, 1), R(2, 35, 1, 1, E(Grenade.Smoke, 110, 130)) with { From = 6400, To = 6400 + 35 * 64 }) with { LastTick = 6400 + 40 * 64 };
-        DemoRound d = DemoRound.SelectUtility(m, "1", true, 2, 60, 10, 3); Assert.True(d.StartTick + 73 * 64 < m.LastTick); Assert.Contains("Measuring starts 23", string.Join("\n", d.Describe(60))); Assert.Contains("before the freeze time ends", string.Join("\n", d.Describe(60)));
+        DemoRound d = DemoRound.SelectUtility(m, "1", true, 2, 60, 10, 3); Assert.InRange(m.LastTick - (d.StartTick + 73 * 64), 31, 33); Assert.Contains("Measuring starts 23", string.Join("\n", d.Describe(60))); Assert.Contains("before the freeze time ends", string.Join("\n", d.Describe(60)));
         Assert.Equal(6400 - 640, DemoRound.SelectUtility(m with { LastTick = 0 }, "1", true, 2, 60, 10, 3).StartTick);
     }
 
@@ -335,7 +335,7 @@ public sealed class DemoTests
     {
         static Json.Map Of(string text) => VideoRequest.FileSettingsOf((Json.Map)Json.Parse(text)!); static string Kind(Json.Map m) => $"{m.Text("videoContainer")} {m.Text("videoCodec")} {m.Text("audioCodec")} {m.Number("constantRateFactor")}";
         Assert.Equal("mp4 libx264 aac 23", Kind(VideoRequest.FileSettingsOf(null))); Assert.Equal("mp4 libx264 aac 18", Kind(Of("""{"video":{"ffmpegSettings":{"constantRateFactor":18,"videoContainer":"avi"}}}""")));
-        Assert.Equal("mkv h264_nvenc libmp3lame 23", Kind(Of("""{"video":{"ffmpegSettings":{"videoCodec":"h264_nvenc","videoContainer":"mkv"}}}"""))); Assert.Equal(9, VideoRequest.FileSettingsOf(null).Keys.Count); // CS Demo Manager takes all of them or none
+        Assert.Equal("avi utvideo libmp3lame 23", Kind(Of("""{"video":{"ffmpegSettings":{"videoCodec":"utvideo","videoContainer":"avi"}}}"""))); /* does not fit into an MP4 */ Assert.Equal("mkv h264_nvenc libmp3lame 23", Kind(Of("""{"video":{"ffmpegSettings":{"videoCodec":"h264_nvenc","videoContainer":"mkv"}}}"""))); Assert.Equal(9, VideoRequest.FileSettingsOf(null).Keys.Count); // CS Demo Manager takes all of them or none
         Assert.Equal("mp4", ((Json.Map)Json.Parse(new VideoRequest { FileSettings = VideoRequest.FileSettingsOf(null) }.ToConfig("x"))!).Child("ffmpegSettings")!.Text("videoContainer"));
     }
 

@@ -34,8 +34,8 @@ public class WholeRunTests
     [Fact]
     public void A_demo()
     {
-        using var pc = new StandIns(); EngineRequest request = pc.Request(TestKind.Demo);
-        Assert.True(pc.Run(request) == EngineExit.Done, pc.Log);
+        using var pc = new StandIns("changes own"); EngineRequest request = pc.Request(TestKind.Demo); string cloud = pc.Folder[@"userdata\1\730\remote\cs2_user_convars_0_slot0.vcfg"]; SafeFile.WriteNew(cloud, new byte[] { 1 });
+        Assert.True(pc.Run(request) == EngineExit.Done, pc.Log); Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(cloud)); // CS2 has written to it
         CsvTable.Row row = Assert.Single(CsvTable.Read(pc.Result("results.csv")).Rows); Assert.Equal(("my demo.dem", "1280x720", "3", "2", "True"), (row["Demo"], row["Resolution"], row["Round"], row["Seconds"], row["OwnResolution"]));
         Assert.Contains("--focus-player 76561198000000011", File.ReadAllText(pc.Folder["watched.txt"])); Assert.Contains($"--tick {row["StartTick"]} ", File.ReadAllText(pc.Folder["watched.txt"]));
         Assert.True(RunData.Load(RunCatalog.Load(request.Root, TestKind.Demo)[0].Runs[0]).Certain); pc.AssertCleanedUp();

@@ -71,6 +71,7 @@ public static class EngineChecks
         var said = new List<string>(); var report = new Reporter(m => said.Add(m.Text));
         void Step(string what, Func<string?> step) => report.Safely(what, () => { if (step() is string s) said.Add(s); });
         using TestMark? mark = TestMark.Take(wait); if (mark == null) { said.Add("An earlier test still runs. Wait until it has ended, then open this window again"); return said; }
+        if (DemoVideo.StillRuns(at) is string busy) { said.Add(busy); return said; } // it needs everything as it is, and puts it back when it is over
         Step("putting back your CS2 video settings", new VideoSettings(at).Repair);
         Step("putting back the settings of CS Demo Manager's CS2", new RecordingSettings(at).Repair);
         Step("putting back your own CS2 settings", new RecordingSettings(at, true).Repair);
@@ -84,4 +85,6 @@ public static class EngineChecks
     public static string NewestDemo() => DemoManager.NewestDemo();
     /// <summary>Why CS2 cannot play a demo from this place, or null.</summary>
     public static string? DemoPathProblem(string demo) => DemoManager.PathProblem(demo);
+    /// <summary>What the user has to do with such a demo, in a few words.</summary>
+    public static string DemoPathHelp(string demo) => DemoManager.NameIsWrong(demo) ? "Rename this demo first" : "Move this demo first";
 }
