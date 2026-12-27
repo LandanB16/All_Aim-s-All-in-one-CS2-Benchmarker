@@ -21,7 +21,7 @@ public static class Advice
         if (rows.Count == 0) return list;
         ComparedValue? Row(string name) => rows.FirstOrDefault(r => r.Name == name);
         bool Bad(string name) => Row(name)?.Tone == Tone.Loss;
-        string Say(string name) { ComparedValue r = Row(name)!; double a = Math.Round(r.Before ?? 0, 2), b = Math.Round(r.After ?? 0, 2); string digits = a % 1 == 0 && b % 1 == 0 ? "0" : "0.00"; return $"{name}: {Numbers.Show(a, digits)} to {Numbers.Show(b, digits)} {r.Unit}".Trim(); }
+        string Say(string name) { ComparedValue r = Row(name)!; double a = r.Before ?? 0, b = r.After ?? 0; bool Whole(double v) => Numbers.Show(v, "0.##").IndexOf('.') < 0; string digits = Whole(a) && Whole(b) ? "0" : "0.00"; /* rounded only once, by the format: Math.Round would make 2.245 to 2.24 */ return $"{name}: {Numbers.Show(a, digits)} to {Numbers.Show(b, digits)} {r.Unit}".Trim(); }
 
         if (changes.Count > 0 && rows.Any(r => r.Tone != Tone.None))
             list.Add(new Suggestion(changes.Count == 1 ? $"The {changes[0]} changed too." : $"More than your own change was different: {string.Join("; ", changes)}.", "Repeat the older set under the same conditions. Until then you cannot tell which change caused the difference."));

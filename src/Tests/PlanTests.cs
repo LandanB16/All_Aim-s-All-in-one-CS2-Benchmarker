@@ -127,4 +127,11 @@ public sealed class PlanTests : IDisposable
         Assert.Equal((4, false, 15, 28), (no.Round, no.FullBuy, no.Into, no.Over)); Assert.Equal(3, no.Describe(60).Count());
         Assert.Throws<InvalidDataException>(() => DemoRound.Select(Game(), "", 60, 10, 3));
     }
+    /// <summary>The PowerShell version writes 2.245 as 2.25. Rounding the number itself before would make 2.24 of it.</summary>
+    [Fact]
+    public void A_value_in_an_advice_is_rounded_as_in_the_PowerShell_version()
+    {
+        var latency = new ComparedValue("Latency", "ms", 2.1, 2.245, "Worse");
+        Assert.StartsWith("Latency: 2.10 to 2.25 ms", Advice.ForScores(new[] { latency }, Array.Empty<string>())[0].Problem);
+    }
 }
