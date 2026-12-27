@@ -215,6 +215,25 @@ public class GraphPageTests
     });
 
     [Fact]
+    public void A_set_is_renamed_on_every_page_and_a_comparison_is_text() => OnPage(root => SetNote.Write(root, TestKind.Dust2, "tuned", "new BIOS"), async (w, g, root) =>
+    {
+        T Page<T>() => (T)(object)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; w.NavResults.IsChecked = true; ResultsPage p = Page<ResultsPage>(); p.Which.SelectedIndex = 0; await Task.Delay(300); Assert.False(p.Rename.IsEnabled); string color = Saved(root).Colors["Dust2|tuned"];
+        p.Table.SelectedItem = p.Table.Items.OfType<ResultsPage.Line>().First(l => l.Label == "tuned"); Assert.True(p.Rename.IsEnabled); Assert.Contains("already used", p.RenameTo("baseline")); Assert.StartsWith("The name must", p.RenameTo("BIOS 1.2")); Assert.Null(p.RenameTo("BIOS 12"));
+        Assert.Contains(p.Table.Items.OfType<ResultsPage.Line>(), l => l.Label == "BIOS 12" && l.Run.HasRecording); Assert.DoesNotContain(p.Table.Items.OfType<ResultsPage.Line>(), l => l.Label == "tuned"); Assert.Equal(color, Saved(root).Colors["Dust2|BIOS 12"]);
+        w.NavCompare.IsChecked = true; ComparePage c = Page<ComparePage>(); await Task.Delay(800); Assert.Equal("BIOS 12: new BIOS", c.Written.Text); Assert.True(c.Copy.IsEnabled); foreach (string part in new[] { "Dust2, Overview: baseline, then BIOS 12", c.Headline.Text, "new BIOS", "Average FPS" }) Assert.Contains(part, c.AsText);
+    });
+
+    [Fact]
+    public void Settings_say_what_the_tests_need() => OnPage(root =>
+    {
+        File.WriteAllText(Path.Combine(root, "PresentMon.exe"), ""); Engine.Installation.InTests = new() { StateFolder = Path.Combine(root, "bin"), SteamFolder = Path.Combine(root, "no steam"), PresentMon = Path.Combine(root, "PresentMon.exe"), LatencyMon = Path.Combine(root, "no.exe") };
+    }, async (w, g, root) =>
+    {
+        w.NavSettings.IsChecked = true; var p = (SettingsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(300); string Lines() => string.Join("\n", p.Needed.Children.OfType<TextBlock>().Select(t => t.Text)); Assert.Contains("Missing: Steam, for every test", Lines()); Assert.Contains("Missing: LatencyMon", Lines()); Assert.Matches("Found: .*PresentMon", Lines()); Assert.EndsWith("are missing", p.NeededHead.Text);
+        p.OwnLatency.IsEnabled = true; p.OwnLatency.IsChecked = true; Assert.DoesNotContain("LatencyMon", Lines()); Assert.Contains("cs2-latency", Lines());
+    });
+
+    [Fact]
     public void Apps_begin_as_they_were_chosen_the_last_time() => OnPage(null, (w, g, root) =>
     {
         Engine.RunningApp[] apps = { new() { Name = "Discord", Title = "Discord", Path = "a" }, new() { Name = "chrome", Title = "Chrome", Path = "b", HasWindow = true } };

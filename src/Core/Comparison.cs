@@ -120,6 +120,16 @@ public static class Comparison
         return column == "Seconds" && Numbers.Read(text) is double s ? Numbers.Write(Math.Round(s)) : text;
     }).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t => t, StringComparer.OrdinalIgnoreCase));
 
+    /// <summary>A comparison as text, to send to somebody. The table is aligned with spaces, because it is mostly pasted into a chat.</summary>
+    public static string ToText(string title, IEnumerable<string?> lines, IReadOnlyList<ComparedValue> values)
+    {
+        string Show(double? v, string unit) => v is double n ? Numbers.ShowValue(n, unit) : "-";
+        List<string[]> cells = values.Select(v => new[] { v.Unit.Length == 0 || v.Name.IndexOf(v.Unit, StringComparison.Ordinal) >= 0 ? v.Name : $"{v.Name} ({v.Unit})", Show(v.Before, v.Unit), Show(v.After, v.Unit), v.Percent is double p ? Numbers.ShowPercent(p) : "", v.Verdict }).Prepend(new[] { "Value", "Before", "After", "Change", "Result" }).ToList();
+        int[] wide = Enumerable.Range(0, 5).Select(i => cells.Max(c => c[i].Length)).ToArray();
+        IEnumerable<string> table = values.Count == 0 ? Array.Empty<string>() : cells.Select(c => string.Join("  ", c.Select((t, i) => i is 0 or 4 ? t.PadRight(wide[i]) : t.PadLeft(wide[i]))).TrimEnd()).Prepend("");
+        return string.Join("\r\n", lines.Where(l => !string.IsNullOrEmpty(l)).Select(l => l!.Replace("\n", "\r\n")).Prepend(title).Concat(table)) + "\r\n";
+    }
+
     public static string Note(CsvTable table, string before, string after)
     {
         int a = ResultFile.Runs(table, before).Count, b = ResultFile.Runs(table, after).Count;

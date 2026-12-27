@@ -73,6 +73,24 @@ public sealed class PlanTests : IDisposable
     }
 
     [Fact]
+    public void A_set_can_get_another_name()
+    {
+        using var tmp = new TempFolder(); string file = BenchPlan.ResultsFile(tmp.Path, TestKind.Dust2); System.IO.File.WriteAllLines(file, new[] { "Label,Run,Date,AvgFps", "old one,1,2026-12-27T10:00:00,300", "other,1,2026-12-27T11:00:00,310", "old one,2,2026-12-27T10:03:00,301" });
+        SetNote.Write(tmp.Path, TestKind.Dust2, "old one", "stock"); SetNote.Write(tmp.Path, TestKind.Dust2, "left", "a folder without results"); string? To(string name) => ResultFile.Rename(tmp.Path, TestKind.Dust2, "old one", name);
+        Assert.StartsWith("The name must start", To("a/b")); Assert.Contains("already used", To("OTHER")); Assert.Contains("already used", To("left")); Assert.Equal("stock", SetNote.Read(tmp.Path, TestKind.Dust2, "old one")); Assert.Contains("no results named", ResultFile.Rename(tmp.Path, TestKind.Dust2, "nobody", "x"));
+        Assert.Null(To("new one")); Assert.Equal(new[] { "new one", "other", "new one" }, CsvTable.Read(file).Rows.Select(r => r["Label"])); Assert.Equal("stock", SetNote.Read(tmp.Path, TestKind.Dust2, "new one")); Assert.False(System.IO.Directory.Exists(BenchPlan.Folder(tmp.Path, TestKind.Dust2, "old one"))); Assert.False(System.IO.File.Exists(file + ".new"));
+        Assert.Null(ResultFile.Rename(tmp.Path, TestKind.Dust2, "new one", "new_one")); Assert.Equal("stock", SetNote.Read(tmp.Path, TestKind.Dust2, "new_one")); // the folder is the same
+        var s = new AppSettings(); s.Colors["Dust2|old one"] = "#112233"; s.Views.Add(new SavedView("v", new GraphSetup(), TestKind.Dust2, new[] { "Dust2|old one|1", "Dust2|old one more|1" })); s.Renamed(TestKind.Dust2, "old one", "new"); Assert.Equal("#112233", s.Colors["Dust2|new"]); Assert.Single(s.Colors); Assert.Equal(new[] { "Dust2|new|1", "Dust2|old one more|1" }, s.Views[0].Runs);
+    }
+
+    [Fact]
+    public void A_comparison_can_be_copied_as_text()
+    {
+        string text = Comparison.ToText("baseline, then tuned", new[] { "tuned is faster", "", null, "two\nlines" }, new[] { new ComparedValue("Average FPS", "", 300, 330, "Better"), new ComparedValue("Latency", "ms", 2.5, null, "") }); string[] lines = text.Split(new[] { "\r\n" }, StringSplitOptions.None);
+        Assert.Equal(new[] { "baseline, then tuned", "tuned is faster", "two", "lines", "" }, lines.Take(5)); Assert.Matches(@"^Average FPS +300\S* +330\S* +\+10\.0% +Better$", lines[6]); Assert.Matches(@"^Latency \(ms\) +2\.5\d* +-$", lines[7]); Assert.Equal(lines[5].IndexOf("Result"), lines[6].IndexOf("Better"));
+    }
+
+    [Fact]
     public void A_newer_release_is_known()
     {
         Release r = Release.Read("{\"tag_name\":\"v3.0.10\",\"name\":\"x\"}"); Assert.True(r.IsAbove(new Version(3, 0, 2, 0))); Assert.False(r.IsAbove(new Version(3, 0, 10, 0))); Assert.Equal("Version 3.0.10 is there. You have 3.0.2.", r.Compare(new Version(3, 0, 2, 0)));

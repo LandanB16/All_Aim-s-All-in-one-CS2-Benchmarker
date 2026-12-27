@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -26,6 +28,7 @@ partial class SettingsPage : UserControl
         Installation at = Installation.For(model.Root); OwnTools now = model.Settings.Tools;
         Tool(model, OwnLatency, OwnLatencyNote, at.OwnLatency, now.Latency, (t, on) => t with { Latency = on }); Tool(model, OwnSensors, OwnSensorsNote, at.OwnSensors, now.Sensors, (t, on) => t with { Sensors = on });
         Tool(model, OwnFrames, OwnFramesNote, at.OwnFrames, now.Frames, (t, on) => t with { Frames = on }); Tool(model, OwnDemos, OwnDemosNote, at.OwnDemo, now.Demos, (t, on) => t with { Demos = on });
+        ShowNeeded(model); Loaded += delegate { ShowNeeded(model); }; model.ToolsChanged += delegate { ShowNeeded(model); };
         UpdateLeetify(model); LeetifyKey.PasswordChanged += delegate { UpdateLeetify(model); }; LeetifyGet.Click += delegate { Links.Open(Leetify.KeyPage, model); }; LeetifySave.Click += async delegate { await SaveLeetify(model); };
         LeetifyRemove.Click += delegate { model.Settings.LeetifyKey = ""; model.SaveSettings(); LeetifyKey.Clear(); UpdateLeetify(model); SayLeetify("The key was removed. Leetify is not asked any more."); };
     }
@@ -36,6 +39,15 @@ partial class SettingsPage : UserControl
         string usual = note.Text; box.IsChecked = on; void Change() { model.Use(with(model.Settings.Tools, box.IsChecked == true)); Check(); }
         void Check() { bool there = File.Exists(program); box.IsEnabled = there || box.IsChecked == true; note.Text = there ? usual : $"{Path.GetFileName(program)} is missing in the folder bin\\tools, so this cannot be used. Download CS2 Benchmark again."; } // one that is still on can be switched off
         Check(); Loaded += delegate { Check(); }; box.Checked += delegate { Change(); }; box.Unchecked += delegate { Change(); };
+    }
+
+    /// <summary>What the tests need, with what is missing first.</summary>
+    void ShowNeeded(AppModel model)
+    {
+        List<NeededProgram> all = NeededPrograms.For(model.Root, model.Settings.Tools), missing = all.Where(p => !p.Found).ToList(), found = all.Where(p => p.Found).ToList(); Needed.Children.Clear();
+        NeededHead.Text = missing.Count == 0 ? "Everything that the tests need is there" : $"{missing.Count} of {all.Count} things that the tests need are missing";
+        foreach (NeededProgram p in missing) Needed.Children.Add(new TextBlock { Style = Look.Style("Note"), Margin = new Thickness(0, 2, 0, 2), Text = $"Missing: {p.Name}, for {p.WhatFor}. {p.Help}" });
+        if (found.Count > 0) Needed.Children.Add(new TextBlock { Style = Look.Style("Note"), Margin = new Thickness(0, 2, 0, 2), Text = $"Found: {string.Join(", ", found.Select(p => p.Name))}." });
     }
 
     async Task FindUpdate()

@@ -125,8 +125,7 @@ public static class BenchPlan
     {
         var problems = new List<string>();
         if (!o.Dust2 && !o.Demo) problems.Add("Choose Dust2, the demo or both");
-        if (!Regex.IsMatch(o.Label, @"^\w[\w\- ]{0,59}\z")) problems.Add("The name must start with a letter or number and may only have letters, numbers, spaces, - and _");
-        else if (o.Demo && o.Label.StartsWith("dust2_", StringComparison.OrdinalIgnoreCase)) problems.Add("The name of a demo test must not start with dust2_, because the Dust2 results use that");
+        if (NameProblem(o.Label, o.Demo) is string name) problems.Add(name);
         else
             foreach (TestKind test in Tests.Where(o.Includes))
             {
@@ -149,6 +148,10 @@ public static class BenchPlan
         try { return CsvTable.ReadIfThere(ResultsFile(root, test)).Rows.Any(r => string.Equals(SafeLabel(r["Label"]), SafeLabel(label), StringComparison.OrdinalIgnoreCase)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } // open in another program, which is a problem of its own that the engine names
     }
+
+    /// <summary>What is wrong with a name, or null.</summary>
+    public static string? NameProblem(string label, bool demo) => !Regex.IsMatch(label, @"^\w[\w\- ]{0,59}\z") ? "The name must start with a letter or number and may only have letters, numbers, spaces, - and _"
+        : demo && label.StartsWith("dust2_", StringComparison.OrdinalIgnoreCase) ? "The name of a demo test must not start with dust2_, because the Dust2 results use that" : null;
 
     static bool InRange(string text, int low, int high) => Regex.IsMatch(text, @"^[0-9]{3,4}\z") && int.Parse(text, Numbers.Invariant) is int n && n >= low && n <= high;
 }

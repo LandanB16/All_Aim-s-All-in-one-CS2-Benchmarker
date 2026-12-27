@@ -41,6 +41,11 @@
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own demo player" Style="{StaticResource Name}"/><TextBlock x:Name="OwnDemosNote" Style="{StaticResource Note}" Text="It replaces CS Demo Manager for reading and testing demos. Do not compare its scores with those from before. Videos still need CS Demo Manager."/></StackPanel>
       </DockPanel></Border>
 
+      <Border Style="{StaticResource Row}"><StackPanel>
+        <TextBlock x:Name="NeededHead" Style="{StaticResource Name}" AutomationProperties.LiveSetting="Polite"/>
+        <StackPanel x:Name="Needed" Margin="0,4,0,0"/>
+      </StackPanel></Border>
+
       <TextBlock Text="Files" Style="{StaticResource Head}" Margin="0,18,0,8"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <Button x:Name="Open" DockPanel.Dock="Right" Content="Open folder" VerticalAlignment="Center"/>

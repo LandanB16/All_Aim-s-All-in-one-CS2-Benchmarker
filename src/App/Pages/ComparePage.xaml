@@ -2,7 +2,10 @@
   <DockPanel Margin="0,0,0,18">
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
       <TextBlock Text="Compare" Style="{StaticResource PageTitle}" DockPanel.Dock="Left" Margin="0,0,20,0"/>
-      <Button x:Name="OpenGraphs" DockPanel.Dock="Right" Content="Show in graphs" ToolTip="Shows a typical run of both sets over each other"/>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="Copy" Content="Copy" Margin="0,0,8,0" ToolTip="Copies the answer and the table as text, for example for a chat"/>
+        <Button x:Name="OpenGraphs" Content="Show in graphs" ToolTip="Shows a typical run of both sets over each other"/>
+      </StackPanel>
       <ListBox x:Name="Which" Style="{StaticResource Segments}" HorizontalAlignment="Left" AutomationProperties.Name="Test"><ListBoxItem Content="Dust2"/><ListBoxItem Content="Demo"/></ListBox>
     </DockPanel>
     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
@@ -22,6 +25,7 @@
           <StackPanel>
             <TextBlock x:Name="Headline" Style="{StaticResource Title}" FontSize="21" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             <TextBlock x:Name="Other" Style="{StaticResource Plain}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+            <TextBlock x:Name="Written" Style="{StaticResource Plain}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
             <TextBlock x:Name="Note" Style="{StaticResource Note}" Margin="0,4,0,0"/>
             <StackPanel x:Name="Suggestions"/>
           </StackPanel>

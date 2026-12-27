@@ -121,6 +121,13 @@ public sealed class AppSettings
 
     public static string ColorKey(TestKind test, string label) => $"{test}|{label}";
 
+    /// <summary>A set has another name now. It keeps its color and its place in the saved views.</summary>
+    public void Renamed(TestKind test, string old, string name)
+    {
+        string from = ColorKey(test, old), to = ColorKey(test, name); if (Colors.TryGetValue(from, out string? color)) { Colors.Remove(from); Colors[to] = color; }
+        for (int i = 0; i < Views.Count; i++) Views[i] = Views[i] with { Runs = Views[i].Runs.Select(r => r.StartsWith(from + "|", StringComparison.OrdinalIgnoreCase) ? to + r.Substring(from.Length) : r).ToList() };
+    }
+
     // ---------- file ----------
 
     /// <summary>
