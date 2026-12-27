@@ -53,6 +53,7 @@ sealed class RoundLine
     public string Ct => Buy(BuyCt, score.Round.EconomyCt);
     public double Lives => (score.ViewEnds - score.Round.From) / rate;
     public string Dies => !someone || !score.Plays ? "-" : score.Survives ? "no" : $"{Numbers.Show(Lives, "0")} s";
+    public override string ToString() => score.Plays ? $"Round {Number}, score {Score}, {AtOnce}" : $"Round {Number}, not in this round"; // what a screen reader says
     static string Buy(int money, string kind) => $"${Numbers.Show(money, "#,0")} {UtilityScore.Economy(kind).Split(' ')[0]}"; // such as "$27,950 full"
 
     /// <summary>Says whose death the last column shows.</summary>
@@ -62,9 +63,9 @@ sealed class RoundLine
     public static void Prepare(DataGrid table)
     {
         AutomationProperties.SetName(table, "Rounds of the demo"); DataGridColumn bar = ShareBar.Column("", nameof(Share), 84, nameof(Score)), when = Tables.Column("When", nameof(When), 60, true, nameof(PeakAt)), t = Tables.Column("T buy", nameof(T), 118, sort: nameof(BuyT)), ct = Tables.Column("CT buy", nameof(Ct), 118, sort: nameof(BuyCt)), grenades = Tables.Column("Most grenades at once", nameof(AtOnce), 0, sort: nameof(Peak), tip: true);
-        DataGridColumn dies = Tables.Column("You die", nameof(Dies), 74, sort: nameof(Lives)); grenades.MinWidth = 150; foreach (DataGridColumn c in new[] { Tables.Column("Round", nameof(Number), 74, first: true), Tables.Column("Score", nameof(Score), 62, true), bar, grenades, when, t, ct, dies }) table.Columns.Add(c);
-        // in a narrow window the score and what was thrown matter most, and the buys of the chosen round are written beside the table anyway
-        Tables.OnWidth(table, wide => { bar.Visibility = wide > 800 ? Visibility.Visible : Visibility.Collapsed; when.Visibility = wide > 680 ? Visibility.Visible : Visibility.Collapsed; t.Visibility = ct.Visibility = wide > 610 ? Visibility.Visible : Visibility.Collapsed; });
+        DataGridColumn dies = Tables.Column("You die", nameof(Dies), 74, sort: nameof(Lives)); grenades.MinWidth = 150; Tables.Choices(table); foreach (DataGridColumn c in new[] { Tables.Column("Round", nameof(Number), 74, first: true), Tables.Hint(Tables.Column("Score", nameof(Score), 62, true), "0 to 100: how much CS2 has to draw, compared with the other rounds"), bar, grenades, when, t, ct, dies }) table.Columns.Add(c);
+        // in a narrow window the score and what was thrown matter most. The longest text for the grenades needs about 230
+        Tables.OnWidth(table, wide => { bar.Visibility = wide > 830 ? Visibility.Visible : Visibility.Collapsed; when.Visibility = wide > 745 ? Visibility.Visible : Visibility.Collapsed; t.Visibility = ct.Visibility = wide > 680 ? Visibility.Visible : Visibility.Collapsed; dies.Visibility = wide > 460 ? Visibility.Visible : Visibility.Collapsed; });
     }
 }
 

@@ -245,7 +245,9 @@
 
   <Style TargetType="ProgressBar">
     <Setter Property="Template"><Setter.Value>
-      <ControlTemplate TargetType="ProgressBar"><Grid><Border x:Name="PART_Track" Background="{StaticResource Hover}" CornerRadius="2"/><Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{StaticResource Fire}" CornerRadius="2"/></Grid></ControlTemplate>
+      <ControlTemplate TargetType="ProgressBar"><Grid><Border x:Name="PART_Track" Background="{StaticResource Hover}" CornerRadius="2"/><Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{StaticResource Fire}" CornerRadius="2"/></Grid>
+        <!-- something happens, but nobody knows how much of it is left. Who uses this shows it in another way, because nothing here repeats by itself -->
+        <ControlTemplate.Triggers><Trigger Property="IsIndeterminate" Value="True"><Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed"/></Trigger></ControlTemplate.Triggers></ControlTemplate>
     </Setter.Value></Setter>
   </Style>
 
@@ -303,6 +305,16 @@
       <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource Raised}"/></Trigger>
       <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{StaticResource Line}"/><Setter Property="BorderBrush" Value="{StaticResource Fire}"/></Trigger>
     </Style.Triggers>
+  </Style>
+  <!-- A row that is a choice. Its frame shows where the keyboard is, see Tables.Choices. -->
+  <Style x:Key="ChoiceRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+    <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="DataGridRow">
+        <Grid><Border Background="{TemplateBinding Background}"/><DataGridCellsPresenter ItemsPanel="{TemplateBinding ItemsPanel}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/><Border Width="3" HorizontalAlignment="Left" Background="{TemplateBinding BorderBrush}" IsHitTestVisible="False"/><Border x:Name="F" BorderBrush="{StaticResource Ink}" BorderThickness="1" CornerRadius="3" Margin="1" IsHitTestVisible="False" Visibility="Collapsed"/></Grid>
+        <ControlTemplate.Triggers><DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True"><Setter TargetName="F" Property="Visibility" Value="Visible"/></DataTrigger></ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+    <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger></Style.Triggers>
   </Style>
   <!-- The bar at the left of a compared value is like the one FACEIT has for won and lost matches. -->
   <Style x:Key="VerdictRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">

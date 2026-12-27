@@ -8,8 +8,8 @@
     <Button x:Name="Suggest" Content="Suggest a demo" Height="32" ToolTip="Compares the demos on this PC and names the one that should cost the most FPS"/>
     <Grid Margin="0,12,0,0">
       <Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <TextBlock Text="Seen by" Style="{StaticResource Plain}" VerticalAlignment="Center"/>
-      <ComboBox x:Name="Views" Grid.Column="1" AutomationProperties.Name="Seen by"/>
+      <TextBlock Text="View of" Style="{StaticResource Plain}" VerticalAlignment="Center"/>
+      <ComboBox x:Name="Views" Grid.Column="1" AutomationProperties.Name="View of"/>
       <TextBlock x:Name="ViewNote" Grid.Row="1" Grid.Column="1" Style="{StaticResource Note}" Margin="0,5,0,0" Visibility="Collapsed"/>
       <TextBlock x:Name="PartHead" Grid.Row="2" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,8,0,0"/>
       <ComboBox x:Name="Parts" Grid.Row="2" Grid.Column="1" Margin="0,8,0,0"/>

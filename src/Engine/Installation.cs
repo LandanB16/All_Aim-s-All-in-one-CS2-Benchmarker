@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace Cs2Benchmark.Engine;
 
@@ -12,7 +14,7 @@ public sealed record Installation
 {
     public const string MapId = "3240880604";
 
-    public string SteamFolder { get; init; } = @"C:\Program Files (x86)\Steam";
+    public string SteamFolder { get; init; } = FindSteam();
     public string PresentMon { get; init; } = @"C:\Program Files\CapFrameX\PresentMon\CX-PresentMon-2.6.1-x64.exe";
     public string LatencyMon { get; init; } = @"C:\Program Files\LatencyMon\LatMon.exe";
     public string HwInfo { get; init; } = @"C:\Program Files\HWiNFO64\HWiNFO64.EXE";
@@ -29,6 +31,12 @@ public sealed record Installation
     public string StateFolder { get; init; } = "";
     public Timing Times { get; init; } = new();
 
+    static string FindSteam()
+    {
+        const string Usual = @"C:\Program Files (x86)\Steam"; if (File.Exists(Path.Combine(Usual, "steam.exe"))) return Usual;
+        using RegistryKey? k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam"); return k?.GetValue("SteamPath") is string own && File.Exists(Path.Combine(own, "steam.exe")) ? Path.GetFullPath(own) : Usual;
+    }
+
     static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
     /// <summary>
@@ -41,14 +49,27 @@ public sealed record Installation
     internal static Installation? InTests { get; set; }
 
     public string Steam => Path.Combine(SteamFolder, "steam.exe");
-    public string Csgo => Path.Combine(SteamFolder, "steamapps", "common", "Counter-Strike Global Offensive", "game", "csgo");
+    /// <summary>CS2 can be in any library of Steam, also on another drive. When it is nowhere, this is the usual place.</summary>
+    string Library
+    {
+        get
+        {
+            static bool HasGame(string library) => Directory.Exists(GameIn(library)); if (HasGame(SteamFolder)) return SteamFolder;
+            try { return Regex.Matches(File.ReadAllText(Path.Combine(SteamFolder, "steamapps", "libraryfolders.vdf")), "\"path\"\\s+\"([^\"]+)\"").Cast<Match>().Select(m => m.Groups[1].Value.Replace(@"\\", @"\")).FirstOrDefault(HasGame) ?? SteamFolder; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return SteamFolder; }
+        }
+    }
+    static string GameIn(string library) => Path.Combine(library, "steamapps", "common", "Counter-Strike Global Offensive", "game", "csgo");
+    public string Csgo => GameIn(Library);
     public string ConsoleLog => Path.Combine(Csgo, "console.log");
-    public string MapData => Path.Combine(SteamFolder, "steamapps", "workshop", "content", "730", MapId, "publish_data.txt");
+    public string MapData => Path.Combine(Library, "steamapps", "workshop", "content", "730", MapId, "publish_data.txt");
     public string HwInfoBackup => Path.Combine(StateFolder, "hwinfo-backup");
     public string VideoBackup => Path.Combine(StateFolder, "video-backup");
     public string RecordingBackup => Path.Combine(StateFolder, "recording-backup");
-    /// <summary>CS Demo Manager starts CS2 with its own folder for the settings of the game, and this is the file for the graphics there. It may not exist.</summary>
-    public string RecordingSettings => Path.Combine(Path.GetDirectoryName(DemoManagerSettings)!, "cfg", "cfg", "cs2_video.txt");
+    /// <summary>An unfinished recording: where its files are, and where its video belongs.</summary>
+    public string RecordingState => Path.Combine(StateFolder, "recording.json");
+    /// <summary>CS Demo Manager starts CS2 with this folder for the settings of the game. It may not exist.</summary>
+    public string RecordingFolder => Path.Combine(Path.GetDirectoryName(DemoManagerSettings)!, "cfg", "cfg");
     public string AppState => Path.Combine(StateFolder, "apps-to-bring-back.json");
     public string DemoManagerBackup => DemoManagerSettings + ".bench-backup";
 
@@ -81,4 +102,6 @@ public sealed record Timing
     public double CloseGame { get; init; } = 15;
     /// <summary>When nothing at all is written for so long, a recording is stuck.</summary>
     public double VideoStuck { get; init; } = 300;
+    /// <summary>So long another program may hold a finished video, such as a virus scanner.</summary>
+    public double FilmHeld { get; init; } = 10;
 }

@@ -27,6 +27,13 @@ static class SafeFile
     /// <summary>The same for a file whose folder may not be there yet.</summary>
     public static void WriteNew(string file, byte[] content) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); Write(file, content); }
 
+    /// <summary>Deletes a file, also a read-only one.</summary>
+    public static void Delete(string file)
+    {
+        if (!File.Exists(file)) return; File.SetAttributes(file, FileAttributes.Normal);
+        for (int i = 1; ; i++) try { File.Delete(file); return; } catch (IOException) when (i < 20) { Thread.Sleep(100); }
+    }
+
     /// <summary>Waits until a file that another program has written is on the disk.</summary>
     public static void Flush(string file) { using var s = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read); s.Flush(true); }
 

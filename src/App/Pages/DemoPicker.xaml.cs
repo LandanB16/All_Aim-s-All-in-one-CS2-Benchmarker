@@ -5,13 +5,18 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using Cs2Benchmark.App.Dialogs;
 using Cs2Benchmark.App.Shell;
+using Cs2Benchmark.App.Theme;
 using Cs2Benchmark.Core;
 
 namespace Cs2Benchmark.App.Pages;
+
+/// <summary>How far the chosen demo is.</summary>
+enum DemoState { None, NotThere, NoManager, Reading, Broken, Ready }
 
 /// <summary>
 /// Chooses a demo, through whose eyes it is seen, and which part of it is used. The demo is read in the background as soon as it is chosen, at low priority and
@@ -24,20 +29,20 @@ partial class DemoPicker : UserControl
     /// <summary>What a demo test measures. The same numbers as in the engine.</summary>
     const int Measured = 60, WarmUp = 10, Tail = 3;
 
-    AppModel? model; bool forVideo, filling, paused; CancellationTokenSource? reading; string shown = ""; readonly DispatcherTimer typed = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    AppModel? model; bool forVideo, filling, paused; int wanted; CancellationTokenSource? reading; string shown = ""; readonly DispatcherTimer typed = new() { Interval = TimeSpan.FromMilliseconds(500) };
 
     public DemoPicker()
     {
-        InitializeComponent(); typed.Tick += delegate { typed.Stop(); Read(); };
-        FileBox.TextChanged += delegate { ShowName(); typed.Stop(); if (File != shown) { Cancel(); Match = null; shown = ""; Fill(); typed.Start(); } };
+        InitializeComponent(); typed.Tick += delegate { typed.Stop(); Start(); };
+        FileBox.TextChanged += delegate { ShowName(); typed.Stop(); if (File != shown) { Cancel(); Match = null; shown = ""; Fill(); typed.Start(); } else Describe(); };
         Views.SelectionChanged += delegate { if (!filling) FillParts(); }; Parts.SelectionChanged += delegate { if (!filling) Describe(); };
         Browse.Click += delegate { var d = new Microsoft.Win32.OpenFileDialog { Filter = "CS2 demo (*.dem)|*.dem" }; if (d.ShowDialog(Window.GetWindow(this)) == true) FileBox.Text = d.FileName; };
-        Suggest.Click += delegate { OpenSuggestions(); }; IsVisibleChanged += delegate { if (IsVisible) { ShowName(); Read(); } else Cancel(); }; FileBox.LostKeyboardFocus += delegate { ShowName(); };
+        Suggest.Click += delegate { OpenSuggestions(); }; IsVisibleChanged += delegate { if (IsVisible) { ShowName(); Start(); } else Cancel(); }; FileBox.LostKeyboardFocus += delegate { ShowName(); };
     }
 
     public void Connect(AppModel model, bool forVideo)
     {
-        this.model = model; this.forVideo = forVideo; PartHead.Text = forVideo ? "Record" : "Measure"; System.Windows.Automation.AutomationProperties.SetName(Parts, PartHead.Text); Fill();
+        this.model = model; this.forVideo = forVideo; PartHead.Text = forVideo ? "Record" : "Measure"; AutomationProperties.SetName(Parts, PartHead.Text); Fill();
     }
 
     /// <summary>The name of a demo is at the end of its path, so that is the part to show.</summary>
@@ -52,11 +57,14 @@ partial class DemoPicker : UserControl
     public DemoOwner Owner { get; private set; } = DemoOwner.Nobody;
     /// <summary>Why the demo could not be read. Empty when nothing went wrong.</summary>
     public string Problem { get; private set; } = "";
-    public bool IsReading => reading != null;
+    public DemoState State => Match != null ? DemoState.Ready : Problem.Length > 0 ? DemoState.Broken : reading != null ? DemoState.Reading : File.Length == 0 ? DemoState.None : !System.IO.File.Exists(File) ? DemoState.NotThere : model?.Demos.CanRead == false ? DemoState.NoManager : DemoState.Reading; // it is read in a moment
     public PartItem Part => (PartItem?)Parts.SelectedItem ?? Items(new List<UtilityScore>())[0];
     /// <summary>The Steam ID of the chosen player, else of the owner. Empty when nobody is known.</summary>
     public string Player => ((PlayerItem?)Views.SelectedItem)?.Id is { Length: > 0 } id ? id : Owner.Player;
-    public DemoChoice Choice => new() { Part = Part.Test, Round = Part.Round, Player = ((PlayerItem?)Views.SelectedItem)?.Id ?? "" };
+    /// <summary>For a test: just what is shown here. When the demo was not read yet, the test looks for the owner and the round itself.</summary>
+    public DemoChoice Choice => Match == null ? new() { Part = Part.Test } : new() { Part = Part.Test, Round = Chosen?.Round.Number ?? 0, Player = Player, Why = Player.Length > 0 && Player == Owner.Player ? Owner.Why : "", Decided = true };
+    /// <summary>Done when nothing is read any more.</summary>
+    public Task Done { get; private set; } = Task.CompletedTask;
     public List<UtilityScore> Scores { get; private set; } = new();
     /// <summary>The round that is used, or null when it is more than one or not known yet.</summary>
     public UtilityScore? Chosen => Match is DemoMatch m && Scores.Count > 0 && Part.Test == DemoPart.Utility && Part.Video == VideoPart.Round ? Part.Round == 0 ? UtilityScore.Best(Scores, m.TickRate, Measured, Tail) : Scores.First(s => s.Round.Number == Part.Round) : null;
@@ -67,13 +75,14 @@ partial class DemoPicker : UserControl
 
     /// <summary>Nothing may be read beside a test.</summary>
     public void Pause() { paused = true; Cancel(); }
-    public void Resume() { paused = false; Read(); }
+    public void Resume() { paused = false; Start(); }
 
     void Cancel() { reading?.Cancel(); reading = null; }
 
-    async void Read()
+    void Start() { if (model != null && !paused && IsVisible && Match == null && reading == null) Done = Read(model); }
+
+    async Task Read(AppModel model)
     {
-        if (model == null || paused || !IsVisible || Match != null || reading != null) return;
         string file = File; if (file.Length == 0 || !System.IO.File.Exists(file) || !model.Demos.CanRead) { Problem = ""; Describe(); return; }
         using var stop = new CancellationTokenSource(); reading = stop; shown = file; Problem = ""; Describe();
         try
@@ -108,25 +117,41 @@ partial class DemoPicker : UserControl
 
     void FillParts()
     {
-        filling = true; PartItem? before = (PartItem?)Parts.SelectedItem; Scores = Match == null ? new() : UtilityScore.Rate(Match, Player); Parts.Items.Clear(); foreach (PartItem p in Items(Scores)) Parts.Items.Add(p);
-        Parts.SelectedItem = Parts.Items.OfType<PartItem>().FirstOrDefault(p => before != null && (p.Test, p.Video, p.Round) == (before.Test, before.Video, before.Round)) ?? Parts.Items[0]; filling = false; Describe();
+        bool ask = wanted > 0 && Match != null; filling = true; PartItem? before = (PartItem?)Parts.SelectedItem; Scores = Match == null ? new() : UtilityScore.Rate(Match, Player); Parts.Items.Clear(); foreach (PartItem p in Items(Scores)) Parts.Items.Add(p);
+        Parts.SelectedItem = Parts.Items.OfType<PartItem>().FirstOrDefault(p => before != null && (p.Test, p.Video, p.Round) == (before.Test, before.Video, before.Round)) ?? Parts.Items[0]; if (ask) { ChooseRound(wanted); wanted = 0; } filling = false; Describe();
     }
 
     void Describe()
     {
-        string why = Match == null || Player != Owner.Player ? "" : Owner.IsKnown ? $"Found as you: {Owner.Why}" : "None of the players could be found as you."; ViewNote.Text = why; ViewNote.Visibility = why.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        PartNote.Text = Problem.Length > 0 ? Problem : IsReading ? "Reading the demo ..." : File.Length == 0 ? "Choose a demo." : !System.IO.File.Exists(File) ? "This file does not exist." : model?.Demos.CanRead == false ? "CS Demo Manager is needed to read demos. It was not found." :
-            Part.Test == DemoPart.FullBuy ? "A long round in which both sides could buy everything, if possible one that you live through. Choose it to compare with results from earlier versions." : Chosen is UtilityScore s ? Sentence(s) : "";
+        bool nobody = Match != null && !Owner.IsKnown && Player.Length == 0; ViewNote.Text = nobody ? "None of the players could be found as you." : ""; ViewNote.Visibility = nobody ? Visibility.Visible : Visibility.Collapsed;
+        string why = Match != null && Owner.IsKnown && Player == Owner.Player ? $"This is you: {Owner.Why}" : ""; Views.ToolTip = why.Length > 0 ? why : null; AutomationProperties.SetHelpText(Views, why);
+        DemoState state = State; string more = ""; PartNote.Text = state switch
+        {
+            DemoState.None => "Choose a demo.", DemoState.NotThere => "This file does not exist.", DemoState.NoManager => "CS Demo Manager is needed to read demos. It was not found.", DemoState.Reading => "Reading the demo ...", DemoState.Broken => Problem,
+            _ => Part.Test == DemoPart.FullBuy ? "A long round in which both sides could buy everything. Choose it to compare with older results." : Chosen is UtilityScore s ? Sentence(s, out more) : ""
+        };
+        PartNote.Foreground = Look.Brush(state is DemoState.NotThere or DemoState.NoManager or DemoState.Broken ? "Alert" : "Muted"); PartNote.ToolTip = more.Length > 0 ? more : null; AutomationProperties.SetHelpText(PartNote, more);
         PartNote.Visibility = PartNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Changed?.Invoke();
     }
 
-    string Sentence(UtilityScore s) => DemoRound.SelectUtility(Match!, Player, Owner.Player == Player && Player.Length > 0, s.Round.Number, Measured, WarmUp, Tail).DescribeUtility(Match!.TickRate) + ".";
-
-    void OpenSuggestions()
+    /// <summary>What makes this round heavy. The score and the buys are only the reason for it, so they are in the hint.</summary>
+    string Sentence(UtilityScore s, out string more)
     {
-        if (model == null) return; var d = new DemosDialog(Window.GetWindow(this)!, model); Cancel(); bool chosen = d.ShowDialog() == true;
-        if (chosen && d.Chosen is string file) { if (file == File) Match = null; FileBox.Text = file; }
-        typed.Stop(); Read();
+        DemoRound r = DemoRound.SelectUtility(Match!, Player, Owner.Player == Player && Player.Length > 0, s.Round.Number, Measured, WarmUp, Tail); string death = forVideo ? "" : r.DescribeDeath(Measured); more = $"{(forVideo ? "" : r.DescribeStart() + ". " + (death.Length > 0 ? "After a death CS2 shows another player. " : ""))}{r.DescribeScore()}."; return $"{r.DescribePeak(Match!.TickRate)}.{(death.Length > 0 ? $" {death}." : "")}";
+    }
+
+    public void OpenSuggestions()
+    {
+        if (model == null) return; var d = new DemosDialog(Window.GetWindow(this)!, model, forVideo); Cancel(); bool chosen = d.ShowDialog() == true;
+        if (chosen && d.Chosen is string file) { wanted = d.ChosenRound; if (file == File) Match = null; else FileBox.Text = file; }
+        typed.Stop(); if (Match != null) FindOwner(Match, model); else Start();
+    }
+
+    /// <summary>Who owns a demo can become clear when more demos were read.</summary>
+    async void FindOwner(DemoMatch match, AppModel model)
+    {
+        DemoOwner now; try { now = await Task.Run(() => model.Demos.OwnerOf(match)); } catch (Exception e) when (Errors.OfFile(e)) { return; } // then it stays as it is shown
+        if (Match == match && now != Owner) { Owner = now; Fill(); }
     }
 }

@@ -4,7 +4,9 @@ using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Cs2Benchmark.App.Theme;
@@ -83,6 +85,21 @@ static class Tables
         double used = seen.Sum(c => c.ActualWidth); return Math.Abs(view.ViewportWidth - used) < 1 || used > view.ViewportWidth && rest.ActualWidth <= rest.MinWidth ? null : (rest, view.ViewportWidth, used);
     }
 
+    static readonly DependencyProperty ByKeyboard = DependencyProperty.RegisterAttached("ByKeyboard", typeof(bool), typeof(Tables), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
+
+    /// <summary>For a table whose rows are choices: Tab goes to the table once and not to each cell, and the row with the keyboard has a frame.</summary>
+    public static void Choices(DataGrid table)
+    {
+        KeyboardNavigation.SetTabNavigation(table, KeyboardNavigationMode.Once); table.PreviewKeyDown += delegate { table.SetValue(ByKeyboard, true); }; table.GotKeyboardFocus += delegate { if (InputManager.Current.MostRecentInputDevice is KeyboardDevice) table.SetValue(ByKeyboard, true); }; table.PreviewMouseDown += delegate { table.SetValue(ByKeyboard, false); };
+        var row = new Style(typeof(DataGridRow), Look.Style("ChoiceRow")); var there = new MultiTrigger(); there.Conditions.Add(new Condition(ByKeyboard, true)); there.Conditions.Add(new Condition(UIElement.IsKeyboardFocusWithinProperty, true)); there.Setters.Add(new Setter(FrameworkElement.TagProperty, true)); row.Triggers.Add(there); table.RowStyle = row;
+    }
+
+    /// <summary>Explains a column when the mouse is over its head.</summary>
+    public static T Hint<T>(T column, string text) where T : DataGridColumn
+    {
+        var style = new Style(typeof(DataGridColumnHeader), column.HeaderStyle ?? (Style)Application.Current.FindResource(typeof(DataGridColumnHeader))); style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, text)); column.HeaderStyle = style; return column;
+    }
+
     /// <summary>Gives a table new rows. The order that the user chose stays, with its arrow.</summary>
     public static void Refill(DataGrid table, System.Collections.IEnumerable rows)
     {
@@ -91,11 +108,11 @@ static class Tables
     }
 
     /// <summary>A column of a table. Numbers stand on the right, with digits of the same width, so they can be compared at a glance.</summary>
-    public static DataGridTextColumn Column(string head, string property, double width = 0, bool number = false, string? sort = null, string? format = null, bool first = false, bool tip = false)
+    public static DataGridTextColumn Column(string head, string property, double width = 0, bool number = false, string? sort = null, string? format = null, bool first = false, bool tip = false, string? tipOf = null)
     {
         var style = new Style(typeof(TextBlock)); style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(first ? 20 : 12, 0, 12, 0))); style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
         if (number) { style.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Right)); style.Setters.Add(new Setter(System.Windows.Documents.Typography.NumeralAlignmentProperty, FontNumeralAlignment.Tabular)); }
-        if (tip) style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(property))); // for names that can be cut off
+        if (tip) style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(tipOf ?? property))); // for names that can be cut off
         var binding = new Binding(property); if (format != null) { binding.StringFormat = format; binding.ConverterCulture = Numbers.Invariant; }
         var c = new DataGridTextColumn { Header = head, Binding = binding, ElementStyle = style }; c.Width = width > 0 ? width : new DataGridLength(1, DataGridLengthUnitType.Star); c.MinWidth = width > 0 ? width : 80; /* without it a table that gets narrow shrinks its columns, and never makes them wide again */ if (sort != null) c.SortMemberPath = sort; if (number) c.HeaderStyle = Look.Style("NumberHeader"); else if (first) c.HeaderStyle = Look.Style("FirstHeader");
         return c;

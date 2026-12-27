@@ -139,7 +139,8 @@ partial class TestPage : UserControl
             try
             {
                 foreach (string line in await Task.Run(() => EngineChecks.Repair(model.Root))) Say(line);
-                problems = await Task.Run(() => plan.SelectMany(s => EngineChecks.Problems(s.Request)).Distinct().ToList());
+                if (options.Demo) { await Picker.Done; options = Chosen; plan = BenchPlan.Make(options, model.Root); if (Picker.Problem.Length > 0) problems.Add(Picker.Problem); } // the round and the player are known only when the demo was read
+                if (problems.Count == 0) problems = await Task.Run(() => plan.SelectMany(s => EngineChecks.Problems(s.Request)).Distinct().ToList());
             }
             catch (Exception e) { problems = new() { e.Message }; }
             finally { SetBusy(false, "Ready"); }

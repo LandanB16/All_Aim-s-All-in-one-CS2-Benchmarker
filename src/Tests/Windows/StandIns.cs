@@ -26,7 +26,7 @@ sealed class StandIns : IDisposable
         {
             SteamFolder = Folder.Path, PresentMon = Folder["PresentMon.exe"], LatencyMon = Folder["LatMon.exe"], HwInfo = Folder["HWiNFO64.exe"], HwInfoSettings = Folder["HWiNFO64.INI"], HwInfoKey = HwKey, DemoManager = Folder["csdm.cmd"], DemoAnalyzer = Folder["csda.exe"],
             DemoManagerSettings = Folder["settings.json"], StateFolder = Folder["state"], Session = stopName,
-            Times = new Timing { Dust2Measured = 2.5, Dust2Load = 20, Dust2Finish = 12, DemoWarmUp = 1, DemoMeasured = 2, DemoTail = 1, DemoLoad = 20, FocusGrace = 1.5, BetweenRuns = 0.1, ShowGame = 0.5, Frozen = 4, CloseGame = 5, VideoStuck = 2 }
+            Times = new Timing { Dust2Measured = 2.5, Dust2Load = 20, Dust2Finish = 12, DemoWarmUp = 1, DemoMeasured = 2, DemoTail = 1, DemoLoad = 20, FocusGrace = 1.5, BetweenRuns = 0.1, ShowGame = 0.5, Frozen = 4, CloseGame = 5, VideoStuck = 2, FilmHeld = 0.5 }
         };
         using (Process self = Process.GetCurrentProcess()) self.PriorityClass = ProcessPriorityClass.Normal; // a test program can run below normal, and its children would inherit that. What counts is that the engine does not lower it
         steam = Start(Folder["steam.exe"], "", Folder.Path);
@@ -59,7 +59,7 @@ sealed class StandIns : IDisposable
     {
         foreach (string name in new[] { "cs2", "PresentMon", "LatMon", "HWiNFO64" }) Assert.False(Programs.IsRunning(name), $"{name} still runs\n{Log}");
         Assert.Equal(Video, File.ReadAllText(VideoFile)); Assert.Equal(HwSettings, File.ReadAllText(Folder["HWiNFO64.INI"])); Assert.Equal(ManagerSettings, File.ReadAllText(Folder["settings.json"]));
-        Assert.False(File.Exists(At.DemoManagerBackup)); Assert.False(Directory.Exists(At.HwInfoBackup)); Assert.False(Directory.Exists(At.VideoBackup)); Assert.False(Directory.Exists(At.RecordingBackup)); Assert.False(File.Exists(At.RecordingSettings)); Assert.False(File.Exists(At.ConsoleLog)); Assert.Equal(problems, Said.Count(m => m.Kind == MessageKind.Problem));
+        Assert.False(File.Exists(At.DemoManagerBackup)); Assert.False(Directory.Exists(At.HwInfoBackup)); Assert.False(Directory.Exists(At.VideoBackup)); Assert.False(Directory.Exists(At.RecordingBackup)); Assert.False(File.Exists(At.RecordingState)); Assert.Empty(Directory.Exists(At.RecordingFolder) ? Directory.GetFileSystemEntries(At.RecordingFolder) : Array.Empty<string>()); Assert.False(Directory.Exists(Path.Combine(At.Csgo, "movie"))); Assert.False(Directory.Exists(Path.Combine(At.Csgo, "csdm", "movie"))); Assert.False(File.Exists(At.ConsoleLog)); Assert.Equal(problems, Said.Count(m => m.Kind == MessageKind.Problem));
     }
 
     public void Dispose()

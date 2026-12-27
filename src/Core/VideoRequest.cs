@@ -36,6 +36,8 @@ public sealed record VideoRequest
     public string PlayerName { get; init; } = "";
     /// <summary>The ticks at which each part begins and ends.</summary>
     public IReadOnlyList<(int From, int To)> Parts { get; init; } = Array.Empty<(int, int)>();
+    /// <summary>The ticks at which CS2 has to go back to the player. It shows somebody else after a death, and stays there in the next round.</summary>
+    public IReadOnlyList<int> Views { get; init; } = Array.Empty<int>();
     public int Width { get; init; } = 1920;
     public int Height { get; init; } = 1080;
     public int Fps { get; init; } = 60;
@@ -75,6 +77,9 @@ public sealed record VideoRequest
         }
         return parts;
     }
+
+    /// <summary>For <see cref="Views"/>: shortly before the players can move in each round that this player is in.</summary>
+    public static List<int> ViewsOf(DemoMatch match, string player) => match.Rounds.Where(r => player.Length > 0 && r.Has(player)).Select(r => (int)Math.Max(1, Math.Round(r.From - Lead * match.TickRate))).OrderBy(t => t).ToList();
 
     public static double Seconds(IEnumerable<(int From, int To)> parts, double rate) => parts.Sum(p => p.To - p.From) / rate;
 
@@ -120,7 +125,7 @@ public sealed record VideoRequest
             ["sequences"] = new Json.List(Parts.Select((p, i) => (object?)new Json.Map
             {
                 ["number"] = i + 1, ["startTick"] = p.From, ["endTick"] = p.To, ["showXRay"] = XRay, ["showAssists"] = true, ["showOnlyDeathNotices"] = OnlyKillFeed, ["playersOptions"] = new Json.List(), ["cameras"] = new Json.List(),
-                ["playerCameras"] = Player.Length == 0 ? new Json.List() : new Json.List { new Json.Map { ["tick"] = p.From, ["playerSteamId"] = Player, ["playerName"] = PlayerName } },
+                ["playerCameras"] = new Json.List((Player.Length == 0 ? Array.Empty<int>() : Views.Where(t => t > p.From && t < p.To).Prepend(p.From)).Select(t => (object?)new Json.Map { ["tick"] = t, ["playerSteamId"] = Player, ["playerName"] = PlayerName })),
                 ["playerVoicesEnabled"] = Voices, ["recordAudio"] = Sound, ["deathNoticesDuration"] = 5, ["cfg"] = console
             }))
         };

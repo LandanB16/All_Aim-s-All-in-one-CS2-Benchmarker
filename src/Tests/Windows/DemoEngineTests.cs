@@ -77,7 +77,7 @@ public sealed class DemoEngineTests : IDisposable
     [Fact]
     public void A_video_that_failed_is_never_called_ready()
     {
-        using StandIns pc = WithConfig(); pc.Folder.Write("behavior.txt", "no film"); string said = Fails(pc, Video(pc)); Assert.Contains("could not make the video: An error occurred while running FFmpeg. You can also try to record with CS2 itself", said); Assert.DoesNotContain("frame=", said);
+        using StandIns pc = WithConfig(); pc.Folder.Write("behavior.txt", "no film"); string said = Fails(pc, Video(pc)); Assert.Contains("could not make the video: FFmpeg returned an error. You can also try to record with CS2 itself", said); Assert.DoesNotContain("frame=", said);
         Assert.Empty(Directory.GetFileSystemEntries(pc.Folder["videos"])); pc.AssertCleanedUp(); // half a film was there
         pc.Folder.Write("behavior.txt", "stuck"); Assert.Contains("Nothing happened for", Fails(pc, Video(pc) with { Name = "stuck" })); Assert.Empty(Directory.GetFileSystemEntries(pc.Folder["videos"])); pc.AssertCleanedUp();
         pc.Folder.Write("behavior.txt", ""); VideoRequest ok = Video(pc);
@@ -99,12 +99,78 @@ public sealed class DemoEngineTests : IDisposable
         Assert.IsType<StoppedException>(Assert.Throws<AggregateException>(() => Record(pc, Video(pc), stop)).InnerException); Assert.Empty(Directory.GetFileSystemEntries(pc.Folder["videos"])); pc.AssertCleanedUp();
     }
 
+    /// <summary>The settings come back as soon as CS2 is closed, because then the PC can be used again. A stop only ends the work at the file.</summary>
     [Fact]
-    public void An_interrupted_recording_is_repaired_at_the_next_start()
+    public void A_recording_can_be_stopped_while_the_file_is_made()
     {
-        using StandIns pc = WithConfig(); VideoSettings v = VideoSettings.OfDemoManager(pc.At); string file = pc.At.RecordingSettings; Assert.False(File.Exists(file)); Assert.Null(v.Repair());
-        v.Keep(); SafeFile.WriteNew(file, new byte[] { 1 }); Assert.Contains("still have to be put back", Fails(pc, Video(pc))); Assert.Contains("video settings of CS Demo Manager from before it were put back", Alone(() => Assert.Single(EngineChecks.Repair(pc.At, 1)))); Assert.False(File.Exists(file)); Assert.False(v.IsPending); // there was none before
-        File.WriteAllText(file, "from before"); v.Keep(); File.WriteAllText(file, "video"); Assert.True(v.Restore()); Assert.Equal("from before", File.ReadAllText(file)); File.Delete(file);
+        using StandIns pc = WithConfig(); pc.Folder.Write("behavior.txt", "slow film"); using var stop = new StopSignal("video" + Guid.NewGuid().ToString("N")); string? during = null;
+        Environment.SetEnvironmentVariable("CS2BENCH_STANDIN", pc.Folder.Path);
+        Assert.IsType<StoppedException>(Assert.Throws<AggregateException>(() => Alone(() => DemoVideo.Record(pc.At, Video(pc) with { Recorder = VideoRecorder.Game }, stop, new Reporter(m => { lock (pc.Said) pc.Said.Add(m); if (m.Text.StartsWith("Converting", StringComparison.Ordinal)) { during = File.ReadAllText(pc.VideoFile); stop.Stop(false); } })))).InnerException);
+        Assert.Equal(StandIns.Video, during); Assert.Empty(Directory.GetFileSystemEntries(pc.Folder["videos"])); pc.AssertCleanedUp();
+    }
+
+    [Fact]
+    public void What_CS2_saves_during_a_recording_is_put_back()
+    {
+        using StandIns pc = WithConfig(); string folder = pc.At.RecordingFolder, own = Path.Combine(folder, "cs2_user_keys_0_slot0.vcfg"), crosshair = Path.Combine(folder, "cs2_user_convars_0_slot0.vcfg"); Directory.CreateDirectory(folder); File.WriteAllText(own, "keys"); File.WriteAllText(crosshair, "mine");
+        Record(pc, Video(pc)); Assert.Equal(new[] { crosshair, own }, Directory.GetFiles(folder).OrderBy(f => f, StringComparer.Ordinal)); Assert.Equal(("keys", "mine"), (File.ReadAllText(own), File.ReadAllText(crosshair)));
+
+        // the PC was switched off in the middle of a recording
+        var kept = new RecordingSettings(pc.At); Assert.Null(kept.Repair()); kept.Keep(folder); File.WriteAllText(crosshair, "video"); File.Delete(own); SafeFile.WriteNew(Path.Combine(folder, "new.txt"), new byte[] { 1 });
+        Assert.Contains("still have to be put back", Fails(pc, Video(pc))); Assert.Contains("from before it were put back. The ones they replaced are in", Alone(() => Assert.Single(EngineChecks.Repair(pc.At, 1))));
+        Assert.Equal(new[] { crosshair, own }, Directory.GetFiles(folder).OrderBy(f => f, StringComparer.Ordinal)); Assert.Equal(("keys", "mine"), (File.ReadAllText(own), File.ReadAllText(crosshair))); Assert.False(kept.IsPending); Assert.Equal("video", File.ReadAllText(Path.Combine(Assert.Single(Directory.GetDirectories(pc.At.StateFolder, "recording-replaced-*")), Path.GetFileName(crosshair))));
+        kept.Keep(folder); File.WriteAllText(Path.Combine(pc.At.RecordingBackup, "files", Path.GetFileName(own)), "half"); Assert.Contains("damaged", kept.Repair()); Assert.False(kept.IsPending); Assert.Equal("keys", File.ReadAllText(own));
+
+        // the user has chosen another folder for HLAE in CS Demo Manager
+        string other = pc.Folder["hlae cfg"]; File.WriteAllText(pc.Folder["settings.json"], new Json.Map { ["video"] = new Json.Map { ["hlae"] = new Json.Map { ["configFolderEnabled"] = true, ["configFolderPath"] = other } } }.ToText());
+        pc.Folder.Write("behavior.txt", "other folder"); File.Delete(pc.Folder["graphics-in-use.txt"]); Record(pc, Video(pc)); Assert.Contains("\"1920\"", File.ReadAllText(pc.Folder["graphics-in-use.txt"])); Assert.Empty(Directory.GetFiles(Path.Combine(other, "cfg")));
+    }
+
+    /// <summary>CS Demo Manager deletes everything in these folders when CS2 itself records, also what somebody has recorded there before.</summary>
+    [Fact]
+    public void Own_recordings_in_the_folder_of_CS2_are_never_deleted()
+    {
+        using StandIns pc = WithConfig(); string mine = Path.Combine(pc.At.Csgo, "movie", "mine.wav"); SafeFile.WriteNew(mine, new byte[] { 1 }); Assert.Contains("CS Demo Manager deletes everything there", Fails(pc, Video(pc) with { Recorder = VideoRecorder.Game })); Assert.True(File.Exists(mine));
+    }
+
+    [Fact]
+    public void Only_a_failure_that_another_recorder_can_avoid_suggests_one()
+    {
+        using StandIns pc = WithConfig(); Exception Failure() => Assert.Throws<AggregateException>(() => Record(pc, Video(pc))).InnerException!;
+        pc.Folder.Write("behavior.txt", "no steam"); Exception e = Failure(); Assert.IsType<InvalidOperationException>(e); Assert.EndsWith("make sure Steam is running and you are connected", e.Message);
+        pc.Folder.Write("behavior.txt", "no film"); Assert.IsType<VideoFailedException>(Failure());
+        pc.Folder.Write("behavior.txt", "full queue"); e = Failure(); Assert.IsType<InvalidOperationException>(e); Assert.Contains("2 other videos in its queue", e.Message); pc.AssertCleanedUp();
+    }
+
+    [Fact]
+    public void A_finished_video_is_never_lost()
+    {
+        using StandIns pc = WithConfig(); string folder = pc.Folder["Jo\u00ebl"]; pc.Folder.Write("behavior.txt", "folder gone"); // its path has an unusual sign, so the work folder is somewhere else
+        Environment.SetEnvironmentVariable("CS2BENCH_STANDIN", pc.Folder.Path); Directory.CreateDirectory(folder); var said = new List<string>(); using var stop = new StopSignal("video" + Guid.NewGuid().ToString("N"));
+        string message = Assert.IsType<IOException>(Assert.Throws<AggregateException>(() => Alone(() => DemoVideo.Record(pc.At, Video(pc) with { Folder = folder }, stop, new Reporter(m => { said.Add(m.Text); if (m.Text.StartsWith("Recording", StringComparison.Ordinal)) Directory.Delete(folder); })))).InnerException).Message;
+        Assert.Contains("The video is finished, but it could not be moved", message); string film = message.Substring(message.IndexOf("still here: ", StringComparison.Ordinal) + 12); Assert.Equal("film", File.ReadAllText(film));
+        File.Delete(folder); Assert.Contains("Its video is now here: " + Path.Combine(folder, "clip.mp4"), Alone(() => Assert.Single(EngineChecks.Repair(pc.At, 1)))); Assert.Equal("film", File.ReadAllText(Path.Combine(folder, "clip.mp4"))); Assert.False(File.Exists(film)); pc.AssertCleanedUp();
+    }
+
+    /// <summary>The PC was switched off. The files are those that a recording leaves behind then.</summary>
+    [Fact]
+    public void An_interrupted_recording_is_cleaned_up_at_the_next_start()
+    {
+        using StandIns pc = WithConfig(); string work = pc.Folder[@"videos\clip (recording)"], picture = Path.Combine(pc.At.Csgo, @"csdm\movie\1\0.tga");
+        void Left(string file, int parts) { SafeFile.WriteNew(Path.Combine(work, "id", file), new byte[] { 1 }); SafeFile.WriteNew(Path.Combine(work, "id", "1-sequence", "video.mp4"), new byte[] { 1 }); SafeFile.WriteNew(picture, new byte[] { 1 }); SafeFile.WriteNew(pc.At.RecordingState, Encoding.UTF8.GetBytes(new Json.Map { ["Work"] = work, ["Folder"] = pc.Folder["videos"], ["Name"] = "clip", ["Parts"] = parts, ["Pictures"] = true }.ToText())); }
+        string Repaired() => Alone(() => Assert.Single(EngineChecks.Repair(pc.At, 1)));
+        Left("sequence-1-tick-1-to-2.mp4", 3); Assert.Contains("Its unfinished files were deleted. The single pictures in", Repaired()); Assert.Empty(Directory.GetFileSystemEntries(pc.Folder["videos"])); pc.AssertCleanedUp(); // the parts were not joined
+        Left("clip.mp4", 3); Assert.Contains("Its video is now here", Repaired()); Assert.Equal(pc.Folder[@"videos\clip.mp4"], Assert.Single(Directory.GetFileSystemEntries(pc.Folder["videos"]))); pc.AssertCleanedUp();
+        Left("sequence-1-tick-1-to-2.mp4", 1); Record(pc, Video(pc) with { Name = "next" }); Assert.Contains(pc.Folder[@"videos\clip (2).mp4"], pc.Log); Assert.Equal(3, Directory.GetFiles(pc.Folder["videos"]).Length); pc.AssertCleanedUp(); // also before the next recording
+        File.WriteAllText(pc.At.RecordingState, "half"); Assert.Contains("could not be found", Repaired()); Assert.False(File.Exists(pc.At.RecordingState));
+    }
+
+    [Fact]
+    public void CS2_is_found_in_every_library_of_Steam()
+    {
+        using var tmp = new TempFolder(); var at = new Installation { SteamFolder = tmp["steam"] }; string usual = Path.Combine(tmp["steam"], "steamapps", "common"); Assert.StartsWith(usual, at.Csgo);
+        tmp.Write(@"steam\steamapps\libraryfolders.vdf", $"\"libraryfolders\"\n{{\n\"0\"\n{{\n\"path\"\t\t\"{tmp["steam"].Replace(@"\", @"\\")}\"\n}}\n\"1\"\n{{\n\"path\"\t\t\"{tmp["games"].Replace(@"\", @"\\")}\"\n}}\n}}\n"); Assert.StartsWith(usual, at.Csgo);
+        string there = Path.Combine(tmp["games"], "steamapps", "common", "Counter-Strike Global Offensive", "game", "csgo"); Directory.CreateDirectory(there); Assert.Equal(there, at.Csgo); Assert.StartsWith(tmp["games"], at.MapData);
     }
 
     // ---------- Leetify ----------

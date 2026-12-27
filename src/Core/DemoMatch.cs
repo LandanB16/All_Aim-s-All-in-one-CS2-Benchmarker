@@ -35,8 +35,8 @@ public sealed record MatchRound
 /// <summary>What the app needs to know about a demo. It is small enough to be kept, so each demo is only read once.</summary>
 public sealed record DemoMatch
 {
-    // measured in a real match
-    const double SmokeSeconds = 22, FireSeconds = 7, SmokeReach = 150;
+    // measured in real matches. The incendiary of the CTs burns for less time since the update of 23 May 2024
+    const double SmokeSeconds = 22, MolotovSeconds = 7, IncendiarySeconds = 5.5, SmokeReach = 150;
     // how long the explosions themselves can be seen
     const double HeSeconds = 1.5, FlashSeconds = 1, DecoySeconds = 15;
 
@@ -55,6 +55,8 @@ public sealed record DemoMatch
         string name = map.Substring(map.IndexOf('_') + 1).Replace('_', ' '); return name.Length > 0 ? char.ToUpperInvariant(name[0]) + name.Substring(1) : map;
     }
 
+    /// <summary>Whether somebody is in any round. CS Demo Manager also lists who only watched or left before the first one.</summary>
+    public bool Plays(string player) => Players.ContainsKey(player) && Rounds.Any(r => r.Has(player));
     public string NameOf(string player) => Players.TryGetValue(player, out string? name) ? name : "";
 
     /// <summary>Reads the result of CS Demo Manager's analyzer.</summary>
@@ -101,14 +103,14 @@ public sealed record DemoMatch
         static bool Known(Json.Map x) => x.Id("projectileId") is not ("" or "0");
         static List<Json.Map> Once(IEnumerable<Json.Map> all) => all.Where(x => x.Number("tick") != null).GroupBy(x => x.Id("projectileId")).SelectMany(g => Known(g.First()) ? g.Take(1) : g).ToList();
         static double Tick(Json.Map x) => x.Number("tick")!.Value;
-        static double Apart(Json.Map a, Json.Map b) => Math.Sqrt(Math.Pow((a.Number("x") ?? 0) - (b.Number("x") ?? 0), 2) + Math.Pow((a.Number("y") ?? 0) - (b.Number("y") ?? 0), 2));
+        static double Apart(Json.Map a, Json.Map b) => Math.Sqrt(Math.Pow((a.Number("x") ?? 0) - (b.Number("x") ?? 0), 2) + Math.Pow((a.Number("y") ?? 0) - (b.Number("y") ?? 0), 2) + Math.Pow((a.Number("z") ?? 0) - (b.Number("z") ?? 0), 2)); // a smoke on another floor puts nothing out
 
         List<Json.Map> destroyed = Once(gone); var ends = destroyed.Where(Known).ToDictionary(x => x.Id("projectileId"), Tick);
         var clouds = Once(smokes).Select(s => (At: s, From: Tick(s), To: ends.TryGetValue(s.Id("projectileId"), out double end) && end > Tick(s) ? end : Tick(s) + SmokeSeconds * rate)).ToList();
         var all = clouds.Select(c => new Effect(Grenade.Smoke, c.From, c.To)).ToList();
         foreach (Json.Map fire in destroyed.Where(x => x.Text("grenadeName") is "Molotov" or "Incendiary Grenade"))
         {
-            double from = Tick(fire), to = from + FireSeconds * rate; var near = clouds.Where(c => Apart(c.At, fire) < SmokeReach).ToList();
+            double from = Tick(fire), to = from + (fire.Text("grenadeName") == "Molotov" ? MolotovSeconds : IncendiarySeconds) * rate; var near = clouds.Where(c => Apart(c.At, fire) < SmokeReach).ToList();
             if (near.Any(c => c.From <= from && c.To > from)) continue; // it fell into a smoke and never burned
             foreach (var c in near) if (c.From > from) to = Math.Min(to, c.From);
             all.Add(new Effect(Grenade.Fire, from, to));

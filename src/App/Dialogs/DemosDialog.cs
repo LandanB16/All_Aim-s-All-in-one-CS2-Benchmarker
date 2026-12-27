@@ -47,40 +47,51 @@ sealed class DemosDialog : Dialog
         public string Name => File.Name;
         public string MapName => DemoMatch.MapName(Map);
         public DateTime Written => File.LastWriteTime;
-        public string Date => Written.ToString("d", CultureInfo.CurrentCulture);
+        public string Date => Written.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); // as in Results
         public string You => Match == null ? "" : Owner.IsKnown ? Match.NameOf(Owner.Player) : "-";
         public double Peak => Best?.Peak ?? -1;
         public double Share { get; set; }
-        public string AtOnce => Problem.Length > 0 ? Problem : Reading ? "Reading ..." : Best == null ? "Not read yet" : Best.Peak > 0 ? $"{Best.Grenades()}, round {Best.Round.Number}" : "No grenades";
-        public string Measured => Drop is double d ? Numbers.ShowPercent(-d) : "-";
+        public int Round => Best is { Peak: > 0 } b ? b.Round.Number : 0;
+        public string RoundText => Round > 0 ? $"{Round}" : "";
+        public string AtOnce => Problem.Length > 0 ? "Could not be read" : Reading ? "Reading ..." : Best == null ? "Not read yet" : Best.Peak > 0 ? Best.Grenades() : "No grenades";
+        /// <summary>For the mouse: the whole text, or why there is none.</summary>
+        public string About => Problem.Length > 0 ? Problem : AtOnce;
+        public string Measured => Drop is double d ? Numbers.ShowPercent(-d) : "Not tested";
+        public override string ToString() => $"{MapName}, {Name}, {Date}, {AtOnce}{(Round > 0 ? $" in round {Round}" : "")}"; // what a screen reader says
         public double MeasuredDrop => Drop ?? -1;
     }
 
     readonly AppModel model; readonly CancellationTokenSource stop = new(); List<DemoLine> lines = new(); DemoMatch? shownMatch; string shownPlayer = ""; bool looking = true; readonly DataGrid demos = new(), rounds = new(); readonly TextBlock head, about, progress, roundHead, leetify = new();
-    readonly ProgressBar bar = new() { Height = 4, Maximum = 1, Margin = new Thickness(0, 0, 0, 12) }; readonly Button use; readonly DockPanel leetifyRow = new() { Margin = new Thickness(0, 14, 0, 0) }; bool byUser, filling;
+    readonly ProgressBar bar = new() { Height = 4, Maximum = 1, Margin = new Thickness(0, 0, 0, 12) }; readonly Button use; readonly DockPanel leetifyRow = new() { Margin = new Thickness(0, 14, 0, 0) }; bool byUser, filling; int round;
 
     /// <summary>The demo that the user wants.</summary>
     public string? Chosen => ((DemoLine?)demos.SelectedItem)?.File.FullName;
+    /// <summary>The round that the user wants instead of the hardest one, or 0.</summary>
+    public int ChosenRound => round;
     /// <summary>Done when every demo was read.</summary>
     internal Task Reading { get; private set; } = Task.CompletedTask;
-    internal IReadOnlyList<DemoLine> Lines => lines; internal DataGrid Demos => demos; internal DataGrid Rounds => rounds;
+    internal IReadOnlyList<DemoLine> Lines => lines; internal DataGrid Demos => demos; internal DataGrid Rounds => rounds; internal Button Use => use;
     internal TextBlock LeetifyText => leetify;
 
-    public DemosDialog(Window owner, AppModel model) : base(owner)
+    /// <param name="forVideo">The demo is for a video and not for a test.</param>
+    public DemosDialog(Window owner, AppModel model, bool forVideo) : base(owner)
     {
-        this.model = model; Title = "Suggest a demo"; Width = 1000; Height = 720; MaxHeight = SystemParameters.WorkArea.Height; MaxWidth = SystemParameters.WorkArea.Width;
+        this.model = model; Title = "Suggest a demo"; Width = 1100; Height = 740; MaxHeight = SystemParameters.WorkArea.Height; MaxWidth = SystemParameters.WorkArea.Width;
         head = Text("", "Title", new Thickness(0, 0, 0, 6)); head.FontSize = 19; AutomationProperties.SetLiveSetting(head, AutomationLiveSetting.Polite);
-        about = Text("CS2 has the most to draw when many smokes, fires and explosions are there at once. So the demo with the most of them in its hardest round comes first. A test takes that round. This is an estimate. \"Measured\" is what your own tests showed: how far the 1% low was below the average.", "Note", new Thickness(0, 0, 0, 14));
+        about = Text(forVideo ? "The demo with the most smokes, fires and explosions at once comes first." : "Many smokes, fires and explosions at once cost the most FPS. The demo with the most in one round comes first. This is an estimate.", "Note", new Thickness(0, 0, 0, 14));
         progress = Text("", "Note", new Thickness(0, 0, 0, 6)); roundHead = Text("Choose a demo to see its rounds", "Head", new Thickness(0, 16, 0, 8));
 
         AutomationProperties.SetName(demos, "Demos on this PC");
-        DataGridColumn you = Tables.Column("You", nameof(DemoLine.You), 104, tip: true), bar2 = ShareBar.Column("", nameof(DemoLine.Share), 84, nameof(DemoLine.Peak)); Tables.OnWidth(demos, wide => bar2.Visibility = you.Visibility = wide > 880 ? Visibility.Visible : Visibility.Collapsed); // the name of a demo needs the room more
+        Tables.Choices(demos); DataGridColumn you = Tables.Column("You", nameof(DemoLine.You), 104, tip: true), bar2 = Tables.Hint(ShareBar.Column("Load", nameof(DemoLine.Share), 84, nameof(DemoLine.Peak)), "How much CS2 has to draw at that moment, compared with the heaviest demo"); Tables.OnWidth(demos, wide => bar2.Visibility = you.Visibility = wide > 940 ? Visibility.Visible : Visibility.Collapsed); // the name of a demo needs the room more
         foreach (DataGridColumn c in new DataGridColumn[]
         {
-            Tables.Column("Map", nameof(DemoLine.MapName), 104, first: true), Tables.Column("Demo", nameof(DemoLine.Name), 0, tip: true), Tables.Column("Date", nameof(DemoLine.Date), 112, sort: nameof(DemoLine.Written)), you,
-            Tables.Column("Hardest round", nameof(DemoLine.AtOnce), 276, sort: nameof(DemoLine.Peak), tip: true), bar2, Tables.Column("Measured", nameof(DemoLine.Measured), 92, true, nameof(DemoLine.MeasuredDrop))
+            Tables.Column("Map", nameof(DemoLine.MapName), 104, first: true), Tables.Column("Demo", nameof(DemoLine.Name), 0, tip: true), Tables.Column("Date", nameof(DemoLine.Date), 106, sort: nameof(DemoLine.Written)), you,
+            Tables.Column("Round", nameof(DemoLine.RoundText), 66, true, nameof(DemoLine.Round)), Tables.Column("Most grenades at once", nameof(DemoLine.AtOnce), 262, sort: nameof(DemoLine.Peak), tip: true, tipOf: nameof(DemoLine.About)), bar2,
+            Tables.Hint(Tables.Column("1% low drop", nameof(DemoLine.Measured), 108, true, nameof(DemoLine.MeasuredDrop)), "How far the 1% low was below the average FPS in your own tests of this demo")
         }) demos.Columns.Add(c);
-        RoundLine.Prepare(rounds);
+        RoundLine.Prepare(rounds); rounds.SelectionChanged += delegate { if (!filling) ChooseRound(); }; rounds.MouseDoubleClick += (_, e) => { if (Tables.RowOf(e.OriginalSource) != null && Chosen != null) DialogResult = true; };
+        rounds.SizeChanged += delegate { if (rounds.SelectedItem is object chosen) rounds.ScrollIntoView(chosen); }; // it stays in view when the window gets smaller
+        rounds.PreviewMouseLeftButtonDown += (_, e) => { if (Tables.RowOf(e.OriginalSource) != null) byUser = true; }; // who looks at the rounds of a demo wants to keep it
         foreach (DataGrid t in new[] { demos, rounds }) { Rounded.SetRadius(t, 9); t.BorderThickness = default; t.Background = Brushes.Transparent; WindowChrome.SetIsHitTestVisibleInChrome(t, true); }
         demos.SelectionChanged += delegate { if (!filling) { byUser = demos.SelectedItem != null; ShowRounds(); } }; demos.MouseDoubleClick += (_, e) => { if (Tables.RowOf(e.OriginalSource) != null && Chosen != null) DialogResult = true; };
         // a click on the demo that is already chosen changes nothing, but it says that the user wants this one
@@ -107,10 +118,10 @@ sealed class DemosDialog : Dialog
             if (stop.IsCancellationRequested) return; looking = false; Show("");
             await Task.Run(() => { foreach (DemoLine l in lines) if (library.Known(l.File.FullName) is DemoMatch m) l.Take(m, library.OwnerOf(m)); else l.Guess(DemoLibrary.MapOf(l.File.FullName)); });
             if (stop.IsCancellationRequested) return; Show("");
-            if (!library.CanRead) { Show("CS Demo Manager is needed to read demos. It was not found."); return; }
             // Leetify already knows how many grenades were thrown, so the most promising demos are read first. It is not waited for longer than a moment
-            Task<IReadOnlyList<LeetifyMatch>> asked = AskLeetify(); await Task.WhenAny(asked, Task.Delay(1500)); List<DemoLine> left = lines.Where(l => l.Match == null).ToList(); int all = left.Count;
-            double Promise(DemoLine l) => asked.IsCompleted ? LeetifyMatch.Of(asked.Result, l.Map, l.File.LastWriteTimeUtc)?.PerRound ?? 0 : 0;
+            Task<IReadOnlyList<LeetifyMatch>> asked = AskLeetify(); if (!library.CanRead) { Show("CS Demo Manager is needed to read demos. It was not found."); await asked; return; }
+            await Task.WhenAny(asked, Task.Delay(1500)); List<DemoLine> left = lines.Where(l => l.Match == null).ToList(); int all = left.Count;
+            double Promise(DemoLine l) => asked.Status == TaskStatus.RanToCompletion ? LeetifyMatch.Of(asked.Result, l.Map, l.File.LastWriteTimeUtc)?.PerRound ?? 0 : 0;
             while (left.Count > 0 && !stop.IsCancellationRequested)
             {
                 DemoLine l = left.OrderByDescending(Promise).ThenByDescending(l => l.Written).First(); left.Remove(l); int i = all - left.Count; l.Reading = true; Show($"Reading demo {i} of {all}. You can already choose one.", (i - 1.0) / all);
@@ -121,7 +132,7 @@ sealed class DemosDialog : Dialog
                     for (int n = 0; n < nobody.Length; n++) if (now[n].IsKnown) nobody[n].Take(nobody[n].Match!, now[n]); // who is in most demos is only known after a few of them
                 }
                 catch (OperationCanceledException) { return; }
-                catch (Exception e) { l.Problem = $"Could not be read: {e.Message}"; } // the others can still be compared
+                catch (Exception e) { l.Problem = $"This demo could not be read: {e.Message}"; } // the others can still be compared
                 finally { l.Reading = false; }
             }
             await asked; if (!stop.IsCancellationRequested) Show("");
@@ -144,8 +155,25 @@ sealed class DemosDialog : Dialog
     void ShowRounds()
     {
         var l = (DemoLine?)demos.SelectedItem; use.IsEnabled = l != null; DemoMatch? m = l?.Match;
-        if (m != shownMatch || l?.Owner.Player != shownPlayer) { shownMatch = m; shownPlayer = l?.Owner.Player ?? ""; Tables.Refill(rounds, m == null ? new List<RoundLine>() : UtilityScore.Rate(m, l!.Owner.Player).Select(s => new RoundLine(s, m.TickRate, l.Owner.IsKnown)).ToList()); } // reading goes on, and the place in the table stays
-        roundHead.Text = l == null ? "Choose a demo to see its rounds" : m == null ? $"The rounds of {l.Name} show here when it was read" : $"Rounds of {l.Name}, scored against each other";
+        if (m != shownMatch || l?.Owner.Player != shownPlayer) // reading goes on, and the place in the table stays
+        {
+            shownMatch = m; shownPlayer = l?.Owner.Player ?? ""; filling = true; Tables.Refill(rounds, m == null ? new List<RoundLine>() : UtilityScore.Rate(m, l!.Owner.Player).Select(s => new RoundLine(s, m.TickRate, l.Owner.IsKnown)).ToList()); filling = false; round = 0; SelectRound();
+        }
+        roundHead.Text = l == null ? "Choose a demo to see its rounds" : m == null ? $"The rounds of {l.Name} show here when it was read" : $"Rounds of {l.Name}. The hardest one is chosen, and you can choose another.";
+        use.Content = round > 0 ? $"Use round {round}" : "Use this demo";
+    }
+
+    /// <summary>The hardest round is chosen until the user chooses another. A round without the user cannot be chosen.</summary>
+    void ChooseRound()
+    {
+        int best = ((DemoLine?)demos.SelectedItem)?.Best?.Round.Number ?? 0; if (rounds.SelectedItem is RoundLine { Rated.Plays: true } r) { round = r.Number == best ? 0 : r.Number; byUser = true; }
+        SelectRound(); use.Content = round > 0 ? $"Use round {round}" : "Use this demo";
+    }
+
+    void SelectRound()
+    {
+        int number = round > 0 ? round : ((DemoLine?)demos.SelectedItem)?.Best?.Round.Number ?? 0; RoundLine? line = rounds.Items.OfType<RoundLine>().FirstOrDefault(r => r.Number == number);
+        filling = true; rounds.SelectedItem = line; filling = false; if (line != null) rounds.ScrollIntoView(line);
     }
 
     // ---------- Leetify ----------
@@ -166,8 +194,8 @@ sealed class DemosDialog : Dialog
             string id = await Task.Run(() => model.Demos.OwnSteamId); if (id.Length == 0) { leetify.Text = "Leetify was not asked, because no Steam account was found on this PC."; return Array.Empty<LeetifyMatch>(); }
             IReadOnlyList<LeetifyMatch> all = await model.Leetify.Matches(key, id, stop.Token); LeetifyMatch? most = all.OrderByDescending(m => m.PerRound).FirstOrDefault(); if (most == null) { leetify.Text = "Leetify has no matches of you yet."; return all; }
             bool here = lines.Any(l => LeetifyMatch.Of(all, l.Map, l.File.LastWriteTimeUtc) == most);
-            leetify.Inlines.Clear(); leetify.Inlines.Add($"Your match with the most grenades per round: {DemoMatch.MapName(most.Map)} on {most.Finished.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)}, {most.Grenades} grenades in {most.Rounds} rounds. {(here ? "Its demo is in the list." : "Its demo does not seem to be in the list.")}  ");
-            var link = new Hyperlink(new Run("View on Leetify")) { Foreground = Look.Frozen(Look.FromHex("#F84982")), FontWeight = FontWeights.Bold }; link.Click += delegate { Links.Open(most.Link, model); }; leetify.Inlines.Add(link); WindowChrome.SetIsHitTestVisibleInChrome(leetify, true); return all;
+            leetify.Inlines.Clear(); leetify.Inlines.Add($"Your match with the most grenades per round: {DemoMatch.MapName(most.Map)} on {most.Finished.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}, {most.Grenades} grenades in {most.Rounds} rounds. {(here ? "Its demo is in the list." : "Its demo does not seem to be in the list.")}  ");
+            var link = new Hyperlink(new Run("View\u00A0on\u00A0Leetify")) { Foreground = Look.Frozen(Look.FromHex("#F84982")), FontWeight = FontWeights.Bold }; link.Click += delegate { Links.Open(most.Link, model); }; leetify.Inlines.Add(link); WindowChrome.SetIsHitTestVisibleInChrome(leetify, true); return all;
         }
         catch (InvalidOperationException e) { leetify.Text = e.Message + ". The demos are compared without it."; return Array.Empty<LeetifyMatch>(); }
         catch (OperationCanceledException) { return Array.Empty<LeetifyMatch>(); }

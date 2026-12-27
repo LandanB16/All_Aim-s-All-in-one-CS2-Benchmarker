@@ -72,7 +72,8 @@ public static class EngineChecks
         void Step(string what, Func<string?> step) => report.Safely(what, () => { if (step() is string s) said.Add(s); });
         using TestMark? mark = TestMark.Take(wait); if (mark == null) { said.Add("An earlier test still runs. Wait until it has ended, then open this window again"); return said; }
         Step("putting back your CS2 video settings", new VideoSettings(at).Repair);
-        Step("putting back the video settings of CS Demo Manager", VideoSettings.OfDemoManager(at).Repair);
+        Step("putting back the settings of CS Demo Manager's CS2", new RecordingSettings(at).Repair);
+        Step("looking after an interrupted recording", () => DemoVideo.Repair(at));
         Step("putting back your HWiNFO64 settings", new HwInfo(at, report).Repair);
         Step("putting back your CS Demo Manager settings", new DemoManager(at).Repair);
         return said;

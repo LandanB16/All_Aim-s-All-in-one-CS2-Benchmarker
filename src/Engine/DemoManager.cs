@@ -51,7 +51,7 @@ sealed class DemoManager
         using (RegistryKey? k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\ActiveProcess"))
             if (k?.GetValue("ActiveUser") is int user && user != 0) return (76561197960265728L + (uint)user).ToString(Numbers.Invariant);
         string file = Path.Combine(at.SteamFolder, "config", "loginusers.vdf");
-        return File.Exists(file) ? LastUser(File.ReadAllText(file)) : "";
+        try { return File.Exists(file) ? LastUser(File.ReadAllText(file)) : ""; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; } // Steam is writing it
     }
 
     internal static string LastUser(string text)
@@ -79,7 +79,9 @@ sealed class DemoManager
                 if (stop.IsStopped || t.Elapsed.TotalMinutes >= 2) { Programs.Kill(p); p.WaitForExit(5000); stop.Check(); throw new TimeoutException("The demo could not be analyzed within 2 minutes"); }
             }
             string? file = Directory.GetFiles(folder, "*.json").FirstOrDefault();
-            if (p.ExitCode != 0 || file == null) throw new InvalidDataException($"The demo could not be analyzed: {ReadText(output)} {ReadText(errors)}");
+            if (p.ExitCode != 0 || file == null) {
+                string why = $"{ReadText(output)} {ReadText(errors)}".Trim(); throw new InvalidDataException($"The demo could not be analyzed: {(why.Length > 300 ? why.Substring(0, 300) + " ..." : why)}"); // the analyzer can say very much
+            }
             return Json.Parse(File.ReadAllText(file)) as Json.Map ?? throw new InvalidDataException("The demo could not be analyzed: the result is empty");
         }
         finally { TryDelete(folder); }

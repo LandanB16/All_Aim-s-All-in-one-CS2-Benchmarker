@@ -28,9 +28,10 @@ public sealed record UtilityScore
     public bool Plays { get; init; } = true;
     public double PeakSeconds(double rate) => (PeakTick - Round.From) / rate;
 
-    /// <summary>All rounds in their order. Without a player, nobody's death matters.</summary>
+    /// <summary>All rounds in their order. Without a player, nobody's death matters. It is the same for somebody who is in no round at all.</summary>
     public static List<UtilityScore> Rate(DemoMatch match, string player)
     {
+        if (!match.Plays(player)) player = "";
         double mostT = match.Rounds.Max(r => r.BuyT), mostCt = match.Rounds.Max(r => r.BuyCt);
         List<UtilityScore> all = match.Rounds.Select(r =>
         {
@@ -67,24 +68,28 @@ public sealed record UtilityScore
 
     /// <summary>
     /// Where the measured part should begin, as a tick. It holds the hardest moment, with a few seconds before it, and as much load as possible that the player sees.
-    /// It only reaches beyond the end of the round when the round is too short.
+    /// It only reaches beyond the end of the round when the round is too short, or the hardest moment is so late.
     /// </summary>
     public double Window(double rate, int seconds, int tail)
     {
-        const double Before = 5; double last = Math.Max(Round.From, Round.To - (seconds + tail) * rate), at = Round.From, most = -1;
-        for (double t = Round.From; t <= last; t += rate)
+        const double Before = 5; double last = Math.Max(Round.From, Math.Max(Round.To - (seconds + tail) * rate, Peak > 0 ? PeakTick - (seconds - Before) * rate : 0)), at = Round.From, most = -1;
+        for (double t = Round.From; ; t = Math.Min(t + rate, last))
         {
             bool holds = Peak <= 0 || (PeakTick - t >= Before * rate || t == Round.From) && PeakTick <= t + (seconds - Before) * rate; double load = Sum(Round, t, Math.Min(t + seconds * rate, ViewEnds));
             if ((holds || most < 0) && load > most + 1e-6) { at = t; most = holds ? load : -1; }
+            if (t >= last) break;
         }
         return at;
     }
 
-    /// <summary>For the automatic choice: the score, less up to a fifth when the player does not live through the measured part. So this only decides between rounds that are close.</summary>
+    /// <summary>
+    /// For the automatic choice: the score, up to a fifth less when the player does not see the whole measured part. After a death CS2 shows somebody else as long as
+    /// the round goes on. When that takes more than a third of the part, it costs much more.
+    /// </summary>
     double Worth(double rate, int seconds, int tail)
     {
-        double at = Window(rate, seconds, tail), seen = Math.Max(0, Math.Min(ViewEnds, at + seconds * rate) - at) / (seconds * rate);
-        return Score * (0.8 + 0.2 * seen);
+        double at = Window(rate, seconds, tail), end = at + seconds * rate, seen = Math.Max(0, Math.Min(ViewEnds, end) - at) / (seconds * rate), other = Math.Max(0, Math.Min(Round.To, end) - Math.Max(ViewEnds, at)) / (seconds * rate);
+        return Score * (0.8 + 0.2 * seen - 0.6 * Math.Max(0, other - 1 / 3.0));
     }
 
     public static UtilityScore Best(IEnumerable<UtilityScore> rounds, double rate, int seconds, int tail) => rounds.OrderByDescending(s => s.Plays).ThenByDescending(s => s.Worth(rate, seconds, tail)).ThenBy(s => s.Round.Number).First();

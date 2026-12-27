@@ -43,13 +43,13 @@ public sealed class DemoTests
     [Fact]
     public void A_smoke_puts_a_fire_out_and_keeps_another_one_from_burning()
     {
-        static string G(string id, int tick, int x, string name = "") => new Json.Map { ["tick"] = tick, ["roundNumber"] = 1, ["projectileId"] = id, ["x"] = x, ["y"] = 0, ["grenadeName"] = name }.ToText();
+        static string G(string id, int tick, int x, string name = "", int z = 0) => new Json.Map { ["tick"] = tick, ["roundNumber"] = 1, ["projectileId"] = id, ["x"] = x, ["y"] = 0, ["z"] = z, ["grenadeName"] = name }.ToText();
         string smokes = string.Join(",", G("s1", 640, 0), G("s2", 1920, 1000));
-        string gone = string.Join(",", G("s1", 1000, 0, "Smoke Grenade"), G("m1", 448, 100, "Molotov"), G("m2", 700, 50, "Incendiary Grenade"), G("m3", 700, 160, "Molotov"));
+        string gone = string.Join(",", G("s1", 1000, 0, "Smoke Grenade"), G("m1", 448, 100, "Molotov"), G("m2", 700, 50, "Incendiary Grenade"), G("m3", 700, 160, "Molotov"), G("m4", 900, 500, "Incendiary Grenade"), G("m5", 901, 0, "Molotov", 300)); // the last one is on the floor above
         DemoMatch m = DemoMatch.From((Json.Map)Json.Parse("""
             {"mapName":"de_test","tickrate":64,"type":"POV","clientName":"me","players":{"1":{"name":"me"}},"rounds":[{"number":1,"freezeTimeEndTick":0,"endTick":6400,"teamASide":3,"teamBSide":2,"teamAEquipmentValue":5,"teamBEquipmentValue":7,"teamAEconomyType":"eco","teamBEconomyType":"full"}],
             """ + $"\"smokesStart\":[{smokes}],\"grenadeProjectilesDestroy\":[{gone}]}}")!);
-        Assert.Equal(new[] { new Effect(Grenade.Fire, 448, 640), new Effect(Grenade.Smoke, 640, 1000), new Effect(Grenade.Fire, 700, 700 + 448), new Effect(Grenade.Smoke, 1920, 1920 + 22 * 64) }, m.Rounds[0].Effects);
+        Assert.Equal(new[] { new Effect(Grenade.Fire, 448, 640), new Effect(Grenade.Smoke, 640, 1000), new Effect(Grenade.Fire, 700, 700 + 448), new Effect(Grenade.Fire, 900, 900 + 352), new Effect(Grenade.Fire, 901, 901 + 448), new Effect(Grenade.Smoke, 1920, 1920 + 22 * 64) }, m.Rounds[0].Effects);
         Assert.Equal((7, 5, "full", "eco", "me"), (m.Rounds[0].BuyT, m.Rounds[0].BuyCt, m.Rounds[0].EconomyT, m.Rounds[0].EconomyCt, m.Recorder));
     }
 
@@ -93,6 +93,51 @@ public sealed class DemoTests
                 double at = s.Window(64, 60, 3); Assert.InRange(s.PeakTick, at, at + 55 * 64); Assert.InRange(at, s.Round.From, Math.Max(s.Round.From, s.Round.To - 63 * 64));
             }
         UtilityScore late = UtilityScore.Rate(M(R(1, 115, 1, 1, E(Grenade.Smoke, 100, 122))), "")[0]; Assert.Equal(52, late.Window(64, 60, 3) / 64); // as early as the whole smoke before the end is in it
+    }
+
+    /// <summary>A round of 80 s ends its last window at 17 s, but the hardest moment is 75 s in. The part then goes on after the round.</summary>
+    [Fact]
+    public void A_late_peak_is_measured_too()
+    {
+        DemoMatch m = M(R(1, 80, 1, 1, E(Grenade.Smoke, 20, 42), E(Grenade.Smoke, 74, 96), E(Grenade.Fire, 75, 82))); UtilityScore s = UtilityScore.Rate(m, "")[0]; Assert.Equal(75, s.PeakSeconds(64));
+        DemoRound d = DemoRound.SelectUtility(m, "", false, 0, 60, 10, 3); Assert.Equal((20, 0), (d.Into, d.Over)); Assert.Contains("75 s into round 1", d.DescribePeak(64)); // from 20 to 80 s
+        m = M(R(1, 80, 1, 1, E(Grenade.Smoke, 77, 99), E(Grenade.Fire, 78, 85))); d = DemoRound.SelectUtility(m, "", false, 0, 60, 10, 3); Assert.Equal((23, 3), (d.Into, d.Over));
+        Assert.Contains("The last 3 s are after its end", string.Join("\n", d.Describe(60)));
+    }
+
+    /// <summary>The playback cannot begin before the demo does, so the measured part comes later.</summary>
+    [Fact]
+    public void A_demo_that_begins_with_the_round_is_measured_from_its_warm_up_on()
+    {
+        DemoRound d = DemoRound.SelectUtility(M(R(1, 100, 1, 1, E(Grenade.Smoke, 12, 34), E(Grenade.Smoke, 13, 35))), "", false, 0, 60, 10, 3); Assert.Equal((1, 10), (d.StartTick, Math.Round(d.Into)));
+    }
+
+    /// <summary>Who dies early sees somebody else for the rest of the minute. A round that is a little easier is then the better one.</summary>
+    [Fact]
+    public void A_round_with_an_early_death_is_not_chosen_when_another_one_is_nearly_as_hard()
+    {
+        Effect[] six = Enumerable.Range(0, 6).Select(i => E(Grenade.Smoke, 5 + i, 27 + i)).ToArray(), four = six.Take(4).ToArray();
+        MatchRound hard = R(1, 100, 1, 1, six), dies = hard with { Deaths = new Dictionary<string, double> { ["1"] = 64 * 13 } }, safe = R(2, 100, 1, 1, four);
+        int Choice(params MatchRound[] r) => UtilityScore.Best(UtilityScore.Rate(M(r), "1"), 64, 60, 3).Round.Number;
+        Assert.Equal(1, Choice(hard, safe)); Assert.Equal(2, Choice(dies, safe)); Assert.Equal(1, Choice(dies, R(2, 100, 1, 1, six.Take(2).ToArray())));
+    }
+
+    /// <summary>CS Demo Manager also lists who only watched or left before the first round.</summary>
+    [Fact]
+    public void Somebody_who_is_in_no_round_has_no_view()
+    {
+        DemoMatch m = M(R(1, 100, 1, 1, E(Grenade.Smoke, 10, 32)) with { Present = new[] { "2" } }, R(2, 100, 1, 1, E(Grenade.Smoke, 10, 32), E(Grenade.Fire, 12, 19)) with { Present = new[] { "2" } });
+        List<UtilityScore> all = UtilityScore.Rate(m, "1"); Assert.All(all, s => Assert.True(s.Plays)); Assert.Equal(new[] { 1.0, 2 }, all.Select(s => s.Peak));
+        DemoRound d = DemoRound.SelectUtility(m, "1", true, 0, 60, 10, 3); Assert.Equal((2, "2", false), (d.Round, d.Player, d.Own)); Assert.Equal("  me is not in this round, so it is seen from the view of other", d.Describe(60).Last());
+    }
+
+    /// <summary>Who has left never dies, so without a look at who is there these rounds would come first.</summary>
+    [Fact]
+    public void A_full_buy_is_seen_by_somebody_who_is_there()
+    {
+        DemoRound own = DemoRound.Select(LeftData, Gone, 60, 10, 3); Assert.InRange(own.Round, 1, 6); Assert.Equal((Gone, true), (own.Player, own.Own));
+        DemoRound any = DemoRound.Select(LeftData, "", 60, 10, 3); Assert.True(Left.Rounds.Single(r => r.Number == any.Round).Has(any.Player));
+        var never = (Json.Map)Json.Parse(LeftData.ToText())!; ((Json.Map)never.Child("players")!)["77"] = new Json.Map { ["name"] = "watcher" }; DemoRound d = DemoRound.Select(never, "77", 60, 10, 3); Assert.False(d.Own); Assert.NotEqual("77", d.Player);
     }
 
     [Fact]
@@ -150,10 +195,13 @@ public sealed class DemoTests
     [Fact]
     public void What_is_said_about_short_rounds_and_deaths_is_true()
     {
-        static string Said(MatchRound r, string player, bool own) => string.Join("\n", DemoRound.SelectUtility(M(r), player, own, 0, 60, 10, 3).Describe(60));
+        static string Said(MatchRound r, string player, bool own) => string.Join("\n", DemoRound.SelectUtility(M(Later(r)), player, own, 0, 60, 10, 3).Describe(60));
+        static MatchRound Later(MatchRound r) => r with { From = r.From + 1280, To = r.To + 1280, Effects = r.Effects.Select(e => e with { From = e.From + 1280, To = e.To + 1280 }).ToList(), Deaths = r.Deaths.ToDictionary(d => d.Key, d => d.Value + 1280) }; // a warm-up fits before it
         MatchRound short61 = R(1, 61, 1, 1, E(Grenade.Smoke, 10, 32)), short50 = R(1, 50, 1, 1, E(Grenade.Smoke, 10, 32));
         Assert.DoesNotContain("too short", Said(short61, "1", true)); Assert.Contains("The last 10 s are after its end", Said(short50, "1", true)); // the seconds behind the measured part do not matter
         Dictionary<string, double> At(double s) => new() { ["1"] = 64 * s };
+        DemoRound early = DemoRound.SelectUtility(M(Later(R(1, 100, 1, 1, E(Grenade.Smoke, 10, 32)) with { Deaths = At(25) })), "1", true, 0, 60, 10, 3); Assert.Equal(("You die 25 s into the test", "The test starts when the players can move"), (early.DescribeDeath(60), early.DescribeStart()));
+        Assert.Equal("", (early with { Dies = false }).DescribeDeath(60)); Assert.EndsWith(". Its last 10 s are after the end of the round", DemoRound.SelectUtility(M(Later(short50)), "1", true, 0, 60, 10, 3).DescribeStart());
         Assert.Contains("You die 48.5 s into the measured part, then CS2 shows another player", Said(short50 with { Deaths = At(48.5) }, "1", true)); Assert.DoesNotContain("die", Said(short50, "1", true));
         Assert.Contains("Seen from the view of other. other dies 25 s into the measured part, then CS2 shows another player", Said(R(1, 100, 1, 1, E(Grenade.Smoke, 10, 32)) with { Deaths = new Dictionary<string, double> { ["2"] = 64 * 25 } }, "2", false));
         Assert.Contains("No grenades to be seen in round 1. Score 25; T full buy", Said(R(1, 100, 1, 1), "1", true)); Assert.DoesNotContain("0 times", Said(R(1, 100, 1, 1), "1", true));
@@ -166,9 +214,9 @@ public sealed class DemoTests
     {
         DemoMatch With(string recorder, params string[] players) => new() { Recorder = recorder, Players = players.ToDictionary(p => p, p => "name " + p), Rounds = new[] { R(1, 100, 1, 1) } };
         DemoMatch demo = With("name 3", "1", "2", "3"); DemoMatch[] none = Array.Empty<DemoMatch>();
-        Assert.Equal(new DemoOwner("2", "the Steam account that was used last"), DemoOwner.Find(demo, new[] { "2", "1" }, none));
-        Assert.Equal(new DemoOwner("1", "another Steam account on this PC"), DemoOwner.Find(demo, new[] { "9", "1" }, none));
-        Assert.Equal(new DemoOwner("3", "recorded this demo"), DemoOwner.Find(demo, new[] { "9" }, none));
+        Assert.Equal(new DemoOwner("2", "last Steam login on this PC"), DemoOwner.Find(demo, new[] { "2", "1" }, none));
+        Assert.Equal(new DemoOwner("1", "another Steam login on this PC"), DemoOwner.Find(demo, new[] { "9", "1" }, none));
+        Assert.Equal(new DemoOwner("3", "you recorded this demo"), DemoOwner.Find(demo, new[] { "9" }, none));
         DemoMatch[] library = { With("", "1", "2"), With("", "1", "4"), With("", "1", "2"), With("", "5", "6") };
         Assert.Equal(new DemoOwner("1", "in 3 of your 4 demos"), DemoOwner.Find(library[0], Array.Empty<string>(), library));
         Assert.Same(DemoOwner.Nobody, DemoOwner.Find(library[0], Array.Empty<string>(), library.Take(2).ToArray())); // too few demos
@@ -186,6 +234,15 @@ public sealed class DemoTests
         Assert.Equal(new[] { (6400 + 640 - 320, 6400 + 800 + 192), (6400 + 2560 - 320, 6400 + 2560 + 192) }, VideoRequest.PartsOf(m, VideoPart.Kills, 0, "1")); // two kills in 2.5 s are one part
         Assert.Equal(new[] { (6400 - 192, 6400 + 2624 + 192), (20000 - 192, 23200 + 192) }, VideoRequest.PartsOf(m, VideoPart.Lives, 0, "1"));
         Assert.Equal(new[] { (6400 - 192, 23200 + 192) }, VideoRequest.PartsOf(m, VideoPart.Match, 0, "1")); Assert.Empty(VideoRequest.PartsOf(m, VideoPart.Round, 9, "1"));
+    }
+
+    /// <summary>After a death CS2 shows somebody else and stays there, so in a long part it has to be told in each round to go back.</summary>
+    [Fact]
+    public void Every_round_of_a_long_part_goes_back_to_the_player()
+    {
+        static int[] Cameras(VideoPart part, string player) => ((Json.Map)Json.Parse(new VideoRequest { Player = player, Parts = VideoRequest.PartsOf(Left, part, 3, player), Views = VideoRequest.ViewsOf(Left, player) }.ToConfig("x"))!).Items("sequences").Maps.SelectMany(s => s.Items("playerCameras").Maps).Select(c => (int)c.Number("tick")!.Value).ToArray();
+        int[] all = Left.Rounds.Select(r => (int)r.From - 192).ToArray(); string other = Left.Players.Keys.First(p => p != Gone && Left.Rounds.All(r => r.Has(p)));
+        Assert.Equal(all, Cameras(VideoPart.Match, other)); Assert.Equal(all.Take(6), Cameras(VideoPart.Match, Gone)); Assert.Equal(all, Cameras(VideoPart.Lives, other)); Assert.Equal(all[2], Assert.Single(Cameras(VideoPart.Round, other))); Assert.Empty(VideoRequest.ViewsOf(Left, ""));
     }
 
     /// <summary>CS Demo Manager removes comments with these two patterns before it reads the file, and does not look whether they are inside a text.</summary>
@@ -260,7 +317,7 @@ public sealed class DemoTests
     [Fact]
     public void The_choice_reaches_the_test()
     {
-        EngineRequest r = EngineRequest.Parse(new EngineRequest { Test = TestKind.Demo, DemoChoice = new DemoChoice { Part = DemoPart.FullBuy, Round = 7, Player = "76561190000000001" } }.ToText());
-        Assert.Equal((DemoPart.FullBuy, 7, "76561190000000001"), (r.DemoChoice.Part, r.DemoChoice.Round, r.DemoChoice.Player)); Assert.Equal(DemoPart.Utility, new BenchOptions().DemoChoice.Part);
+        EngineRequest r = EngineRequest.Parse(new EngineRequest { Test = TestKind.Demo, DemoChoice = new DemoChoice { Part = DemoPart.FullBuy, Round = 7, Player = "76561190000000001", Why = "a \"reason\"", Decided = true } }.ToText());
+        Assert.Equal((DemoPart.FullBuy, 7, "76561190000000001", "a \"reason\"", true), (r.DemoChoice.Part, r.DemoChoice.Round, r.DemoChoice.Player, r.DemoChoice.Why, r.DemoChoice.Decided)); Assert.False(new DemoChoice().Decided); Assert.Equal(DemoPart.Utility, new BenchOptions().DemoChoice.Part);
     }
 }

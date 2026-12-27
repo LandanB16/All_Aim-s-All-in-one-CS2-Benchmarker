@@ -12,42 +12,62 @@ namespace Cs2Benchmark.StandIns;
 
 /// <summary>
 /// The command "video" of CS Demo Manager. The names of its folders and files, what it says and how it ends are those of version 3.21.1: the film is in a folder with
-/// a random name, a single part has a name of its own, and after an error half a film can be left.
+/// a random name, a single part has a name of its own, and after an error half a film can be left. When CS2 itself records, its pictures are in the folder of the
+/// game, and everything there is deleted before and after. A second process stays in the background, as the server of CS Demo Manager does: it cleans up when this
+/// one is ended from outside.
 /// </summary>
 static class VideoMaker
 {
     static void Say(string line, bool error = false) { using Stream s = error ? Console.OpenStandardError() : Console.OpenStandardOutput(); byte[] text = new UTF8Encoding(false).GetBytes(line + "\r\n"); s.Write(text, 0, text.Length); s.Flush(); }
 
+    static readonly string Csgo = Path.Combine(Program.Home, @"steamapps\common\Counter-Strike Global Offensive\game\csgo"), Settings = Path.Combine(Program.Home, @"cfg\cfg"), Running = Path.Combine(Program.Home, "recording-now.txt");
+    static void DeletePictures() { foreach (string f in new[] { Path.Combine(Csgo, @"csdm\movie"), Path.Combine(Csgo, "movie") }) if (Directory.Exists(f)) Directory.Delete(f, true); }
+
+    static int Watch(int process)
+    {
+        try { using Process p = Process.GetProcessById(process); p.WaitForExit(); } catch (ArgumentException) { } // it was over at once
+        if (!File.Exists(Running)) return 0; string folder = File.ReadAllText(Running); foreach (Process game in Process.GetProcessesByName("cs2")) using (game) try { game.Kill(); } catch (InvalidOperationException) { }
+        Thread.Sleep(700); DeletePictures(); if (Directory.Exists(folder)) foreach (string raw in Directory.GetDirectories(folder, "*-sequence")) Directory.Delete(raw, true); File.Delete(Running); return 0;
+    }
+
     public static int Run(string[] args)
     {
+        if (args[0] == "--json") { Say("{\"isPaused\":true,\"videos\":[" + (Program.Behaves("full queue") ? "{\"id\":\"a\",\"status\":\"pending\"},{\"id\":\"b\",\"status\":\"pending\"}" : "") + "]}"); return 0; }
+        if (args[0] == "watch") return Watch(int.Parse(args[1]));
         string config = File.ReadAllText(args[0]); File.WriteAllText(Path.Combine(Program.Home, "video.json"), config);
         config = Regex.Replace(Regex.Replace(config, "(#.*)", ""), @"//.*|/\*[\s\S]*?\*/", "").Trim(); // it removes comments in this way, also inside a text
         var all = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(config); var parts = ((object[])all["sequences"]).Cast<Dictionary<string, object>>().ToList(); string end = "." + ((Dictionary<string, object>)all["ffmpegSettings"])["videoContainer"];
-        string folder = Path.Combine((string)all["outputFolderPath"], Guid.NewGuid().ToString()), graphics = Path.Combine(Program.Home, @"cfg\cfg\cs2_video.txt");
+        string folder = Path.Combine((string)all["outputFolderPath"], Guid.NewGuid().ToString()), graphics = Path.Combine(Program.Behaves("other folder") ? Path.Combine(Program.Home, @"hlae cfg\cfg") : Settings, "cs2_video.txt"); bool pictures = (string)all["recordingSystem"] == "CS";
         string Part(int i) => Path.Combine(folder, $"sequence-{parts[i]["number"]}-tick-{parts[i]["startTick"]}-to-{parts[i]["endTick"]}{end}"); string Raw(int i) => Path.Combine(folder, $"{parts[i]["number"]}-sequence");
         if (Program.Behaves("no tools")) { Say("Installing HLAE..."); Say("Installing FFmpeg..."); }
+        DeletePictures(); File.WriteAllText(Running, folder); Process.Start(new ProcessStartInfo(Path.Combine(Program.Home, "csdmvideo.exe"), "watch " + Process.GetCurrentProcess().Id) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden }).Dispose(); // it must not hold the output
         Say("Waiting for the video generation..."); Say($"Recording {parts.Count} {(parts.Count == 1 ? "sequence" : "sequences")}...");
-        for (int i = 0; i < parts.Count; i++) { Directory.CreateDirectory(Raw(i)); File.WriteAllText(Path.Combine(Raw(i), "video" + end), "pictures"); }
+        for (int i = 0; i < parts.Count; i++) { Directory.CreateDirectory(Raw(i)); if (!pictures) File.WriteAllText(Path.Combine(Raw(i), "video" + end), "pictures"); }
+        string shots = Path.Combine(Csgo, @"csdm\movie\20261227"), sound = Path.Combine(Csgo, @"movie\20261227"); if (pictures) foreach (string f in new[] { shots, sound }) { Directory.CreateDirectory(f); File.WriteAllText(Path.Combine(f, "0"), "x"); }
 
         if (File.Exists(graphics)) File.Copy(graphics, Path.Combine(Program.Home, "graphics-in-use.txt"), true);
         foreach (string f in new[] { graphics, Path.Combine(Program.Home, @"userdata\1\730\local\cfg\cs2_video.txt") }) { Directory.CreateDirectory(Path.GetDirectoryName(f)); File.WriteAllText(f, "other"); } // CS2 can save another resolution
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(graphics), "cs2_user_convars_0_slot0.vcfg"), "cl_drawhud 0"); // and it saves what the video has changed
+        if (Program.Behaves("no steam")) return Fail("Failed to start the game, make sure Steam is running and you are connected.");
         using (Process game = Process.Start(new ProcessStartInfo(Path.Combine(Program.Home, "cs2.exe"), "demo " + (Program.Behaves("stuck") ? "60" : Program.Behaves("long video") ? "8" : "3")) { UseShellExecute = false }))
         {
-            while (!game.WaitForExit(300)) if (!Program.Behaves("stuck")) File.AppendAllText(Path.Combine(Raw(0), "video" + end), "more");
+            for (int i = 1; !game.WaitForExit(300); i++) if (Program.Behaves("stuck")) { } else if (pictures) File.WriteAllText(Path.Combine(shots, i.ToString()), "x"); else File.AppendAllText(Path.Combine(Raw(0), "video" + end), "more");
             if (game.ExitCode != 0) return Fail("Counter-Strike exited with an error.");
         }
         for (int i = 0; i < parts.Count; i++)
         {
-            Say($"Converting sequence #{parts[i]["number"]} ({i + 1}/{parts.Count})..."); File.WriteAllText(Part(i), "film"); Thread.Sleep(Program.Behaves("long video") ? 700 : 50);
-            if (Program.Behaves("no film")) return Fail("An error occurred while running FFmpeg.\r\nframe= 1 fps=0.0\r\nConversion failed!");
+            Say($"Converting sequence #{parts[i]["number"]} ({i + 1}/{parts.Count})..."); File.WriteAllText(Part(i), "film"); Thread.Sleep(Program.Behaves("long video") ? 700 : Program.Behaves("slow film") ? 4000 : 50);
+            if (Program.Behaves("no film")) return Fail("FFmpeg returned an error.\r\nframe= 1 fps=0.0\r\nConversion failed!");
         }
         if (parts.Count > 1 && (bool)all["concatenateSequences"])
         {
             Say("Concatenating sequences..."); File.WriteAllText(Path.Combine(folder, all["outputFileName"] + end), "joined film"); for (int i = 0; i < parts.Count; i++) File.Delete(Part(i));
         }
         for (int i = 0; i < parts.Count; i++) Directory.Delete(Raw(i), true);
+        if (Program.Behaves("folder gone")) File.WriteAllText(Path.Combine(Program.Home, "Jo\u00ebl"), "now a file"); // the video cannot be moved there
+        DeletePictures(); File.Delete(Running);
         Say($"\u001b[32m✔\u001b[39m Video generated in {folder} (4s)"); return 0;
     }
 
-    static int Fail(string why) { Say("Error while generating the video\r\n" + why, true); return 1; }
+    static int Fail(string why) { DeletePictures(); File.Delete(Running); Say("Error while generating the video\r\n" + why, true); return 1; }
 }

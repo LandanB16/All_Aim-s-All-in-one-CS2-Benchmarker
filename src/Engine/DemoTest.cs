@@ -22,7 +22,7 @@ sealed class DemoTest : BenchTest
 
     public static IEnumerable<string> OwnProblems(Installation at, EngineRequest request)
     {
-        foreach (string f in new[] { at.DemoManager, at.DemoManagerSettings, request.DemoFile }) if (!File.Exists(f)) yield return $"Not found: {f}";
+        foreach (string f in new[] { at.DemoManager, at.DemoAnalyzer, at.DemoManagerSettings, request.DemoFile }) if (!File.Exists(f)) yield return $"Not found: {f}";
         if (DemoManager.PathProblem(request.DemoFile) is string where) yield return where;
         if (File.Exists(at.DemoManagerBackup)) yield return $"An earlier test was interrupted. Your original CS Demo Manager settings are in {at.DemoManagerBackup}. Close this window and open it again, which puts them back";
         if (!request.OwnResolution) yield break;
@@ -59,7 +59,7 @@ sealed class DemoTest : BenchTest
     {
         Timing t = at.Times; int seconds = (int)Math.Ceiling(t.DemoMeasured);
         Json.Map data = manager.Analyze(request.DemoFile, stop); DemoMatch match = DemoMatch.From(data); DemoChoice choice = request.DemoChoice;
-        DemoOwner owner = DemoOwner.Find(match, manager.Accounts(), new DemoLibrary(at).All); string player = choice.Player.Length > 0 ? choice.Player : owner.Player; bool own = player.Length > 0 && player == owner.Player;
+        DemoOwner owner = choice.Decided ? new DemoOwner(choice.Why.Length > 0 ? choice.Player : "", choice.Why) : DemoOwner.Find(match, manager.Accounts(), new DemoLibrary(at).All); string player = choice.Player.Length > 0 ? choice.Player : owner.Player; bool own = player.Length > 0 && player == owner.Player;
         int warmUp = (int)Math.Ceiling(t.DemoWarmUp), tail = (int)Math.Ceiling(t.DemoTail);
         pick = choice.Part == DemoPart.FullBuy ? DemoRound.Select(data, player, seconds, warmUp, tail) with { Own = own } : DemoRound.SelectUtility(match, player, own, choice.Round, seconds, warmUp, tail);
         foreach (string line in pick.Describe(seconds, match.TickRate)) report.Say(line);
