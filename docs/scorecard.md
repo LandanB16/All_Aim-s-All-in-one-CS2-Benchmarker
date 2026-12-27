@@ -11,36 +11,38 @@ Every feature has ten small questions of 10 points each: yes 10, partly 5, no 0.
 
 Scored on top of release 3.0.2.
 
-| Feature | Start | Round 1 | Round 2 | Round 3 | Not verified |
-|---|--:|--:|--:|--:|--:|
-| Settings page | 60 | 60 | 60 | 60 |  |
-| Core stretching | 65 | 65 | 65 | 65 | 10 |
-| Demo test | 65 | 65 | 65 | 65 | 10 |
-| Sensor run | 65 | 65 | 65 | 65 | 20 |
-| Compare | 55 | 70 | 70 | 70 |  |
-| Latency run (DPC) | 70 | 70 | 70 | 70 |  |
-| Leetify | 70 | 70 | 70 | 70 | 10 |
-| Sensors page | 55 | 55 | 70 | 70 |  |
-| Session profile (settings that are only on during a test) | 0 | 0 | 70 | 70 | 10 |
-| Advice | 65 | 75 | 75 | 75 |  |
-| Dust2 test | 55 | 65 | 65 | 75 | 10 |
-| Hands-off guard and stopping | 75 | 75 | 75 | 75 | 10 |
-| Install, update and version | 60 | 60 | 75 | 75 |  |
-| What else changed | 10 | 75 | 75 | 75 | 10 |
-| Demo list and hardest round | 80 | 80 | 80 | 80 |  |
-| Look and accessibility | 80 | 80 | 80 | 80 |  |
-| Record a video | 80 | 80 | 80 | 80 |  |
-| Background apps | 65 | 65 | 65 | 85 | 10 |
-| Frame recording and numbers | 85 | 85 | 85 | 85 |  |
-| Graphs | 90 | 90 | 90 | 90 |  |
-| Results page | 50 | 70 | 70 | 90 |  |
-| Putting settings back | 95 | 95 | 95 | 95 |  |
-| **Average** | **63** | **69** | **73** | **76** | |
+| Feature | Start | Round 1 | Round 2 | Round 3 | Round 4 | Not verified |
+|---|--:|--:|--:|--:|--:|--:|
+| Settings page | 60 | 60 | 60 | 60 | 70 |  |
+| Core stretching | 65 | 65 | 65 | 65 | 65 | 10 |
+| Demo test | 65 | 65 | 65 | 65 | 65 | 10 |
+| Sensor run | 65 | 65 | 65 | 65 | 65 | 20 |
+| Compare | 55 | 70 | 70 | 70 | 80 |  |
+| Latency run (DPC) | 70 | 70 | 70 | 70 | 70 |  |
+| Leetify | 70 | 70 | 70 | 70 | 70 | 10 |
+| Sensors page | 55 | 55 | 70 | 70 | 70 |  |
+| Session profile (settings that are only on during a test) | 0 | 0 | 70 | 70 | 70 | 10 |
+| Advice | 65 | 75 | 75 | 75 | 75 |  |
+| Dust2 test | 55 | 65 | 65 | 75 | 75 | 10 |
+| Hands-off guard and stopping | 75 | 75 | 75 | 75 | 75 | 10 |
+| Install, update and version | 60 | 60 | 75 | 75 | 75 |  |
+| What else changed | 10 | 75 | 75 | 75 | 75 | 10 |
+| Demo list and hardest round | 80 | 80 | 80 | 80 | 80 |  |
+| Look and accessibility | 80 | 80 | 80 | 80 | 80 |  |
+| Record a video | 80 | 80 | 80 | 80 | 80 |  |
+| Background apps | 65 | 65 | 65 | 85 | 85 | 10 |
+| Frame recording and numbers | 85 | 85 | 85 | 85 | 85 |  |
+| Graphs | 90 | 90 | 90 | 90 | 90 |  |
+| Results page | 50 | 70 | 70 | 90 | 95 |  |
+| Putting settings back | 95 | 95 | 95 | 95 | 95 |  |
+| **Average** | **63** | **69** | **73** | **76** | **77** | |
 
 **Round 1:** the setup of the PC is saved and compared, chance is explained, odd runs are named, results can be copied.
 **Round 2:** a power plan only during tests, the Sensors page begins with the important values, a button that looks for a new version.
 **Round 3:** hiding apps is off until it is chosen and the choice is remembered, a warm-up run for Dust2, notes and a search on the Results page.
-**Next, lowest first:** the Settings page, core stretching over time, comparing two setups in mixed order, sharing a comparison, then renaming and removing sets.
+**Round 4:** sets can be renamed, a comparison can be copied as text, Settings shows which programs are missing.
+**Asked for by the owner in round 4:** CS2 always runs without a limit of the FPS, every recording option is in the app, recordings of CS2 itself are made in pieces, and every setting has a question mark. None of the ten questions of a feature asks for these, so they add no points. On a real PC, nobody has seen yet that `fps_max -1` removes the limit, or that the pieces are joined without a gap.
+**Next, lowest first:** core stretching over time, comparing two setups in mixed order, the sensor run, removing sets.
 
 ## Drivers
 
@@ -76,7 +78,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is a demo that CS2 cannot play refused with a way out? | yes | 10 | `PathProblem`, tests |
 | Is CS2 clean afterwards (plugin, settings)? | yes | 10 | Whole-run tests, owner's test with the real CS2 |
 | Are runs repeatable enough to see 2%? | no | 0 | Runs through CS Demo Manager differ by 21% (docs/parity). `cs2-demo` differs by 0.2% but is off by default |
-| Is it measured with the user's own graphics settings? | no | 0 | No: `fps_max` 400, 4x MSAA of CS Demo Manager. Waits for the owner's decision |
+| Is it measured with the user's own graphics settings? | no | 0 | No: 4x MSAA of CS Demo Manager, only without its `fps_max` 400 now. Waits for the owner's decision |
 | Is the load of each grenade measured and not guessed? | partly | 5 | An estimate, and the app says so |
 | Can `cs2-demo` be stopped in the real CS2? | not verified | 0 | Only tested with stand-ins |
 
@@ -95,7 +97,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Can the recorder work without another program? | partly | 5 | `cs2-frames` is ready, but off by default |
 | Is smoothness measured beyond single slow frames (change from frame to frame)? | no | 0 | Missing |
 
-## Results page: 90
+## Results page: 95
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -106,11 +108,11 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Does it stay fast with a long history? | yes | 10 | Virtualized, test |
 | Can the numbers be taken to a spreadsheet? | yes | 10 | Copy |
 | Is a run that stands out pointed at? | yes | 10 | A line above the averages |
-| Can a set be renamed or removed? | no | 0 | Missing, only by hand in the CSV |
+| Can a set be renamed or removed? | partly | 5 | Renamed: yes, with a button. Removed: only by hand |
 | Can a note be written to a set (what was changed)? | yes | 10 | `note.txt` in the folder of the set, tests |
 | Can the history be searched? | yes | 10 | In names and notes, tests |
 
-## Compare: 70
+## Compare: 80
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -123,7 +125,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Does a click show the frames behind a number? | yes | 10 | Tests |
 | Are differences too small to feel marked as such? | partly | 5 | Only by the overlap; a clear 0.3% counts as "Better" |
 | Can more than two sets be compared at once? | no | 0 | Only in Graphs |
-| Can the comparison be shared (picture or text)? | no | 0 | Missing |
+| Can the comparison be shared (picture or text)? | yes | 10 | Copy, as text for a chat, tests |
 
 ## What else changed: 75
 
@@ -131,7 +133,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 |---|---|--:|---|
 | Are driver, CS2 and map versions compared? | yes | 10 | `Conditions`, tests |
 | Are the CS2 video settings compared? | yes | 10 | `pc.json` |
-| Is `fps_max` compared? | yes | 10 | New |
+| Is `fps_max` compared? | yes | 10 | It is -1 in every new run, and the results say so. Older runs show "not recorded" |
 | Are power plan and power mode compared? | yes | 10 | New |
 | Are Windows build, Game Mode and GPU scheduling compared? | yes | 10 | New |
 | Are CPU, memory speed and BIOS compared? | yes | 10 | New |
@@ -320,7 +322,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Are answers kept between two starts? | no | 0 | Only in memory |
 | Does it work with a real key? | not verified | 0 | Never tested |
 
-## Settings page: 60
+## Settings page: 70
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -333,7 +335,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Can the folder of the results be moved? | no | 0 | Missing |
 | Can the limits of input (one movement) be set? | no | 0 | Missing |
 | Can settings be taken to another PC? | no | 0 | Missing |
-| Does it show the state of all needed programs? | no | 0 | Only their absence, at the start of a test |
+| Does it show the state of all needed programs? | yes | 10 | A list with a button for each missing one, tests |
 
 ## Look and accessibility: 80
 
