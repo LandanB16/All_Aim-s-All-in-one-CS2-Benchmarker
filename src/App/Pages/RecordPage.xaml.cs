@@ -23,13 +23,13 @@ partial class RecordPage : UserControl
 {
     const string NoConfig = "No cfg file"; static readonly int[] Rates = { 30, 60, 120, 240 }; readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) }; DateTime begun; string length = "", doing = ""; static readonly GridLength LogHeight = new(0.6, GridUnitType.Star);
     bool pictured; // CS2 is done, and the video is put together
-    readonly AppModel model; readonly MainWindow window; StopSignal? stop; bool filling, starting; int parts; string film = ""; IReadOnlyList<UtilityScore>? shown; Task recording = Task.CompletedTask;
+    readonly AppModel model; readonly MainWindow window; StopSignal? stop; bool filling, starting; int parts; string film = ""; IReadOnlyList<UtilityScore>? shown; Task recording = Task.CompletedTask; string begin; // what was chosen when it was last saved
 
     public RecordPage(AppModel model, MainWindow window)
     {
         this.model = model; this.window = window; InitializeComponent(); RoundLine.Prepare(Rounds); filling = true; foreach (int r in Rates) Fps.Items.Add($"{r} FPS");
         Json.Map saved = model.Settings.Recording ?? new Json.Map(); (int Width, int Height)? own = DemoVideo.OwnSize(model.Root);
-        Wide.Text = saved.Text("Width") ?? $"{own?.Width ?? 1920}"; High.Text = saved.Text("Height") ?? $"{own?.Height ?? 1080}"; Fps.SelectedIndex = Math.Max(0, Array.IndexOf(Rates, (int)(saved.Number("Fps") ?? 60)));
+        Wide.Text = saved.Text("Width") is { Length: > 0 } wide ? wide : $"{own?.Width ?? 1920}"; High.Text = saved.Text("Height") is { Length: > 0 } high ? high : $"{own?.Height ?? 1080}"; Fps.SelectedIndex = Math.Max(0, Array.IndexOf(Rates, (int)(saved.Number("Fps") ?? 60)));
         if (own is { } size) { SizeNote.Text = $"You play at {size.Width} x {size.Height}."; SizeNote.Visibility = Visibility.Visible; }
         Sound.IsChecked = saved.Flag("Sound") ?? true; Voices.IsChecked = saved.Flag("Voices") ?? false; XRay.IsChecked = saved.Flag("XRay") ?? false; KillFeed.IsChecked = saved.Flag("OnlyKillFeed") ?? false; Commands.Text = saved.Text("Commands") ?? "";
         foreach (string s in new[] { "HLAE", "CS2 itself" }) Recorder.Items.Add(s); Recorder.SelectedIndex = saved.Text("Recorder") == nameof(VideoRecorder.Game) ? 1 : 0; clock.Tick += delegate { ShowTime(); };
@@ -45,7 +45,7 @@ partial class RecordPage : UserControl
         Rounds.SizeChanged += delegate { if (Rounds.SelectedItem is object chosen) Rounds.ScrollIntoView(chosen); }; // it stays in view when the window gets smaller
         EmptyHelp.Click += delegate { Picker.Help(); }; Log.SizeChanged += delegate { Log.ScrollToEnd(); };
         Retry.Click += delegate { if (starting || model.Recording) return; Recorder.SelectedIndex = 1 - Recorder.SelectedIndex; recording = Record(); };
-        ShowFile.Click += delegate { Open($"/select,\"{film}\""); }; Play.Click += delegate { Open($"\"{film}\""); }; Update();
+        ShowFile.Click += delegate { Open($"/select,\"{film}\""); }; Play.Click += delegate { Open($"\"{film}\""); }; Update(); begin = Choices.ToText();
     }
 
     /// <summary>The recording that runs, for the tests.</summary>
@@ -102,11 +102,13 @@ partial class RecordPage : UserControl
     /// <summary>The way to the video that was made last. It stays when the settings are changed for the next one.</summary>
     void ShowDone(string text) { ShowFile.Content = text; ShowFile.ToolTip = film.Length > 0 ? film : null; Done.Visibility = film.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
 
-    void Keep(VideoRequest r)
-    {
-        model.Settings.Recording = new Json.Map { ["Width"] = $"{r.Width}", ["Height"] = $"{r.Height}", ["Fps"] = r.Fps, ["Sound"] = r.Sound, ["Voices"] = r.Voices, ["XRay"] = r.XRay, ["OnlyKillFeed"] = r.OnlyKillFeed, ["ConfigFile"] = r.ConfigFile, ["Commands"] = r.Commands, ["Folder"] = r.Folder, ["Recorder"] = r.Recorder.ToString() };
-        model.SaveSettings();
-    }
+    /// <summary>What the next start brings back.</summary>
+    Json.Map Choices { get { VideoRequest r = Chosen; return new Json.Map { ["Width"] = Wide.Text.Trim(), ["Height"] = High.Text.Trim(), ["Fps"] = r.Fps, ["Sound"] = r.Sound, ["Voices"] = r.Voices, ["XRay"] = r.XRay, ["OnlyKillFeed"] = r.OnlyKillFeed, ["ConfigFile"] = r.ConfigFile, ["Commands"] = r.Commands, ["Folder"] = r.Folder, ["Recorder"] = r.Recorder.ToString() }; } }
+
+    void Keep() { model.Settings.Recording = Choices; begin = Choices.ToText(); model.SaveSettings(); }
+
+    /// <summary>For the end of the window, which saves the settings then. Without a change the size is not kept, so that it still follows the one of CS2.</summary>
+    public void KeepChoices() { if (Choices.ToText() != begin) model.Settings.Recording = Choices; }
 
     // ---------- recording ----------
 
@@ -119,7 +121,7 @@ partial class RecordPage : UserControl
         finally { starting = false; Options.IsEnabled = Start.IsEnabled = true; }
         ShowProblem(string.Join("\n", problems)); if (problems.Count > 0) { Start.Focus(); return; } // it was disabled while everything was checked
 
-        Keep(r); Log.Clear(); string made = ""; begun = DateTime.UtcNow; double seconds = VideoRequest.Seconds(r.Parts, Picker.Match?.TickRate ?? 64); parts = r.Parts.Count; length = Minutes(seconds); SetRunning(true); string? problem = null; bool stopped = false, again = false; int left = 0; // what could not be put back or deleted
+        Keep(); Log.Clear(); string made = ""; begun = DateTime.UtcNow; double seconds = VideoRequest.Seconds(r.Parts, Picker.Match?.TickRate ?? 64); parts = r.Parts.Count; length = Minutes(seconds); SetRunning(true); string? problem = null; bool stopped = false, again = false; int left = 0; // what could not be put back or deleted
         using (stop = new StopSignal("CS2Benchmark-video-" + Guid.NewGuid().ToString("N")))
         {
             StopSignal signal = stop; void Heard(EngineMessage m) => Dispatcher.BeginInvoke(new Action(() => { if (m.Kind == MessageKind.Problem) left++; Say(m.Text); }));

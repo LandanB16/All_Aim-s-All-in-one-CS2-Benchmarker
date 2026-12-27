@@ -41,7 +41,10 @@ sealed class DemoManager
         return new[] { own }.Concat(UsersByTime(text)).Where(id => id.Length > 0).Distinct().ToList();
     }
 
-    internal static IEnumerable<string> UsersByTime(string text) => Regex.Matches(text, "\"(7656\\d{13})\"\\s*\\{([^}]*)\\}").Cast<Match>()
+    /// <summary>An account in Steam's list, with everything that belongs to it. The name of an account can have a } in it, so what is in quotes is read as a whole.</summary>
+    static readonly Regex Account = new("\"(7656\\d{13})\"\\s*\\{((?:[^\"}]|\"(?:\\\\.|[^\"\\\\])*\")*)\\}");
+
+    internal static IEnumerable<string> UsersByTime(string text) => Account.Matches(text).Cast<Match>()
         .OrderByDescending(m => long.TryParse(Regex.Match(m.Groups[2].Value, "\"Timestamp\"\\s+\"(\\d+)\"", RegexOptions.IgnoreCase).Groups[1].Value, out long t) ? t : 0).Select(m => m.Groups[1].Value);
 
     /// <summary>The Steam ID of the account that is signed in, or the last one that was. Empty if Steam does not say.</summary>
@@ -57,7 +60,7 @@ sealed class DemoManager
 
     internal static string LastUser(string text)
     {
-        Match[] all = Regex.Matches(text, "\"(7656\\d{13})\"\\s*\\{([^}]*)\\}").Cast<Match>().ToArray();
+        Match[] all = Account.Matches(text).Cast<Match>().ToArray();
         Match? last = all.FirstOrDefault(m => Regex.IsMatch(m.Groups[2].Value, "\"MostRecent\"\\s+\"1\"", RegexOptions.IgnoreCase)) ?? (all.Length == 1 ? all[0] : null);
         return last?.Groups[1].Value ?? "";
     }
@@ -143,10 +146,14 @@ sealed class DemoManager
     /// For the start of the window: the plugin of a playback that did not end normally. When it was only added a moment ago, the user works with CS Demo Manager
     /// itself, and CS2 is about to start. Then it is left alone. Returns a message, or null when there was nothing to do.
     /// </summary>
-    public string? RepairPlugin()
+    /// <param name="boot">When Windows was started. Nobody works with a playback from before that.</param>
+    public string? RepairPlugin() => RepairPlugin(Programs.BootTime());
+
+    internal string? RepairPlugin(DateTime boot)
     {
         if (!PluginIsInstalled() || Programs.IsRunning("cs2")) return null;
-        return DateTime.UtcNow - File.GetLastWriteTimeUtc(Path.Combine(at.DemoCsgo, "gameinfo.gi")) > TimeSpan.FromMinutes(5) && RemovePlugin() ? "The plugin of CS Demo Manager was still in CS2. It was removed" : null;
+        DateTime added = File.GetLastWriteTimeUtc(Path.Combine(at.DemoCsgo, "gameinfo.gi"));
+        return (DateTime.UtcNow - added > TimeSpan.FromMinutes(5) || added < boot.ToUniversalTime()) && RemovePlugin() ? "The plugin of CS Demo Manager was still in CS2. It was removed" : null;
     }
 
     bool TakeOut()

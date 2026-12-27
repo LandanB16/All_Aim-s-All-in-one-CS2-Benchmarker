@@ -138,7 +138,7 @@ public static class Comparison
     {
         if (rows.Count == 0) return null;
         List<ComparedValue> clear = rows.Where(r => r.Tone != Tone.None && r.Percent != null).ToList(); if (clear.Count == 0) return rows.Any(r => r.Tone != Tone.None) ? $"{after} has more slow frames" : "No clear difference";
-        bool fps = rows[0].Unit == "FPS"; Tone first = clear[0].Tone; string word = first == Tone.Win ? fps ? "faster" : "better" : fps ? "slower" : "worse";
+        bool fps = clear[0].Unit == "FPS"; /* the FPS come first, so without a clear one of them nothing is faster */ Tone first = clear[0].Tone; string word = first == Tone.Win ? fps ? "faster" : "better" : fps ? "slower" : "worse";
         return $"{after} is {word}: {string.Join(", ", clear.Where(r => r.Tone == first).OrderBy(r => r.Name switch { "Average FPS" => 0, "1% low" => 1, _ => 2 }).Take(2).Select(r => $"{Small(r.Name)} {Numbers.ShowPercent(r.Percent!.Value)}"))}";
     }
 

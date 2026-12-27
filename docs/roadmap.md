@@ -9,17 +9,41 @@ Work branch: `own-tools`. Reference build: release v3.0.1.
 | Step | State |
 |---|---|
 | 0. Inventory and parity checklist | done |
-| 1. Bugs in the existing files | next |
-| 2. LatencyMon | not started |
+| 1. Bugs in the existing files | done: 20 found, 19 confirmed and fixed, 1 unproven and made safer |
+| 2. LatencyMon | program `cs2-latency` built, not connected to the app yet |
 | 3. HWiNFO64 | not started |
-| 4. PresentMon | not started |
+| 4. PresentMon | source chosen (Intel `main`, commit 9f01bdf), not started |
 | 5. CS Demo Manager | not started |
 | 6. Pull request | not started |
 
-**Done:** inventory, licences, allowed differences.
-**Passing:** nothing measured yet.
-**Failing:** nothing measured yet.
-**Next:** bug hunt in the existing files, then tool 1.
+**Done:** inventory, licences, allowed differences, bug fixes, first version of `cs2-latency`.
+**Passing:** net8.0 104 of 104, net48 without window 176 of 177.
+**Failing:** `EngineTests.The_settings_belong_to_the_account_that_is_signed_in` fails on the reference PC, also in the unchanged code: it reads the real Steam login.
+**Next:** connect `cs2-latency` to the app, parity runs against LatencyMon, review.
+
+## Bugs fixed in the existing files
+
+Each has a test that failed before the fix, unless noted.
+
+| Bug | Effect |
+|---|---|
+| Copy of the CS2 video settings deleted while CS2 could still open or close | own resolution lost |
+| Plugin of CS Demo Manager not checked after a demo test that went well, or after a crash and a quick restart | CS2 stays changed |
+| "Full buy" could choose a part that ends after the demo | the test always failed after 5 minutes |
+| CS2 version read before Steam updates the game | wrong version saved with the runs |
+| Driver version of the wrong graphics chip | wrong driver saved with the runs |
+| Clicks on a laptop's touchpad ignored | a disturbed run counted |
+| Steam name with a `}` | another account taken for the user |
+| Advice "Keep this change" although the FPS got worse | wrong advice |
+| Headline "is faster" without a clear FPS value | wrong headline |
+| LatencyMon reports with a decimal comma not read | no DPC values on many PCs |
+| Realtek sound driver called a network adapter | wrong device named |
+| Choice made while a demo is read is replaced | another part measured |
+| Click that closes a list on Compare opens Graphs; changing the view replaces the chosen sets | choice lost |
+| Settings of the Record page, window size and "maximized" not kept; frame details not updated | choice lost, old numbers |
+| Release 3.0.1 called itself 2.0.0 | now 3.0.2, has to match the next tag |
+| Two tests could start the real CS2 on a PC that has everything installed | fixed; this happened once on the reference PC during this work |
+| Results file not flushed to the drive before it replaces the old one | not proven, no test: only made safer |
 
 ## Rules for every comparison
 

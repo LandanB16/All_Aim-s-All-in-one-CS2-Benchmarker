@@ -30,6 +30,7 @@ public sealed class DpcReport
 
     public static DpcReport Parse(string text)
     {
+        text = Regex.Replace(text, @"(?<=\d),(?=\d)", "."); // LatencyMon writes its numbers with the decimal sign of Windows
         double? Number(string start) { Match m = Regex.Match(text, $@"(?m)^{start}[^:\r\n]*?:?\s{{2,}}([\d.]+)\s*$"); return m.Success ? Numbers.Read(m.Groups[1].Value) : null; }
         string Driver(string start) { Match m = Regex.Match(text, $@"(?m)^{start}\s*:\s*(\S+\.\w+)"); return m.Success ? m.Groups[1].Value : ""; }
         int seconds = MeasuredSeconds(text);

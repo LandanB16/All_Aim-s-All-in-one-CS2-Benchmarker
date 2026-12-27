@@ -119,6 +119,7 @@ public sealed class ResultTests : IDisposable
         Assert.Equal("No clear difference", Comparison.Headline(new[] { new ComparedValue("Average FPS", "FPS", 1, 2, Comparison.TooClose) }, "x")); Assert.Equal("x has more slow frames", Comparison.Headline(new[] { new ComparedValue("Frames over 5 ms", "", 0, 2, "Worse") }, "x")); Assert.Null(Comparison.Headline(Array.Empty<ComparedValue>(), "x"));
         ComparedValue Of(string name, string unit, double before, double after, string verdict) => new(name, unit, before, after, verdict); var mixed = new[] { Of("Average FPS", "FPS", 100, 90, "Worse"), Of("CPU time per frame", "ms", 2, 1, "Better"), Of("Longest frame", "ms", 9, 8, "Better"), Of("Latency", "ms", 9, 9.1, Comparison.TooClose) };
         Assert.Equal("x is slower: average FPS \u221210.0%", Comparison.Headline(mixed, "x")); Assert.Equal("Better: CPU time per frame, longest frame.", Comparison.Exceptions(mixed)); Assert.Null(Comparison.Exceptions(mixed.Take(1).ToList()));
+        Assert.Equal("x is better: start frame \u221210.0%", Comparison.Headline(new[] { Of("Average FPS", "FPS", 1095, 1093, Comparison.TooClose), Of("Start frame", "ms", 20, 18, "Better") }, "x")); // only a clear FPS value makes a set faster
     }
 
     [Fact]
@@ -170,6 +171,15 @@ public sealed class ResultTests : IDisposable
         Assert.Empty(Advice.ForScores(Array.Empty<ComparedValue>(), new[] { "x" }));
     }
 
+    /// <summary>The FPS of single runs differ less than their times of the CPU and the GPU, so often only the FPS are clearly worse.</summary>
+    [Fact]
+    public void A_loss_of_FPS_is_never_called_good_or_unclear()
+    {
+        ComparedValue[] worse = { new("Average FPS", "FPS", 1091, 1010, "Worse"), new("1% low", "FPS", 356, 331, "Worse"), new("CPU time per frame", "ms", 0.8, 0.9, Comparison.TooClose) }; var better = new ComparedValue("Longest frame", "ms", 9.2, 8.2, "Better");
+        foreach (ComparedValue[] rows in new[] { worse, worse.Append(better).ToArray() }) Assert.Equal(new Suggestion("Worse. Average FPS: 1091 to 1010 FPS.", "Undo this change, or repeat both sets to be sure."), Assert.Single(Advice.ForScores(rows, Array.Empty<string>())));
+        Assert.Equal("Keep this change.", Assert.Single(Advice.ForScores(new[] { worse[2], better }, Array.Empty<string>())).Todo);
+    }
+
     // ---------- HWiNFO64 and LatencyMon ----------
 
     const string SummaryHead = "\"Device\",\"Sensor\",\"Unit\",\"Min\",\"Average\",\"Max\",\"Readings\",\"Column\"\n";
@@ -210,6 +220,19 @@ public sealed class ResultTests : IDisposable
         DpcReport nothing = DpcReport.Parse("");
         Assert.Equal((0, null, null), (nothing.Seconds, nothing.TopCpu, nothing.LongestDpc)); Assert.Single(Advice.ForDpcs(nothing, nothing, null));
     }
+
+    /// <summary>LatencyMon writes its numbers with the decimal sign of Windows.</summary>
+    [Fact]
+    public void A_DPC_report_with_decimal_commas_is_read()
+    {
+        static string All(DpcReport r) => $"{r.LongestDpc}|{r.TotalDpc}|{r.Faults}|{string.Join(" ", r.Cpus.Select(c => c.Seconds))}|{r.TopShare}|{r.LongestDriver}|{r.Seconds}";
+        DpcReport point = DpcReport.Parse(Report), comma = DpcReport.Parse(System.Text.RegularExpressions.Regex.Replace(Report, @"(\d)\.(\d)", "$1,$2")); Assert.Equal((612.5, 9.8), (comma.LongestDpc, comma.Cpus[1].Seconds)); Assert.Equal(All(point), All(comma));
+    }
+
+    /// <summary>Realtek makes network adapters and sound chips, and the names of both drivers begin with rt.</summary>
+    [Fact]
+    public void The_driver_of_the_sound_is_no_network_adapter() =>
+        Assert.Equal("audio device||network adapter|network adapter", string.Join("|", new[] { "RTKVHD64.sys", "RTCore64.sys", "rt640x64.sys", "rtwlane.sys" }.Select(Advice.DeviceOf))); // the second one belongs to MSI Afterburner
 
     [Fact]
     public void A_sensor_log_is_cut_to_the_measured_part()

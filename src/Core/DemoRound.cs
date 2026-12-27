@@ -58,14 +58,16 @@ public sealed record DemoRound
             var died = new Dictionary<string, double>();
             foreach (Json.Map k in kills) if (k.Number("roundNumber") == round.Number("number") && k.Number("tick") is double tick) died[k.Id("victimSteamId")] = tick;
             double from = round.Number("freezeTimeEndTick")!.Value, end = round.Number("endTick")!.Value;
-            double at = Math.Max(from + Settle * rate, Math.Min(from + (end - from) / 2, end - (seconds + tail) * rate)), to = Math.Min(end, at + seconds * rate);
+            double at = Math.Max(from + Settle * rate, Math.Min(from + (end - from) / 2, end - (seconds + tail) * rate)); if (match.LastTick > 0) at = Math.Min(at, match.LastTick - (seconds + tail + 0.5) * rate); // as in SelectUtility: the command to quit has to come before the demo is over
+            double to = Math.Min(end, at + seconds * rate), begin = Math.Max(1, at - warmUp * rate), again = from - ViewLead * rate;
             double Until(string id) => died.TryGetValue(id, out double t) ? t : end;
             string who = own ? steamId : names.Keys.Where(id => Has(round, id)).OrderByDescending(Until).ThenBy(id => id, StringComparer.Ordinal).FirstOrDefault() ?? "";
             return new DemoRound
             {
                 Round = (int)(round.Number("number") ?? 0), FullBuy = full.Count > 0, Live = Math.Round((end - from) / rate, 1),
                 Alive = Math.Round(Math.Max(0, (Math.Min(Until(who), to) - at) / rate), 1), Over = Math.Round(Math.Max(0, at + (seconds + tail) * rate - end) / rate, 1),
-                Into = Math.Round((at - from) / rate, 1), StartTick = (int)Math.Round(Math.Max(1, at - warmUp * rate)), Player = who, PlayerName = names.Child(who)?.Text("name") ?? "", Own = own, Chosen = own
+                ViewTicks = again > begin ? new[] { at, again }.Where(t => t <= again).Select(t => (int)Math.Round(t)).Distinct().ToArray() : Array.Empty<int>(),
+                Into = Math.Round((at - from) / rate, 1), StartTick = (int)Math.Round(begin), Player = who, PlayerName = names.Child(who)?.Text("name") ?? "", Own = own, Chosen = own
             };
         }).OrderByDescending(d => own ? d.Alive : 0).ThenByDescending(d => d.Live).First();
     }
@@ -112,8 +114,9 @@ public sealed record DemoRound
     public IEnumerable<string> Describe(int seconds, double rate = 64)
     {
         string N(double v) => v.ToString(CultureInfo.InvariantCulture);
-        if (Utility != null) yield return $"Demo: {DescribeUtility(rate)}. Measuring starts {(Into < 0 ? $"{N(-Into)} s before the freeze time ends, because the demo is over soon after" : $"{N(Into)} s after the freeze time")}";
-        else yield return $"Demo: round {Round}{(FullBuy ? ", both teams with a full buy" : ". No round has a full buy on both sides, so the one with the most equipment was taken")}. Measuring starts {N(Into)} s after the freeze time";
+        string start = $"Measuring starts {(Into < 0 ? $"{N(-Into)} s before the freeze time ends, because the demo is over soon after" : $"{N(Into)} s after the freeze time")}";
+        if (Utility != null) yield return $"Demo: {DescribeUtility(rate)}. {start}";
+        else yield return $"Demo: round {Round}{(FullBuy ? ", both teams with a full buy" : ". No round has a full buy on both sides, so the one with the most equipment was taken")}. {start}";
         if (Over > 0) yield return $"  The round is too short for the whole measured part. The last {N(Over)} s are after its end";
         string Death(string who) => DiesInPart(seconds) ? $". {who} {N(Alive)} s into the measured part, then CS2 shows another player" : "";
         if (Own) yield return $"  Seen from your own view ({PlayerName}){Death("You die")}";

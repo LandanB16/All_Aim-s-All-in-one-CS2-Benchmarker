@@ -83,6 +83,14 @@ public sealed class EngineTests : IDisposable
         Assert.False(input.Interpret(Message(Mouse, true), 48, Later)); Assert.True(input.Interpret(Message(Mouse, true, (12, -9)), 48, Later)); Assert.False(input.Interpret(Message(Mouse, true), 20, Later));
     }
 
+    /// <summary>Windows names no device for the precision touchpad of a laptop. A tap there reaches CS2 like every other click.</summary>
+    [Fact]
+    public void A_touchpad_counts_although_it_has_no_device()
+    {
+        using var input = new RawInput(); byte[] click = new byte[48], move = new byte[48]; click[24 + 4] = 1; move[24 + 12] = 9;
+        Assert.True(input.Interpret(click, 48, long.MaxValue / 4)); Assert.True(input.Interpret(move, 48, long.MaxValue / 4));
+    }
+
     // ---------- settings of other programs ----------
 
     [Fact]
@@ -122,6 +130,26 @@ public sealed class EngineTests : IDisposable
     {
         const string One = "\"76561198000000011\" { \"AccountName\" \"a\" \"MostRecent\" \"0\" }", Two = "\"76561198000000022\" { \"mostrecent\"\t\t\"1\" }";
         Assert.Equal("76561198000000022", DemoManager.LastUser(One + Two)); Assert.Equal("76561198000000011", DemoManager.LastUser(One)); Assert.Equal("", DemoManager.LastUser(One + One.Replace("11", "12"))); Assert.Equal("", DemoManager.LastUser(""));
+    }
+
+    /// <summary>What says when an account was used comes after its name in this file, and a name can have any sign in it.</summary>
+    [Theory]
+    [InlineData("bob")]
+    [InlineData("{TAG} bob")]
+    [InlineData("a}{b \\\\")]
+    [InlineData("\\\"} x")]
+    public void An_account_is_found_whatever_its_name_is(string name)
+    {
+        string text = $"\"users\"\n{{\n\"76561198000000011\"\n{{\n\"PersonaName\"\t\t\"brother\"\n\"MostRecent\"\t\t\"0\"\n\"Timestamp\"\t\t\"5\"\n}}\n\"76561198000000022\"\n{{\n\"PersonaName\"\t\t\"{name}\"\n\"MostRecent\"\t\t\"1\"\n\"Timestamp\"\t\t\"900\"\n}}\n}}\n";
+        Assert.Equal("76561198000000022", DemoManager.LastUser(text)); Assert.Equal(new[] { "76561198000000022", "76561198000000011" }, DemoManager.UsersByTime(text));
+    }
+
+    /// <summary>A PC with a graphics card can have a second chip in its processor.</summary>
+    [Fact]
+    public void The_driver_is_the_one_of_the_large_graphics_card()
+    {
+        (string, string, double) chip = ("Intel(R) UHD Graphics", "31", 1e9), card = ("NVIDIA GeForce RTX 5080", "32", 4e9), screen = ("Virtual Display", "1", 9e9);
+        foreach (var cards in new[] { new[] { chip, card, screen }, new[] { screen, card, chip } }) Assert.Equal("32", BenchTest.DriverOf(cards)); Assert.Equal("31", BenchTest.DriverOf(new[] { chip })); Assert.Equal("", BenchTest.DriverOf(new[] { screen }));
     }
 
     // ---------- background apps ----------
@@ -234,6 +262,24 @@ public sealed class EngineTests : IDisposable
         }
     }
 
+    /// <summary>CS2 writes its video settings when it closes, so until then the copy is the only place where the own ones are safe.</summary>
+    [Fact]
+    public void The_copy_of_the_video_settings_stays_while_CS2_runs()
+    {
+        string file = tmp.Write(@"steam\userdata\1\730\local\cfg\cs2_video.txt", "own"), game = tmp["cs2.exe"]; Directory.CreateDirectory(At.Csgo); File.Copy(StandIns.Program, game); var v = new VideoSettings(At); v.Keep(); File.WriteAllText(file, "test");
+        using (Process p = StandIns.Start(game, "demo 60", tmp.Path)) try { Assert.Contains("can still change them", Assert.Throws<InvalidOperationException>(() => v.Restore()).Message); Assert.Equal(("own", true), (File.ReadAllText(file), Directory.Exists(At.VideoBackup))); } finally { Programs.Kill(p); p.WaitForExit(3000); }
+        File.WriteAllText(file, "test"); Assert.Contains("were put back", v.Repair()); Assert.Equal(("own", false), (File.ReadAllText(file), Directory.Exists(At.VideoBackup)));
+    }
+
+    /// <summary>The PC crashed during a demo and was started again at once. Nobody can be working with CS Demo Manager since before Windows started.</summary>
+    [Fact]
+    public void A_plugin_from_before_the_start_of_Windows_is_removed_at_once()
+    {
+        string info = Path.Combine(At.Csgo, "gameinfo.gi"), added = StandIns.Info.Replace("Game\tcsgo\n", "Game\tcsgo/csdm\n\t\t\tGame\tcsgo\n"); Directory.CreateDirectory(At.Csgo); File.WriteAllText(info, added); File.SetLastWriteTimeUtc(info, DateTime.UtcNow.AddMinutes(-3)); var m = new DemoManager(At);
+        Assert.Null(m.RepairPlugin(DateTime.Now.AddMinutes(-4))); Assert.Equal(added, File.ReadAllText(info)); // the user has just started a playback there
+        Assert.Contains("It was removed", m.RepairPlugin(DateTime.Now.AddMinutes(-1))); Assert.Equal(StandIns.Info, File.ReadAllText(info));
+    }
+
     [Fact]
     public void The_settings_belong_to_the_account_that_is_signed_in()
     {
@@ -271,6 +317,14 @@ public sealed class EngineTests : IDisposable
     {
         string prefix = tmp["details-latencymon"], file = prefix + "-report.txt"; File.WriteAllText(file, "LatencyMon has been analyzing your system for  00:00:10  (hh:mm:ss) on all processors."); var said = new List<EngineMessage>(); var r = new Reporter(said.Add);
         Assert.True(LatencyMon.CheckTime(prefix, 11, r)); Assert.Empty(said); Assert.False(LatencyMon.CheckTime(prefix, 60, r)); Assert.Equal(MessageKind.Problem, Assert.Single(said).Kind); Assert.Empty(Directory.GetFiles(tmp.Path, "*latencymon-report.txt")); Assert.True(File.Exists(prefix + "-report-too-short.txt"));
+    }
+
+    /// <summary>Settings shows this version, and Windows the one of the file. Release v3.0.1 still called itself 2.0.0.</summary>
+    [Fact]
+    public void The_program_says_a_version_above_the_last_release()
+    {
+        System.Reflection.Assembly app = typeof(App.Shell.TestSession).Assembly; Version own = app.GetName().Version; Assert.True(own > new Version(3, 0, 1, 0), $"{own}");
+        Assert.Equal($"{own}", System.Text.RegularExpressions.Regex.Match(File.ReadAllText(app.Location), "<assemblyIdentity version=\"([\\d.]+)\" name=\"CS2Benchmark.app\"").Groups[1].Value);
     }
 
     [Fact]

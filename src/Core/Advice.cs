@@ -46,8 +46,9 @@ public static class Advice
 
         if (list.Count == 0)
         {
-            List<ComparedValue> good = rows.Where(r => r.Tone == Tone.Win).ToList();
-            if (good.Count > 0) list.Add(new Suggestion($"Better in {good.Count} of {rows.Count} values, worse in none. {Say(good[0].Name)}.", "Keep this change."));
+            List<ComparedValue> good = rows.Where(r => r.Tone == Tone.Win).ToList(); ComparedValue? bad = rows.FirstOrDefault(r => r.Tone == Tone.Loss); // such as the FPS, which have no advice of their own above
+            if (bad != null) list.Add(new Suggestion($"Worse. {Say(bad.Name)}.", "Undo this change, or repeat both sets to be sure."));
+            else if (good.Count > 0) list.Add(new Suggestion($"Better in {good.Count} of {rows.Count} values, worse in none. {Say(good[0].Name)}.", "Keep this change."));
             else if (rows.Any(r => r.Verdict == Comparison.TooClose)) list.Add(new Suggestion("No clear difference between the two sets.", "Decide by something else, or repeat both with at least 3 runs."));
         }
         return list.Take(Most).ToList();
@@ -92,7 +93,7 @@ public static class Advice
     static readonly (Regex Driver, string Device)[] Devices =
     {
         (Pattern(@"dxgkrnl|nvlddmkm|amdkmdag|igdkmd\w*|dxgmms\d"), "graphics card"),
-        (Pattern(@"ndis|tcpip|netio|rt\w*|e\d\w+|netwtw\w*|afd"), "network adapter"),
+        (Pattern(@"ndis|tcpip|netio|rt(?!core|kvhd)\w*|e\d\w+|netwtw\w*|afd"), "network adapter"), // Realtek, but not its sound driver and not RTCore64 of MSI Afterburner
         (Pattern(@"usbxhci|ucx01000|usbhub3?|wdf01000|hidusb|hidclass"), "USB controller"),
         (Pattern(@"storport|stornvme|nvme\w*|iastor\w*"), "drive"),
         (Pattern(@"hdaudbus|portcls|hdaudio|rtkvhd64|usbaudio2?"), "audio device")

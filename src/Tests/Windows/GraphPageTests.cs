@@ -54,12 +54,22 @@ public class GraphPageTests
         s.Show(new[] { Run(3) }); Assert.Null(s.Picked); s.SetLimits(5000, null, true); s.NextStutter(1); Assert.Null(s.Picked);
     }
 
+    /// <summary>The panel beside the graphs says how many stutters there are, and its arrows go through them.</summary>
+    [Fact]
+    public void The_chosen_frame_follows_the_limit_and_the_runs() => WindowHost.Run(() =>
+    {
+        var s = new GraphState(); var i = new Inspector(s); ShownRun run = Run(1); s.Show(new[] { run }); s.SetLimits(900, null, true); s.Pick(new PickedFrame(run, 100)); StackPanel Body() => (StackPanel)((ScrollViewer)i.Child).Content;
+        void Says(int stutters) { DockPanel walk = Body().Children.OfType<DockPanel>().Last(); Assert.Equal(stutters, s.Stutters().Count); Assert.Equal((stutters == 0 ? "No stutters" : $"{stutters} stutters", stutters > 0), (walk.Children.OfType<TextBlock>().Single().Text, walk.Children.OfType<Button>().All(b => b.IsEnabled))); }
+        Says(0); s.SetLimits(2.4, null, false); int few = s.Stutters().Count; Assert.True(few > 5); Says(few); s.Show(new[] { run with { Color = System.Windows.Media.Colors.Blue }, Run(2) }); Assert.True(s.Stutters().Count > few); Says(s.Stutters().Count);
+        Assert.Equal(System.Windows.Media.Colors.Blue, ((System.Windows.Media.SolidColorBrush)Body().Children.OfType<DockPanel>().First().Children.OfType<StackPanel>().Single().Children.OfType<Border>().Single().Background).Color);
+    });
+
     // ---------- the page ----------
 
     static void OnPage(Action<string>? prepare, Func<MainWindow, GraphsPage, string, Task> test)
     {
         using var tmp = new TempFolder(); Samples.Few(tmp.Path); prepare?.Invoke(tmp.Path);
-        WindowHost.Run(async () => { MainWindow w = WindowHost.Open(tmp.Path, 1300, 1000); try { w.NavGraphs.IsChecked = true; var g = (GraphsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await g.Loading; await Task.Delay(300); await test(w, g, tmp.Path); } finally { w.Close(); } });
+        WindowHost.Run(async () => { MainWindow w = WindowHost.Open(tmp.Path, 1300, 1000); try { w.NavGraphs.IsChecked = true; var g = (GraphsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await g.Loading; await Task.Delay(300); await test(w, g, tmp.Path); } finally { w.Close(); Engine.Installation.InTests = null; } });
     }
 
     static AppSettings Saved(string root) => AppSettings.Load(root, out _);
@@ -116,7 +126,22 @@ public class GraphPageTests
     public void Compare_shows_both_sets_and_opens_their_runs() => OnPage(null, async (w, g, root) =>
     {
         w.NavCompare.IsChecked = true; var c = (ComparePage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(400); Assert.Equal(("baseline", "tuned"), (c.Before.SelectedItem, c.After.SelectedItem)); Assert.Equal(13, c.Table.Items.Count); Assert.StartsWith("tuned is faster", c.Headline.Text);
-        foreach (string view in Comparison.AllViews) { c.Look.SelectedItem = view; await Task.Delay(250); Assert.DoesNotContain("could not be compared", c.Note.Text); } c.Look.SelectedIndex = 0; await Task.Delay(200); g.State.Show(Array.Empty<ShownRun>()); c.Table.UpdateLayout(); var row = (UIElement)c.Table.ItemContainerGenerator.ContainerFromIndex(0); row.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = System.Windows.Input.Mouse.PreviewMouseUpEvent }); await g.Loading; Assert.True(w.NavGraphs.IsChecked); Assert.Equal(5, g.State.Runs.Count); // all runs behind the number
+        foreach (string view in Comparison.AllViews) { c.Look.SelectedItem = view; await Task.Delay(250); Assert.DoesNotContain("could not be compared", c.Note.Text); } c.Look.SelectedIndex = 0; await Task.Delay(200); g.State.Show(Array.Empty<ShownRun>()); c.Table.UpdateLayout(); var row = (UIElement)c.Table.ItemContainerGenerator.ContainerFromIndex(0); void Mouse(RoutedEvent e) => row.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = e });
+        Mouse(System.Windows.Input.Mouse.PreviewMouseUpEvent); Assert.True(w.NavCompare.IsChecked); /* the click only closed an open list, which took the press for itself */ Mouse(System.Windows.Input.Mouse.PreviewMouseDownEvent); Mouse(System.Windows.Input.Mouse.PreviewMouseUpEvent); await g.Loading; Assert.True(w.NavGraphs.IsChecked); Assert.Equal(5, g.State.Runs.Count); // all runs behind the number
+    });
+
+    /// <summary>The views of HWiNFO64 and LatencyMon list the folders of the tests, whose names have no spaces.</summary>
+    [Fact]
+    public void Compare_keeps_the_chosen_sets_in_every_view() => OnPage(root =>
+    {
+        string file = BenchPlan.ResultsFile(root, TestKind.Dust2), from = BenchPlan.Folder(root, TestKind.Dust2, "tuned"), to = BenchPlan.Folder(root, TestKind.Dust2, "next try"); File.AppendAllLines(file, File.ReadAllLines(file).Where(l => l.Contains("tuned")).Select(l => l.Replace("tuned", "next try").Replace("2026-12-26T", "2026-12-27T")).ToList()); Directory.CreateDirectory(to);
+        foreach (string f in Directory.GetFiles(from).Where(f => !Path.GetFileName(f).StartsWith("run"))) { File.Copy(f, Path.Combine(to, Path.GetFileName(f))); File.SetLastWriteTime(Path.Combine(to, Path.GetFileName(f)), DateTime.Now.AddHours(1)); }
+    }, async (w, g, root) =>
+    {
+        w.NavCompare.IsChecked = true; var c = (ComparePage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(300); (object, object) Pair(string view) { c.Look.SelectedItem = view; return (c.Before.SelectedItem, c.After.SelectedItem); } Assert.Equal(("baseline", "next try"), Pair(Comparison.OverviewView));
+        c.After.SelectedItem = "tuned"; Assert.Equal(("baseline", "tuned"), Pair(Comparison.DpcView)); Assert.Equal(("baseline", "tuned"), Pair(Comparison.OverviewView));
+        c.Before.SelectedItem = "next try"; Assert.Equal(("next_try", "tuned"), Pair(Comparison.SensorView)); Assert.Equal(("next try", "tuned"), Pair(Comparison.OverviewView));
+        string later = Path.Combine(BenchPlan.Folder(root, TestKind.Dust2, "later"), "hwinfo.csv"); Directory.CreateDirectory(Path.GetDirectoryName(later)!); File.Copy(Path.Combine(BenchPlan.Folder(root, TestKind.Dust2, "tuned"), "hwinfo.csv"), later); File.SetLastWriteTime(later, DateTime.Now.AddHours(2)); Assert.Equal(("baseline", "later"), Pair(Comparison.StretchView)); // a newer set is what the user wants to see
     });
 
     [Fact]
@@ -155,9 +180,24 @@ public class GraphPageTests
         w.Test.Session = null; w.Show(); await Task.Delay(50);
     });
 
+    /// <summary>A window that is maximized or minimized still knows the size that it had before. From the taskbar it can also be closed while it is minimized.</summary>
+    [Theory]
+    [InlineData(WindowState.Normal, false)]
+    [InlineData(WindowState.Maximized, true)]
+    [InlineData(WindowState.Minimized, true)]
+    public void The_size_and_the_state_of_the_window_are_kept(WindowState last, bool maximized)
+    {
+        using var tmp = new TempFolder(); WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(tmp.Path, 1111, 777); await Task.Delay(300); if (maximized) { w.WindowState = WindowState.Maximized; await Task.Delay(50); w.WindowState = last; await Task.Delay(50); } w.Close(); for (int i = 0; i < 100 && w.IsVisible; i++) await Task.Delay(50); // it closes only when it has looked after an earlier test
+        });
+        AppSettings s = Saved(tmp.Path); Assert.Equal((maximized, 1111.0, 777.0), (s.Maximized, s.WindowWidth, s.WindowHeight));
+    }
+
     [Fact]
     public void A_test_that_cannot_start_says_everything_that_is_missing() => OnPage(null, async (w, g, root) =>
     {
+        Engine.Installation.InTests = new() { StateFolder = Path.Combine(root, "bin"), PresentMon = Path.Combine(root, "PresentMon.exe") }; // on the PC of a player nothing is missing, and the question before a real test would open
         w.NavTest.IsChecked = true; w.Test.Label.Text = "baseline"; w.Test.Start.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(200); Assert.Contains("already used", w.Test.Problem.Text); w.Test.Label.Text = "fresh";
         w.Test.Start.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); for (int i = 0; i < 40 && !w.Test.Problem.Text.Contains("Not found"); i++) await Task.Delay(200); Assert.Contains("PresentMon", w.Test.Problem.Text); Assert.True(w.Test.Start.IsEnabled); Assert.False(Directory.Exists(Path.Combine(root, "dust2_fresh")));
     });
@@ -166,8 +206,9 @@ public class GraphPageTests
     [Fact]
     public void The_program_runs_as_the_engine()
     {
-        using var tmp = new TempFolder(); string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CS2 Benchmark.exe"), request = tmp.Write("request.json", new EngineRequest { Root = tmp.Path, Label = "x" }.ToText()); using var self = System.Diagnostics.Process.GetCurrentProcess();
+        using var tmp = new TempFolder(); Directory.CreateDirectory(BenchPlan.Folder(tmp.Path, TestKind.Dust2, "x")); // the name is used, so nothing can start. The engine looks at the real programs here, and on the PC of a player nothing else is missing: it would open CS2
+        string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CS2 Benchmark.exe"), request = tmp.Write("request.json", new EngineRequest { Root = tmp.Path, Label = "x" }.ToText()); using var self = System.Diagnostics.Process.GetCurrentProcess();
         using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, $"--engine \"{request}\" test{Guid.NewGuid():N} {self.Id}") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = new System.Text.UTF8Encoding(false) })!; string said = p.StandardOutput.ReadToEnd(), problem = p.StandardError.ReadToEnd(); Assert.True(p.WaitForExit(20000)); Assert.True(problem.Length == 0, problem);
-        EngineMessage m = EngineMessage.Parse(said.TrimEnd().Split('\n').Last().TrimEnd('\r')); Assert.Equal((MessageKind.Error, (int)EngineExit.Failed), (m.Kind, p.ExitCode)); Assert.Contains("PresentMon", m.Text); Assert.DoesNotContain("PresentationFramework", said);
+        EngineMessage m = EngineMessage.Parse(said.TrimEnd().Split('\n').Last().TrimEnd('\r')); Assert.Equal((MessageKind.Error, (int)EngineExit.Failed), (m.Kind, p.ExitCode)); Assert.Contains("The name 'x' was already used", m.Text); Assert.DoesNotContain("PresentationFramework", said);
     }
 }

@@ -102,5 +102,10 @@ public sealed class CsvTable
         return b.ToString();
     }
 
-    public void Write(string path) => File.WriteAllText(path, ToText(), new UTF8Encoding(true));
+    /// <summary>The file is on the drive when this returns. The results replace their old file right after it, and a PC that is being overclocked can crash in the next moment.</summary>
+    public void Write(string path)
+    {
+        using var s = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+        using var w = new StreamWriter(s, new UTF8Encoding(true)); w.Write(ToText()); w.Flush(); s.Flush(true);
+    }
 }

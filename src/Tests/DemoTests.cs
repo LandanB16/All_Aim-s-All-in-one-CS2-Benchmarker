@@ -319,6 +319,20 @@ public sealed class DemoTests
         Assert.Equal(6400 - 640, DemoRound.SelectUtility(m with { LastTick = 0 }, "1", true, 2, 60, 10, 3).StartTick);
     }
 
+    /// <summary>The last round can be the one with the full buy, and the demo is over a few seconds after it. CS2 never hears its command to quit then, and the test fails.</summary>
+    [Fact]
+    public void A_full_buy_is_measured_before_the_demo_ends()
+    {
+        const int From = 8000, End = From + 60 * 64; // the player dies in the first round and lives through the last one
+        static Json.Map Data(int last, string buy) => (Json.Map)Json.Parse($$$"""{"tickrate":64,"tickCount":{{{last}}},"players":{"1":{"name":"me"}},"kills":[{"tick":4200,"roundNumber":1,"killerSteamId":"2","victimSteamId":"1"}],"rounds":[{"number":1,"freezeTimeEndTick":1000,"endTick":6760,"teamAEquipmentValue":1,"teamAEconomyType":"{{{buy}}}","teamBEconomyType":"{{{buy}}}"},{"number":2,"freezeTimeEndTick":{{{From}}},"endTick":{{{End}}},"teamAEquipmentValue":2,"teamAEconomyType":"{{{buy}}}","teamBEconomyType":"{{{buy}}}"}]}""")!;
+        foreach (string buy in new[] { "full", "semi" })
+        {
+            DemoRound d = DemoRound.Select(Data(End + 430, buy), "1", 60, 10, 3); Assert.Equal((2, 32), (d.Round, End + 430 - (d.StartTick + 73 * 64))); Assert.Equal(new[] { From - 192 }, d.ViewTicks); // the playback begins before the round now, so CS2 is told again whom to show
+        }
+        DemoRound early = DemoRound.Select(Data(End + 128, "full"), "1", 60, 10, 3); Assert.Contains("Measuring starts 1.5 s before the freeze time ends, because the demo is over soon after", string.Join("\n", early.Describe(60)));
+        foreach (int last in new[] { 0, End + 6400 }) { DemoRound same = DemoRound.Select(Data(last, "full"), "1", 60, 10, 3); Assert.Equal((2, From + 15 * 64 - 640), (same.Round, same.StartTick)); Assert.Empty(same.ViewTicks); Assert.Contains("Measuring starts 15 s after the freeze time", string.Join("\n", same.Describe(60))); } // as in older tests
+    }
+
     [Fact]
     public void The_own_settings_become_console_commands()
     {

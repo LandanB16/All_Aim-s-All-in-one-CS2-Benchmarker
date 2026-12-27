@@ -7,7 +7,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
-using System.Windows.Media;
 using Cs2Benchmark.App.Graphs;
 using Cs2Benchmark.App.Shell;
 using Cs2Benchmark.Core;
@@ -49,8 +48,9 @@ partial class ComparePage : UserControl
         Which.SelectionChanged += delegate { test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; FillLists(); }; Look.SelectionChanged += delegate { FillLists(); }; Before.SelectionChanged += delegate { Compare(); }; After.SelectionChanged += delegate { Compare(); }; Search.TextChanged += delegate { ShowRows(); };
         Tables.OnWidth(Table, wide => difference.Visibility = wide < 900 ? Visibility.Collapsed : Visibility.Visible); // the change in percent says the same
         OpenGraphs.Click += delegate { OpenRuns(1); }; model.ResultsChanged += FillLists;
-        // a click on a row shows all the runs behind it, up to three of each set
-        Table.PreviewMouseLeftButtonUp += (_, e) => { for (var o = e.OriginalSource as DependencyObject; o is Visual; o = VisualTreeHelper.GetParent(o)) if (o is DataGridRow) { if (OpenGraphs.IsEnabled) OpenRuns(RunsOfEach); return; } }; Table.PreviewKeyDown += (_, e) => { if (e.Key != Key.Enter || Table.SelectedItem == null || !OpenGraphs.IsEnabled) return; e.Handled = true; OpenRuns(RunsOfEach); };
+        // a click on a row shows all the runs behind it, up to three of each set. It has to begin there too: a list that is open takes the press for itself and closes, and only the release comes here
+        DataGridRow? pressed = null; Table.PreviewMouseLeftButtonDown += (_, e) => pressed = Tables.RowOf(e.OriginalSource);
+        Table.PreviewMouseLeftButtonUp += (_, e) => { DataGridRow? began = pressed; pressed = null; if (began != null && began == Tables.RowOf(e.OriginalSource) && OpenGraphs.IsEnabled) OpenRuns(RunsOfEach); }; Table.PreviewKeyDown += (_, e) => { if (e.Key != Key.Enter || Table.SelectedItem == null || !OpenGraphs.IsEnabled) return; e.Handled = true; OpenRuns(RunsOfEach); };
         Look.SelectedIndex = 0; TestKind newest = model.Newest?.Test == nameof(TestKind.Demo) ? TestKind.Demo : TestKind.Dust2, other = newest == TestKind.Demo ? TestKind.Dust2 : TestKind.Demo;
         Which.SelectedIndex = (model.Sets(newest).Count < 2 && model.Sets(other).Count >= 2 ? other : newest) == TestKind.Demo ? 1 : 0; // one with something to compare
     }
@@ -74,12 +74,13 @@ partial class ComparePage : UserControl
     {
         if (Look.SelectedItem == null || Which.SelectedIndex < 0) return;
         List<string> names; try { names = Names(); } catch (Exception e) when (Errors.OfFile(e)) { names = new(); model.Say($"The folders with the tests could not be read: {e.Message}"); }
-        string? a = Before.SelectedItem as string, b = After.SelectedItem as string; string what = $"{test} {File}"; filling = true;
+        string? a = Before.SelectedItem as string, b = After.SelectedItem as string; string what = $"{test} {File}"; List<string> shown = Before.Items.Cast<string>().Select(BenchPlan.SafeLabel).ToList(); filling = true;
         try
         {
             Before.ItemsSource = names; After.ItemsSource = names; if (Comparison.DefaultPair(names) is not (string before, string after)) return;
-            // The chosen sets stay, unless there is a newer one: then that is what the user wants to see.
-            bool keep = newest.TryGetValue(what, out string? last) && last == names[0] && a != null && b != null && names.Contains(a) && names.Contains(b);
+            // The chosen sets stay, unless there is a newer one: then that is what the user wants to see. Some views list the names of folders, which have no spaces, so they are compared in that form
+            string? Here(string? name) => name == null ? null : names.FirstOrDefault(n => n == name) ?? names.FirstOrDefault(n => BenchPlan.SafeLabel(n) == BenchPlan.SafeLabel(name)); a = Here(a); b = Here(b);
+            bool known = newest.TryGetValue(what, out string? last) ? last == names[0] : shown.Contains(BenchPlan.SafeLabel(names[0])), keep = known && a != null && b != null;
             newest[what] = names[0]; Before.SelectedItem = keep ? a : before; After.SelectedItem = keep ? b : after;
         }
         finally { filling = false; Compare(); }

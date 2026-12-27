@@ -41,12 +41,14 @@ sealed class VideoSettings
 
     static bool IsSame(string file, byte[] content) => File.Exists(file) && File.ReadAllBytes(file).SequenceEqual(content);
 
-    /// <summary>Puts the settings back. Returns whether CS2 had changed them.</summary>
-    public bool Restore()
+    /// <summary>Puts the settings back. Returns whether CS2 had changed them. While CS2 can still change them again, the copy stays, and the next start of the window looks after it.</summary>
+    /// <param name="mayStillOpen">Steam was told to start CS2, and it has not opened yet.</param>
+    public bool Restore(bool mayStillOpen = false)
     {
         if (!Directory.Exists(at.VideoBackup)) return false;
         (string file, byte[] content) = Read() ?? throw new InvalidDataException("the copy is damaged");
         bool changed = !IsSame(file, content); if (changed) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); SafeFile.Write(file, content); }
+        if (mayStillOpen || Programs.IsRunning("cs2")) throw new InvalidOperationException("CS2 can still change them. Close it, then open this window again"); // it writes them when it closes
         SafeFile.Discard(at.VideoBackup);
         return changed;
     }

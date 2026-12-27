@@ -1,4 +1,5 @@
 using System.IO;
+using System.Threading;
 using Cs2Benchmark.Core;
 using Cs2Benchmark.Engine;
 
@@ -65,6 +66,34 @@ public class WholeRunTests
     public void A_test_can_be_stopped_at_any_moment(TestKind test, bool hwinfo, int after)
     {
         using var pc = new StandIns("changes video"); Assert.True(pc.Run(pc.Request(test) with { HwInfoOnly = hwinfo }, after, byInput: hwinfo) == EngineExit.Stopped, pc.Log); pc.AssertCleanedUp();
+    }
+
+    /// <summary>Steam can take longer than the test waits, for example with an update of CS2. The CS2 that opens then has the size of the test and can save it. This takes a minute.</summary>
+    [Fact]
+    public void A_CS2_that_opens_after_the_test_does_not_cost_the_own_resolution()
+    {
+        using var pc = new StandIns(); File.Delete(pc.Folder["cs2.exe"]); /* Steam is told to start it, and nothing opens */ ThreadPool.QueueUserWorkItem(_ => { while (!File.Exists(pc.Folder["launches.txt"])) Thread.Sleep(50); using var window = new StopSignal(pc.At.Session); window.Stop(false); });
+        Assert.True(pc.Run(pc.Request(TestKind.Dust2) with { Width = 1920, Height = 1080 }) == EngineExit.Stopped, pc.Log); Assert.Contains("-w 1920 -h 1080", File.ReadAllText(pc.Folder["launches.txt"])); Assert.Contains("has not opened within a minute", pc.Log);
+        Assert.True(Directory.Exists(pc.At.VideoBackup), pc.Log); Assert.Contains("CS2 can still change them", pc.Log); File.WriteAllText(pc.VideoFile, "\"setting.defaultres\" \"1920\""); // the late CS2 has closed
+        List<string> said = new(); var start = new Thread(() => said = EngineChecks.Repair(pc.At, 1)); start.Start(); start.Join(); Assert.Contains("video settings from before it were put back", Assert.Single(said)); pc.AssertCleanedUp(problems: 2);
+    }
+
+    /// <summary>With an update that is still open, Steam installs it first and then starts the new version.</summary>
+    [Theory]
+    [InlineData(TestKind.Dust2, "launches.txt", "dust2_results.csv")]
+    [InlineData(TestKind.Demo, "watched.txt", "results.csv")]
+    public void The_version_that_ran_is_saved(TestKind test, string started, string results)
+    {
+        using var pc = new StandIns(); ThreadPool.QueueUserWorkItem(_ => { while (!File.Exists(pc.Folder[started])) Thread.Sleep(20); File.WriteAllText(Path.Combine(pc.At.Csgo, "steam.inf"), "PatchVersion=1.42.0.3\n"); File.WriteAllText(pc.At.MapData, "\"publish_time\" \"1796867694\""); });
+        Assert.True(pc.Run(pc.Request(test)) == EngineExit.Done, pc.Log); CsvTable.Row row = Assert.Single(CsvTable.Read(pc.Result(results)).Rows); Assert.Equal("1.42.0.3", row["Game"]); if (test == TestKind.Dust2) Assert.Equal("1796867694", row["Map"]); pc.AssertCleanedUp();
+    }
+
+    /// <summary>CS Demo Manager cannot remove its plugin while another program looks at it, such as a virus scanner, and it says nothing about that.</summary>
+    [Fact]
+    public void The_plugin_is_gone_after_a_demo_that_went_well()
+    {
+        using var pc = new StandIns(); string info = Path.Combine(pc.At.Csgo, "gameinfo.gi"), command = pc.Folder["csdm.cmd"]; SafeFile.WriteNew(Path.Combine(pc.At.Csgo, @"csdm\bin\server.dll"), new byte[] { 1 }); pc.Folder.Write("changed.gi", StandIns.Info.Replace("Game\tcsgo\n", "Game\tcsgo/csdm\n\t\t\tGame\tcsgo\n"));
+        File.WriteAllText(command, File.ReadAllText(command).Replace("echo Counter-Strike closed", $"copy /y \"%~dp0changed.gi\" \"{info}\" >nul\r\necho Counter-Strike closed")); Assert.True(pc.Run(pc.Request(TestKind.Demo)) == EngineExit.Done, pc.Log); pc.AssertCleanedUp();
     }
 
     [Fact]

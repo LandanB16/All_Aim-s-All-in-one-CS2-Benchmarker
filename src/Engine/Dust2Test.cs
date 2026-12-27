@@ -45,11 +45,11 @@ sealed class Dust2Test : BenchTest
             return true;
         }
 
-        (string game, string driver) = Versions(); string map = FileValue(at.MapData, "\"publish_time\"\\s+\"(\\d+)\"");
         for (int i = 1; i <= request.Runs; i++)
         {
             report.Unit($"Run {i} of {request.Runs} ...");
             Result r = WithRetry(() => Once($"run{i}", false), $"run{i}.csv"); CheckLost(i, r.Lost); string startFrame = Numbers.Write(Math.Round(r.StartFrame.FrameTime, 2));
+            (string game, string driver) = Versions(); string map = FileValue(at.MapData, "\"publish_time\"\\s+\"(\\d+)\""); // only now, because Steam can install an update before it starts CS2
             SaveRow(new[] { Cell("Label", request.Label), Cell("Run", Numbers.Write(i)), Cell("Date", Clock()), Cell("Resolution", size), Cell("StartFrameMs", startFrame) }
                 .Concat(r.Stats.ToCells()).Concat(new[] { Cell("SteamWindows", "closed"), Cell("Game", game), Cell("Driver", driver), Cell("Map", map) }));
             report.Scored($"{Summary(r.Stats)}, start frame {startFrame} ms");
@@ -162,7 +162,7 @@ sealed class Dust2Test : BenchTest
             // Steam was told to start CS2. If that has not happened yet, wait for it, or it would open after the test has ended.
             bool started = !run.Launched || run.Game != null;
             for (int i = 0; !started && i < 120; i++) { started = Programs.IsRunning("cs2"); if (!started) System.Threading.Thread.Sleep(500); }
-            CloseGame(at, stop);
+            MayStillOpen = !started; CloseGame(at, stop);
             if (!started) throw new TimeoutException("Steam was told to start CS2, but it has not opened within a minute. If it opens later, close it yourself");
         });
         if (run.Recorder != null) report.Safely("stopping the recording", run.Recorder.Stop);

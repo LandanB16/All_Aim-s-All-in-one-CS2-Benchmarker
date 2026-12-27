@@ -51,6 +51,8 @@ sealed class DemoTest : BenchTest
         }
         finally
         {
+            // CS Demo Manager also says that all is well when it could not remove its plugin, for example because a virus scanner was looking at it
+            report.Safely("removing the plugin of CS Demo Manager from CS2", () => { if (!manager.RemovePlugin(at.Times.PluginHeld)) throw new InvalidOperationException("it is still installed. Play any demo in CS Demo Manager and close CS2 normally, which removes it"); });
             if (changed) report.Safely($"putting back the CS Demo Manager settings (copy: {at.DemoManagerBackup})", manager.RestoreSettings); report.Safely($"putting back your own CS2 settings (copy: {at.OwnBackup})", own.Restore);
         }
     }
@@ -88,12 +90,12 @@ sealed class DemoTest : BenchTest
             return true;
         }
 
-        (string game, string driver) = Versions(); double played = 0; var lengths = new List<double>();
+        double played = 0; var lengths = new List<double>();
         for (int i = 1; i <= request.Runs; i++)
         {
             report.Unit($"Run {i} of {request.Runs} ...");
             Playback p = WithRetry(() => Play($"run{i}", null, 0), $"run{i}.csv"); played = p.Played; CheckLost(i, p.Recorder.Lost);
-            Frame[] all = Read(p); MeasuredPart part = Part(all); FrameStats s = FrameStats.Measure(part.Cut(all)); part.Save(p.Csv); lengths.Add((all[^1].Time - all[0].Time) / 1000);
+            Frame[] all = Read(p); MeasuredPart part = Part(all); FrameStats s = FrameStats.Measure(part.Cut(all)); part.Save(p.Csv); lengths.Add((all[^1].Time - all[0].Time) / 1000); (string game, string driver) = Versions(); // only now, because Steam can install an update before it starts CS2
             SaveRow(new[]
             {
                 Cell("Label", request.Label), Cell("Run", Numbers.Write(i)), Cell("Date", Clock()), Cell("Demo", Path.GetFileName(request.DemoFile)), Cell("StartTick", Numbers.Write(pick.StartTick)), Cell("Seconds", Numbers.Write(t.DemoMeasured)),

@@ -35,7 +35,7 @@ partial class MainWindow : Window
         foreach ((RadioButton button, _) in pages) button.Checked += delegate { Show(button); };
         for (int i = 0; i < pages.Count; i++) { RadioButton b = pages[i].Button; InputBindings.Add(new KeyBinding(new Command(() => b.IsChecked = true), Key.D1 + i, ModifierKeys.Control)); }
         Minimize.Click += delegate { WindowState = WindowState.Minimized; }; Maximize.Click += delegate { WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; }; CloseButton.Click += delegate { Close(); };
-        StateChanged += delegate { Fit(); }; SourceInitialized += delegate { UseScreen(VisualTreeHelper.GetDpi(this).DpiScaleX); }; DpiChanged += (_, e) => UseScreen(e.NewDpi.DpiScaleX);
+        StateChanged += delegate { if (WindowState != WindowState.Minimized) maximized = WindowState == WindowState.Maximized; Fit(); }; SourceInitialized += delegate { UseScreen(VisualTreeHelper.GetDpi(this).DpiScaleX); }; DpiChanged += (_, e) => UseScreen(e.NewDpi.DpiScaleX);
         IsVisibleChanged += delegate { double now = VisualTreeHelper.GetDpi(this).DpiScaleX; if (IsVisible && painted > 0 && now != painted) UseScreen(now); };
         model.TestWanted += ShowTest; model.Said += Tell; CloseNotice.Click += delegate { Notice.Visibility = Visibility.Collapsed; };
         model.GraphsWanted += (test, runs) => { NavGraphs.IsChecked = true; ((GraphsPage)made[NavGraphs].Child).Show(test, runs); };
@@ -97,8 +97,9 @@ partial class MainWindow : Window
     {
         Rect area = SystemParameters.WorkArea; MinHeight = Math.Min(MinHeight, area.Height); MinWidth = Math.Min(MinWidth, area.Width); // otherwise the title bar could be outside of a small screen
         Width = Math.Max(MinWidth, Math.Min(model.Settings.WindowWidth ?? Width, area.Width)); Height = Math.Max(MinHeight, Math.Min(model.Settings.WindowHeight ?? Height, area.Height));
-        if (model.Settings.Maximized) WindowState = WindowState.Maximized;
+        maximized = model.Settings.Maximized; if (maximized) WindowState = WindowState.Maximized;
     }
+    bool maximized; // also while the window is minimized
 
     /// <summary>Without a graphics card that helps drawing, a moving sky would keep the processor busy, so it stands still.</summary>
     internal void UpdateMotion() => Night.Motion = model.Settings.AnimatedSky && Motion.WindowsAllowsIt && RenderCapability.Tier >= 0x10000;
@@ -111,8 +112,8 @@ partial class MainWindow : Window
     {
         base.OnClosing(e); if (e.Cancel) return;
         if (made.TryGetValue(NavRecord, out AdornerDecorator? record) && !((RecordPage)record.Child).MayClose() || !Test.MayClose()) { e.Cancel = true; return; }
-        model.Settings.Maximized = WindowState == WindowState.Maximized;
-        if (WindowState == WindowState.Normal) { model.Settings.WindowWidth = Width; model.Settings.WindowHeight = Height; }
+        (record?.Child as RecordPage)?.KeepChoices(); model.Settings.Maximized = maximized;
+        Rect size = WindowState == WindowState.Normal ? new Rect(0, 0, Width, Height) : RestoreBounds; if (!size.IsEmpty) { model.Settings.WindowWidth = size.Width; model.Settings.WindowHeight = size.Height; } // the size before it was maximized or minimized
         model.SaveSettings();
     }
 }

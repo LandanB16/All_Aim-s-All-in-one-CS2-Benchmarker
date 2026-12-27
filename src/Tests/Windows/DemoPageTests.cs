@@ -101,6 +101,32 @@ public sealed class DemoPageTests : IDisposable
         Set(last with { File = Path.Combine(demos, "deleted.dem") }); WindowHost.Run(async () => { MainWindow w = WindowHost.Open(root); w.Test.Picker.File = file; await Until(() => w.Test.Picker.Match != null, "the demo"); Assert.EndsWith("This file is not there any more.", w.Test.LastUsedText.Text); Assert.False(w.Test.UseLast.IsVisible); w.Close(); });
     }
 
+    /// <summary>The part can already be chosen while the demo is read. That is newer than what the last test measured.</summary>
+    [Fact]
+    public void What_is_chosen_while_the_demo_is_read_stays()
+    {
+        AppSettings s = AppSettings.Load(root, out _); s.Testing = new LastTest { Dust2 = false, Demo = true, File = Path.Combine(demos, "premier-mirage.dem"), Round = 3, Player = "76561190000000004", PlayerName = "Player 4" }; s.Save(root);
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root); DemoPicker p = w.Test.Picker; await Until(() => p.Match != null && p.Parts.IsEnabled, "the demo of the last test"); p.File = Path.Combine(demos, "mm-nuke.dem"); await Until(() => p.Match?.Map == "de_nuke", "another demo");
+            Click(w.Test.UseLast); Assert.Equal((DemoState.Reading, true, null), (p.State, p.Parts.IsEnabled, p.Match)); p.Parts.SelectedIndex = 1; Assert.Equal(DemoPart.FullBuy, p.Choice.Part);
+            await Until(() => p.Match != null, "the demo to be read"); Assert.Equal(("de_mirage", DemoPart.FullBuy, "76561190000000004"), (p.Match!.Map, p.Choice.Part, p.Choice.Player)); w.Close();
+        });
+    }
+
+    /// <summary>Who only sets everything up, or cannot record yet, finds it again at the next start.</summary>
+    [Fact]
+    public void What_is_chosen_for_a_video_is_kept_without_a_recording()
+    {
+        WindowHost.Run(async () =>
+        {
+            async Task<(MainWindow, RecordPage)> Open() { MainWindow w = WindowHost.Open(root); w.NavRecord.IsChecked = true; await Task.Delay(200); return (w, Page(w)); } static async Task Close(MainWindow w) { w.Close(); await Until(() => !w.IsVisible, "the window to close"); }
+            (MainWindow w, RecordPage r) = await Open(); await Close(w); Assert.Null(AppSettings.Load(root, out _).Recording); // nothing was chosen, so the size still follows the one of CS2
+            (w, r) = await Open(); r.Sound.IsChecked = false; await Close(w); (w, r) = await Open(); Assert.Equal((false, "1280"), (r.Sound.IsChecked == true, r.Wide.Text));
+            r.Commands.Text = "cl_drawhud 0"; r.Wide.Text = "2560"; r.High.Text = ""; r.Folder.Text = @"C:\clips"; r.Fps.SelectedIndex = 2; await Close(w); (w, r) = await Open(); Assert.Equal(("cl_drawhud 0", "2560", "720", @"C:\clips", 2, false), (r.Commands.Text, r.Wide.Text, r.High.Text, r.Folder.Text, r.Fps.SelectedIndex, r.Sound.IsChecked == true)); await Close(w); // an empty height is no choice
+        });
+    }
+
     /// <summary>With such a name of the Windows user, CS2 cannot play a demo from the desktop or the downloads.</summary>
     [Fact]
     public void A_demo_that_CS2_cannot_play_is_never_suggested()

@@ -21,6 +21,9 @@ abstract class BenchTest
 
     protected string InFolder(string name) => Path.Combine(folder, name);
 
+    /// <summary>Steam was told to start CS2, and it did not open. It can still do that after the test.</summary>
+    protected bool MayStillOpen;
+
     /// <summary>Everything that would keep a test from starting. Nothing is changed.</summary>
     public static List<string> Problems(Installation at, EngineRequest request)
     {
@@ -50,7 +53,7 @@ abstract class BenchTest
         Directory.CreateDirectory(folder);
         var video = new VideoSettings(at); video.Keep();
         try { return RunAll(); }
-        finally { report.Safely($"putting back your CS2 video settings (copy: {at.VideoBackup})", () => { if (video.Restore()) report.Say("CS2 had changed your video settings file. It was put back."); }); }
+        finally { report.Safely($"putting back your CS2 video settings (copy: {at.VideoBackup})", () => { if (video.Restore(MayStillOpen)) report.Say("CS2 had changed your video settings file. It was put back."); }); }
     }
 
     /// <summary>What can fail before anything is changed. The folder with the name of the test does not exist yet, so the name can be used again.</summary>
@@ -115,14 +118,17 @@ abstract class BenchTest
         string info = Path.Combine(at.Csgo, "steam.inf"), game = File.Exists(info) ? Regex.Match(File.ReadAllText(info), @"PatchVersion=(\S+)").Groups[1].Value : "", driver = "";
         try
         {
-            using var search = new ManagementObjectSearcher("SELECT Name, DriverVersion FROM Win32_VideoController");
-            foreach (ManagementBaseObject card in search.Get())
-                using (card)
-                    if (Regex.IsMatch($"{card["Name"]}", "NVIDIA|AMD|Radeon|Intel", RegexOptions.IgnoreCase)) { driver = $"{card["DriverVersion"]}"; break; }
+            using var search = new ManagementObjectSearcher("SELECT Name, DriverVersion, AdapterRAM FROM Win32_VideoController"); var cards = new List<(string, string, double)>();
+            foreach (ManagementBaseObject card in search.Get()) using (card) cards.Add(($"{card["Name"]}", $"{card["DriverVersion"]}", Convert.ToDouble(card["AdapterRAM"] ?? 0)));
+            driver = DriverOf(cards);
         }
         catch (Exception e) { report.Say($"The version of the graphics driver could not be read: {e.Message}"); } // the results are right without it
         return (game, driver);
     }
+
+    /// <summary>A PC can have a second graphics chip in its processor, and Windows can list that one first. CS2 runs on the card with the most memory.</summary>
+    internal static string DriverOf(IEnumerable<(string Name, string Driver, double Memory)> cards) =>
+        cards.Where(c => Regex.IsMatch(c.Name, "NVIDIA|AMD|Radeon|Intel", RegexOptions.IgnoreCase)).OrderByDescending(c => c.Memory).Select(c => c.Driver).FirstOrDefault() ?? "";
 
     protected static string FileValue(string file, string pattern) => Regex.Match(File.ReadAllText(file), pattern).Groups[1].Value;
     internal const string WidthPattern = "\"setting\\.defaultres\"\\s+\"(\\d+)\"", HeightPattern = "\"setting\\.defaultresheight\"\\s+\"(\\d+)\"";
