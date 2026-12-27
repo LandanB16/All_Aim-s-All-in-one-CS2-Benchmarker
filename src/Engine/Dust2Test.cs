@@ -187,6 +187,7 @@ sealed class Dust2Test : BenchTest
             // Steam was told to start CS2. If that has not happened yet, wait for it, or it would open after the test has ended.
             bool started = !run.Launched || run.Game != null;
             for (int i = 0; !started && i < 120; i++) { started = Programs.IsRunning("cs2"); if (!started) System.Threading.Thread.Sleep(500); }
+            if (!copied && Programs.IsRunning("cs2")) { copied = true; own.KeepOwn(report); } // it was stopped before CS2 was found, and CS2 saves its settings when it closes
             MayStillOpen = !started; CloseGame(at, stop);
             if (!started) throw new TimeoutException("Steam was told to start CS2, but it has not opened within a minute. If it opens later, close it yourself");
         });
