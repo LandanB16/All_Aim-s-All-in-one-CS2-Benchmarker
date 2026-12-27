@@ -59,6 +59,13 @@ public static class EngineChecks
     /// <summary>Puts back the settings of other programs when an earlier test was interrupted. Returns what was done.</summary>
     public static List<string> Repair(string root) => Repair(Installation.For(root), 60);
 
+    /// <summary>For a test that was ended from outside. No CS2 ran before it, so the one that is left belongs to it, and the settings can only come back without it.</summary>
+    public static List<string> CloseGameAndRepair(string root)
+    {
+        Programs.KillAll("cs2"); for (int i = 0; i < 100 && Programs.IsRunning("cs2"); i++) System.Threading.Thread.Sleep(100);
+        return Repair(root);
+    }
+
     internal static List<string> Repair(Installation at, double wait)
     {
         var said = new List<string>(); var report = new Reporter(m => said.Add(m.Text));

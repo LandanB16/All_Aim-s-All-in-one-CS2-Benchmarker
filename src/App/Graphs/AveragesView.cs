@@ -16,7 +16,7 @@ sealed class AveragesView : UserControl
 {
     /// <summary>The three numbers have the color of their set in three steps. The same steps in gray are the key.</summary>
     internal static readonly (string Column, string Name, double Shade)[] Bars = { ("AvgFps", "Average", 0.45), ("Low1", "1% low", 0), ("Low01", "0.1% low", -0.2) };
-    readonly StackPanel list = new() { Margin = new Thickness(4, 2, 10, 6) }; readonly StackPanel legend = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 6) };
+    readonly ItemsControl list = new() { Padding = new Thickness(4, 2, 10, 6), Focusable = false }; readonly StackPanel legend = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 6) };
 
     /// <summary>The user chose this set.</summary>
     public event Action<RunSet>? Chosen;
@@ -28,15 +28,22 @@ sealed class AveragesView : UserControl
             legend.Children.Add(new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(2), Background = Look.Frozen(Look.Shade(Look.Color("Muted"), b.Shade)), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
             legend.Children.Add(new TextBlock { Text = b.Name, Style = Look.Style("Caption"), Margin = new Thickness(0, 0, 16, 0) });
         }
-        var all = new DockPanel(); DockPanel.SetDock(legend, Dock.Top); all.Children.Add(legend); all.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list, Focusable = false }); Content = all;
+        var all = new DockPanel(); DockPanel.SetDock(legend, Dock.Top); all.Children.Add(legend); all.Children.Add(list); Content = all;
+        // Only the rows that can be seen are made, so a long history opens as fast as a short one.
+        var rows = new FrameworkElementFactory(typeof(ItemsPresenter)); rows.SetValue(MarginProperty, list.Padding); var scroll = new FrameworkElementFactory(typeof(ScrollViewer)); scroll.SetValue(ScrollViewer.CanContentScrollProperty, true); scroll.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto); scroll.SetValue(FocusableProperty, false); scroll.AppendChild(rows);
+        list.Template = new ControlTemplate(typeof(ItemsControl)) { VisualTree = scroll }; list.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(VirtualizingStackPanel))); VirtualizingPanel.SetIsVirtualizing(list, true); VirtualizingPanel.SetScrollUnit(list, ScrollUnit.Pixel);
+        list.ItemTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(Place)) };
     }
 
     public void Show(IReadOnlyList<RunSet> sets, Func<RunSet, Color> colorOf)
     {
-        list.Children.Clear(); double most = 1; foreach (RunSet s in sets) foreach (var b in Bars) most = Math.Max(most, ResultFile.Average(s.Runs.Select(r => r.Row), b.Column) ?? 0);
+        double most = 1; foreach (RunSet s in sets) foreach (var b in Bars) most = Math.Max(most, ResultFile.Average(s.Runs.Select(r => r.Row), b.Column) ?? 0);
         legend.Visibility = sets.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        foreach (RunSet s in sets) list.Children.Add(Row(s, most, colorOf(s)));
+        list.ItemsSource = sets.Select(s => new Lazy<Button>(() => Row(s, most, colorOf(s)))).ToList();
     }
+
+    /// <summary>The place of a row in the list. The row itself is made when it comes into view.</summary>
+    sealed class Place : ContentControl { public Place() { Focusable = false; DataContextChanged += delegate { Content = (DataContext as Lazy<Button>)?.Value; }; } }
 
     Button Row(RunSet set, double most, Color color)
     {

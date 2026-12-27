@@ -52,6 +52,13 @@
       </Grid>
 
       <Border x:Name="PageHost" Grid.Row="1" Grid.Column="1" Margin="4,0,18,0"/>
+      <!-- what the log would say, for the pages without one -->
+      <Border x:Name="Notice" Grid.Row="1" Grid.Column="1" Style="{StaticResource Flyout}" Padding="16,6,6,6" Margin="24" MaxWidth="760" HorizontalAlignment="Center" VerticalAlignment="Bottom" Visibility="Collapsed">
+        <DockPanel>
+          <Button x:Name="CloseNotice" DockPanel.Dock="Right" Style="{StaticResource IconButton}" VerticalAlignment="Top" ToolTip="Close" AutomationProperties.Name="Close the message"><Path Style="{StaticResource Icon}" Data="{StaticResource IconClose}"/></Button>
+          <TextBlock x:Name="NoticeText" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,5,12,6" AutomationProperties.LiveSetting="Assertive"/>
+        </DockPanel>
+      </Border>
     </Grid>
   </Grid>
 </Window>

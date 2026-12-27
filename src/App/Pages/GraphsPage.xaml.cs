@@ -52,7 +52,12 @@ partial class GraphsPage : UserControl
 
     static IEnumerable<SavedRun> Limited(IEnumerable<SavedRun> runs) => runs.Where(r => r.HasRecording).Take(MostRuns);
 
-    void Refresh() { chosen.RemoveAll(r => !r.HasRecording); if (chosen.Count == 0) ChooseTypical(); Loading = Load(); }
+    /// <summary>The results have changed, so a run can be gone or have other numbers.</summary>
+    void Refresh()
+    {
+        Dictionary<string, SavedRun> now = model.Sets(test).SelectMany(s => s.Runs).GroupBy(r => r.Key).ToDictionary(g => g.Key, g => g.First()); List<SavedRun> still = chosen.Where(r => now.ContainsKey(r.Key)).Select(r => now[r.Key]).Where(r => r.HasRecording).ToList(); chosen.Clear(); chosen.AddRange(still);
+        if (chosen.Count == 0) ChooseTypical(); Loading = Load();
+    }
 
     // ---------- runs ----------
 
@@ -177,14 +182,15 @@ partial class GraphsPage : UserControl
     void OpenRuns(UIElement below)
     {
         StackPanel list = Open(below, 340); list.Children.Add(Heading($"Up to {MostRuns} runs at the same time")); var boxes = new List<CheckBox>();
-        void Limit() { foreach (CheckBox b in boxes) b.IsEnabled = b.IsChecked == true || (chosen.Count < MostRuns && ((SavedRun)b.Tag).HasRecording); }
-        foreach (RunSet set in model.Sets(test))
+        void Limit() { foreach (CheckBox b in boxes) b.IsEnabled = b.IsChecked == true || (chosen.Count < MostRuns && (bool)b.Tag); }
+        const int MostSets = 60; if (model.Sets(test).Count > MostSets) list.Children.Add(Heading($"These are the newest {MostSets} sets. Open older ones from the Results page"));
+        foreach (RunSet set in model.Sets(test).Take(MostSets))
         {
             list.Children.Add(new TextBlock { Text = set.Label, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 10, 8, 2), TextTrimming = TextTrimming.CharacterEllipsis });
             foreach (SavedRun run in set.Runs)
             {
-                var line = new DockPanel(); var fps = new TextBlock { Text = run.HasRecording ? run.Row.Number("AvgFps") is double v ? Units.Fps(v) : "" : "recording is gone", Style = Look.Style("Caption"), VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(fps, Dock.Right); line.Children.Add(fps); line.Children.Add(new TextBlock { Text = $"Run {run.Number}" });
-                var box = new CheckBox { Content = line, IsChecked = chosen.Any(r => r.Key == run.Key), Margin = new Thickness(8, 4, 8, 4), Tag = run }; AutomationProperties.SetName(box, run.Name); boxes.Add(box);
+                bool there = run.HasRecording; var line = new DockPanel(); var fps = new TextBlock { Text = there ? run.Row.Number("AvgFps") is double v ? Units.Fps(v) : "" : "recording is gone", Style = Look.Style("Caption"), VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(fps, Dock.Right); line.Children.Add(fps); line.Children.Add(new TextBlock { Text = $"Run {run.Number}" });
+                var box = new CheckBox { Content = line, IsChecked = chosen.Any(r => r.Key == run.Key), Margin = new Thickness(8, 4, 8, 4), Tag = there }; AutomationProperties.SetName(box, run.Name); boxes.Add(box);
                 box.Checked += async delegate { chosen.Add(run); Limit(); await Load(); }; box.Unchecked += async delegate { chosen.RemoveAll(r => r.Key == run.Key); Limit(); await Load(); }; list.Children.Add(box);
             }
         }
@@ -241,7 +247,7 @@ partial class GraphsPage : UserControl
             var away = new Button { Style = Look.Style("IconButton"), Content = new Path { Style = Look.Style("Icon"), Data = Look.Icon("Close"), LayoutTransform = new ScaleTransform(0.75, 0.75) }, ToolTip = "Delete" }; AutomationProperties.SetName(away, $"Delete {view.Name}"); var line = new DockPanel(); DockPanel.SetDock(away, Dock.Right); line.Children.Add(away); line.Children.Add(open); away.Click += delegate { views.Remove(view); model.SaveSettings(); list.Children.Remove(line); }; list.Children.Add(line);
         }
         list.Children.Add(Divider()); list.Children.Add(Heading("Save what you see now as")); var name = new TextBox { MaxLength = 40, Margin = new Thickness(0, 0, 8, 0) }; AutomationProperties.SetName(name, "Name of the view"); var save = new Button { Content = "Save", Height = 32, IsEnabled = false }; DockPanel.SetDock(save, Dock.Right); var row = new DockPanel { Margin = new Thickness(8, 0, 8, 8) }; row.Children.Add(save); row.Children.Add(name); list.Children.Add(row);
-        void Save() { string n = name.Text.Trim(); if (n.Length == 0) return; views.RemoveAll(v => v.Name.Equals(n, StringComparison.OrdinalIgnoreCase)); views.Add(new SavedView(n, Current, test, chosen.Select(r => r.Key).ToList())); model.SaveSettings(); popup.IsOpen = false; }
+        void Save() { string n = name.Text.Trim(); if (n.Length == 0) return; views.RemoveAll(v => v.Name.Equals(n, StringComparison.OrdinalIgnoreCase)); views.Add(new SavedView(n, Current, test, chosen.Select(r => r.Key).ToList())); if (model.SaveSettings()) popup.IsOpen = false; }
         name.TextChanged += delegate { string n = name.Text.Trim(); save.IsEnabled = n.Length > 0; save.Content = views.Any(v => v.Name.Equals(n, StringComparison.OrdinalIgnoreCase)) ? "Replace" : "Save"; }; name.KeyDown += (_, e) => { if (e.Key == Key.Enter) Save(); }; save.Click += delegate { Save(); };
     }
 

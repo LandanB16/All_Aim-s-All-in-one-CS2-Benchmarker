@@ -122,6 +122,13 @@ public class GraphTests
     }
 
     [Fact]
+    public void Damaged_settings_that_cannot_be_copied_stay()
+    {
+        using var tmp = new TempFolder(); tmp.Write(AppSettings.FileName, "{\"Views\":"); System.IO.Directory.CreateDirectory(tmp[AppSettings.FileName + ".damaged"]);
+        AppSettings s = AppSettings.Load(tmp.Path, out string? problem); Assert.Contains("could not be copied", problem); Assert.False(s.Save(tmp.Path)); Assert.Equal("{\"Views\":", File.ReadAllText(tmp[AppSettings.FileName]));
+    }
+
+    [Fact]
     public void Settings_that_cannot_be_opened_are_left_alone()
     {
         using var tmp = new TempFolder(); var good = new AppSettings(); good.Colors["a"] = "#123456"; good.Save(tmp.Path); string text = File.ReadAllText(tmp[AppSettings.FileName]);

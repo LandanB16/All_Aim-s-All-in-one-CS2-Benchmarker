@@ -67,6 +67,7 @@ public static class Advice
     /// <param name="usage">How busy each core was in percent, if HWiNFO64 recorded it.</param>
     public static List<Suggestion> ForDpcs(DpcReport before, DpcReport after, IReadOnlyDictionary<int, double>? usage)
     {
+        if (after.LongestDpc == null) return new() { new Suggestion("The report of LatencyMon has no DPC times, so it says nothing about them.", "Run the test with LatencyMon again.") };
         var list = new List<Suggestion>(); string device = DeviceOf(after.TotalDriver);
         if (after.LongestDpc >= 500)
         {

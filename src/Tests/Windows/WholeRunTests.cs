@@ -17,7 +17,7 @@ public class WholeRunTests
         RunData data = RunData.Load(RunCatalog.Load(request.Root, TestKind.Dust2)[0].Runs[0]); Assert.True(data.Certain); Assert.Equal(row["Frames"], data.Count.ToString()); Assert.Equal(2.5, data.Length, 1);
         Assert.Equal(4, pc.Said.Count(m => m.Kind == MessageKind.Unit || m.Kind == MessageKind.Scored) - 1); Assert.Equal(2, pc.Said.Count(m => m.Text.Contains("CS2 had changed your video settings")) + 1);
         foreach (string file in new[] { "run1-console.txt", "run1-vprof.csv", "run1-part.json", "details-latencymon-report.txt", "details-latencymon-5-cpus.png" }) Assert.True(File.Exists(Path.Combine(request.Folder, file)), $"{file} is missing\n{pc.Log}");
-        Assert.InRange(DpcReport.Read(Path.Combine(request.Folder, "details-latencymon-report.txt")).Seconds, 2, 5); Assert.DoesNotContain("do not use its results", pc.Log);
+        Assert.InRange(DpcReport.Read(Path.Combine(request.Folder, "details-latencymon-report.txt")).Seconds, 2, 5); Assert.DoesNotContain(pc.Said, m => m.Kind == MessageKind.Problem); Assert.Empty(Directory.GetFiles(request.Folder, "*.csv.*.txt"));
         Assert.Contains("-applaunch 730 -condebug +map_workshop 3240880604 de_dust2", File.ReadAllText(pc.Folder["launches.txt"])); pc.AssertCleanedUp();
     }
 
@@ -44,8 +44,8 @@ public class WholeRunTests
     [Fact]
     public void Another_window_spoils_a_run_and_it_is_repeated()
     {
-        using var pc = new StandIns("pause menu"); Assert.True(pc.Run(pc.Request(TestKind.Dust2)) == EngineExit.Done, pc.Log);
-        Assert.Contains("opened its pause menu. Trying once more", pc.Log); Assert.Single(CsvTable.Read(pc.Result("dust2_results.csv")).Rows); Assert.Equal(2, File.ReadAllLines(pc.Folder["launches.txt"]).Length); pc.AssertCleanedUp();
+        using var pc = new StandIns("pause menu, loses frames"); Assert.True(pc.Run(pc.Request(TestKind.Dust2)) == EngineExit.Done, pc.Log);
+        Assert.Contains("opened its pause menu. Trying once more", pc.Log); Assert.Single(CsvTable.Read(pc.Result("dust2_results.csv")).Rows); Assert.Equal(2, File.ReadAllLines(pc.Folder["launches.txt"]).Length); Assert.Contains("PresentMon missed some frames, so repeat this run: warning: 7 ETW events were lost.", pc.Log); pc.AssertCleanedUp();
     }
 
     [Theory]

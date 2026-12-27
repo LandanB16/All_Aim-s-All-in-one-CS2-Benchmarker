@@ -27,7 +27,9 @@ sealed class DemoManager
     }
 
     /// <summary>The Steam ID of the account that is signed in, or the last one that was. Empty if Steam does not say.</summary>
-    public string OwnSteamId()
+    public string OwnSteamId() => OwnSteamId(at);
+
+    internal static string OwnSteamId(Installation at)
     {
         using (RegistryKey? k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\ActiveProcess"))
             if (k?.GetValue("ActiveUser") is int user && user != 0) return (76561197960265728L + (uint)user).ToString(Numbers.Invariant);

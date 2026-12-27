@@ -10,7 +10,9 @@
       <LayoutNative Include="$(OutDir)x64/lib*.dll" />
       <LayoutLicense Include="$(MSBuildThisFileDirectory)Licenses/*.txt" />
     </ItemGroup>
-    <RemoveDir Directories="$(LayoutDir)" />
+    <!-- only what a build puts there: whoever tries the program from this folder has results and settings in it -->
+    <ItemGroup><OldLayout Include="$(LayoutDir)bin/*.dll;$(LayoutDir)bin/x64/*.dll;$(LayoutDir)bin/licenses/*.txt" /></ItemGroup>
+    <Delete Files="@(OldLayout)" />
     <Copy SourceFiles="@(LayoutProgram)" DestinationFolder="$(LayoutDir)" />
     <Copy SourceFiles="@(LayoutLibrary)" DestinationFolder="$(LayoutDir)bin" />
     <Copy SourceFiles="@(LayoutNative)" DestinationFolder="$(LayoutDir)bin/x64" />

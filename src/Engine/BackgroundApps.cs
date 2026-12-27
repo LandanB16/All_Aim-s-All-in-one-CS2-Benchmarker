@@ -151,25 +151,25 @@ public sealed class BackgroundApps
 
     // ---------- bringing back ----------
 
-    /// <summary>Brings back icons, windows and apps. Returns one line of text for each group, or nothing if there was nothing to do.</summary>
-    public List<string> BringBack()
+    /// <summary>Brings back icons, windows and apps. Returns one line of text for each group that is back, and one for everything that the user has to do.</summary>
+    public (List<string> Done, List<string> Problems) BringBack()
     {
-        var said = new List<string>(); if (!HasSomethingToBringBack) return said;
-        using TestMark? mark = TestMark.Take(60); if (mark == null) { said.Add("A test still runs. Your apps come back when you open this window again after it"); return said; }
-        AppState state = AppState.Read(at.AppState); bool same = state.SameBoot; if (state.Damage != null) said.Add(state.Damage);
+        List<string> said = new(), problems = new(); if (!HasSomethingToBringBack) return (said, problems);
+        using TestMark? mark = TestMark.Take(60); if (mark == null) { problems.Add("A test still runs. Your apps come back when you open this window again after it"); return (said, problems); }
+        AppState state = AppState.Read(at.AppState); bool same = state.SameBoot; if (state.Damage != null) problems.Add(state.Damage);
         if (state.Icons.Count > 0)
         {
             int refused = 0;
             foreach (string id in state.Icons)
                 try { using RegistryKey? icon = Registry.CurrentUser.OpenSubKey($@"{at.TrayKey}\{id}", true); icon?.SetValue("IsPromoted", 1, RegistryValueKind.DWord); }
                 catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException) { refused++; } // counted below; the windows and apps still have to come back
-            state.Icons.Clear(); state.Save(at.AppState); said.Add(refused == 0 ? "The icons beside the clock are visible again" : $"{refused} icons beside the clock could not be shown again. You find them behind the arrow");
+            state.Icons.Clear(); state.Save(at.AppState); if (refused == 0) said.Add("The icons beside the clock are visible again"); else problems.Add($"{refused} icons beside the clock could not be shown again. You find them behind the arrow");
         }
-        // After a restart of the PC there are no old windows, and Windows has already started what belongs to it.
+        // After a restart of the PC there are no old windows, and Windows has already started what belongs to it. Only the user knows whether the others are still wanted.
         List<HiddenWindow> windows = state.Windows.ToList(); state.Windows.Clear(); state.Save(at.AppState);
         if (same && windows.Count > 0) { foreach (HiddenWindow w in windows) WindowTools.Restore((IntPtr)w.Handle, w.Process, w.Maximized); said.Add("The minimized windows are back"); }
 
-        List<string> started = new(), failed = new();
+        List<string> failed = new(); var started = new List<ClosedApp>();
         if (same)
             foreach (ClosedApp a in state.Apps)
                 try
@@ -177,13 +177,30 @@ public sealed class BackgroundApps
                     RunningApp? now = AppFinder.Find().FirstOrDefault(r => SamePath(r.Path, a.Path)); // looked up each time, because one app can start another
                     List<string> missing = Missing(a, now?.Starts, now?.HasWindow ?? false);
                     foreach (string arguments in missing) UserStart(a.Path, arguments, a.HadWindow);
-                    if (missing.Count > 0) started.Add(a.Title);
+                    if (missing.Count > 0) started.Add(a);
                 }
                 catch (Exception e) { failed.Add($"{a.Title} ({e.Message})"); } // the other apps still have to come back
+        List<string> forgotten = same ? new() : NotRunning(state.Apps, 0);
         state.Apps.Clear(); state.Save(at.AppState);
-        if (started.Count > 0) said.Add($"Started again: {string.Join(", ", started)}");
-        if (failed.Count > 0) said.Add($"Please start these yourself: {string.Join(", ", failed)}");
-        return said;
+        if (forgotten.Count > 0) said.Add($"The PC was restarted since these apps were closed, and they do not run now: {string.Join(", ", forgotten)}. Start them yourself if you still need them");
+        List<string> absent = NotRunning(started, 10); List<string> back = started.Select(a => a.Title).Except(absent).ToList();
+        if (back.Count > 0) said.Add($"Started again: {string.Join(", ", back)}");
+        if (absent.Count > 0) problems.Add($"These were started, but do not run yet: {string.Join(", ", absent)}. Start them yourself if they do not open");
+        if (failed.Count > 0) problems.Add($"Please start these yourself: {string.Join(", ", failed)}");
+        return (said, problems);
+    }
+
+    /// <summary>Starting an app says nothing about whether it runs, because the desktop does it. So this waits some seconds until each one is there.</summary>
+    static List<string> NotRunning(List<ClosedApp> apps, double seconds)
+    {
+        List<ClosedApp> left = apps.ToList(); var clock = Stopwatch.StartNew();
+        while (left.Count > 0)
+        {
+            List<RunningApp> now = AppFinder.Find(); left.RemoveAll(a => now.Any(r => SamePath(r.Path, a.Path)));
+            if (left.Count == 0 || clock.Elapsed.TotalSeconds > seconds) break;
+            System.Threading.Thread.Sleep(500);
+        }
+        return left.Select(a => a.Title).ToList();
     }
 
     /// <summary>Which copies of a closed app have to be started. <paramref name="running"/> are the copies that run at this moment, or null.</summary>

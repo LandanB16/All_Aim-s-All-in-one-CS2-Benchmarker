@@ -46,12 +46,13 @@ public sealed record Installation
     public string AppState => Path.Combine(StateFolder, "apps-to-bring-back.json");
     public string DemoManagerBackup => DemoManagerSettings + ".bench-backup";
 
-    /// <summary>CS2's video settings of the account that played last, or null when CS2 was never started.</summary>
+    /// <summary>CS2's video settings of the account that is signed in to Steam, or else of the one that played last. Null when CS2 was never started.</summary>
     public string? VideoSettings()
     {
-        string users = Path.Combine(SteamFolder, "userdata");
-        return !Directory.Exists(users) ? null : Directory.GetDirectories(users).Select(u => Path.Combine(u, "730", "local", "cfg", "cs2_video.txt"))
-            .Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+        string users = Path.Combine(SteamFolder, "userdata"); if (!Directory.Exists(users)) return null;
+        string own = long.TryParse(Engine.DemoManager.OwnSteamId(this), out long id) ? ((uint)id).ToString(Core.Numbers.Invariant) : ""; // Steam names the folders after the lower half of the number
+        return Directory.GetDirectories(users).Select(u => (Own: Path.GetFileName(u) == own, File: Path.Combine(u, "730", "local", "cfg", "cs2_video.txt")))
+            .Where(u => File.Exists(u.File)).OrderByDescending(u => u.Own).ThenByDescending(u => File.GetLastWriteTimeUtc(u.File)).Select(u => u.File).FirstOrDefault();
     }
 }
 

@@ -22,6 +22,7 @@ partial class MainWindow : Window
     readonly AppModel model; readonly List<(RadioButton Button, Func<UserControl> Make)> pages; readonly Dictionary<RadioButton, AdornerDecorator> made = new();
     internal TestPage Test { get; }
     internal NightSky Night { get; }
+    internal AppModel Model => model;
 
     public MainWindow(AppModel model)
     {
@@ -35,7 +36,8 @@ partial class MainWindow : Window
         for (int i = 0; i < pages.Count; i++) { RadioButton b = pages[i].Button; InputBindings.Add(new KeyBinding(new Command(() => b.IsChecked = true), Key.D1 + i, ModifierKeys.Control)); }
         Minimize.Click += delegate { WindowState = WindowState.Minimized; }; Maximize.Click += delegate { WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; }; CloseButton.Click += delegate { Close(); };
         StateChanged += delegate { Fit(); }; SourceInitialized += delegate { UseScreen(VisualTreeHelper.GetDpi(this).DpiScaleX); }; DpiChanged += (_, e) => UseScreen(e.NewDpi.DpiScaleX);
-        model.TestWanted += ShowTest;
+        IsVisibleChanged += delegate { double now = VisualTreeHelper.GetDpi(this).DpiScaleX; if (IsVisible && painted > 0 && now != painted) UseScreen(now); };
+        model.TestWanted += ShowTest; model.Said += Tell; CloseNotice.Click += delegate { Notice.Visibility = Visibility.Collapsed; };
         model.GraphsWanted += (test, runs) => { NavGraphs.IsChecked = true; ((GraphsPage)made[NavGraphs].Child).Show(test, runs); };
         Restore(); UpdateMotion(); NavTest.IsChecked = true;
         // the mark can only move to its place when the navigation has one
@@ -57,7 +59,14 @@ partial class MainWindow : Window
         if (!made.TryGetValue(button, out AdornerDecorator? page))
             made[button] = page = new AdornerDecorator { Style = Look.Style("Page"), Child = pages.First(p => p.Button == button).Make() };
         foreach ((RadioButton other, _) in pages) if (other != button) other.IsChecked = false; // the settings are not in the same group
-        PageHost.Child = page; MovePill(button, true);
+        PageHost.Child = page; MovePill(button, true); if (page.Child == Test) Notice.Visibility = Visibility.Collapsed; // the log says it there
+    }
+
+    /// <summary>The Test page has a log. Every other page shows the newest message at its bottom until somebody closes it.</summary>
+    void Tell(string text)
+    {
+        if (NavTest.IsChecked == true) return;
+        NoticeText.Text = text; Notice.Visibility = Visibility.Visible; System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(NoticeText)?.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
     }
 
     internal void ShowTest() => NavTest.IsChecked = true;
@@ -72,7 +81,9 @@ partial class MainWindow : Window
 
     // ---------- screen ----------
 
-    void UseScreen(double scale) { Night.PaintAsync(scale); Test.UseScreen(scale); }
+    /// <summary>CS2 can change the resolution, and Windows then tells the hidden window about it. It paints nothing beside a test, only when it is seen again.</summary>
+    void UseScreen(double scale) { if (Night.Testing) return; painted = scale; Night.PaintAsync(scale); Test.UseScreen(scale); }
+    double painted;
 
     /// <summary>A maximized window is larger than its screen by the size of its frame.</summary>
     void Fit()
@@ -94,7 +105,7 @@ partial class MainWindow : Window
 
     // ---------- the end ----------
 
-    internal void ReportProblem(Exception e) => Test.Say($"Problem in this window: {e.Message}");
+    internal void ReportProblem(Exception e) => model.Say($"Problem in this window: {e.Message}");
 
     protected override void OnClosing(CancelEventArgs e)
     {

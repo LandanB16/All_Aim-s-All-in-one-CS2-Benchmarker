@@ -29,7 +29,7 @@ sealed class AppModel
     public AppSettings Settings { get; }
     /// <summary>There are new results.</summary>
     public event Action? ResultsChanged;
-    /// <summary>Something that belongs into the log.</summary>
+    /// <summary>Something the user should know. It goes into the log, and other pages show it at their bottom.</summary>
     public event Action<string>? Said;
     /// <summary>Another page wants to show these runs in the graphs.</summary>
     public event Action<TestKind, IReadOnlyList<SavedRun>>? GraphsWanted;
@@ -87,10 +87,11 @@ sealed class AppModel
 
     public void Reload() { foreach (TestKind test in tables.Keys.ToList()) Load(test); ResultsChanged?.Invoke(); }
 
-    public void SaveSettings()
+    public bool SaveSettings()
     {
-        try { Settings.Save(Root); }
+        try { if (Settings.Save(Root)) return true; Say("This was not saved, because your settings could not be read when the app started. Start it again"); }
         catch (Exception e) when (Errors.OfFile(e)) { Say($"Your settings could not be saved: {e.Message}"); }
+        return false;
     }
 
     // ---------- recordings ----------

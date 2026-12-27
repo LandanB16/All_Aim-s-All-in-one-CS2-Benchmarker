@@ -97,6 +97,36 @@ public class GraphPageTests
     });
 
     [Fact]
+    public void Results_that_disappear_do_not_break_the_graphs() => OnPage(null, async (w, g, root) =>
+    {
+        string file = BenchPlan.ResultsFile(root, TestKind.Dust2); string[] lines = File.ReadAllLines(file); File.WriteAllLines(file, lines.Where(l => !l.Contains("tuned"))); w.Model.Reload(); await g.Loading;
+        Assert.Equal(new[] { "baseline, run 2" }, g.State.Runs.Select(r => r.Name)); Assert.Equal(GraphSetup.DefaultNumbers.Count, g.Tiles.Children.Count);
+        File.WriteAllLines(file, lines.Take(1)); w.Model.Reload(); await g.Loading; Assert.Empty(g.State.Runs); Assert.NotNull(g.EmptyHost.Child);
+    });
+
+    [Fact]
+    public void Messages_are_seen_on_every_page() => OnPage(null, async (w, g, root) =>
+    {
+        w.Model.Say("The disk is full"); Assert.Equal((Visibility.Visible, "The disk is full"), (w.Notice.Visibility, w.NoticeText.Text)); Assert.Contains("The disk is full", w.Test.Log.Text); w.NavResults.IsChecked = true; Assert.True(w.Notice.IsVisible);
+        w.CloseNotice.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Assert.False(w.Notice.IsVisible); w.Model.Say("again"); w.NavTest.IsChecked = true; Assert.False(w.Notice.IsVisible); w.Model.Say("only in the log"); Assert.False(w.Notice.IsVisible); await Task.Yield();
+    });
+
+    [Fact]
+    public void A_long_history_makes_only_the_rows_that_are_seen() => WindowHost.Run(async () =>
+    {
+        int made = 0; var row = new CsvTable.Row(); row["AvgFps"] = "400"; RunSet[] sets = Enumerable.Range(0, 3000).Select(i => new RunSet(TestKind.Dust2, $"set {i}", new[] { new SavedRun(TestKind.Dust2, $"set {i}", 1, row, "") })).ToArray();
+        var view = new AveragesView(); var w = new Window { Content = view, Width = 700, Height = 500, Left = -20000, ShowActivated = false, ShowInTaskbar = false }; w.Show(); view.Show(sets, _ => { made++; return System.Windows.Media.Colors.Red; }); await Task.Delay(300); Assert.InRange(made, 5, 60); w.Close();
+    });
+
+    [Fact]
+    public void Closing_the_window_during_a_test_asks_first() => OnPage(null, async (w, g, root) =>
+    {
+        w.Test.Session = new TestSession(Array.Empty<PlanStep>(), w.Dispatcher); w.Hide(); w.Close(); await Task.Delay(500);
+        Window question = Assert.Single(w.OwnedWindows.Cast<Window>()); Assert.True(w.IsVisible); question.Close(); await Task.Delay(200); Assert.False(w.IsVisible); Assert.False(w.Test.Session.IsStopping); // the test goes on, and nothing is drawn
+        w.Test.Session = null; w.Show(); await Task.Delay(50);
+    });
+
+    [Fact]
     public void A_test_that_cannot_start_says_everything_that_is_missing() => OnPage(null, async (w, g, root) =>
     {
         w.NavTest.IsChecked = true; w.Test.Label.Text = "baseline"; w.Test.Start.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(200); Assert.Contains("already used", w.Test.Problem.Text); w.Test.Label.Text = "fresh";

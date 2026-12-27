@@ -107,11 +107,19 @@ sealed class TestSession
         else if (code != (int)EngineExit.Done && code != (int)EngineExit.Stopped)
         {
             Said?.Invoke(error.Length > 0 ? error : $"The test ended unexpectedly (code {code})");
-            if (!Enum.IsDefined(typeof(EngineExit), code)) foreach (string line in EngineChecks.Repair(step.Request.Root)) Said?.Invoke(line); // it was ended from outside and could not put anything back
+            if (WasEndedFromOutside(code, error)) // it could not put anything back
+            {
+                problems.Add($"{step.Title} was ended by another program or by Windows."); List<string> lines;
+                try { lines = await Task.Run(() => EngineChecks.CloseGameAndRepair(step.Request.Root)); } catch (Exception e) { lines = new() { $"Problem while putting back your settings: {e.Message}. Start this app again, it tries once more" }; }
+                foreach (string line in lines) { problems.Add(line + "."); Said?.Invoke(line); }
+            }
             if (!stopping) { failedTests.Add(step.Test); failed.Add(step.Title); }
         }
         Said?.Invoke("");
     }
+
+    /// <summary>A test that fails always says why. The Task Manager ends a program with the same code, 1, but then there is no reason.</summary>
+    internal static bool WasEndedFromOutside(int code, string error) => error.Length == 0 && code != (int)EngineExit.Done && code != (int)EngineExit.Stopped && code != (int)EngineExit.ExtraRunFailed || !Enum.IsDefined(typeof(EngineExit), code);
 
     void SayMoved() { if (moved && !told && !stopping) { told = true; Warn?.Invoke(); } }
 

@@ -69,7 +69,7 @@ public sealed class AppSettings
         {
             problem = $"Your settings could not be read, so the normal ones are used: {e.Message}";
             try { File.Copy(file, file + ".damaged", true); problem += $". The old file is kept as {FileName}.damaged"; }
-            catch (Exception copy) when (copy is IOException or UnauthorizedAccessException) { problem += $". It could not be copied: {copy.Message}"; }
+            catch (Exception copy) when (copy is IOException or UnauthorizedAccessException) { problem += $". It could not be copied, so it stays and changes are not saved this time: {copy.Message}"; return new AppSettings { Untouchable = true }; }
             return new AppSettings();
         }
     }
@@ -81,12 +81,13 @@ public sealed class AppSettings
             catch (IOException) when (i < 5) { System.Threading.Thread.Sleep(50); } // a virus scanner or a backup looks at a file only for a moment
     }
 
-    public void Save(string root)
+    /// <summary>Returns false when the file must not be touched, because it could not be read at the start.</summary>
+    public bool Save(string root)
     {
-        if (Untouchable) return;
+        if (Untouchable) return false;
         string file = Path.Combine(root, FileName), fresh = file + ".new";
         File.WriteAllText(fresh, ToText());
-        ResultFile.Replace(fresh, file);
+        ResultFile.Replace(fresh, file); return true;
     }
 
     public string ToText()

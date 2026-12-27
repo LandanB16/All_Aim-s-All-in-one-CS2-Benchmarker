@@ -134,7 +134,7 @@ sealed class DemoTest : BenchTest
         Recorder? recorder = null; Process? player = null; GameWatch? game = null; Stopwatch clock = Stopwatch.StartNew(), search = Stopwatch.StartNew();
         try
         {
-            recorder = Recorder.Start(at, csv);
+            recorder = Recorder.Start(at, csv, report);
             player = Programs.StartHidden(at.DemoManager, arguments, output, errors);
             while (!player.HasExited)
             {

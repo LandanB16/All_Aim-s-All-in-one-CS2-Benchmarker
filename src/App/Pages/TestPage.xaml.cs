@@ -21,7 +21,9 @@ namespace Cs2Benchmark.App.Pages;
 partial class TestPage : UserControl
 {
     readonly AppModel model; readonly MainWindow window; readonly BackgroundApps background; readonly StringBuilder unseen = new();
-    TestSession? session; bool busy, broughtBack; double scale = 1, moonSize, moonStep = -1, progress; bool logShown; int painting;
+    /// <summary>The tests that run at this moment.</summary>
+    internal TestSession? Session { get; set; }
+    bool busy, broughtBack; double scale = 1, moonSize, moonStep = -1, progress; bool logShown; int painting;
 
     public UIElement MoonGlow => MoonGlowImage;
 
@@ -33,7 +35,7 @@ partial class TestPage : UserControl
         foreach (CheckBox b in new[] { Dust2, Demo, Details, HwEnd }) { b.Checked += delegate { UpdateOptions(); }; b.Unchecked += delegate { UpdateOptions(); }; }
         foreach (RadioButton b in new[] { Full, HwOnly }) b.Checked += delegate { UpdateOptions(); };
         Runs.SelectionChanged += delegate { UpdateOptions(); };
-        Start.Click += async delegate { await StartTests(); }; Stop.Click += delegate { session?.Stop(); }; Browse.Click += delegate { ChooseDemo(); }; Apps.Click += async delegate { await CloseOrBringBack(); };
+        Start.Click += async delegate { await StartTests(); }; Stop.Click += delegate { Session?.Stop(); }; Browse.Click += delegate { ChooseDemo(); }; Apps.Click += async delegate { await CloseOrBringBack(); };
         Stage.SizeChanged += delegate { ShowMoon(); }; window.IsVisibleChanged += delegate { ShowUnseen(); }; window.StateChanged += delegate { ShowMoon(); };
         model.Said += Say; if (model.FirstProblem is string problem) Say(problem);
         Arrange(Log.Text.Length > 0); UpdateOptions(); UpdateAppButton(); ShowNewest(); Loaded += async delegate { if (!broughtBack) { broughtBack = true; await Repair(); } };
@@ -133,12 +135,12 @@ partial class TestPage : UserControl
 
     async Task StartTests()
     {
-        if (busy || session != null) return;
+        if (busy || Session != null) return;
         BenchOptions options = Chosen; List<PlanStep> plan = BenchPlan.Make(options, model.Root); List<string> problems = BenchPlan.Problems(options, model.Root);
         if (problems.Count == 0)
         {
             // Every chosen test checks everything it needs now, so a problem does not show only after the first one.
-            SetBusy(true, "Checking ...");
+            SetBusy(true, "Checking ..."); Log.Clear(); UpdateStage(); // before the repair, because what it says must stay
             try
             {
                 foreach (string line in await Task.Run(() => EngineChecks.Repair(model.Root))) Say(line);
@@ -155,23 +157,23 @@ partial class TestPage : UserControl
 
     async Task RunTests(IReadOnlyList<PlanStep> plan)
     {
-        session = new TestSession(plan, Dispatcher); NoticeWindow? notice = null; SessionResult? result = null; string? problem = null;
-        session.Said += Say; session.Progressed += (text, share) => { Status.Text = text; SetProgress(share); };
-        session.Warn += async () =>
+        Session = new TestSession(plan, Dispatcher); NoticeWindow? notice = null; SessionResult? result = null; string? problem = null;
+        Session.Said += Say; Session.Progressed += (text, share) => { Status.Text = text; SetProgress(share); };
+        Session.Warn += async () =>
         {
             notice = new NoticeWindow("The mouse was moved. One more movement, or any key or click, ends the test."); notice.Show();
             await Task.Delay(3000); notice?.Close(); notice = null; // gone before CS2 starts again
         };
-        Log.Clear(); UpdateStage(); SetRunning(true); SetProgress(0); model.Forget();
+        SetRunning(true); SetProgress(0); model.Forget();
         window.Night.Testing = true; window.Hide(); // from here on nothing in this window moves or is drawn
-        try { result = await session.Run(); }
+        try { result = await Session.Run(); }
         catch (Exception e) { problem = e.Message; }
-        notice?.Close(); notice = null; session = null;
+        notice?.Close(); notice = null; Session = null;
 
         SetRunning(false); SetProgress(result is { Stopped: false } ? 1 : 0); Status.Text = Summary(result, problem);
         window.Night.Testing = false; window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate();
         model.Reload(); ShowNewest(); Label.Text = NewName();
-        if (result?.StoppedByInput != null) QuestionDialog.Tell(window, "The tests were stopped", $"Input was detected: {result.StoppedByInput}. Your settings were put back. Runs that were already finished are saved.");
+        if (result?.StoppedByInput != null) QuestionDialog.Tell(window, "The tests were stopped", $"Input was detected: {result.StoppedByInput}. {(result.Problems.Count > 0 ? $"Look at this:\n\n{string.Join("\n", result.Problems)}\n\n" : "Your settings were put back. ")}Runs that were already finished are saved.");
         else if (result?.Moved == true) QuestionDialog.Tell(window, "The mouse was moved once", "The tests were finished, but the log shows during which run it happened. Repeat it if its numbers look odd.");
     }
 
@@ -189,13 +191,14 @@ partial class TestPage : UserControl
         Options.IsEnabled = Start.IsEnabled = Apps.IsEnabled = !on; Stop.Visibility = BarRow.Visibility = on ? Visibility.Visible : Visibility.Collapsed; Last.Visibility = on ? Visibility.Collapsed : Last.Visibility;
     }
 
-    void SetBusy(bool on, string text) { busy = on; Options.IsEnabled = Start.IsEnabled = Apps.IsEnabled = !on; Status.Text = text; Mouse.OverrideCursor = on ? Cursors.AppStarting : null; }
+    void SetBusy(bool on, string text) { busy = on; Options.IsEnabled = Start.IsEnabled = Apps.IsEnabled = !on; Status.Text = text; Mouse.OverrideCursor = on ? Cursors.AppStarting : null; if (!on && closeWhenReady) { closeWhenReady = false; Dispatcher.BeginInvoke(new Action(window.Close), DispatcherPriority.Background); } }
 
     /// <summary>Puts back what an earlier test or a crash left behind.</summary>
     async Task Repair()
     {
+        SetBusy(true, "Checking what an earlier test left behind ..."); // no test may begin before this is done
         try { foreach (string line in await Task.Run(() => EngineChecks.Repair(model.Root))) Say(line); } catch (Exception e) { Say($"Problem while putting back earlier settings: {e.Message}"); }
-        if (background.HasSomethingToBringBack) await BringBack();
+        if (background.HasSomethingToBringBack) await BringBack(); else SetBusy(false, "Ready");
     }
 
     // ---------- background apps ----------
@@ -229,31 +232,36 @@ partial class TestPage : UserControl
         finally { SetBusy(false, "Ready"); UpdateAppButton(); }
     }
 
-    async Task BringBack()
+    /// <summary>Returns what the user has to do.</summary>
+    async Task<List<string>> BringBack()
     {
-        SetBusy(true, "Bringing your apps back ...");
-        try { foreach (string line in await Task.Run(background.BringBack)) Say(line); }
-        catch (Exception e) { Say($"Problem while bringing the apps back: {e.Message}"); }
+        SetBusy(true, "Bringing your apps back ..."); List<string> problems;
+        try { (List<string> done, problems) = await Task.Run(background.BringBack); foreach (string line in done.Concat(problems)) Say(line); }
+        catch (Exception e) { problems = new() { $"Problem while bringing the apps back: {e.Message}" }; Say(problems[0]); }
         finally { SetBusy(false, "Ready"); UpdateAppButton(); }
+        return problems;
     }
 
     // ---------- closing the window ----------
 
-    bool closing;
+    bool closing, closeWhenReady, asking;
+
+    void AskToStop()
+    {
+        if (Session == null) { window.Close(); return; }
+        asking = true; if (!window.IsVisible) window.Show(); // the question belongs to this window and would stay hidden with it
+        bool stop = QuestionDialog.Ask(window, "A test is running", "Stop it and put your settings back?", "Stop the test", "Keep running"); asking = false;
+        if (Session != null) { if (stop) Session.Stop(); else window.Hide(); }
+    }
 
     /// <summary>The window may only close when no test runs and all apps are back. If that takes a moment, it closes by itself afterwards.</summary>
     public bool MayClose()
     {
         if (closing) return true;
-        if (busy) return false; // apps are just being closed, and they have to be brought back afterwards
-        if (session != null)
-        {
-            if (!window.IsVisible) window.Show(); // the question belongs to this window and would stay hidden with it
-            if (QuestionDialog.Ask(window, "A test is running", "Stop it and put your settings back?", "Stop the test", "Keep running")) session?.Stop(); else window.Hide();
-            return false;
-        }
+        if (busy) { closeWhenReady = true; Status.Text = "Closing as soon as this is done ..."; return false; } // for example, apps that are just being closed have to come back afterwards
+        if (Session != null) { if (!asking) Dispatcher.BeginInvoke(new Action(AskToStop), DispatcherPriority.Background); return false; } // a window that is just closing can neither be shown nor ask
         if (!background.HasSomethingToBringBack) return true;
-        Dispatcher.BeginInvoke(new Action(async () => { await BringBack(); closing = true; window.Close(); }), DispatcherPriority.Background);
+        Dispatcher.BeginInvoke(new Action(async () => { List<string> problems = await BringBack(); if (problems.Count > 0) QuestionDialog.Tell(window, "Not everything came back", string.Join("\n\n", problems)); closing = true; window.Close(); }), DispatcherPriority.Background);
         return false;
     }
 }

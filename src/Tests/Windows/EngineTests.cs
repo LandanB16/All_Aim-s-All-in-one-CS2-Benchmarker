@@ -169,16 +169,16 @@ public sealed class EngineTests : IDisposable
         for (int i = 0; i < 3; i++) using (RegistryKey k = Registry.CurrentUser.CreateSubKey($@"{key}\Tray\{i}")!) { k.SetValue("ExecutablePath", $@"C:\a\app{i}.exe"); if (i < 2) k.SetValue("IsPromoted", i); }
         string Icons() => string.Concat(Enumerable.Range(0, 3).Select(i => { using RegistryKey k = Registry.CurrentUser.OpenSubKey($@"{key}\Tray\{i}")!; return $"[{k.GetValue("IsPromoted")}]"; })); var b = new BackgroundApps(At);
         Assert.Equal(new[] { "app1" }, b.HideIcons()); Assert.Equal("[0][0][]", Icons()); Assert.True(b.HasSomethingToBringBack);
-        Assert.Equal(new[] { "The icons beside the clock are visible again" }, b.BringBack()); Assert.Equal("[0][1][]", Icons()); Assert.False(b.HasSomethingToBringBack); Assert.Empty(b.BringBack());
+        Assert.Equal(new[] { "The icons beside the clock are visible again" }, b.BringBack().Done); Assert.Equal("[0][1][]", Icons()); Assert.False(b.HasSomethingToBringBack); Assert.Empty(b.BringBack().Done);
     }
 
     [Fact]
     public void An_app_that_is_gone_is_named_once()
     {
         void Remember(DateTime boot) => tmp.Write("state/apps-to-bring-back.json", $"{{\"Boot\":\"{boot:s}\",\"Apps\":[{{\"Title\":\"Gone\",\"Path\":\"C:\\\\gone\\\\gone_app.exe\",\"Starts\":[\"\"],\"HadWindow\":false}}],\"Icons\":[],\"Windows\":[]}}"); // as PowerShell writes it
-        var b = new BackgroundApps(At); Remember(Programs.BootTime()); Assert.Equal(new[] { @"Please start these yourself: Gone (C:\gone\gone_app.exe is gone)" }, b.BringBack()); Assert.Empty(b.BringBack());
-        Remember(new DateTime(2020, 1, 1)); Assert.Empty(b.BringBack()); Assert.False(b.HasSomethingToBringBack); // nothing is started after a restart of the PC
-        foreach (string bad in new[] { "{\"Boot\":\"2026", new string('\0', 200), "", "[]" }) { tmp.Write("state/apps-to-bring-back.json", bad); Assert.Contains("was damaged", Assert.Single(b.BringBack())); Assert.False(b.HasSomethingToBringBack); }
+        var b = new BackgroundApps(At); Remember(Programs.BootTime()); Assert.Equal(new[] { @"Please start these yourself: Gone (C:\gone\gone_app.exe is gone)" }, b.BringBack().Problems); Assert.Empty(b.BringBack().Problems);
+        Remember(new DateTime(2020, 1, 1)); (List<string> done, List<string> problems) = b.BringBack(); Assert.Empty(problems); Assert.Contains("do not run now: Gone", Assert.Single(done)); Assert.False(b.HasSomethingToBringBack); // nothing is started after a restart of the PC
+        foreach (string bad in new[] { "{\"Boot\":\"2026", new string('\0', 200), "", "[]" }) { tmp.Write("state/apps-to-bring-back.json", bad); Assert.Contains("was damaged", Assert.Single(b.BringBack().Problems)); Assert.False(b.HasSomethingToBringBack); }
     }
 
     [WindowsFact(NeedsWindows = true)]
@@ -190,8 +190,8 @@ public sealed class EngineTests : IDisposable
             for (int i = 0; i < 50 && !WindowTools.HasAppWindow(p.Id); i++) Thread.Sleep(100);
             RunningApp found = Assert.Single(AppFinder.Find(), a => a.Path.Equals(app, StringComparison.OrdinalIgnoreCase)); Assert.Null(found.Keep); Assert.True(found.HasWindow); Assert.Equal(new[] { "--window" }, found.Starts); var b = new BackgroundApps(At);
             (List<string> closed, List<string> open) = b.Close(new[] { found }); Assert.Empty(open); Assert.Equal(new[] { found.Title }, closed); Assert.True(p.HasExited); Assert.True(b.HasSomethingToBringBack);
-            string said = string.Join("\n", b.BringBack()); for (int i = 0; i < 50 && !Programs.IsRunning(name); i++) Thread.Sleep(100);
-            Assert.True(Programs.IsRunning(name), said); Assert.Contains("Started again", said); Assert.False(b.HasSomethingToBringBack);
+            (List<string> done, List<string> problems) = b.BringBack(); string said = string.Join("\n", done.Concat(problems));
+            Assert.True(Programs.IsRunning(name), said); Assert.Empty(problems); Assert.Contains("Started again", said); Assert.False(b.HasSomethingToBringBack);
         }
         finally { Programs.KillAll(name); Thread.Sleep(300); }
     }
@@ -204,7 +204,7 @@ public sealed class EngineTests : IDisposable
         {
             for (int i = 0; i < 50 && WindowTools.MainWindow(p.Id) == IntPtr.Zero; i++) Thread.Sleep(100);
             IntPtr w = WindowTools.MainWindow(p.Id); WindowTools.Minimize(w); for (int i = 0; i < 30 && !Native.IsIconic(w); i++) Thread.Sleep(100); Assert.True(Native.IsIconic(w));
-            var state = new AppState(); state.Windows.Add(new HiddenWindow(p.Id, (long)w, false)); state.Save(At.AppState); Assert.Equal(new[] { "The minimized windows are back" }, new BackgroundApps(At).BringBack());
+            var state = new AppState(); state.Windows.Add(new HiddenWindow(p.Id, (long)w, false)); state.Save(At.AppState); Assert.Equal(new[] { "The minimized windows are back" }, new BackgroundApps(At).BringBack().Done);
             for (int i = 0; i < 30 && Native.IsIconic(w); i++) Thread.Sleep(100); Assert.False(Native.IsIconic(w));
         }
         finally { Programs.Kill(p); p.WaitForExit(3000); Thread.Sleep(200); }
@@ -232,6 +232,22 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public void The_settings_belong_to_the_account_that_is_signed_in()
+    {
+        string One(int user) => tmp.Write($@"steam\userdata\{user}\730\local\cfg\cs2_video.txt", "x"); string own = One(39734294), newer = One(5); File.SetLastWriteTimeUtc(own, new DateTime(2020, 1, 1));
+        Assert.Equal(newer, At.VideoSettings()); tmp.Write(@"steam\config\loginusers.vdf", "\"76561198000000022\"\n{\n\"MostRecent\" \"1\"\n}"); Assert.Equal(own, At.VideoSettings());
+    }
+
+    [Theory]
+    [InlineData(1, "", true)] // the Task Manager
+    [InlineData(-1073741510, "", true)]
+    [InlineData(1, "CS2 did not start", false)]
+    [InlineData(0, "", false)]
+    [InlineData(2, "", false)]
+    [InlineData(3, "", false)]
+    public void A_test_that_was_ended_from_outside_is_known(int code, string error, bool outside) => Assert.Equal(outside, App.Shell.TestSession.WasEndedFromOutside(code, error));
+
+    [Fact]
     public void Nothing_is_put_back_while_a_test_runs()
     {
         tmp.Write(@"steam\userdata\1\730\local\cfg\cs2_video.txt", "own"); new VideoSettings(At).Keep(); using var ready = new ManualResetEvent(false); using var end = new ManualResetEvent(false);
@@ -245,6 +261,13 @@ public sealed class EngineTests : IDisposable
     {
         using Process window = Programs.StartHidden("cmd.exe", "/c \"ping -n 30 127.0.0.1 >nul\""); using var stop = new StopSignal("t" + Guid.NewGuid().ToString("N"), Process.GetProcessById(window.Id)); stop.Check();
         ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(200); Programs.KillChildren(window); Programs.Kill(window); }); Assert.Throws<StoppedException>(() => stop.Wait(20000)); Assert.False(stop.ByInput);
+    }
+
+    [Fact]
+    public void A_short_LatencyMon_report_is_not_compared()
+    {
+        string prefix = tmp["details-latencymon"], file = prefix + "-report.txt"; File.WriteAllText(file, "LatencyMon has been analyzing your system for  00:00:10  (hh:mm:ss) on all processors."); var said = new List<EngineMessage>(); var r = new Reporter(said.Add);
+        Assert.True(LatencyMon.CheckTime(prefix, 11, r)); Assert.Empty(said); Assert.False(LatencyMon.CheckTime(prefix, 60, r)); Assert.Equal(MessageKind.Problem, Assert.Single(said).Kind); Assert.Empty(Directory.GetFiles(tmp.Path, "*latencymon-report.txt")); Assert.True(File.Exists(prefix + "-report-too-short.txt"));
     }
 
     [Fact]

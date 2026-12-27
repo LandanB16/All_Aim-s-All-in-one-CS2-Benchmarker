@@ -14,6 +14,7 @@ static class FrameRecorder
         using var end = new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\" + Program.Value(args, "--session_name") + "-standin");
         if (args.Contains("--terminate_existing_session")) { end.Set(); return 0; }
         end.Reset(); double start = Program.Counter;
+        if (Program.Behaves("loses frames")) Console.Error.WriteLine("warning: 7 ETW events were lost.");
         end.WaitOne(120000); double stop = Program.Counter;
 
         string flight = Path.Combine(Program.Home, "flight.txt"); double long1 = File.Exists(flight) ? double.Parse(File.ReadAllText(flight), CultureInfo.InvariantCulture) : -1; var r = new Random(5); bool done = false;

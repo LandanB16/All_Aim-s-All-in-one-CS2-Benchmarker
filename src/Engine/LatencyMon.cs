@@ -63,12 +63,13 @@ sealed class LatencyMon : IDisposable
 
     static string ReportFile(string prefix) => prefix + "-report.txt";
 
-    /// <summary>LatencyMon writes how long it measured into its report. Says so when that is much less than planned.</summary>
+    /// <summary>LatencyMon writes how long it measured into its report. One that is much shorter than planned gets another name, so nothing compares it.</summary>
     public static bool CheckTime(string prefix, double seconds, Reporter report)
     {
         string file = ReportFile(prefix); int measured = File.Exists(file) ? DpcReport.MeasuredSeconds(File.ReadAllText(file)) : 0;
         if (measured >= 0.8 * seconds) return true;
-        report.Say($"  LatencyMon only measured {measured} of {Numbers.Write(seconds)} s, so do not use its results");
+        if (File.Exists(file)) { string aside = prefix + "-report-too-short.txt"; if (File.Exists(aside)) File.Delete(aside); File.Move(file, aside); }
+        report.Problem($"LatencyMon only measured {measured} of {Numbers.Write(seconds)} s, so its results are not used.");
         return false;
     }
 
