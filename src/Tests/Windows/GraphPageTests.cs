@@ -259,6 +259,17 @@ public class GraphPageTests
     });
 
     [Fact]
+    public void Settings_and_results_can_be_moved_from_the_page() => OnPage(null, async (w, g, root) =>
+    {
+        w.NavSettings.IsChecked = true; var s = (SettingsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(300); int restarts = 0; w.Model.RestartWanted += () => restarts++; AppSettings Now() => AppSettings.Load(root, out _);
+        s.Forgiven.SelectedIndex = 2; s.EndSound.IsChecked = false; Assert.Equal((3, false), (Now().Forgiven, Now().EndSound)); string file = Path.Combine(root, "mine.json"); s.Export(w.Model, file); Assert.StartsWith("Saved: ", s.FileNote.Text); s.Forgiven.SelectedIndex = 0; Assert.Equal(0, Now().Forgiven);
+        File.WriteAllText(file + ".bad", "{}"); s.Import(w.Model, file + ".bad", (_, _, _) => true); Assert.StartsWith("Nothing was changed", s.FileNote.Text); s.Import(w.Model, file, (_, _, _) => false); Assert.Equal((0, 0), (Now().Forgiven, restarts));
+        string to = Path.Combine(root, "elsewhere"); await s.MoveTo(w.Model, w, to, (_, _, _) => true); Assert.StartsWith("Nothing can be saved", s.Where.Text); Directory.CreateDirectory(to); await s.MoveTo(w.Model, w, to, (_, _, _) => false); Assert.False(File.Exists(ResultsHome.File(root))); Assert.Equal(0, restarts);
+        await s.MoveTo(w.Model, w, to, (_, text, yes) => { Assert.Contains("The old ones stay", text); return yes == "Copy and use it"; }); Assert.Equal(1, restarts); Assert.Equal(to, ResultsHome.Of(root, out _)); Assert.Equal(File.ReadAllText(BenchPlan.ResultsFile(root, TestKind.Dust2)), File.ReadAllText(BenchPlan.ResultsFile(to, TestKind.Dust2))); Assert.True(w.IsEnabled);
+        s.Import(w.Model, file, (_, _, _) => true); Assert.Equal((3, 2), (Now().Forgiven, restarts)); w.Model.Settings.Forgiven = 1; w.Model.SaveSettings(); Assert.Equal(3, Now().Forgiven); // the window that closes does not write over it
+    });
+
+    [Fact]
     public void Compare_begins_with_a_test_that_has_two_sets() => OnPage(root => File.WriteAllLines(BenchPlan.ResultsFile(root, TestKind.Demo), new[] { "Label,Run,Date,AvgFps", "one,1,2030-01-01T10:00:00,300" }), async (w, g, root) =>
     {
         Assert.Equal("Demo", w.Model.Newest!.Test); w.NavCompare.IsChecked = true; await Task.Delay(300); var c = (ComparePage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; Assert.Equal(0, c.Which.SelectedIndex); Assert.True(c.Table.Items.Count > 5);

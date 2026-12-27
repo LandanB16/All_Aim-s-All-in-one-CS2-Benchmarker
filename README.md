@@ -58,7 +58,7 @@ Start Steam. Close CS2, LatencyMon and HWiNFO64. Then set up the left side of th
 
 <p><img src="docs/readme/step-hands.png" width="1000" alt="The question before a test starts, and the eclipse whose rim burns further as the tests progress."></p>
 
-The window hides itself while CS2 runs. One small mouse movement is forgiven. A second one, or any key, click or turn of the wheel, stops all tests and puts your settings back. That is also how you stop early: press any key.
+The window hides itself while CS2 runs. One small mouse movement is forgiven. A second one, or any key, click or turn of the wheel, stops all tests and puts your settings back. That is also how you stop early: press any key. Settings can forgive more or fewer movements.
 
 ### 5. Read the result
 

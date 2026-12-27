@@ -59,7 +59,10 @@ public sealed record Installation
     /// The PowerShell version keeps its copies in the folder "lib". When it is there, the same folder is used, so that each version can put back
     /// what the other one left behind.
     /// </summary>
-    public static Installation For(string root) => InTests ?? new() { StateFolder = Path.Combine(root, Directory.Exists(Path.Combine(root, "lib")) ? "lib" : "bin") };
+    public static Installation For(string root) { string home = Home ?? root; return InTests ?? new() { StateFolder = Path.Combine(home, Directory.Exists(Path.Combine(home, "lib")) ? "lib" : "bin") }; }
+
+    /// <summary>The folder of the app. The copies of the settings stay there when the results are somewhere else. Null when the results are there too, or in tests.</summary>
+    public static string? Home { get; set; }
 
     /// <summary>A PC with stand-ins, for the tests of the window.</summary>
     internal static Installation? InTests { get; set; }

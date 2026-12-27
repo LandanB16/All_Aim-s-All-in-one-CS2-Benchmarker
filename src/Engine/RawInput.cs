@@ -19,15 +19,15 @@ public sealed class RawInput : IDisposable
     readonly Thread thread; readonly ManualResetEvent ready = new(false); readonly WindowProcedure procedure;
     IntPtr window; Exception? problem; int oldX = int.MinValue, oldY;
 
-    public InputCounter Counter { get; } = new(Now);
+    public InputCounter Counter { get; }
     /// <summary>Something happened that counts. Comes from the listening thread.</summary>
     public event Action<InputCounter>? Counted;
 
     static long Now => Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency;
 
-    public RawInput()
+    public RawInput(int forgiven = 1)
     {
-        procedure = Receive;
+        Counter = new InputCounter(Now, forgiven); procedure = Receive;
         thread = new Thread(Listen) { IsBackground = true, Name = "Mouse and keyboard" };
         thread.Start(); ready.WaitOne();
         if (problem != null) throw new InvalidOperationException("The mouse and keyboard could not be watched: " + problem.Message, problem);

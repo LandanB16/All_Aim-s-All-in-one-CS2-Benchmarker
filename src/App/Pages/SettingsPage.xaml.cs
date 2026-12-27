@@ -23,6 +23,12 @@ partial class SettingsPage : UserControl
         void Change() { model.Settings.AnimatedSky = Sky.IsChecked == true; window.UpdateMotion(); model.SaveSettings(); }
         Sky.Checked += delegate { Change(); }; Sky.Unchecked += delegate { Change(); }; Open.Click += delegate { Folders.Open(model.Root, model); }; OpenGuide.Click += delegate { new Dialogs.GuideDialog(Window.GetWindow(this)!).ShowDialog(); };
         HighPower.IsChecked = model.Settings.HighPower; void Power() { model.Settings.HighPower = HighPower.IsChecked == true; model.SaveSettings(); } HighPower.Checked += delegate { Power(); }; HighPower.Unchecked += delegate { Power(); };
+        foreach (int n in InputCounter.Choices) Forgiven.Items.Add(new ComboBoxItem { Tag = n, Content = n switch { InputCounter.AnyMovement => "No movement stops it", 0 => "Any movement stops it", 1 => "The 2nd movement stops it", _ => $"The {n + 1}th movement stops it" } });
+        Forgiven.SelectedIndex = Math.Max(0, InputCounter.Choices.ToList().IndexOf(model.Settings.Forgiven)); Forgiven.SelectionChanged += delegate { if (Forgiven.SelectedItem is ComboBoxItem { Tag: int n }) { model.Settings.Forgiven = n; model.SaveSettings(); } };
+        EndSound.IsChecked = model.Settings.EndSound; void Sound() { model.Settings.EndSound = EndSound.IsChecked == true; model.SaveSettings(); } EndSound.Checked += delegate { Sound(); }; EndSound.Unchecked += delegate { Sound(); };
+        ChangeFolder.Click += async delegate { try { if (FolderDialog.Ask(window, "Where should your results be?", model.Root) is string chosen) await MoveTo(model, window, chosen, (head, text, yes) => QuestionDialog.Ask(window, head, text, yes, "Cancel")); } catch (System.Runtime.InteropServices.COMException e) { Look.Tell(Where, $"The folder could not be chosen: {e.Message}"); } };
+        SaveSettings.Click += delegate { var d = new Microsoft.Win32.SaveFileDialog { FileName = "cs2-benchmark-my-settings.json", Filter = "Settings (*.json)|*.json" }; if (d.ShowDialog(window) == true) Export(model, d.FileName); };
+        LoadSettings.Click += delegate { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Settings (*.json)|*.json" }; if (d.ShowDialog(window) == true) Import(model, d.FileName, (head, text, yes) => QuestionDialog.Ask(window, head, text, yes, "Cancel")); };
         LookForUpdate.Click += async delegate { await FindUpdate(); }; GetUpdate.Click += delegate { Links.Open(Release.Page, model); };
         Loaded += delegate { ResetColors.IsEnabled = model.Settings.Colors.Count > 0; }; ResetColors.Click += delegate { model.Settings.Colors.Clear(); model.SaveSettings(); ResetColors.IsEnabled = false; model.Reload(); };
         Installation at = Installation.For(model.Root); OwnTools now = model.Settings.Tools;
@@ -48,6 +54,38 @@ partial class SettingsPage : UserControl
         NeededHead.Text = missing.Count == 0 ? "Everything that the tests need is there" : $"{missing.Count} of {all.Count} things that the tests need are missing";
         foreach (NeededProgram p in missing) Needed.Children.Add(new TextBlock { Style = Look.Style("Note"), Margin = new Thickness(0, 2, 0, 2), Text = $"Missing: {p.Name}, for {p.WhatFor}. {p.Help}" });
         if (found.Count > 0) Needed.Children.Add(new TextBlock { Style = Look.Style("Note"), Margin = new Thickness(0, 2, 0, 2), Text = $"Found: {string.Join(", ", found.Select(p => p.Name))}." });
+    }
+
+    // ---------- files ----------
+
+    /// <summary>Uses another folder for the results, and copies them there when it has none. The old ones stay where they are.</summary>
+    /// <param name="ask">Head, text and the answer that goes on.</param>
+    internal async Task MoveTo(AppModel model, MainWindow window, string folder, Func<string, string, string, bool> ask)
+    {
+        if (model.Recording) { Look.Tell(Where, "Wait until the video is finished."); return; }
+        if (ResultsHome.Problem(model.Root, model.Home, folder) is string wrong) { Look.Tell(Where, wrong); return; }
+        bool there = ResultsHome.HasResults(folder);
+        if (!ask("Use this folder for your results?", $"{folder}\n\n{(there ? "It has results already. They are shown from now on, and nothing is copied." : "Your results, recordings and settings are copied there. The old ones stay where they are, and you can delete them yourself later.")}\n\nCS2 Benchmark starts again after that.", there ? "Use it" : "Copy and use it")) return;
+        window.IsEnabled = false; Look.Tell(Where, "Copying ...");
+        try { model.SaveSettings(); await Task.Run(() => { if (!there) ResultsHome.Copy(model.Root, folder); ResultsHome.Use(model.Home, folder); }); }
+        catch (Exception e) when (Errors.OfFile(e) || e is InvalidOperationException) { Look.Tell(Where, $"Not everything could be copied, so your results stay where they are: {e.Message}"); return; }
+        finally { window.IsEnabled = true; }
+        model.Restart();
+    }
+
+    internal void Export(AppModel model, string file)
+    {
+        try { File.WriteAllText(file, SettingsFile.Export(model.Settings)); Look.Tell(FileNote, $"Saved: {file}"); } catch (Exception e) when (Errors.OfFile(e)) { Look.Tell(FileNote, $"This could not be saved: {e.Message}"); }
+    }
+
+    internal void Import(AppModel model, string file, Func<string, string, string, bool> ask)
+    {
+        AppSettings loaded; try { loaded = SettingsFile.Import(model.Settings, File.ReadAllText(file)); } catch (Exception e) when (Errors.OfFile(e)) { Look.Tell(FileNote, $"Nothing was changed: {e.Message}"); return; }
+        if (model.Settings.Untouchable) { Look.Tell(FileNote, "Nothing was changed, because your settings could not be read when the app started. Start it again."); return; }
+        if (model.Recording) { Look.Tell(FileNote, "Wait until the video is finished."); return; }
+        if (!ask("Use the settings of this file?", "They replace yours. Your results do not change.\n\nCS2 Benchmark starts again after that.", "Use them")) return;
+        try { loaded.Save(model.Root); } catch (Exception e) when (Errors.OfFile(e)) { Look.Tell(FileNote, $"Nothing was changed: {e.Message}"); return; }
+        model.Restart();
     }
 
     async Task FindUpdate()

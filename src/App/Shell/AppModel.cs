@@ -27,6 +27,9 @@ sealed class AppModel
     readonly List<(string Key, Task<RunData> Data)> kept = new();
 
     public string Root { get; }
+    /// <summary>The folder of the app, where the results are at first.</summary>
+    public string Home { get => home ?? Root; init => home = value; }
+    readonly string? home;
     public AppSettings Settings { get; }
     /// <summary>There are new results.</summary>
     public event Action? ResultsChanged;
@@ -50,6 +53,13 @@ sealed class AppModel
 
     /// <summary>What went wrong before anybody could listen.</summary>
     public string? FirstProblem { get; private set; }
+
+    public void SayFirst(string problem) => FirstProblem = FirstProblem == null ? problem : problem + "\n" + FirstProblem;
+
+    /// <summary>The app starts again with what is in the files now. From here on nothing of this window is saved over it.</summary>
+    public event Action? RestartWanted;
+    public void Restart() { leaving = true; RestartWanted?.Invoke(); }
+    bool leaving;
 
     public CsvTable Table(TestKind test) => tables[test];
     public IReadOnlyList<RunSet> Sets(TestKind test) => sets[test];
@@ -97,6 +107,7 @@ sealed class AppModel
 
     public bool SaveSettings()
     {
+        if (leaving) return true;
         try { if (Settings.Save(Root)) return true; Say("This was not saved, because your settings could not be read when the app started. Start it again"); }
         catch (Exception e) when (Errors.OfFile(e)) { Say($"Your settings could not be saved: {e.Message}"); }
         return false;

@@ -11,39 +11,40 @@ Every feature has ten small questions of 10 points each: yes 10, partly 5, no 0.
 
 Scored on top of release 3.0.2.
 
-| Feature | Start | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Not verified |
-|---|--:|--:|--:|--:|--:|--:|--:|
-| Settings page | 60 | 60 | 60 | 60 | 70 | 70 |  |
-| Core stretching | 65 | 65 | 65 | 65 | 65 | 75 | 10 |
-| Demo test | 65 | 65 | 65 | 65 | 65 | 65 | 10 |
-| Sensor run | 65 | 65 | 65 | 65 | 65 | 65 | 20 |
-| Compare | 55 | 70 | 70 | 70 | 80 | 80 |  |
-| Latency run (DPC) | 70 | 70 | 70 | 70 | 70 | 70 |  |
-| Leetify | 70 | 70 | 70 | 70 | 70 | 70 | 10 |
-| Sensors page | 55 | 55 | 70 | 70 | 70 | 90 |  |
-| Session profile (settings that are only on during a test) | 0 | 0 | 70 | 70 | 70 | 70 | 10 |
-| Advice | 65 | 75 | 75 | 75 | 75 | 75 |  |
-| Dust2 test | 55 | 65 | 65 | 75 | 75 | 75 | 10 |
-| Hands-off guard and stopping | 75 | 75 | 75 | 75 | 75 | 75 | 10 |
-| Install, update and version | 60 | 60 | 75 | 75 | 75 | 75 |  |
-| What else changed | 10 | 75 | 75 | 75 | 75 | 75 | 10 |
-| Demo list and hardest round | 80 | 80 | 80 | 80 | 80 | 80 |  |
-| Look and accessibility | 80 | 80 | 80 | 80 | 80 | 80 |  |
-| Record a video | 80 | 80 | 80 | 80 | 80 | 80 |  |
-| Background apps | 65 | 65 | 65 | 85 | 85 | 85 | 10 |
-| Frame recording and numbers | 85 | 85 | 85 | 85 | 85 | 85 |  |
-| Graphs | 90 | 90 | 90 | 90 | 90 | 90 |  |
-| Results page | 50 | 70 | 70 | 90 | 95 | 95 |  |
-| Putting settings back | 95 | 95 | 95 | 95 | 95 | 95 |  |
-| **Average** | **63** | **69** | **73** | **76** | **77** | **78** | |
+| Feature | Start | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Round 6 | Not verified |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| Settings page | 60 | 60 | 60 | 60 | 70 | 70 | 95 |  |
+| Core stretching | 65 | 65 | 65 | 65 | 65 | 75 | 75 | 10 |
+| Demo test | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 10 |
+| Sensor run | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 20 |
+| Compare | 55 | 70 | 70 | 70 | 80 | 80 | 80 |  |
+| Latency run (DPC) | 70 | 70 | 70 | 70 | 70 | 70 | 70 |  |
+| Leetify | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 10 |
+| Sensors page | 55 | 55 | 70 | 70 | 70 | 90 | 90 |  |
+| Session profile (settings that are only on during a test) | 0 | 0 | 70 | 70 | 70 | 70 | 70 | 10 |
+| Advice | 65 | 75 | 75 | 75 | 75 | 75 | 75 |  |
+| Dust2 test | 55 | 65 | 65 | 75 | 75 | 75 | 75 | 10 |
+| Hands-off guard and stopping | 75 | 75 | 75 | 75 | 75 | 75 | 85 | 10 |
+| Install, update and version | 60 | 60 | 75 | 75 | 75 | 75 | 75 |  |
+| What else changed | 10 | 75 | 75 | 75 | 75 | 75 | 75 | 10 |
+| Demo list and hardest round | 80 | 80 | 80 | 80 | 80 | 80 | 80 |  |
+| Look and accessibility | 80 | 80 | 80 | 80 | 80 | 80 | 80 |  |
+| Record a video | 80 | 80 | 80 | 80 | 80 | 80 | 80 |  |
+| Background apps | 65 | 65 | 65 | 85 | 85 | 85 | 85 | 10 |
+| Frame recording and numbers | 85 | 85 | 85 | 85 | 85 | 85 | 85 |  |
+| Graphs | 90 | 90 | 90 | 90 | 90 | 90 | 90 |  |
+| Results page | 50 | 70 | 70 | 90 | 95 | 95 | 95 |  |
+| Putting settings back | 95 | 95 | 95 | 95 | 95 | 95 | 95 |  |
+| **Average** | **63** | **69** | **73** | **76** | **77** | **78** | **80** | |
 
 **Round 1:** the setup of the PC is saved and compared, chance is explained, odd runs are named, results can be copied.
 **Round 2:** a power plan only during tests, the Sensors page begins with the important values, a button that looks for a new version.
 **Round 3:** hiding apps is off until it is chosen and the choice is remembered, a warm-up run for Dust2, notes and a search on the Results page.
 **Round 4:** sets can be renamed, a comparison can be copied as text, Settings shows which programs are missing.
 **Round 5:** core stretching over time, two sensors in one graph, values near their limit are marked.
+**Round 6:** the results can be in another folder, settings can be taken to another PC, how much input stops a test can be chosen, a sound at the end.
 **Asked for by the owner in round 4:** CS2 always runs without a limit of the FPS, every recording option is in the app, recordings of CS2 itself are made in pieces, and every setting has a question mark. None of the ten questions of a feature asks for these, so they add no points. On a real PC, nobody has seen yet that `fps_max -1` removes the limit, or that the pieces are joined without a gap.
-**Next, lowest first:** the sensor run, the Settings page (moving the folder of the results, taking settings to another PC), several latency runs, comparing two setups in mixed order.
+**Next, lowest first:** the demo test, the sensor run, several latency runs, answers of Leetify, comparing two setups in mixed order.
 
 ## Drivers
 
@@ -248,7 +249,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is the user warned in the dialog? | yes | 10 | Yes |
 | Do Store apps come back on a real PC? | not verified | 0 | Not in the test plan of the owner |
 
-## Hands-off guard and stopping: 75
+## Hands-off guard and stopping: 85
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -260,7 +261,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Are finished runs kept? | yes | 10 | Yes |
 | Does closing the window ask first? | yes | 10 | Test |
 | Is there a way to know how long it still takes? | partly | 5 | Only before the start and as a share, hidden during the test |
-| Is there a sound or a message at the end? | no | 0 | Only videos call the user (`Taskbar.Call`) |
+| Is there a sound or a message at the end? | yes | 10 | A sound of Windows, another one after a problem. A switch in Settings |
 | Does a real mouse and keyboard stop it in CS2? | not verified | 0 | Known limit in the README |
 
 ## Putting settings back: 95
@@ -323,7 +324,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Are answers kept between two starts? | no | 0 | Only in memory |
 | Does it work with a real key? | not verified | 0 | Never tested |
 
-## Settings page: 70
+## Settings page: 95
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -333,9 +334,9 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Can the motion be switched off? | yes | 10 | Yes |
 | Can the colors be reset? | yes | 10 | Yes |
 | Can the folder be opened? | yes | 10 | Yes |
-| Can the folder of the results be moved? | no | 0 | Missing |
-| Can the limits of input (one movement) be set? | no | 0 | Missing |
-| Can settings be taken to another PC? | no | 0 | Missing |
+| Can the folder of the results be moved? | partly | 5 | Copied and checked in tests. The app starting again by itself has not been seen yet |
+| Can the limits of input (one movement) be set? | yes | 10 | Four choices, tests |
+| Can settings be taken to another PC? | yes | 10 | A file without keys and folders, tests |
 | Does it show the state of all needed programs? | yes | 10 | A list with a button for each missing one, tests |
 
 ## Look and accessibility: 80

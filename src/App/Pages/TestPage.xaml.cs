@@ -176,17 +176,17 @@ partial class TestPage : UserControl
         }
         ShowProblem(string.Join("\n", problems)); if (problems.Count > 0) { Start.Focus(); return; } // it was disabled while everything was checked
 
-        if (!QuestionDialog.Ask(window, "Take your hands off the mouse and keyboard", "One small mouse movement is forgiven. The second one, or any key, click or turn of the wheel, stops all tests.\n\nThis window hides itself and comes back at the end. To stop early, press any key.", "Start", "Cancel")) return;
+        if (!QuestionDialog.Ask(window, "Take your hands off the mouse and keyboard", $"{InputCounter.Rule(model.Settings.Forgiven)}\n\nThis window hides itself and comes back at the end. To stop early, press any key.", "Start", "Cancel")) return;
         await RunTests(plan, options);
     }
 
     async Task RunTests(IReadOnlyList<PlanStep> plan, BenchOptions options)
     {
-        Session = new TestSession(plan, Dispatcher); NoticeWindow? notice = null; SessionResult? result = null; string? problem = null;
+        Session = new TestSession(plan, Dispatcher, model.Settings.Forgiven); NoticeWindow? notice = null; SessionResult? result = null; string? problem = null;
         Session.Said += Say; Session.Progressed += (text, share) => { Look.Tell(Status, text); SetProgress(share); };
         Session.Warn += async () =>
         {
-            notice = new NoticeWindow("The mouse was moved. One more movement, or any key or click, ends the test."); notice.Show();
+            notice = new NoticeWindow(InputCounter.Moved(Math.Max(1, Session?.Moves ?? 1), model.Settings.Forgiven)); notice.Show();
             await Task.Delay(3000); notice?.Close(); notice = null; // gone before CS2 starts again
         };
         SetRunning(true); SetProgress(0); model.Forget(); Picker.Pause();
@@ -197,9 +197,10 @@ partial class TestPage : UserControl
 
         SetRunning(false); SetProgress(result is { Stopped: false } ? 1 : 0); Look.Tell(Status, Summary(result, problem));
         window.Night.Testing = false; window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate();
+        if (result is not { Stopped: true }) { if (model.Settings.EndSound) (problem == null && result is { Failed.Count: 0, Problems.Count: 0 } ? System.Media.SystemSounds.Asterisk : System.Media.SystemSounds.Exclamation).Play(); Taskbar.Call(window); }
         model.Reload(); ShowNewest(); Label.Text = NewName(); Remember(options, !options.HwInfoOnly && model.Sets(TestKind.Demo).Any(s => s.Label == options.Label)); Picker.Resume();
         if (result?.StoppedByInput != null) QuestionDialog.Tell(window, "The tests were stopped", $"Input was detected: {result.StoppedByInput}. {(result.Problems.Count > 0 ? $"Look at this:\n\n{string.Join("\n", result.Problems)}\n\n" : "Your settings were put back. ")}Runs that were already finished are saved.");
-        else if (result?.Moved == true) QuestionDialog.Tell(window, "The mouse was moved once", "The tests were finished, but the log shows during which run it happened. Repeat it if its numbers look odd.");
+        else if (result?.Moved == true) QuestionDialog.Tell(window, "The mouse was moved", "The tests were finished, but the log shows during which run it happened. Repeat it if its numbers look odd.");
     }
 
     static string Summary(SessionResult? r, string? problem)

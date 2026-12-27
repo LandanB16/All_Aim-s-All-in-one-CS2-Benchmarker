@@ -23,6 +23,15 @@
         <StackPanel VerticalAlignment="Center"><TextBlock Text="High performance during tests" Style="{StaticResource Name}" theme:Help.Topic="Settings.Power"/><TextBlock Style="{StaticResource Note}" Text="Windows uses its power plan &quot;High performance&quot; while a test runs, and yours again afterwards, also after a crash. It is not faster on every PC. Compare a set with it and one without it to find out."/></StackPanel>
       </DockPanel></Border>
 
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <ComboBox x:Name="Forgiven" DockPanel.Dock="Right" Width="230" Margin="20,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="What stops a test"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="What stops a test" Style="{StaticResource Name}" theme:Help.Topic="Settings.Input"/><TextBlock Style="{StaticResource Note}" Text="Any key, click or turn of the wheel always stops it. This is about the mouse being moved."/></StackPanel>
+      </DockPanel></Border>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="EndSound" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Sound at the end"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Sound at the end" Style="{StaticResource Name}" theme:Help.Topic="Settings.Sound"/><TextBlock Style="{StaticResource Note}" Text="Windows plays a sound when all tests have ended, so you do not have to watch. It is another one when something went wrong."/></StackPanel>
+      </DockPanel></Border>
+
       <TextBlock Text="Tools" Style="{StaticResource Head}" Margin="0,18,0,8"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <CheckBox x:Name="OwnLatency" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own latency monitor"/>
@@ -48,8 +57,12 @@
 
       <TextBlock Text="Files" Style="{StaticResource Head}" Margin="0,18,0,8"/>
       <Border Style="{StaticResource Row}"><DockPanel>
-        <Button x:Name="Open" DockPanel.Dock="Right" Content="Open folder" VerticalAlignment="Center"/>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="20,0,0,0"><Button x:Name="ChangeFolder" Content="Change"/><Button x:Name="Open" Content="Open folder" Margin="8,0,0,0"/></StackPanel>
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Results and recordings" Style="{StaticResource Name}" theme:Help.Topic="Settings.Folder"/><TextBlock x:Name="Where" Style="{StaticResource Note}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/></StackPanel>
+      </DockPanel></Border>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="20,0,0,0"><Button x:Name="SaveSettings" Content="Save to a file"/><Button x:Name="LoadSettings" Content="Load" Margin="8,0,0,0" AutomationProperties.Name="Load settings from a file"/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Your settings" Style="{StaticResource Name}" theme:Help.Topic="Settings.File"/><TextBlock x:Name="FileNote" Style="{StaticResource Note}" Text="Take them to another PC or keep a copy. Keys and folders are not in the file." AutomationProperties.LiveSetting="Polite"/></StackPanel>
       </DockPanel></Border>
 
       <TextBlock Text="Leetify" Style="{StaticResource Head}" Margin="0,18,0,8"/>

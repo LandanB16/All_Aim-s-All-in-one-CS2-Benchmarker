@@ -173,6 +173,49 @@ public sealed class PlanTests : IDisposable
         c = new InputCounter(0); for (int i = 100; i <= 10100; i += 100) c.Move(i, 9); Assert.Equal(1, c.Moves); // hands that never rest are noticed after 10 s
     }
 
+    [Theory]
+    [InlineData(0, 1, "Any mouse movement")]
+    [InlineData(1, 2, "One small mouse movement is forgiven")]
+    [InlineData(3, 4, "3 small mouse movements are forgiven")]
+    [InlineData(InputCounter.AnyMovement, 0, "Mouse movements are only noted")]
+    public void How_many_movements_are_forgiven_can_be_chosen(int forgiven, int ends, string rule)
+    {
+        var c = new InputCounter(0, forgiven); for (int i = 1; i <= 6; i++) { c.Move(2000 * i, 9); Assert.Equal((i, ends > 0 && i >= ends), (c.Moves, c.Exceeded)); }
+        c = new InputCounter(0, forgiven); c.Press(1500); Assert.True(c.Exceeded); Assert.StartsWith(rule, InputCounter.Rule(forgiven)); Assert.Equal(forgiven, AppSettings.Parse(new AppSettings { Forgiven = forgiven }.ToText()).Forgiven);
+    }
+
+    [Fact]
+    public void A_forgiven_movement_says_what_is_left()
+    {
+        Assert.Equal("The mouse was moved. One more movement, or any key or click, ends the test.", InputCounter.Moved(1, 1)); Assert.Equal("The mouse was moved 2 times. 1 more is forgiven. Any key or click ends the test.", InputCounter.Moved(2, 3)); Assert.StartsWith("The mouse was moved 3 times. One more movement", InputCounter.Moved(3, 3)); Assert.Equal("The mouse was moved 5 times. Any key or click ends the test.", InputCounter.Moved(5, InputCounter.AnyMovement));
+        foreach (string wrong in new[] { "2", "-7", "0.5", "\"1\"" }) Assert.Equal(1, AppSettings.Parse($"{{\"Forgiven\":{wrong}}}").Forgiven); Assert.True(AppSettings.Parse("{}").EndSound); Assert.False(AppSettings.Parse(new AppSettings { EndSound = false }.ToText()).EndSound);
+    }
+
+    // ---------- the folder of the results and the file with the settings ----------
+
+    [Fact]
+    public void Results_are_copied_to_another_folder_and_the_old_ones_stay()
+    {
+        string home = tmp["app"], to = tmp["drive/my results"]; Directory.CreateDirectory(Path.Combine(home, "bin")); Directory.CreateDirectory(to);
+        foreach (string f in new[] { "results.csv", "dust2_results.csv", AppSettings.FileName, "dust2_a/run1.csv", "dust2_a/deep/x.txt", "b/hwinfo-summary.csv", "docs/readme.md", "bin/run1.csv", "CS2 Benchmark.exe" }) tmp.Write("app/" + f, f);
+        Assert.Equal(home, ResultsHome.Of(home, out string? problem)); Assert.Null(problem); Assert.Null(ResultsHome.Problem(home, home, to)); Assert.Equal(6, ResultsHome.Copy(home, to)); ResultsHome.Use(home, to); Assert.Equal(to, ResultsHome.Of(home, out problem)); Assert.Null(problem);
+        Assert.Equal(new[] { "b/hwinfo-summary.csv", AppSettings.FileName, "dust2_a/deep/x.txt", "dust2_a/run1.csv", "dust2_results.csv", "results.csv" }.OrderBy(f => f, StringComparer.Ordinal), Directory.GetFiles(to, "*", SearchOption.AllDirectories).Select(f => f.Substring(to.Length + 1).Replace('\\', '/')).OrderBy(f => f, StringComparer.Ordinal));
+        Assert.True(File.Exists(Path.Combine(home, "dust2_a", "run1.csv"))); Assert.Throws<InvalidOperationException>(() => ResultsHome.Copy(home, to)); // nothing is mixed or replaced
+        Assert.Contains("already in this folder", ResultsHome.Problem(to, home, to)); Assert.Contains("belongs to", ResultsHome.Problem(home, home, Path.Combine(home, "bin"))); Assert.Contains("belongs to", ResultsHome.Problem(home, home, Path.Combine(home, "dust2_a"))); Assert.Contains("Nothing can be saved", ResultsHome.Problem(home, home, tmp["not there"]));
+        Directory.Move(to, to + "2"); Assert.Equal(home, ResultsHome.Of(home, out problem)); Assert.Contains("was not found", problem); Assert.True(File.Exists(ResultsHome.File(home))); // the drive can come back
+        Directory.Move(to + "2", to); Assert.Equal(to, ResultsHome.Of(home, out _)); ResultsHome.Use(home, home); Assert.False(File.Exists(ResultsHome.File(home)));
+    }
+
+    [Fact]
+    public void Settings_go_to_another_PC_without_what_belongs_to_this_one()
+    {
+        AppSettings mine = AppSettings.Parse("""{"AnimatedSky":false,"LeetifyKey":"secret","WindowWidth":900,"Forgiven":3,"HighPower":true,"Recording":{"Fps":120,"Folder":"D:\\mine"},"Testing":{"Player":"765","File":"C:\\a.dem"},"Colors":{"Dust2|a":"#112233"},"Views":[{"Name":"v","Test":"Dust2","Runs":[]}]}"""); string text = SettingsFile.Export(mine);
+        foreach (string gone in new[] { "secret", "LeetifyKey", "765", "a.dem", "mine", "WindowWidth" }) Assert.DoesNotContain(gone, text);
+        AppSettings other = SettingsFile.Import(AppSettings.Parse("""{"LeetifyKey":"theirs","WindowWidth":1200,"Recording":{"Fps":60,"Folder":"E:\\theirs"},"Testing":{"Player":"111"}}"""), text);
+        Assert.Equal((false, 3, true, "theirs", 1200.0, "111", "#112233", "v"), (other.AnimatedSky, other.Forgiven, other.HighPower, other.LeetifyKey, other.WindowWidth, other.Testing.Player, other.Colors["Dust2|a"], other.Views.Single().Name)); Assert.Equal((120.0, @"E:\theirs"), (other.Recording!.Number("Fps"), other.Recording.Text("Folder")));
+        foreach (string wrong in new[] { "", "[]", "{}", "{\"a\":1}", "no json" }) Assert.Throws<FormatException>(() => SettingsFile.Import(mine, wrong));
+    }
+
     // ---------- demo rounds, 64 ticks a second ----------
 
     /// <summary>1 pistol, 2 long but the own player dies early, 3 shorter but survived, 4 one-sided and longest.</summary>

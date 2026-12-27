@@ -4,14 +4,15 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Cs2Benchmark.App.Shell;
+using Cs2Benchmark.Core;
 
 namespace Cs2Benchmark.App;
 
 /// <summary>The window's program: the look, the settings and the results that all pages share.</summary>
 public sealed class App : Application
 {
-    readonly string root;
-    public App(string root) { this.root = root; ShutdownMode = ShutdownMode.OnMainWindowClose; }
+    readonly string home;
+    public App(string home) { this.home = home; ShutdownMode = ShutdownMode.OnMainWindowClose; }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -19,11 +20,17 @@ public sealed class App : Application
         FrameRate.Apply();
         LoadLook(this, Motion.WindowsAllowsIt);
         TitleBar.SetAppId("CS2Benchmark");
-        var model = new AppModel(root);
-        var window = new MainWindow(model);
+        string root = ResultsHome.Of(home, out string? problem); var model = new AppModel(root) { Home = home }; if (problem != null) model.SayFirst(problem);
+        var window = new MainWindow(model); model.RestartWanted += () => { window.Closed += delegate { StartAgain(); }; window.Close(); };
         DispatcherUnhandledException += (_, error) => { error.Handled = true; window.ReportProblem(error.Exception); };
         MainWindow = window;
         window.Show();
+    }
+
+    static void StartAgain()
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(typeof(App).Assembly.Location, $"{Program.After} {System.Diagnostics.Process.GetCurrentProcess().Id}") { UseShellExecute = false })?.Dispose(); }
+        catch (System.ComponentModel.Win32Exception e) { MessageBox.Show($"CS2 Benchmark could not start again by itself. Please open it.\n\n{e.Message}", "CS2 Benchmark"); }
     }
 
     /// <summary>If nothing may move, every animation takes no time.</summary>
