@@ -229,7 +229,7 @@ public class GraphPageTests
         w.Test.Session = null; w.Show(); await Task.Delay(50);
     });
 
-    /// <summary>A window that is maximized or minimized still knows the size that it had before. From the taskbar it can also be closed while it is minimized.</summary>
+    /// <summary>A window that is maximized or minimized still knows the size that it had before. From the taskbar it can also be closed while it is minimized. The size here also fits on the small screen of the checks on GitHub.</summary>
     [Theory]
     [InlineData(WindowState.Normal, false)]
     [InlineData(WindowState.Maximized, true)]
@@ -238,9 +238,9 @@ public class GraphPageTests
     {
         using var tmp = new TempFolder(); WindowHost.Run(async () =>
         {
-            MainWindow w = WindowHost.Open(tmp.Path, 1111, 777); await Task.Delay(300); if (maximized) { w.WindowState = WindowState.Maximized; await Task.Delay(50); w.WindowState = last; await Task.Delay(50); } w.Close(); for (int i = 0; i < 100 && w.IsVisible; i++) await Task.Delay(50); // it closes only when it has looked after an earlier test
+            MainWindow w = WindowHost.Open(tmp.Path, 1001, 701); await Task.Delay(300); if (maximized) { w.WindowState = WindowState.Maximized; await Task.Delay(50); w.WindowState = last; await Task.Delay(50); } w.Close(); for (int i = 0; i < 100 && w.IsVisible; i++) await Task.Delay(50); // it closes only when it has looked after an earlier test
         });
-        AppSettings s = Saved(tmp.Path); Assert.Equal((maximized, 1111.0, 777.0), (s.Maximized, s.WindowWidth, s.WindowHeight));
+        AppSettings s = Saved(tmp.Path); Assert.Equal((maximized, 1001.0, 701.0), (s.Maximized, s.WindowWidth, s.WindowHeight));
     }
 
     [Fact]
