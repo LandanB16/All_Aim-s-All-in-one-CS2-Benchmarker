@@ -184,7 +184,7 @@ func TestAGameThatClosesOrStaysSilentWhileItStartsIsNotWaitedFor(t *testing.T) {
 func (g *gameConsole) ready(at int) (commands []string) {
 	g.accept()
 	g.print("ChangeGameUIState: CSGO_GAME_UI_STATE_LOADINGSCREEN -> CSGO_GAME_UI_STATE_MAINMENU\n")
-	for len(commands) < 4 {
+	for len(commands) < 5 {
 		commands = append(commands, g.command())
 	}
 	g.print("No such cvar\n")
