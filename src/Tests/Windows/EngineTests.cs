@@ -260,7 +260,7 @@ public sealed class EngineTests : IDisposable
     public void The_test_stops_when_its_window_is_gone()
     {
         using Process window = Programs.StartHidden("cmd.exe", "/c \"ping -n 30 127.0.0.1 >nul\""); using var stop = new StopSignal("t" + Guid.NewGuid().ToString("N"), Process.GetProcessById(window.Id)); stop.Check();
-        ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(200); Programs.KillChildren(window); Programs.Kill(window); }); Assert.Throws<StoppedException>(() => stop.Wait(20000)); Assert.False(stop.ByInput);
+        var ending = new Thread(() => { Thread.Sleep(200); Programs.KillChildren(window); Programs.Kill(window); }); ending.Start(); Assert.Throws<StoppedException>(() => stop.Wait(20000)); ending.Join(); Assert.False(stop.ByInput);
     }
 
     [Fact]

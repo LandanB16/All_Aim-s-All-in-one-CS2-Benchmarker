@@ -10,14 +10,17 @@ namespace Cs2Benchmark.Engine;
 /// <summary>Records every frame of CS2 with PresentMon.</summary>
 sealed class Recorder : IDisposable
 {
-    readonly Installation at; readonly Process program; readonly string output, errors; readonly Reporter report;
+    readonly Installation at; readonly Process program; readonly string output, errors;
 
-    Recorder(Installation at, Process program, string csv, Reporter report) { this.at = at; this.program = program; output = csv + ".out.txt"; errors = csv + ".err.txt"; this.report = report; }
+    Recorder(Installation at, Process program, string csv) { this.at = at; this.program = program; output = csv + ".out.txt"; errors = csv + ".err.txt"; }
 
-    public static Recorder Start(Installation at, string csv, Reporter report)
+    /// <summary>What PresentMon said about frames that it could not record. Known after <see cref="Stop"/>, and empty when it has all of them.</summary>
+    public string Lost { get; private set; } = "";
+
+    public static Recorder Start(Installation at, string csv)
     {
         Process p = Programs.StartHidden(at.PresentMon, $"--process_name cs2.exe --output_file \"{csv}\" --session_name {at.Session} --stop_existing_session --terminate_on_proc_exit --no_console_stats --track_pc_latency --qpc_time_ms", csv + ".out.txt", csv + ".err.txt");
-        var recorder = new Recorder(at, p, csv, report); if (!p.WaitForExit(1000)) return recorder;
+        var recorder = new Recorder(at, p, csv); if (!p.WaitForExit(1000)) return recorder;
         using (p) throw new InvalidOperationException($"PresentMon stopped right away with code {p.ExitCode}. {recorder.TakeText()}".Trim());
     }
 
@@ -30,8 +33,7 @@ sealed class Recorder : IDisposable
         try { End(); }
         finally
         {
-            string[] lost = TakeText().Split('\n').Where(l => Regex.IsMatch(l, @"\b(lost|overflow\w*)\b", RegexOptions.IgnoreCase)).Select(l => l.Trim()).Distinct().ToArray();
-            if (lost.Length > 0) report.Problem($"PresentMon missed some frames, so repeat this run: {string.Join(" ", lost)}");
+            Lost = string.Join(" ", TakeText().Split('\n').Where(l => Regex.IsMatch(l, @"\b(lost|overflow\w*)\b", RegexOptions.IgnoreCase)).Select(l => l.Trim()).Distinct());
         }
     }
 

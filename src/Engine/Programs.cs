@@ -112,8 +112,8 @@ public static class Programs
     /// </summary>
     public static void KillChildren(Process parent)
     {
-        DateTime started = parent.StartTime;
-        foreach (int id in Parents().Where(p => p.Value == parent.Id).Select(p => p.Key))
+        DateTime started = parent.StartTime; int number = parent.Id;
+        foreach (int id in Parents().Where(p => p.Value == number).Select(p => p.Key))
         {
             try { using Process p = Process.GetProcessById(id); if (p.StartTime >= started) Kill(p); }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException) { } // it has ended since the list was made

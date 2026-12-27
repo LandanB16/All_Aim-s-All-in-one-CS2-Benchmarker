@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Diagnostics;
 using System.IO;
 using Cs2Benchmark.Core;
@@ -90,7 +91,7 @@ public class ParityTests
                     yield return $"{file} {view} {r.Name} verdict|{r.Verdict} {(r.Tone == Tone.None ? "" : r.Tone.ToString())}";
                 }
                 yield return $"{file} {view} scale|{Value(Comparison.BarScale(rows))}";
-                foreach (Suggestion a in Advice.ForScores(rows, Comparison.OtherChanges(table, before, after))) yield return $"{file} {view} advice|{a.Problem}";
+                foreach (Suggestion a in Advice.ForScores(rows, Comparison.OtherChanges(table, before, after))) yield return $"{file} {view} advice|{Regex.Replace(a.Problem, @"(?<![\d.])(\d+)(?:\.00|(\.[1-9])0)(?!\d|\.\d)", "$1$2")}"; // PowerShell leaves out zeros at the end
             }
             yield return $"{file} other changes|{string.Join("; ", Comparison.OtherChanges(table, before, after))}";
         }

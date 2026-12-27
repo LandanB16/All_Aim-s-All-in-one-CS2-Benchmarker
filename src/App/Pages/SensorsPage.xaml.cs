@@ -24,7 +24,7 @@ partial class SensorsPage : UserControl
     public SensorsPage(AppModel model)
     {
         this.model = model; InitializeComponent(); PlotHost.Child = chart;
-        foreach (DataGridColumn c in new[] { Tables.Column("Value", nameof(Line.Sensor), 270, first: true, tip: true), Tables.Column("Lowest", nameof(Line.Lowest), 104, true, nameof(Line.Min)), Tables.Column("Average", nameof(Line.Middle), 104, true, nameof(Line.Average)), Tables.Column("Highest", nameof(Line.Highest), 104, true, nameof(Line.Max)), Tables.Column("Unit", nameof(Line.Unit), 76), Tables.Column("Device", nameof(Line.Device), tip: true) }) Table.Columns.Add(c);
+        foreach (DataGridColumn c in new[] { Tables.Column("Value", nameof(Line.Sensor), 260, first: true, tip: true), Tables.Column("Lowest", nameof(Line.Lowest), 96, true, nameof(Line.Min)), Tables.Column("Average", nameof(Line.Middle), 96, true, nameof(Line.Average)), Tables.Column("Highest", nameof(Line.Highest), 96, true, nameof(Line.Max)), Tables.Column("Unit", nameof(Line.Unit), 76), Tables.Column("Device", nameof(Line.Device), tip: true) }) Table.Columns.Add(c);
         Tests.SelectionChanged += delegate { if (!filling) Read(); }; Search.TextChanged += delegate { Filter(); }; Table.SelectionChanged += delegate { ShowLine(); }; OpenFolder.Click += delegate { Folders.Open(Folder ?? model.Root, model); }; model.ResultsChanged += Fill; Fill();
     }
 

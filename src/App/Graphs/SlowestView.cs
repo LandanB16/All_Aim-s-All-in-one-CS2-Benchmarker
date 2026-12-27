@@ -21,8 +21,9 @@ sealed class SlowestView : UserControl
     {
         this.state = state; var both = new Grid(); both.Children.Add(grid); both.Children.Add(none); Content = both; System.Windows.Automation.AutomationProperties.SetName(grid, PanelText.Title(PanelKind.Slowest));
         var key = new FrameworkElementFactory(typeof(Border)); key.SetValue(WidthProperty, 9.0); key.SetValue(HeightProperty, 9.0); key.SetValue(Border.CornerRadiusProperty, new CornerRadius(4.5)); key.SetBinding(Border.BackgroundProperty, new Binding(nameof(Entry.Key))); grid.Columns.Add(new DataGridTemplateColumn { CellTemplate = new DataTemplate { VisualTree = key }, Width = 26 });
-        void Add(string head, string property, string sort, double width, bool number) => grid.Columns.Add(Tables.Column(head, property, width, number, sort));
+        void Add(string head, string property, string sort, double width, bool number) => grid.Columns.Add(Tables.Column(head, property, width, number, sort, tip: property == nameof(Entry.Run)));
         Add("Took", nameof(Entry.Took), nameof(Entry.Milliseconds), 86, true); Add("Longer", nameof(Entry.Times), nameof(Entry.Milliseconds), 76, true); Add("At", nameof(Entry.At), nameof(Entry.Seconds), 88, true); Add("Limit", nameof(Entry.Limit), nameof(Entry.Limit), 84, false); Add("Run", nameof(Entry.Run), nameof(Entry.Run), 0, false);
+        grid.SizeChanged += delegate { double wide = grid.ActualWidth; grid.Columns[2].Visibility = wide < 450 ? Visibility.Collapsed : Visibility.Visible; grid.Columns[4].Visibility = wide < 370 ? Visibility.Collapsed : Visibility.Visible; }; // half of a number helps nobody; both are also in the details of the frame
         grid.RequestBringIntoView += (_, e) => e.Handled = true; // the list may scroll itself, but not the whole page
         grid.SelectionChanged += delegate { if (!filling && grid.SelectedItem is Entry e) state.GoTo(e.Frame); };
         void Again() { if (grid.SelectedItem is Entry e) state.GoTo(e.Frame); } // the row is already chosen, but the graphs show something else by now
@@ -46,24 +47,16 @@ sealed class SlowestView : UserControl
     }
 }
 
-/// <summary>As many digits as somebody can use: more for small numbers, fewer for large ones.</summary>
-sealed class Compact : IValueConverter
-{
-    public static readonly Compact Instance = new();
-    public object Convert(object? value, Type target, object? parameter, System.Globalization.CultureInfo culture) => value is double v ? Numbers.ShowValue(v, "") : "";
-    public object ConvertBack(object? value, Type target, object? parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
-}
-
 static class Tables
 {
     /// <summary>A column of a table. Numbers stand on the right, with digits of the same width, so they can be compared at a glance.</summary>
-    public static DataGridTextColumn Column(string head, string property, double width = 0, bool number = false, string? sort = null, string? format = null, bool compact = false, bool first = false, bool tip = false)
+    public static DataGridTextColumn Column(string head, string property, double width = 0, bool number = false, string? sort = null, string? format = null, bool first = false, bool tip = false)
     {
         var style = new Style(typeof(TextBlock)); style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(first ? 20 : 12, 0, 12, 0))); style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
         if (number) { style.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Right)); style.Setters.Add(new Setter(System.Windows.Documents.Typography.NumeralAlignmentProperty, FontNumeralAlignment.Tabular)); }
         if (tip) style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(property))); // for names that can be cut off
-        var binding = new Binding(property); if (compact) binding.Converter = Compact.Instance; if (format != null) { binding.StringFormat = format; binding.ConverterCulture = Numbers.Invariant; }
-        var c = new DataGridTextColumn { Header = head, Binding = binding, ElementStyle = style }; c.Width = width > 0 ? width : new DataGridLength(1, DataGridLengthUnitType.Star); if (width <= 0) c.MinWidth = 80; if (sort != null) c.SortMemberPath = sort; if (number) c.HeaderStyle = Look.Style("NumberHeader"); else if (first) c.HeaderStyle = Look.Style("FirstHeader");
+        var binding = new Binding(property); if (format != null) { binding.StringFormat = format; binding.ConverterCulture = Numbers.Invariant; }
+        var c = new DataGridTextColumn { Header = head, Binding = binding, ElementStyle = style }; c.Width = width > 0 ? width : new DataGridLength(1, DataGridLengthUnitType.Star); c.MinWidth = width > 0 ? width : 80; /* without it a table that gets narrow shrinks its columns, and never makes them wide again */ if (sort != null) c.SortMemberPath = sort; if (number) c.HeaderStyle = Look.Style("NumberHeader"); else if (first) c.HeaderStyle = Look.Style("FirstHeader");
         return c;
     }
 }

@@ -54,11 +54,11 @@ sealed class StandIns : IDisposable
     public string Result(string name) => Path.Combine(Folder["results"], name);
 
     /// <summary>Whatever happened, everything has to be as it was before.</summary>
-    public void AssertCleanedUp()
+    public void AssertCleanedUp(int problems = 0)
     {
         foreach (string name in new[] { "cs2", "PresentMon", "LatMon", "HWiNFO64" }) Assert.False(Programs.IsRunning(name), $"{name} still runs\n{Log}");
         Assert.Equal(Video, File.ReadAllText(VideoFile)); Assert.Equal(HwSettings, File.ReadAllText(Folder["HWiNFO64.INI"])); Assert.Equal(ManagerSettings, File.ReadAllText(Folder["settings.json"]));
-        Assert.False(File.Exists(At.DemoManagerBackup)); Assert.False(Directory.Exists(At.HwInfoBackup)); Assert.False(Directory.Exists(At.VideoBackup)); Assert.False(File.Exists(At.ConsoleLog)); Assert.DoesNotContain(Said, m => m.Kind == MessageKind.Problem);
+        Assert.False(File.Exists(At.DemoManagerBackup)); Assert.False(Directory.Exists(At.HwInfoBackup)); Assert.False(Directory.Exists(At.VideoBackup)); Assert.False(File.Exists(At.ConsoleLog)); Assert.Equal(problems, Said.Count(m => m.Kind == MessageKind.Problem));
     }
 
     public void Dispose()

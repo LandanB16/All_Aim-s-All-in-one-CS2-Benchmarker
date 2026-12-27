@@ -79,7 +79,7 @@ sealed class DemoTest : BenchTest
         for (int i = 1; i <= request.Runs; i++)
         {
             report.Unit($"Run {i} of {request.Runs} ...");
-            Playback p = WithRetry(() => Play($"run{i}", null, 0), $"run{i}.csv"); played = p.Played;
+            Playback p = WithRetry(() => Play($"run{i}", null, 0), $"run{i}.csv"); played = p.Played; CheckLost(i, p.Recorder.Lost);
             Frame[] all = Read(p); MeasuredPart part = Part(all); FrameStats s = FrameStats.Measure(part.Cut(all)); part.Save(p.Csv); lengths.Add((all[^1].Time - all[0].Time) / 1000);
             SaveRow(new[]
             {
@@ -111,7 +111,7 @@ sealed class DemoTest : BenchTest
         return good;
     }
 
-    sealed record Playback(string Csv, double Played, double Ended);
+    sealed record Playback(string Csv, double Played, double Ended, Recorder Recorder);
 
     MeasuredPart Part(Frame[] all) => MeasuredPart.FromEnd(all, at.Times.DemoMeasured, at.Times.DemoTail);
 
@@ -134,7 +134,7 @@ sealed class DemoTest : BenchTest
         Recorder? recorder = null; Process? player = null; GameWatch? game = null; Stopwatch clock = Stopwatch.StartNew(), search = Stopwatch.StartNew();
         try
         {
-            recorder = Recorder.Start(at, csv, report);
+            recorder = Recorder.Start(at, csv);
             player = Programs.StartHidden(at.DemoManager, arguments, output, errors);
             while (!player.HasExited)
             {
@@ -164,7 +164,7 @@ sealed class DemoTest : BenchTest
             if (focusAt == null || focusAt > total - t.DemoMeasured - t.DemoTail) throw new SpoiledRunException("CS2 was not in front during the whole measured part");
             if (game?.Tries > 0) report.Say("  CS2 started behind another window and was brought to the front");
             done = true;
-            return new Playback(csv, total - gameAt, ended);
+            return new Playback(csv, total - gameAt, ended, recorder);
         }
         finally
         {

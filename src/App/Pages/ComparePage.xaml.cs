@@ -42,7 +42,7 @@ partial class ComparePage : UserControl
     {
         this.model = model; InitializeComponent(); foreach (string v in Comparison.AllViews) Look.Items.Add(v);
         DataGridColumn Add(DataGridColumn c) { Table.Columns.Add(c); return c; } string Of(string property) => $"{nameof(Line.Value)}.{property}";
-        Add(Tables.Column("Value", nameof(Line.Name), 250, first: true, tip: true)); Add(Tables.Column("Before", nameof(Line.Before), 88, true, Of(nameof(ComparedValue.Before)))); Add(Tables.Column("After", nameof(Line.After), 88, true, Of(nameof(ComparedValue.After))));
+        Add(Tables.Column("Value", nameof(Line.Name), 240, first: true, tip: true)); Add(Tables.Column("Before", nameof(Line.Before), 88, true, Of(nameof(ComparedValue.Before)))); Add(Tables.Column("After", nameof(Line.After), 88, true, Of(nameof(ComparedValue.After))));
         difference = Add(Tables.Column("Difference", nameof(Line.Difference), 106, true, Of(nameof(ComparedValue.Difference)))); Add(Tables.Column("Change", nameof(Line.Change), 86, true, Of(nameof(ComparedValue.Percent))));
         var bar = new FrameworkElementFactory(typeof(ChangeBar)); bar.SetBinding(ChangeBar.ValueProperty, new Binding(nameof(Line.Value))); bar.SetValue(MarginProperty, new Thickness(6, 0, 6, 0)); bar.SetValue(VerticalAlignmentProperty, VerticalAlignment.Stretch); bar.SetValue(HeightProperty, 32.0); bars = Add(new DataGridTemplateColumn { CellTemplate = new DataTemplate { VisualTree = bar }, Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 116, CanUserSort = false });
         result = Add(Tables.Column("Result", nameof(Line.Result), 150)); device = Add(Tables.Column("Device", nameof(Line.Device), 220));
@@ -51,7 +51,8 @@ partial class ComparePage : UserControl
         OpenGraphs.Click += delegate { OpenRuns(1); }; model.ResultsChanged += FillLists;
         // a click on a row shows all the runs behind it, up to three of each set
         Table.PreviewMouseLeftButtonUp += (_, e) => { for (var o = e.OriginalSource as DependencyObject; o is Visual; o = VisualTreeHelper.GetParent(o)) if (o is DataGridRow) { if (OpenGraphs.IsEnabled) OpenRuns(RunsOfEach); return; } }; Table.PreviewKeyDown += (_, e) => { if (e.Key != Key.Enter || Table.SelectedItem == null || !OpenGraphs.IsEnabled) return; e.Handled = true; OpenRuns(RunsOfEach); };
-        Look.SelectedIndex = 0; Which.SelectedIndex = model.Newest?.Test == nameof(TestKind.Demo) ? 1 : 0;
+        Look.SelectedIndex = 0; TestKind newest = model.Newest?.Test == nameof(TestKind.Demo) ? TestKind.Demo : TestKind.Dust2, other = newest == TestKind.Demo ? TestKind.Dust2 : TestKind.Demo;
+        Which.SelectedIndex = (model.Sets(newest).Count < 2 && model.Sets(other).Count >= 2 ? other : newest) == TestKind.Demo ? 1 : 0; // one with something to compare
     }
 
     string View => (string)Look.SelectedItem; bool Scores => Comparison.IsScoreView(View); bool Sensors => View == Comparison.SensorView; bool Judged => Scores || View == Comparison.StretchView; // the others have no better or worse

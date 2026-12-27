@@ -146,7 +146,17 @@ partial class GraphsPage : UserControl
     }
 
     /// <summary>Whether a change is good is written beside it. In a narrow tile there is only room for a sign, so that it is never the color alone.</summary>
-    void ShowChanges() { bool narrow = Tiles.Each(Tiles.ActualWidth) < 170; foreach ((TextBlock text, string percent, Tone tone) in changes) text.Text = tone == Tone.None ? percent : narrow ? $"{(tone == Tone.Win ? "\u2713" : "\u2715")} {percent}" : $"{percent} {(tone == Tone.Win ? "better" : "worse")}"; }
+    void ShowChanges()
+    {
+        bool narrow = Tiles.Each(Tiles.ActualWidth) < 170;
+        foreach ((TextBlock text, string percent, Tone tone) in changes)
+        {
+            text.Inlines.Clear(); string word = tone switch { Tone.Win => " better", Tone.Loss => " worse", _ => "" }; AutomationProperties.SetName(text, percent + word);
+            // drawn and not written, because no font is sure to have these signs
+            if (narrow && tone != Tone.None) text.Inlines.Add(new System.Windows.Documents.InlineUIContainer(new Path { Data = Look.Icon(tone == Tone.Win ? "Check" : "Close"), Stroke = text.Foreground, StrokeThickness = 1.8, Width = 9, Height = 9, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 5, 0) }) { BaselineAlignment = BaselineAlignment.Center });
+            text.Inlines.Add(narrow ? percent : percent + word);
+        }
+    }
     readonly List<(TextBlock Text, string Percent, Tone Tone)> changes = new();
 
     // ---------- graphs ----------

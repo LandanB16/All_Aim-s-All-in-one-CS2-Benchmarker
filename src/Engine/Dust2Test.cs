@@ -33,7 +33,7 @@ sealed class Dust2Test : BenchTest
         if (at.VideoSettings() == null) yield return "cs2_video.txt was not found. Start CS2 once";
     }
 
-    sealed record Result(Frame[] Frames, FrameStats Stats, Frame StartFrame);
+    sealed record Result(Frame[] Frames, FrameStats Stats, Frame StartFrame, string Lost);
 
     protected override bool RunAll()
     {
@@ -49,7 +49,7 @@ sealed class Dust2Test : BenchTest
         for (int i = 1; i <= request.Runs; i++)
         {
             report.Unit($"Run {i} of {request.Runs} ...");
-            Result r = WithRetry(() => Once($"run{i}", false), $"run{i}.csv"); string startFrame = Numbers.Write(Math.Round(r.StartFrame.FrameTime, 2));
+            Result r = WithRetry(() => Once($"run{i}", false), $"run{i}.csv"); CheckLost(i, r.Lost); string startFrame = Numbers.Write(Math.Round(r.StartFrame.FrameTime, 2));
             SaveRow(new[] { Cell("Label", request.Label), Cell("Run", Numbers.Write(i)), Cell("Date", Clock()), Cell("Resolution", size), Cell("StartFrameMs", startFrame) }
                 .Concat(r.Stats.ToCells()).Concat(new[] { Cell("SteamWindows", "closed"), Cell("Game", game), Cell("Driver", driver), Cell("Map", map) }));
             report.Scored($"{Summary(r.Stats)}, start frame {startFrame} ms");
@@ -73,11 +73,11 @@ sealed class Dust2Test : BenchTest
         // CS2 writes its console log again from the start in every run. An old, longer log would make the reader skip the start of this run, so
         // the start would never be seen. CS2 makes it again.
         bool logExisted = File.Exists(at.ConsoleLog); if (logExisted) File.Delete(at.ConsoleLog);
-        var log = new LogReader(at.ConsoleLog); string csv = InFolder($"{name}.csv"); double start;
+        var log = new LogReader(at.ConsoleLog); string csv = InFolder($"{name}.csv"), lost = ""; double start;
         using (var run = new Parts())
             try
             {
-                run.Recorder = Recorder.Start(at, csv, report);
+                run.Recorder = Recorder.Start(at, csv);
                 if (details) run.LatencyMon = LatencyMon.Open(at, stop);
                 stop.Check();
                 using (Process.Start(new ProcessStartInfo(at.Steam, launch) { UseShellExecute = false })) run.Launched = true;
@@ -87,7 +87,7 @@ sealed class Dust2Test : BenchTest
                     try { run.LatencyMon.Save(InFolder($"{name}-latencymon")); LatencyMon.CheckTime(InFolder($"{name}-latencymon"), at.Times.Dust2Measured, report); }
                     catch (Exception e) when (e is not StoppedException) { report.Problem($"Problem while saving the LatencyMon results: {e.Message}"); } // the frames of this run are still good
             }
-            finally { CleanUp(run, log, name, logExisted); }
+            finally { CleanUp(run, log, name, logExisted); lost = run.Recorder?.Lost ?? ""; }
 
         string rendered = ConsoleLog.RenderSize(log.Lines);
         if (rendered != size) throw new InvalidDataException($"CS2 ran at {rendered} instead of {size}");
@@ -97,7 +97,7 @@ sealed class Dust2Test : BenchTest
         MeasuredPart part = MeasuredPart.AfterStartFrame(first, at.Times.Dust2Measured); Frame[] frames = part.Cut(all);
         MeasuredPart.CheckCoverage(frames, at.Times.Dust2Measured); part.Save(csv);
         List<VProfPart> timing = VProfPart.Parse(log.Lines); if (timing.Count > 0) VProfPart.ToTable(timing).Write(InFolder($"{name}-vprof.csv"));
-        return new Result(frames, FrameStats.Measure(frames), first);
+        return new Result(frames, FrameStats.Measure(frames), first, lost);
     }
 
     /// <summary>What runs during one run and has to be ended afterwards.</summary>

@@ -74,6 +74,9 @@ abstract class BenchTest
 
     protected T WithRetry<T>(Func<T> test, params string[] leftovers) => WithRetry(test, stop, report, at.Times.BetweenRuns, leftovers.Select(InFolder).ToArray());
 
+    /// <summary>A run that counts needs all of its frames. The runs that are repeated anyway, or are not scored, do not.</summary>
+    protected void CheckLost(int run, string lost) { if (lost.Length > 0) report.Problem($"PresentMon missed some frames in run {run}, so do not trust its numbers: {lost}"); }
+
     /// <summary>The extra run after the scored ones. They are already saved, so only this part can fail.</summary>
     protected bool Extra(Action run)
     {

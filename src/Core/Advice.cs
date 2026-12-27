@@ -14,8 +14,6 @@ public static class Advice
     const double Stretched = 97; // percent
     const char Micro = '\u00B5';
 
-    static string Short(double value) => Numbers.Show(value, "0.##");
-
     /// <summary>For the views of the results. <paramref name="changes"/> is what else was different between the two sets.</summary>
     public static List<Suggestion> ForScores(IReadOnlyList<ComparedValue> rows, IReadOnlyList<string> changes)
     {
@@ -23,7 +21,7 @@ public static class Advice
         if (rows.Count == 0) return list;
         ComparedValue? Row(string name) => rows.FirstOrDefault(r => r.Name == name);
         bool Bad(string name) => Row(name)?.Tone == Tone.Loss;
-        string Say(string name) { ComparedValue r = Row(name)!; return $"{name}: {Short(r.Before ?? 0)} to {Short(r.After ?? 0)} {r.Unit}".Trim(); }
+        string Say(string name) { ComparedValue r = Row(name)!; double a = Math.Round(r.Before ?? 0, 2), b = Math.Round(r.After ?? 0, 2); string digits = a % 1 == 0 && b % 1 == 0 ? "0" : "0.00"; return $"{name}: {Numbers.Show(a, digits)} to {Numbers.Show(b, digits)} {r.Unit}".Trim(); }
 
         if (changes.Count > 0 && rows.Any(r => r.Tone != Tone.None))
             list.Add(new Suggestion(changes.Count == 1 ? $"The {changes[0]} changed too." : $"More than your own change was different: {string.Join("; ", changes)}.", "Repeat the older set under the same conditions. Until then you cannot tell which change caused the difference."));

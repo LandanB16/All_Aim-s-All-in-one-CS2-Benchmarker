@@ -45,7 +45,7 @@ public class WholeRunTests
     public void Another_window_spoils_a_run_and_it_is_repeated()
     {
         using var pc = new StandIns("pause menu, loses frames"); Assert.True(pc.Run(pc.Request(TestKind.Dust2)) == EngineExit.Done, pc.Log);
-        Assert.Contains("opened its pause menu. Trying once more", pc.Log); Assert.Single(CsvTable.Read(pc.Result("dust2_results.csv")).Rows); Assert.Equal(2, File.ReadAllLines(pc.Folder["launches.txt"]).Length); Assert.Contains("PresentMon missed some frames, so repeat this run: warning: 7 ETW events were lost.", pc.Log); pc.AssertCleanedUp();
+        Assert.Contains("opened its pause menu. Trying once more", pc.Log); Assert.Single(CsvTable.Read(pc.Result("dust2_results.csv")).Rows); Assert.Equal(2, File.ReadAllLines(pc.Folder["launches.txt"]).Length); Assert.Contains("PresentMon missed some frames in run 1, so do not trust its numbers: warning: 7 ETW events were lost.", pc.Log); pc.AssertCleanedUp(problems: 1); // said once, not for the run that was thrown away
     }
 
     [Theory]

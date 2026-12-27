@@ -97,6 +97,12 @@ public class GraphPageTests
     });
 
     [Fact]
+    public void Compare_begins_with_a_test_that_has_two_sets() => OnPage(root => File.WriteAllLines(BenchPlan.ResultsFile(root, TestKind.Demo), new[] { "Label,Run,Date,AvgFps", "one,1,2030-01-01T10:00:00,300" }), async (w, g, root) =>
+    {
+        Assert.Equal("Demo", w.Model.Newest!.Test); w.NavCompare.IsChecked = true; await Task.Delay(300); var c = (ComparePage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; Assert.Equal(0, c.Which.SelectedIndex); Assert.True(c.Table.Items.Count > 5);
+    });
+
+    [Fact]
     public void Results_that_disappear_do_not_break_the_graphs() => OnPage(null, async (w, g, root) =>
     {
         string file = BenchPlan.ResultsFile(root, TestKind.Dust2); string[] lines = File.ReadAllLines(file); File.WriteAllLines(file, lines.Where(l => !l.Contains("tuned"))); w.Model.Reload(); await g.Loading;
