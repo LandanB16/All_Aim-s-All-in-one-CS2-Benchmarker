@@ -7,16 +7,15 @@ Rewrite the PowerShell/WPF app "CS2 Benchmark" in C# with the theme kept at maxi
 Added later: find the player who runs their own demo and use their view, suggest the demo with the most performance drop, find the moment with the most utility at once and score it against the other rounds and the buys of T and CT, optionally ask Leetify, and record a demo with the own cfg settings apart from the benchmark.
 
 ## Where things stand
-- Everything is committed and pushed on `claude/pensive-pascal-l1bfgk`, and pull request https://github.com/LandanB16/All_Aim-s-All-in-one-CS2-Benchmarker/pull/4 is open. There is no release of the C# version; the GitHub release is still the PowerShell version.
+- The C# version is merged into `main` with pull request https://github.com/LandanB16/All_Aim-s-All-in-one-CS2-Benchmarker/pull/4 and published as release v2.0.0. The PowerShell version stays in the repository and in release v1.1.0.
 - All pages, the "Suggest a demo" dialog, the utility score, the owner of a demo, Leetify and the video recording are written, tested and scored (`docs/superpowers/scores.md`). The four Windows jobs are green, the parity test with the PowerShell version included.
 - The README describes the C# app, with pictures of it in `docs/readme/`.
-- The finished app is the artifact "CS2 Benchmark" of the Windows run, and was given to the user as a zip.
-- Not tested with the real programs: a benchmark with the real CS2, PresentMon, LatencyMon and HWiNFO64, a video with CS Demo Manager (both recorders), and a real Leetify key. All of it was only tested with stand-ins.
+- The finished app is the artifact "CS2 Benchmark" of every Windows run. The zip of the release is the one that the user tested.
+- The user went through a test plan on their own PC with the real CS2 and wrote "all good": a Dust2 test, a demo test, a video with HLAE and one with "CS2 itself", and CS2's own settings afterwards.
+- Not known: whether the LatencyMon and HWiNFO64 runs were part of that. Not tested: a real Leetify key, and stopping a test with a real mouse and keyboard in CS2.
 
 ## Next steps
-1. One real run on the user's PC: Dust2 and a demo with one scored run each, the LatencyMon and HWiNFO64 runs, a video of one round with HLAE and one with "CS2 itself". Look afterwards whether CS2's own settings are as before, `gameinfo.gi` has no line `Game\tcsgo/csdm`, and the camera of the demo test is on the right player from the beginning.
-2. Fix what this run shows. Most likely: the names in `cs2_user_convars_0_slot0.vcfg`, the timing when CS2 closes, and the graphics settings of the demo test (CS Demo Manager starts CS2 with settings of its own).
-3. When it works: merge the pull request and publish a release with the zip, because the download link of the README leads to the releases. Both only when the user asks for it.
+None are open. Ideas that were left out on purpose: the length of an incomplete MKV, a lasting log of a failed recording.
 
 ## Key files
 - `docs/superpowers/specs/2026-12-27-demo-utility-and-recording-design.md`: design of the demo features, with the facts about demos, CS Demo Manager and Leetify
@@ -52,4 +51,4 @@ Added later: find the player who runs their own demo and use their view, suggest
 None (ended for a fresh session).
 
 ## Kickoff prompt
-Read .claude/handoff.md first, then docs/superpowers/scores.md. The C# rewrite of CS2 Benchmark is finished on branch claude/pensive-pascal-l1bfgk, but was only tested with stand-ins. I made a real run on my PC and tell you below what happened. Fix what went wrong, keep the four Windows jobs green, and don't change the PowerShell version.
+Read .claude/handoff.md first, then docs/superpowers/scores.md. The C# version of CS2 Benchmark is merged and released as v2.0.0. I tell you below what I want to change. Keep the four Windows jobs green, and don't change the PowerShell version.

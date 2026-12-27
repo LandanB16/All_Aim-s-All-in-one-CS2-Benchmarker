@@ -104,4 +104,4 @@ A recording also holds the loading time, so only the measured part is shown. New
 
 ## What cannot be checked here
 
-CS2, PresentMon, LatencyMon and HWiNFO64 do not run on a build machine. That part is a careful port, is reviewed for it, and is tested against stand-in programs. It needs one real run on the owner's PC before the PowerShell version can go.
+CS2, PresentMon, LatencyMon and HWiNFO64 do not run on a build machine. That part is a careful port, is reviewed for it, and is tested against stand-in programs. It needs one real run on the owner's PC before the PowerShell version can go. The owner made that run on December 27, 2026, and reported that all of it works.

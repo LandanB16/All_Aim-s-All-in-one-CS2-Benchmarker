@@ -40,4 +40,4 @@ Each step is scored from 1 to 10 by an agent that did not write it. Under 7 it i
 | | 5 | **6** | The same deleted pictures, and wrong advice when CS2 was closed by hand |
 | | 6 | **8** | Fixed afterwards: after a crash, settings that the user has changed much later stay as they are |
 
-Nobody has tested the demo part and the recording with the real CS2 yet. All of it was only checked with stand-ins and against the source of CS Demo Manager.
+The reviewers had only stand-ins and the source of CS Demo Manager. Afterwards, on December 27, 2026, the owner went through a test plan on their own PC with the real CS2 and reported that all of it works: a Dust2 test, a demo test, a video with HLAE and one with CS2 itself, and the settings of CS2 afterwards. Leetify with a real key was not part of that plan.

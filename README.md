@@ -121,7 +121,7 @@ CS Demo Manager does the recording. The first time, it downloads the tools HLAE 
 
 <br>
 
-The first version of this tool, written in PowerShell, is still here and calculates the same numbers. Open PowerShell as administrator in the folder of the tool, with Steam open and CS2 closed.
+The first version of this tool, written in PowerShell, calculates the same numbers. It is not in the zip of the app, but still in this repository and in [release v1.1.0](https://github.com/LandanB16/All_Aim-s-All-in-one-CS2-Benchmarker/releases/tag/v1.1.0). Open PowerShell as administrator in its folder, with Steam open and CS2 closed.
 
 ```powershell
 .\Run-Dust2-Benchmark.ps1 -Label "baseline" -Runs 3 -Width 1280 -Height 720
