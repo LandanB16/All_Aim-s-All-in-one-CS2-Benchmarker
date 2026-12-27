@@ -13,7 +13,8 @@ static class Program
         switch (args.FirstOrDefault())
         {
             case "latency": LatencyParity.Run(Value("--program", "cs2-latency.exe"), folder, seconds, runs); return 0;
-            default: Console.WriteLine("cs2-parity latency --program <cs2-latency.exe> [--seconds 60] [--runs 3] [--folder parity]"); return 2;
+            case "sensors": SensorParity.Run(Path.GetFullPath(Value("--program", "cs2-sensors.exe")), folder, seconds, runs, !args.Contains("--idle")); return 0;
+            default: Console.WriteLine("cs2-parity latency --program <cs2-latency.exe> [--seconds 60] [--runs 3] [--folder parity]\ncs2-parity sensors --program <cs2-sensors.exe> [--seconds 60] [--runs 1] [--folder parity] [--idle]"); return 2;
         }
     }
 }
