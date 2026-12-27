@@ -129,9 +129,9 @@ partial class GraphsPage : UserControl
                     ComparedValue? judged = Comparison.OfScore(model.Table(test), labels[0], labels[i], column); string verdict = judged?.Verdict ?? ""; // only a difference that is not chance gets a color
                     var text = new TextBlock { Text = Numbers.ShowPercent(change) + (judged?.Tone switch { Tone.Win => " better", Tone.Loss => " worse", _ => "" }), FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Foreground = Look.Brush(judged?.Tone switch { Tone.Win => "Win", Tone.Loss => "Alert", _ => "Muted" }), ToolTip = verdict.Length > 0 ? verdict : null }; DockPanel.SetDock(text, Dock.Right); line.Children.Add(text);
                 }
-                line.Children.Add(new TextBlock { Text = value is double v ? Numbers.Show(v, stat.Unit == "FPS" ? "#,0" : v < 10 ? "0.00" : "0.#") : "-", Style = Look.Style("Title"), FontSize = labels.Count > 2 ? 16 : 21 }); part.Children.Add(line);
+                line.Children.Add(new TextBlock { Text = value is double v ? Numbers.Show(v, stat.Unit == "FPS" ? "#,0" : v < 10 ? "0.00" : "0.#") : "-", Style = Look.Style("Title"), FontSize = labels.Count > 2 ? 16 : 20 }); part.Children.Add(line);
             }
-            Tiles.Children.Add(new Border { Style = Look.Style("Inner"), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 10), Child = part });
+            Tiles.Children.Add(new Border { Style = Look.Style("Inner"), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Child = part });
         }
         Tiles.Visibility = TilesNote.Visibility = Tiles.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -158,7 +158,7 @@ partial class GraphsPage : UserControl
 
     StackPanel Open(UIElement below, double width)
     {
-        var list = new StackPanel(); popup.IsOpen = false; popup.PlacementTarget = below; popup.Child = new Border { Style = Look.Style("Flyout"), Width = width, MaxHeight = 560, Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list, Focusable = false } };
+        var list = new StackPanel { Margin = new Thickness(0, 0, 10, 0) }; popup.IsOpen = false; popup.PlacementTarget = below; popup.Child = new Border { Style = Look.Style("Flyout"), Width = width, MaxHeight = 560, Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list, Focusable = false } };
         popup.IsOpen = true; popup.Child.PreviewKeyDown += (_, e) => { if (e.Key != Key.Escape) return; e.Handled = true; popup.IsOpen = false; (below as Control)?.Focus(); };
         Dispatcher.BeginInvoke(new Action(() => list.MoveFocus(new TraversalRequest(FocusNavigationDirection.First))), System.Windows.Threading.DispatcherPriority.Input); return list;
     }

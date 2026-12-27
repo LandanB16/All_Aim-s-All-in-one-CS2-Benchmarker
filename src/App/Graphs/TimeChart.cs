@@ -138,8 +138,8 @@ sealed class TimeChart : Chart
         selection = new Rectangle { Fill = new SolidColorBrush(Look.Color("Ink")) { Opacity = 0.10 }, Stroke = Look.Brush("Muted"), StrokeThickness = 1, Visibility = Visibility.Collapsed };
         picked = new Ellipse { Width = 17, Height = 17, Stroke = Look.Brush("Ink"), StrokeThickness = 1.5, Visibility = Visibility.Collapsed }; Over.Children.Add(selection); Over.Children.Add(picked);
         if (kind is PanelKind.FrameTime or PanelKind.Fps) limit = new LimitLine(Over);
-        Cursor = Cursors.Cross; Plot.Axes.Bottom.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "0.###") + " s", MinimumTickSpacing = 60 };
-        Plot.Axes.Left.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, kind == PanelKind.Fps ? "N0" : "0.##"), MinimumTickSpacing = 26 };
+        Cursor = Cursors.Cross; Plot.Axes.Bottom.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "#,0.###") + " s", MinimumTickSpacing = 60 };
+        Plot.Axes.Left.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, kind == PanelKind.Fps ? "#,0" : "#,0.##"), MinimumTickSpacing = 26 };
         MouseWheel += Wheel; MouseLeftButtonDown += Down; MouseMove += Moved; MouseLeftButtonUp += Up; MouseLeave += delegate { if (pressed == null && !IsKeyboardFocused) state.Point(null); }; LostKeyboardFocus += delegate { if (!IsMouseOver) state.Point(null); }; LostMouseCapture += delegate { Release(); }; KeyDown += Pressed;
         Loaded += delegate { state.RunsChanged += Rebuild; state.ViewChanged += OnView; state.CursorChanged += Follow; state.PickedChanged += PlaceMarks; state.LimitsChanged += Relimit; Rebuild(); };
         Unloaded += delegate { state.RunsChanged -= Rebuild; state.ViewChanged -= OnView; state.CursorChanged -= Follow; state.PickedChanged -= PlaceMarks; state.LimitsChanged -= Relimit; };

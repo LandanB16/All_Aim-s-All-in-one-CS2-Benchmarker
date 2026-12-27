@@ -42,9 +42,9 @@ sealed class ShapeChart : Chart
     public ShapeChart(GraphState state, bool percentiles)
     {
         this.state = state; this.percentiles = percentiles; Cursor = Cursors.Cross;
-        Plot.Axes.Left.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "0.##") + (percentiles ? "" : " %"), MinimumTickSpacing = 26 };
+        Plot.Axes.Left.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "#,0.##") + (percentiles ? "" : " %"), MinimumTickSpacing = 26 };
         Plot.Axes.Bottom.TickGenerator = percentiles ? new ScottPlot.TickGenerators.NumericManual(GraphMath.NinesTicks.Select(t => t.Position).ToArray(), GraphMath.NinesTicks.Select(t => t.Label + " %").ToArray())
-            : new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "0.##") + " ms", MinimumTickSpacing = 60 };
+            : new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "#,0.##") + " ms", MinimumTickSpacing = 60 };
         MouseMove += delegate { At(Mouse.GetPosition(this)); }; MouseLeave += delegate { HideGuide(); }; LostKeyboardFocus += delegate { HideGuide(); }; MouseLeftButtonDown += delegate { Focus(); };
         KeyDown += (_, e) => { if (e.Key is not (Key.Left or Key.Right)) return; e.Handled = true; keyAt = Math.Max(0, Math.Min(right, keyAt + (e.Key == Key.Left ? -1 : 1) * (percentiles ? right / 60 : step))); At(new Point(PixelX(keyAt) + 0.5, Area.Top + Area.Height / 2)); };
         Loaded += delegate { state.RunsChanged += Rebuild; Rebuild(); }; Unloaded += delegate { state.RunsChanged -= Rebuild; };

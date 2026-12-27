@@ -57,10 +57,11 @@ sealed class Compact : IValueConverter
 static class Tables
 {
     /// <summary>A column of a table. Numbers stand on the right, with digits of the same width, so they can be compared at a glance.</summary>
-    public static DataGridTextColumn Column(string head, string property, double width = 0, bool number = false, string? sort = null, string? format = null, bool compact = false, bool first = false)
+    public static DataGridTextColumn Column(string head, string property, double width = 0, bool number = false, string? sort = null, string? format = null, bool compact = false, bool first = false, bool tip = false)
     {
         var style = new Style(typeof(TextBlock)); style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(first ? 20 : 12, 0, 12, 0))); style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
         if (number) { style.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Right)); style.Setters.Add(new Setter(System.Windows.Documents.Typography.NumeralAlignmentProperty, FontNumeralAlignment.Tabular)); }
+        if (tip) style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(property))); // for names that can be cut off
         var binding = new Binding(property); if (compact) binding.Converter = Compact.Instance; if (format != null) { binding.StringFormat = format; binding.ConverterCulture = Numbers.Invariant; }
         var c = new DataGridTextColumn { Header = head, Binding = binding, ElementStyle = style }; c.Width = width > 0 ? width : new DataGridLength(1, DataGridLengthUnitType.Star); if (width <= 0) c.MinWidth = 80; if (sort != null) c.SortMemberPath = sort; if (number) c.HeaderStyle = Look.Style("NumberHeader"); else if (first) c.HeaderStyle = Look.Style("FirstHeader");
         return c;

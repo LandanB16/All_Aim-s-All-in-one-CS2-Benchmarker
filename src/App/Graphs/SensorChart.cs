@@ -14,7 +14,7 @@ sealed class SensorChart : Chart
 
     public SensorChart() : base("Card")
     {
-        Cursor = Cursors.Cross; Plot.Axes.Bottom.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "0.##") + " s", MinimumTickSpacing = 60 }; Plot.Axes.Left.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "0.###"), MinimumTickSpacing = 26 };
+        Cursor = Cursors.Cross; Plot.Axes.Bottom.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "#,0.##") + " s", MinimumTickSpacing = 60 }; Plot.Axes.Left.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "#,0.###"), MinimumTickSpacing = 26 };
         MouseWheel += (_, e) => { double at = ValueX(e.GetPosition(this).X), f = Math.Pow(0.8, e.Delta / 120.0); View(at - (at - from) * f, at + (to - at) * f); e.Handled = true; };
         MouseLeftButtonDown += (_, e) => { Focus(); if (e.ClickCount == 2) { View(0, double.MaxValue); return; } pressed = e.GetPosition(this); pressedFrom = from; CaptureMouse(); }; MouseLeftButtonUp += delegate { ReleaseMouseCapture(); }; LostMouseCapture += delegate { pressed = null; Cursor = Cursors.Cross; };
         MouseMove += (_, e) => { Point p = e.GetPosition(this); if (pressed is Point a) { HideGuide(); Cursor = Cursors.ScrollWE; double wide = to - from, start = Math.Max(0, Math.Min(Length - wide, pressedFrom + (a.X - p.X) / Area.Width * wide)); View(start, start + wide); } else At(p); }; MouseLeave += delegate { HideGuide(); };

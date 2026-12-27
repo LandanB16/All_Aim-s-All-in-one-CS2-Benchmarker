@@ -20,7 +20,7 @@ partial class SensorsPage : UserControl
     public SensorsPage(AppModel model)
     {
         this.model = model; InitializeComponent(); PlotHost.Child = chart;
-        foreach (DataGridColumn c in new[] { Tables.Column("Value", nameof(Line.Sensor), 300, first: true), Tables.Column("Lowest", nameof(Line.Min), 110, true, compact: true), Tables.Column("Average", nameof(Line.Average), 110, true, compact: true), Tables.Column("Highest", nameof(Line.Max), 110, true, compact: true), Tables.Column("Unit", nameof(Line.Unit), 120), Tables.Column("Device", nameof(Line.Device)) }) Table.Columns.Add(c);
+        foreach (DataGridColumn c in new[] { Tables.Column("Value", nameof(Line.Sensor), 270, first: true, tip: true), Tables.Column("Lowest", nameof(Line.Min), 104, true, compact: true), Tables.Column("Average", nameof(Line.Average), 104, true, compact: true), Tables.Column("Highest", nameof(Line.Max), 104, true, compact: true), Tables.Column("Unit", nameof(Line.Unit), 76), Tables.Column("Device", nameof(Line.Device), tip: true) }) Table.Columns.Add(c);
         Tests.SelectionChanged += delegate { if (!filling) Read(); }; Search.TextChanged += delegate { Filter(); }; Table.SelectionChanged += delegate { ShowLine(); }; OpenFolder.Click += delegate { Folders.Open(Folder ?? model.Root, model); }; model.ResultsChanged += Fill; Fill();
     }
 

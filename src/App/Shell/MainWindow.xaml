@@ -5,8 +5,8 @@
   <Grid x:Name="Everything" Background="{StaticResource Void}">
     <Border x:Name="Sky"/>
     <!-- The sky is darker behind the navigation and the titles, so no star runs through a word -->
-    <Rectangle Width="204" HorizontalAlignment="Left" Fill="{StaticResource Void}" Opacity="0.6" IsHitTestVisible="False"/>
-    <Rectangle Height="190" Margin="204,0,0,0" VerticalAlignment="Top" IsHitTestVisible="False" Fill="{StaticResource Void}"><Rectangle.OpacityMask><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#B0000000"/><GradientStop Color="#90000000" Offset="0.6"/><GradientStop Color="#00000000" Offset="1"/></LinearGradientBrush></Rectangle.OpacityMask></Rectangle>
+    <Rectangle Width="330" HorizontalAlignment="Left" IsHitTestVisible="False" Fill="{StaticResource Void}"><Rectangle.OpacityMask><LinearGradientBrush EndPoint="1,0"><GradientStop Color="#A0000000"/><GradientStop Color="#90000000" Offset="0.45"/><GradientStop Color="#00000000" Offset="1"/></LinearGradientBrush></Rectangle.OpacityMask></Rectangle>
+    <Rectangle Height="190" VerticalAlignment="Top" IsHitTestVisible="False" Fill="{StaticResource Void}"><Rectangle.OpacityMask><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#B0000000"/><GradientStop Color="#90000000" Offset="0.6"/><GradientStop Color="#00000000" Offset="1"/></LinearGradientBrush></Rectangle.OpacityMask></Rectangle>
     <Grid Style="{StaticResource Fade}">
       <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition/></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition x:Name="Rail" Width="204"/><ColumnDefinition/></Grid.ColumnDefinitions>
