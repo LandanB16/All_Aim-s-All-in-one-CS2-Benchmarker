@@ -34,6 +34,7 @@ static class Analyzer
 {
     public static int Run(string[] args)
     {
+        if (Program.Behaves("slow reading")) System.Threading.Thread.Sleep(800);
         string ready = Path.ChangeExtension(Program.Value(args, "-demo-path"), ".json"); if (File.Exists(ready)) { File.Copy(ready, Path.Combine(Program.Value(args, "-output"), "demo.json")); return 0; }
         File.WriteAllText(Path.Combine(Program.Value(args, "-output"), "demo.json"), "{\"tickrate\":64,\"players\":{\"76561198000000011\":{\"name\":\"me\"}},\"rounds\":[{\"number\":3,\"freezeTimeEndTick\":30000,\"endTick\":36400,\"teamAEconomyType\":\"full\",\"teamBEconomyType\":\"full\"}],\"kills\":[]}");
         return 0;

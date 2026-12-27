@@ -24,6 +24,9 @@ static class SafeFile
         finally { if (locked) File.SetAttributes(file, before!.Value); }
     }
 
+    /// <summary>The same for a file whose folder may not be there yet.</summary>
+    public static void WriteNew(string file, byte[] content) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); Write(file, content); }
+
     /// <summary>Waits until a file that another program has written is on the disk.</summary>
     public static void Flush(string file) { using var s = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read); s.Flush(true); }
 

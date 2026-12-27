@@ -1,0 +1,35 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace Cs2Benchmark.Core;
+
+/// <summary>
+/// What a player has set up in CS2 and sees in a video: crosshair, viewmodel, HUD, radar and volumes. CS Demo Manager starts CS2 with an empty settings folder, so
+/// these have to be given to it as console commands.
+/// </summary>
+public static class GameSettings
+{
+    static readonly Regex Line = new("""^\s*"([A-Za-z_]\w*)(?:\$\d+)?"\s+"([^"\r\n]*)"\s*$""", RegexOptions.Multiline);
+    // the telemetry is left out, because CS Demo Manager hides it for videos
+    static readonly Regex Seen = new(@"^(cl_crosshair\w*|crosshair_\w+|cl_fixedcrosshairgap|cl_grenadecrosshair\w*|cl_ironsight_\w+|cl_observed_bot_crosshair|cl_show_observer_crosshair|cl_sniper_show_inaccuracy|viewmodel_\w+|cl_prefer_lefthanded|cl_silencer_mode|" +
+        @"hud_\w+|cl_hud_(?!telemetry_)\w+|cl_radar_\w+|cl_teamcounter_\w+|cl_teamid_\w+|cl_teammate_colors_show|cl_showloadout|cl_show_team_equipment|cl_force_spec_hud_color_to_team|cl_weapon_selection_rarity_color|r_drawtracers_firstperson|safezone[xy]|snd_voipvolume|snd_(?!menu)\w+_volume)\z", RegexOptions.IgnoreCase);
+
+    /// <summary>The console commands for what is in the files. CS2 writes such as "cl_crosshairsize$0" "2.5"; a later file counts more.</summary>
+    public static List<string> Commands(IEnumerable<string> files)
+    {
+        var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string text in files) foreach (Match m in Line.Matches(text)) if (Seen.IsMatch(m.Groups[1].Value) && Regex.IsMatch(m.Groups[2].Value, @"^[\w.\- ]{1,60}\z")) found[m.Groups[1].Value] = m.Groups[2].Value.Trim();
+        return found.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase).Select(p => $"{p.Key} {(p.Value.IndexOf(' ') < 0 ? p.Value : $"\"{p.Value}\"")}").ToList();
+    }
+
+    /// <summary>
+    /// The graphics settings of the user for a window of another size. Everything else stays, so the video looks as the game does.
+    /// </summary>
+    public static string ForWindow(string video, int width, int height)
+    {
+        foreach ((string name, int value) in new[] { ("fullscreen", 0), ("coop_fullscreen", 0), ("nowindowborder", 0), ("defaultres", width), ("defaultresheight", height) }) video = Regex.Replace(video, $"(\"setting\\.{name}\"\\s+)\"[^\"]*\"", $"$1\"{value}\"");
+        return video;
+    }
+}

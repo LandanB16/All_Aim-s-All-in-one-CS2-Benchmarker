@@ -76,7 +76,7 @@ public sealed record DemoRound
         string missing = known && !best.Plays ? match.NameOf(player) : ""; known &= best.Plays;
         double from = best.Round.From, end = best.Round.To; double Until(string id) => best.Round.Deaths.TryGetValue(id, out double t) ? t : end;
         string who = known ? player : match.Players.Keys.Where(best.Round.Has).OrderByDescending(Until).ThenBy(id => id, StringComparer.Ordinal).FirstOrDefault() ?? "";
-        double at = best.Window(rate, seconds, tail), to = Math.Min(end, at + seconds * rate);
+        double at = best.Window(rate, seconds, tail); if (match.LastTick > 0) at = Math.Min(at, match.LastTick - (seconds + tail) * rate - 2); /* the command to quit has to come before the demo is over */ double to = Math.Min(end, at + seconds * rate);
         return new DemoRound
         {
             Round = best.Round.Number, FullBuy = best.Round.EconomyT == "full" && best.Round.EconomyCt == "full", Live = Math.Round((end - from) / rate, 1), Utility = best,
@@ -92,7 +92,7 @@ public sealed record DemoRound
     public IEnumerable<string> Describe(int seconds, double rate = 64)
     {
         string N(double v) => v.ToString(CultureInfo.InvariantCulture);
-        if (Utility != null) yield return $"Demo: {DescribeUtility(rate)}. Measuring starts {N(Into)} s after the freeze time";
+        if (Utility != null) yield return $"Demo: {DescribeUtility(rate)}. Measuring starts {(Into < 0 ? $"{N(-Into)} s before the freeze time ends, because the demo is over soon after" : $"{N(Into)} s after the freeze time")}";
         else yield return $"Demo: round {Round}{(FullBuy ? ", both teams with a full buy" : ". No round has a full buy on both sides, so the one with the most equipment was taken")}. Measuring starts {N(Into)} s after the freeze time";
         if (Over > 0) yield return $"  The round is too short for the whole measured part. The last {N(Over)} s are after its end";
         string Death(string who) => Dies ?? Alive < seconds - Over ? $". {who} {N(Alive)} s into the measured part, then CS2 shows another player" : "";

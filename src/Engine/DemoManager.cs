@@ -61,6 +61,9 @@ sealed class DemoManager
         return last?.Groups[1].Value ?? "";
     }
 
+    /// <summary>Why CS Demo Manager cannot play a demo from this place, or null.</summary>
+    public static string? PathProblem(string demo) => demo.Any(c => c > 126) ? "CS2 can only play this demo from a folder whose path has nothing but plain Latin letters, digits and signs. Move the demo, for example to C:\\Demos" : null;
+
     /// <summary>Everything the analyzer finds in a demo. It takes a few seconds and needs no database.</summary>
     public Json.Map Analyze(string demo, StopSignal stop, ProcessPriorityClass priority = ProcessPriorityClass.Normal)
     {

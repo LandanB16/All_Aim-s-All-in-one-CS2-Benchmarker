@@ -56,23 +56,55 @@ public sealed class DemoEngineTests : IDisposable
         T? result = default; Exception? error = null; var t = new Thread(() => { try { result = work(); } catch (Exception e) { error = e; } }); t.Start(); t.Join(); return error == null ? result! : throw new AggregateException(error);
     }
 
+    static string Record(StandIns pc, VideoRequest r, StopSignal? signal = null)
+    {
+        Environment.SetEnvironmentVariable("CS2BENCH_STANDIN", pc.Folder.Path); using StopSignal? own = signal == null ? new StopSignal("video" + Guid.NewGuid().ToString("N")) : null;
+        return Alone(() => DemoVideo.Record(pc.At, r, signal ?? own!, new Reporter(m => { lock (pc.Said) pc.Said.Add(m); })));
+    }
+    static string Fails(StandIns pc, VideoRequest r) => Assert.Throws<AggregateException>(() => Record(pc, r)).InnerException!.Message;
+
     [Fact]
     public void A_video_is_recorded_with_the_own_settings()
     {
-        using StandIns pc = WithConfig(); Environment.SetEnvironmentVariable("CS2BENCH_STANDIN", pc.Folder.Path); Assert.Equal(new[] { "autoexec.cfg", "zoom.cfg" }, DemoVideo.ConfigFiles(pc.At));
-        using var stop = new StopSignal("video" + Guid.NewGuid().ToString("N"));
-        string film = Alone(() => DemoVideo.Record(pc.At, Video(pc), stop, new Reporter(m => { lock (pc.Said) pc.Said.Add(m); })));
-        Assert.Equal(pc.Folder[@"videos\id\clip.mp4"], film); Assert.Contains("exec autoexec", File.ReadAllText(pc.Folder["video.json"])); Assert.Contains("Recording 1 sequence", pc.Log); Assert.Contains("Converting", pc.Log); pc.AssertCleanedUp();
-        File.WriteAllText(pc.Folder["no-film.txt"], ""); Assert.Contains("Error while generating the video", Assert.Throws<AggregateException>(() => Alone(() => DemoVideo.Record(pc.At, Video(pc) with { Folder = pc.Folder["other"] }, stop, new Reporter(_ => { })))).InnerException!.Message); pc.AssertCleanedUp();
-        Assert.Contains("is not in the cfg folder", Assert.Throws<AggregateException>(() => Alone(() => DemoVideo.Record(pc.At, Video(pc) with { ConfigFile = "gone.cfg" }, stop, new Reporter(_ => { })))).InnerException!.Message);
+        using StandIns pc = WithConfig(); Assert.Equal(new[] { "autoexec.cfg", "zoom.cfg" }, DemoVideo.ConfigFiles(pc.At)); string cfg = Path.GetDirectoryName(pc.VideoFile)!; Assert.Contains("HUD were not found", DemoVideo.OwnSettingsNote(pc.At));
+        File.WriteAllText(Path.Combine(cfg, "cs2_user_convars_0_slot0.vcfg"), "\"cl_crosshairsize$0\"\t\"1.5\"\n\"sensitivity$0\"\t\"9\"\n"); File.WriteAllText(Path.Combine(cfg, "cs2_machine_convars.vcfg"), "\"hud_scaling$1\"\t\"0.9\"\n"); Assert.StartsWith("Your graphics, crosshair, viewmodel and HUD are always used.", DemoVideo.OwnSettingsNote(pc.At));
+        Assert.Equal(pc.Folder[@"videos\clip.mp4"], Record(pc, Video(pc))); Assert.Equal("film", File.ReadAllText(pc.Folder[@"videos\clip.mp4"])); Assert.Single(Directory.GetFileSystemEntries(pc.Folder["videos"])); // nothing else is left there
+        string config = File.ReadAllText(pc.Folder["video.json"]); Assert.Contains("cl_crosshairsize 1.5\\nhud_scaling 0.9\\nexec autoexec\\nvolume 1", config); Assert.DoesNotContain("sensitivity", config); Assert.Contains("\"recordingSystem\":\"HLAE\"", config.Replace(" ", ""));
+        Assert.Contains("\"setting.defaultres\" \"1920\"", File.ReadAllText(pc.Folder["graphics-in-use.txt"])); Assert.Contains("Using your graphics settings and 2 of your settings", pc.Log); Assert.Contains("Recording 1 sequence", pc.Log); Assert.Contains("Converting", pc.Log); Assert.Contains("Text: Saved as " + pc.Folder[@"videos\clip.mp4"], pc.Log); Assert.DoesNotContain("Video generated", pc.Log); pc.AssertCleanedUp();
+        Assert.Equal(pc.Folder[@"videos\clip (2).mp4"], Record(pc, Video(pc) with { Parts = new[] { (100, 200), (300, 400) }, Recorder = VideoRecorder.Game })); Assert.Equal("joined film", File.ReadAllText(pc.Folder[@"videos\clip (2).mp4"])); Assert.Contains("\"recordingSystem\":\"CS\"", File.ReadAllText(pc.Folder["video.json"]).Replace(" ", "")); pc.AssertCleanedUp();
+    }
+
+    [Fact]
+    public void A_video_that_failed_is_never_called_ready()
+    {
+        using StandIns pc = WithConfig(); pc.Folder.Write("behavior.txt", "no film"); string said = Fails(pc, Video(pc)); Assert.Contains("could not make the video: An error occurred while running FFmpeg. You can also try to record with CS2 itself", said); Assert.DoesNotContain("frame=", said);
+        Assert.Empty(Directory.GetFileSystemEntries(pc.Folder["videos"])); pc.AssertCleanedUp(); // half a film was there
+        pc.Folder.Write("behavior.txt", "stuck"); Assert.Contains("Nothing happened for", Fails(pc, Video(pc) with { Name = "stuck" })); Assert.Empty(Directory.GetFileSystemEntries(pc.Folder["videos"])); pc.AssertCleanedUp();
+        pc.Folder.Write("behavior.txt", ""); VideoRequest ok = Video(pc);
+        foreach ((VideoRequest r, string says) in new[] { (ok with { ConfigFile = "gone.cfg" }, "is not in the cfg folder"), (ok with { Width = 1921 }, "even numbers"), (ok with { Width = 100 }, "at least 800 x 600"), (ok with { Parts = Array.Empty<(int, int)>() }, "nothing to record"), (ok with { DemoFile = pc.Folder["gone.dem"] }, "Not found"), (ok with { DemoFile = "C:\\d\u00e9mos\\a.dem" }, "plain Latin letters"), (ok with { Parts = new[] { (1, 64 * 3_000_000) }, Recorder = VideoRecorder.Game }, "Record with HLAE") }) Assert.Contains(says, Fails(pc, r));
+    }
+
+    [Fact]
+    public void A_folder_with_unusual_signs_is_no_problem()
+    {
+        using StandIns pc = WithConfig(); string folder = pc.Folder["Jo\u00ebl's videos"]; Assert.Equal(Path.Combine(folder, "clip.mp4"), Record(pc, Video(pc) with { Folder = folder, Parts = new[] { (100, 200), (300, 400) } })); pc.AssertCleanedUp();
+        string made = ((Json.Map)Json.Parse(File.ReadAllText(pc.Folder["video.json"]))!).Text("outputFolderPath")!; Assert.All(made, c => Assert.InRange(c, ' ', '~')); Assert.DoesNotContain("'", made); Assert.False(Directory.Exists(made));
     }
 
     [Fact]
     public void A_recording_that_is_stopped_leaves_nothing_behind()
     {
-        using StandIns pc = WithConfig(); Environment.SetEnvironmentVariable("CS2BENCH_STANDIN", pc.Folder.Path); using var stop = new StopSignal("video" + Guid.NewGuid().ToString("N"));
+        using StandIns pc = WithConfig(); pc.Folder.Write("behavior.txt", "long video"); using var stop = new StopSignal("video" + Guid.NewGuid().ToString("N"));
         ThreadPool.QueueUserWorkItem(_ => { while (!Programs.IsRunning("cs2")) Thread.Sleep(50); Thread.Sleep(500); stop.Stop(false); });
-        Assert.IsType<StoppedException>(Assert.Throws<AggregateException>(() => Alone(() => DemoVideo.Record(pc.At, Video(pc), stop, new Reporter(m => { lock (pc.Said) pc.Said.Add(m); })))).InnerException); pc.AssertCleanedUp();
+        Assert.IsType<StoppedException>(Assert.Throws<AggregateException>(() => Record(pc, Video(pc), stop)).InnerException); Assert.Empty(Directory.GetFileSystemEntries(pc.Folder["videos"])); pc.AssertCleanedUp();
+    }
+
+    [Fact]
+    public void An_interrupted_recording_is_repaired_at_the_next_start()
+    {
+        using StandIns pc = WithConfig(); VideoSettings v = VideoSettings.OfDemoManager(pc.At); string file = pc.At.RecordingSettings; Assert.False(File.Exists(file)); Assert.Null(v.Repair());
+        v.Keep(); SafeFile.WriteNew(file, new byte[] { 1 }); Assert.Contains("still have to be put back", Fails(pc, Video(pc))); Assert.Contains("video settings of CS Demo Manager from before it were put back", Alone(() => Assert.Single(EngineChecks.Repair(pc.At, 1)))); Assert.False(File.Exists(file)); Assert.False(v.IsPending); // there was none before
+        File.WriteAllText(file, "from before"); v.Keep(); File.WriteAllText(file, "video"); Assert.True(v.Restore()); Assert.Equal("from before", File.ReadAllText(file)); File.Delete(file);
     }
 
     // ---------- Leetify ----------

@@ -23,6 +23,7 @@ sealed class DemoTest : BenchTest
     public static IEnumerable<string> OwnProblems(Installation at, EngineRequest request)
     {
         foreach (string f in new[] { at.DemoManager, at.DemoManagerSettings, request.DemoFile }) if (!File.Exists(f)) yield return $"Not found: {f}";
+        if (DemoManager.PathProblem(request.DemoFile) is string where) yield return where;
         if (File.Exists(at.DemoManagerBackup)) yield return $"An earlier test was interrupted. Your original CS Demo Manager settings are in {at.DemoManagerBackup}. Close this window and open it again, which puts them back";
         if (!request.OwnResolution) yield break;
         if (at.VideoSettings() == null) yield return "cs2_video.txt was not found";
@@ -162,7 +163,7 @@ sealed class DemoTest : BenchTest
                 if (now > limit) throw new TimeoutException($"CS2 did not quit by itself within {Numbers.Write(limit)} s, so it was closed. CS Demo Manager's plugin may need an update for the current CS2 version.");
             }
             double ended = Recorder.Counter, total = clock.Elapsed.TotalSeconds; latency?.StopMeasuring();
-            // the command returns 0 even when it fails, so its success message is looked for
+            // older versions of the command return 0 even when it fails, so its success message is looked for
             string said = $"{DemoManager.ReadText(output)} {DemoManager.ReadText(errors)}".Trim();
             if (said.IndexOf("Counter-Strike closed", StringComparison.OrdinalIgnoreCase) < 0) throw new InvalidOperationException($"CS Demo Manager did not finish the playback: {said}");
             if (focusAt == null || focusAt > total - t.DemoMeasured - t.DemoTail) throw new SpoiledRunException("CS2 was not in front during the whole measured part");

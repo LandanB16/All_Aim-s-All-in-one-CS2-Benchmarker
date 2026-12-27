@@ -35,7 +35,7 @@
             <CheckBox x:Name="KillFeed" Content="Hide everything but the kill feed"/>
 
             <TextBlock Text="Your CS2 settings" Style="{StaticResource Head}"/>
-            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="CS2 uses your crosshair, viewmodel and HUD anyway. A cfg file and commands are added to them."/>
+            <TextBlock x:Name="OwnNote" Style="{StaticResource Note}" Margin="0,0,0,8"/>
             <ComboBox x:Name="Config" AutomationProperties.Name="Cfg file"/>
             <TextBox x:Name="Commands" Margin="0,8,0,0" AcceptsReturn="True" TextWrapping="Wrap" Height="76" VerticalContentAlignment="Top" Padding="8,7" VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource Mono}" FontSize="12.5" MaxLength="4000" AutomationProperties.Name="More console commands, one in a line"/>
             <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" Text="More console commands, one in a line. For example: cl_drawhud 0"/>
@@ -45,6 +45,10 @@
               <Button x:Name="BrowseFolder" DockPanel.Dock="Right" Content="Browse" Height="32" Margin="8,0,0,0" Padding="12,0" AutomationProperties.Name="Choose the folder"/>
               <TextBox x:Name="Folder" AutomationProperties.Name="Folder for the videos"/>
             </DockPanel>
+
+            <TextBlock Text="Record with" Style="{StaticResource Head}"/>
+            <ComboBox x:Name="Recorder" AutomationProperties.Name="Record with"/>
+            <TextBlock x:Name="RecorderNote" Style="{StaticResource Note}" Margin="0,6,0,0"/>
           </StackPanel>
         </ScrollViewer>
       </DockPanel>

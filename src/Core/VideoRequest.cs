@@ -16,6 +16,15 @@ public enum VideoPart
     Match
 }
 
+/// <summary>Who turns what CS2 draws into a video.</summary>
+public enum VideoRecorder
+{
+    /// <summary>The tool HLAE gives the pictures to FFmpeg at once, so nothing but the video is written.</summary>
+    Hlae,
+    /// <summary>CS2 itself writes every picture as a file first. That needs very much space for a while, but no other tool in the game.</summary>
+    Game
+}
+
 /// <summary>A video of a demo, as CS Demo Manager's command "video" wants it.</summary>
 public sealed record VideoRequest
 {
@@ -38,6 +47,11 @@ public sealed record VideoRequest
     public string ConfigFile { get; init; } = "";
     /// <summary>More console commands, one in a line.</summary>
     public string Commands { get; init; } = "";
+    public VideoRecorder Recorder { get; init; } = VideoRecorder.Hlae;
+    /// <summary>What the user has set up in CS2, as console commands.</summary>
+    public IReadOnlyList<string> OwnSettings { get; init; } = Array.Empty<string>();
+    /// <summary>The settings of the video file: container, codecs and quality. Null for those of CS Demo Manager.</summary>
+    public Json.Map? FileSettings { get; init; }
 
     const int Lead = 3; // seconds before and after a part
 
@@ -53,10 +67,10 @@ public sealed record VideoRequest
             VideoPart.Lives => match.Rounds.Where(r => r.Has(player)).Select(r => (r.From, Died(r) + Lead * rate)),
             _ => new[] { (match.Rounds.Min(r => r.From), match.Rounds.Max(r => r.To) + Lead * rate) }
         };
-        var parts = new List<(int From, int To)>();
+        var parts = new List<(int From, int To)>(); int last = match.LastTick > 0 ? match.LastTick - (int)rate - 1 : int.MaxValue; // CS2 is told to quit one second after the last part, and never hears it when the demo is over before
         foreach ((double from, double to) in all.OrderBy(p => p.From))
         {
-            int start = (int)Math.Max(1, Math.Round(from - Lead * rate)), end = (int)Math.Round(to);
+            int start = (int)Math.Max(1, Math.Round(from - Lead * rate)), end = Math.Min(last, (int)Math.Round(to)); if (end <= start) continue;
             if (parts.Count > 0 && start <= parts[^1].To + rate) parts[^1] = (parts[^1].From, Math.Max(parts[^1].To, end)); else parts.Add((start, end)); // two kills in a row are one part
         }
         return parts;
@@ -64,31 +78,53 @@ public sealed record VideoRequest
 
     public static double Seconds(IEnumerable<(int From, int To)> parts, double rate) => parts.Sum(p => p.To - p.From) / rate;
 
-    /// <summary>What CS2 runs before each part.</summary>
+    /// <summary>How much space the pictures and the sound of CS2 need before the video is made of them: three bytes for each point of a picture, and stereo sound.</summary>
+    public double RawBytes(double rate) => Seconds(Parts, rate) * (3.0 * Width * Height * Fps + 200_000);
+    /// <summary>About how large the video gets. It depends on what can be seen, so this is rather too much.</summary>
+    public double VideoBytes(double rate) => Seconds(Parts, rate) * (0.03 * Width * Height * Fps + 40_000);
+
+    /// <summary>
+    /// The settings for the video file. They are those of CS Demo Manager, except for its old standard AVI with MP3 sound: many programs and sites only take MP4.
+    /// </summary>
+    /// <param name="manager">The settings file of CS Demo Manager.</param>
+    public static Json.Map FileSettingsOf(Json.Map? manager)
+    {
+        var all = new Json.Map { ["audioBitrate"] = 256, ["constantRateFactor"] = 23, ["customLocationEnabled"] = false, ["customExecutableLocation"] = "", ["videoContainer"] = "avi", ["videoCodec"] = "libx264", ["audioCodec"] = "libmp3lame", ["inputParameters"] = "", ["outputParameters"] = "" };
+        if (manager?.Child("video")?.Child("ffmpegSettings") is Json.Map own) foreach (string key in own.Keys) if (own[key] != null) all[key] = own[key];
+        if (all.Text("videoContainer") == "avi") { all["videoContainer"] = "mp4"; if (all.Text("audioCodec") == "libmp3lame") all["audioCodec"] = "aac"; }
+        return all;
+    }
+
+    /// <summary>What CS2 runs before each part. Later lines count more.</summary>
     public string Console()
     {
-        var lines = new List<string>(); if (ConfigFile.Length > 0) lines.Add($"exec {(ConfigFile.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase) ? ConfigFile.Substring(0, ConfigFile.Length - 4) : ConfigFile)}");
+        var lines = new List<string>(OwnSettings); if (ConfigFile.Length > 0) lines.Add($"exec {(ConfigFile.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase) ? ConfigFile.Substring(0, ConfigFile.Length - 4) : ConfigFile)}");
+        // CS Demo Manager has set these for the video before, and the own settings may have changed them again
+        if (lines.Count > 0) lines.AddRange(new[] { "volume 1", "cl_hud_telemetry_frametime_show 0", "cl_hud_telemetry_ping_show 0", "cl_hud_telemetry_net_misdelivery_show 0", "cl_hud_telemetry_serverrecvmargin_graph_show 0", $"cl_draw_only_deathnotices {(OnlyKillFeed ? 1 : 0)}", $"spec_show_xray {(XRay ? 1 : 0)}" });
         lines.AddRange(Commands.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("//", StringComparison.Ordinal)));
         return string.Join("\n", lines);
     }
 
     /// <summary>
-    /// The file for "--config-file". What is not in it, such as the codec and the quality, comes from the video settings of CS Demo Manager. It takes everything
+    /// The file for "--config-file". What is not in it comes from the video settings of CS Demo Manager. It takes everything
     /// after # and // out of the file as a comment, even inside a text, so these signs are written in another way.
     /// </summary>
-    public string ToConfig()
+    /// <param name="folder">Where the video is made. CS Demo Manager writes it into a folder of its own there.</param>
+    public string ToConfig(string folder)
     {
         string console = Console();
-        string text = new Json.Map
+        var all = new Json.Map
         {
-            ["demoPath"] = DemoFile, ["outputFolderPath"] = Folder, ["outputFileName"] = Name, ["width"] = Width, ["height"] = Height, ["framerate"] = Fps, ["closeGameAfterRecording"] = true, ["concatenateSequences"] = Parts.Count > 1,
+            ["recordingSystem"] = Recorder == VideoRecorder.Hlae ? "HLAE" : "CS", ["recordingOutput"] = "video", ["encoderSoftware"] = "FFmpeg", ["keepRawFilesOnGameError"] = false,
+            ["demoPath"] = DemoFile, ["outputFolderPath"] = folder, ["outputFileName"] = Name, ["width"] = Width, ["height"] = Height, ["framerate"] = Fps, ["closeGameAfterRecording"] = true, ["concatenateSequences"] = Parts.Count > 1,
             ["sequences"] = new Json.List(Parts.Select((p, i) => (object?)new Json.Map
             {
                 ["number"] = i + 1, ["startTick"] = p.From, ["endTick"] = p.To, ["showXRay"] = XRay, ["showAssists"] = true, ["showOnlyDeathNotices"] = OnlyKillFeed, ["playersOptions"] = new Json.List(), ["cameras"] = new Json.List(),
                 ["playerCameras"] = Player.Length == 0 ? new Json.List() : new Json.List { new Json.Map { ["tick"] = p.From, ["playerSteamId"] = Player, ["playerName"] = PlayerName } },
                 ["playerVoicesEnabled"] = Voices, ["recordAudio"] = Sound, ["deathNoticesDuration"] = 5, ["cfg"] = console
             }))
-        }.ToText();
-        return text.Replace("#", "\\u0023").Replace("/", "\\/");
+        };
+        if (FileSettings != null) all["ffmpegSettings"] = FileSettings;
+        return all.ToText().Replace("#", "\\u0023").Replace("/", "\\/");
     }
 }

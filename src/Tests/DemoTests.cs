@@ -197,9 +197,51 @@ public sealed class DemoTests
             DemoFile = @"C:\my #1 demos\a//b.dem", Folder = @"C:\out", Name = "clip", Player = "76561190000000001", PlayerName = "me /* # */ \"x\"", Parts = new[] { (100, 200), (300, 400) }, ConfigFile = "autoexec.cfg",
             Commands = "cl_crosshaircolor 1\r\n\r\n// a note\r\n  viewmodel_fov 68  "
         };
-        string text = Regex.Replace(Regex.Replace(r.ToConfig(), "(#.*)", ""), @"//.*|/\*[\s\S]*?\*/", "").Trim(); var m = (Json.Map)Json.Parse(text)!;
+        string text = Regex.Replace(Regex.Replace(r.ToConfig(r.Folder), "(#.*)", ""), @"//.*|/\*[\s\S]*?\*/", "").Trim(); var m = (Json.Map)Json.Parse(text)!;
         Assert.Equal((r.DemoFile, true, 60.0), (m.Text("demoPath"), m.Flag("concatenateSequences"), m.Number("framerate"))); Json.Map s = m.Items("sequences").Maps.Last();
-        Assert.Equal((300.0, "exec autoexec\ncl_crosshaircolor 1\nviewmodel_fov 68"), (s.Number("startTick"), s.Text("cfg"))); Assert.Equal((r.PlayerName, r.Player, 300.0), (s.Items("playerCameras").Maps.First().Text("playerName"), s.Items("playerCameras").Maps.First().Text("playerSteamId"), s.Items("playerCameras").Maps.First().Number("tick")));
+        Assert.Equal((300.0, "exec autoexec\nvolume 1\ncl_crosshaircolor 1\nviewmodel_fov 68"), (s.Number("startTick"), Regex.Replace(s.Text("cfg")!, @"(?m)^(cl_hud_telemetry|cl_draw_only|spec_show).*\n", ""))); Assert.Equal((r.PlayerName, r.Player, 300.0), (s.Items("playerCameras").Maps.First().Text("playerName"), s.Items("playerCameras").Maps.First().Text("playerSteamId"), s.Items("playerCameras").Maps.First().Number("tick")));
+    }
+
+    [Fact]
+    public void The_last_part_ends_before_the_demo_does()
+    {
+        DemoMatch m = M(R(1, 60, 1, 1) with { From = 1000, To = 5000 }) with { LastTick = 5100 }; Assert.Equal(new[] { (1000 - 192, 5100 - 65) }, VideoRequest.PartsOf(m, VideoPart.Round, 1, "1")); // CS2 gets its command to quit 64 ticks later
+        Assert.Equal(new[] { (1000 - 192, 5000 + 192) }, VideoRequest.PartsOf(m with { LastTick = 0 }, VideoPart.Round, 1, "1")); Assert.Empty(VideoRequest.PartsOf(m with { LastTick = 800 }, VideoPart.Round, 1, "1"));
+    }
+
+    [Fact]
+    public void A_test_ends_before_the_demo_does()
+    {
+        DemoMatch m = M(R(1, 100, 1, 1), R(2, 35, 1, 1, E(Grenade.Smoke, 110, 130)) with { From = 6400, To = 6400 + 35 * 64 }) with { LastTick = 6400 + 40 * 64 };
+        DemoRound d = DemoRound.SelectUtility(m, "1", true, 2, 60, 10, 3); Assert.True(d.StartTick + 73 * 64 < m.LastTick); Assert.Contains("Measuring starts 23", string.Join("\n", d.Describe(60))); Assert.Contains("before the freeze time ends", string.Join("\n", d.Describe(60)));
+        Assert.Equal(6400 - 640, DemoRound.SelectUtility(m with { LastTick = 0 }, "1", true, 2, 60, 10, 3).StartTick);
+    }
+
+    [Fact]
+    public void The_own_settings_become_console_commands()
+    {
+        const string User = "\"config\"\n{\n\t\"convars\"\n\t{\n\t\t\"cl_crosshairsize$0\"\t\t\"1.5\"\n\t\t\"cl_crosshairdot$0\"\t\t\"true\"\n\t\t\"viewmodel_fov$0\"\t\t\"68\"\r\n\t\t\"cl_hud_telemetry_ping_show$0\"\t\t\"2\"\n\t\t\"sensitivity$0\"\t\t\"0.9\"\n\t\t\"cl_radial_radio_tab_0_text_1$0\"\t\t\"#x\"\n\t\t\"cl_crosshair_t$0\"\t\t\"1; quit\"\n\t}\n}\n", Machine = "\"convars\" {\n\"hud_scaling$1\" \"0.95\"\n\"volume$1\" \"0.2\"\n\"snd_menumusic_volume$1\" \"0\"\n\"viewmodel_fov\" \"60\"\n}";
+        List<string> own = GameSettings.Commands(new[] { User, Machine }); Assert.Equal(new[] { "cl_crosshairdot true", "cl_crosshairsize 1.5", "hud_scaling 0.95", "viewmodel_fov 60" }, own); // nothing else, and no second command in a value
+        string[] all = new VideoRequest { OwnSettings = own, ConfigFile = "autoexec.cfg", Commands = "cl_drawhud 0", OnlyKillFeed = true }.Console().Split('\n'); int At(string line) => Array.IndexOf(all, line);
+        Assert.True(At("viewmodel_fov 60") < At("exec autoexec") && At("exec autoexec") < At("volume 1") && At("volume 1") < At("cl_drawhud 0") && At("cl_draw_only_deathnotices 1") > 0 && At("spec_show_xray 0") > 0); Assert.Equal("", new VideoRequest().Console());
+        const string Video = "\"video.cfg\"\n{\n\t\"setting.fullscreen\"\t\t\"1\"\n\t\"setting.defaultres\"\t\t\"1280\"\n\t\"setting.defaultresheight\"\t\t\"960\"\n\t\"setting.msaa_samples\"\t\t\"8\"\n}";
+        Assert.Equal(Video.Replace("\"1\"", "\"0\"").Replace("1280", "1920").Replace("960", "1080"), GameSettings.ForWindow(Video, 1920, 1080));
+    }
+
+    [Fact]
+    public void The_video_is_an_mp4_unless_the_user_chose_something_else()
+    {
+        static Json.Map Of(string text) => VideoRequest.FileSettingsOf((Json.Map)Json.Parse(text)!); static string Kind(Json.Map m) => $"{m.Text("videoContainer")} {m.Text("videoCodec")} {m.Text("audioCodec")} {m.Number("constantRateFactor")}";
+        Assert.Equal("mp4 libx264 aac 23", Kind(VideoRequest.FileSettingsOf(null))); Assert.Equal("mp4 libx264 aac 18", Kind(Of("""{"video":{"ffmpegSettings":{"constantRateFactor":18,"videoContainer":"avi"}}}""")));
+        Assert.Equal("mkv h264_nvenc libmp3lame 23", Kind(Of("""{"video":{"ffmpegSettings":{"videoCodec":"h264_nvenc","videoContainer":"mkv"}}}"""))); Assert.Equal(9, VideoRequest.FileSettingsOf(null).Keys.Count); // CS Demo Manager takes all of them or none
+        Assert.Equal("mp4", ((Json.Map)Json.Parse(new VideoRequest { FileSettings = VideoRequest.FileSettingsOf(null) }.ToConfig("x"))!).Child("ffmpegSettings")!.Text("videoContainer"));
+    }
+
+    [Fact]
+    public void The_space_for_a_video_is_known()
+    {
+        var r = new VideoRequest { Parts = new[] { (0, 64 * 45) }, Width = 1920, Height = 1080, Fps = 60 }; Assert.InRange(r.RawBytes(64), 16.8e9, 16.9e9); Assert.InRange(r.VideoBytes(64), 1e8, 2.5e8);
+        Assert.Equal(("HLAE", "CS"), (Sys(r), Sys(r with { Recorder = VideoRecorder.Game }))); static string? Sys(VideoRequest r) => ((Json.Map)Json.Parse(r.ToConfig("x"))!).Text("recordingSystem");
     }
 
     // ---------- Leetify ----------

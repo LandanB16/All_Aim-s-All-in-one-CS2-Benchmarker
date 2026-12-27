@@ -46,6 +46,9 @@ public sealed record Installation
     public string MapData => Path.Combine(SteamFolder, "steamapps", "workshop", "content", "730", MapId, "publish_data.txt");
     public string HwInfoBackup => Path.Combine(StateFolder, "hwinfo-backup");
     public string VideoBackup => Path.Combine(StateFolder, "video-backup");
+    public string RecordingBackup => Path.Combine(StateFolder, "recording-backup");
+    /// <summary>CS Demo Manager starts CS2 with its own folder for the settings of the game, and this is the file for the graphics there. It may not exist.</summary>
+    public string RecordingSettings => Path.Combine(Path.GetDirectoryName(DemoManagerSettings)!, "cfg", "cfg", "cs2_video.txt");
     public string AppState => Path.Combine(StateFolder, "apps-to-bring-back.json");
     public string DemoManagerBackup => DemoManagerSettings + ".bench-backup";
 
@@ -76,4 +79,6 @@ public sealed record Timing
     public double ShowGame { get; init; } = 4;
     public double Frozen { get; init; } = 30;
     public double CloseGame { get; init; } = 15;
+    /// <summary>When nothing at all is written for so long, a recording is stuck.</summary>
+    public double VideoStuck { get; init; } = 300;
 }
