@@ -5,8 +5,8 @@
       <Button x:Name="ChangeKey" DockPanel.Dock="Right" Content="Key" Margin="10,0,0,0" ToolTip="Shows this in tables of the app instead of on the web pages. It needs a free key"/>
       <Button x:Name="Refresh" DockPanel.Dock="Right" Content="Refresh" Margin="12,0,0,0"/>
       <StackPanel Orientation="Horizontal">
-        <ListBox x:Name="Times" Style="{StaticResource Segments}" AutomationProperties.Name="Events"><ListBoxItem Content="Now"/><ListBoxItem Content="Upcoming"/><ListBoxItem Content="Finished"/><ListBoxItem Content="FACEIT top 10"/></ListBox>
-        <CheckBox x:Name="LanOnly" theme:Help.Topic="Pro.Lan" Content="Only LAN events" IsChecked="True" Margin="18,0,0,0" VerticalAlignment="Center"/>
+        <ListBox x:Name="Times" Style="{StaticResource Segments}" AutomationProperties.Name="Events"><ListBoxItem Content="Now"/><ListBoxItem Content="Upcoming"/><ListBoxItem Content="Finished"/><ListBoxItem Content="FACEIT"/></ListBox>
+        <CheckBox x:Name="LanOnly" theme:Help.Topic="Pro.Lan" Content="LAN" AutomationProperties.Name="Only LAN events" IsChecked="True" Margin="14,0,0,0" VerticalAlignment="Center"/>
       </StackPanel>
     </DockPanel>
     <Grid>

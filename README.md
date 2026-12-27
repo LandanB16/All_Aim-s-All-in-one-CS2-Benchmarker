@@ -119,7 +119,7 @@ The page **Pro events** shows professional CS2: the LAN events that run now, wha
 
 **Testing with it.** Each round gets the same score as your own demos: how much CS2 has to draw, compared with the other rounds of that match. "Test round" takes the round to the Test page, and "Record it" to the Record page. "Players" counts kills and deaths in the demo.
 
-**With free keys** you get the app's own tables instead of the web pages. "Use a key" asks for them:
+**With free keys** you get the app's own tables instead of the web pages. "Key" asks for them:
 
 - [PandaScore](https://www.pandascore.co/) for events, teams and results. The free plan is enough and has no player statistics, which is why those are counted from the demos.
 - [FACEIT for developers](https://developers.faceit.com/) for the ten best players of every region, each with a button for the latest demo. Make an app in the App Studio, and a client side key under API Keys. FACEIT keeps demos for about a month.
