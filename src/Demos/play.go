@@ -179,7 +179,12 @@ func direct(p playback, port int, gone <-chan struct{}) error {
 		time.AfterFunc(time.Until(reached.Add(time.Duration(float64(tick-at)/p.rate*float64(time.Second)))), view)
 	}
 	left := time.Duration(float64(p.to-at)/p.rate*float64(time.Second)) + 60*time.Second
-	if _, ok := c.wait(from, func(l string) bool { return strings.HasPrefix(l, "Demo playback finished") }, left); !ok {
+	whole := false // CS2 also says that the playback is finished when it was ended before its time, and then another part would be measured
+	_, ok = c.wait(from, func(l string) bool {
+		whole = whole || strings.Contains(l, "demo reached end tick")
+		return strings.HasPrefix(l, "Demo playback finished")
+	}, left)
+	if !ok || !whole {
 		return fmt.Errorf("CS2 did not play the part to its end: %s", c.last(3))
 	}
 	select {

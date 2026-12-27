@@ -201,6 +201,7 @@ func TestAPartIsPlayedFromTheViewOfThePlayer(t *testing.T) {
 		for len(all) < 8 {
 			all = append(all, g.command())
 		}
+		g.print("CL:  disconnect demo reached end tick\n")
 		g.print("Demo playback finished ( 1.0 seconds)\n")
 		g.conn.Close()
 		close(gone)
@@ -225,6 +226,12 @@ func TestAPlaybackThatFailsSaysWhy(t *testing.T) {
 		{"CS2 did not reach its main menu: No Steam", func(g *gameConsole) { g.accept(); g.print("No Steam\n") }},
 		{"CS2 did not get to tick 1000 of the demo: No such cvar | Demo Skipping finished at tick 3 | Demo Skipping finished at tick 5000", func(g *gameConsole) { g.ready(5000) }},
 		{"CS2 did not play the part to its end: Demo Skipping finished at tick 3 | Demo Skipping finished at tick 1000 | Host_Error", func(g *gameConsole) { g.ready(1000); g.print("Host_Error\n") }},
+		// seen in the real game after a "quit" in the middle: it says that the playback is finished then too
+		{"CS2 did not play the part to its end: Demo Skipping finished at tick 1000 | Disconnecting from server: NETWORK_DISCONNECT_EXITING | Demo playback finished ( 22.0 seconds", func(g *gameConsole) {
+			g.ready(1000)
+			g.print("Disconnecting from server: NETWORK_DISCONNECT_EXITING\n")
+			g.print("Demo playback finished ( 22.0 seconds\n")
+		}},
 	} {
 		g, gone := listen(t), make(chan struct{})
 		go func() { c.game(g); g.conn.Close(); close(gone) }()
