@@ -246,6 +246,34 @@ public sealed class ResultTests : IDisposable
         Assert.Equal(("Core 0, clock really reached", "Same"), (CoreSpeed.Compare(speed, speed)[0].Name, CoreSpeed.Compare(speed, speed)[0].Verdict));
     }
 
+    /// <summary>Core 1 stretches only in the second half, which its average hides. One line that is far off is no stretching.</summary>
+    [Fact]
+    public void Stretching_is_shown_over_time()
+    {
+        var text = new List<string> { "Date,Time,\"Core 0 Clock [MHz]\",\"Core 1 Clock [MHz]\",\"Core 0 T0 Effective Clock [MHz]\",\"Core 1 T0 Effective Clock [MHz]\",\"Core 0 T0 C0 Residency [%]\",\"Core 1 T0 C0 Residency [%]\"," };
+        for (int i = 0; i < 40; i++) text.Add($"25.12.2026,9:0:{i}.000,5000,5000,{(i == 7 ? 1000 : 2500)},{(i < 20 ? 5000 : 4500)},{(i == 30 ? 1 : 50)},100,"); text.Add(",,CPU,CPU,CPU,CPU,CPU,CPU,");
+        List<CoreSpeed.Course> all = CoreSpeed.Courses(HwLog.Read(tmp.Lines("core.csv", text.ToArray()))); Assert.Equal(new[] { ("Core 0, clock really reached", "CPU"), ("Core 1, clock really reached", "CPU") }, all.Select(c => (c.Name, c.Device)));
+        Assert.True(double.IsNaN(all[0].Percent[30])); Assert.All(all[0].Percent.Where(v => !double.IsNaN(v)), v => Assert.Equal(100, v)); Assert.All(all[1].Percent.Take(20), v => Assert.Equal(100, v)); Assert.All(all[1].Percent.Skip(20), v => Assert.Equal(90, v));
+    }
+
+    [Theory]
+    [InlineData("CPU (Tctl/Tdie)", "\u00B0C", 60, 80, 95.2, "reached 95.2 \u00B0C", false)]
+    [InlineData("CPU (Tctl/Tdie)", "\u00B0C", 60, 80, 89, null, false)]
+    [InlineData("P-core 0 Distance to TjMax", "\u00B0C", 1, 20, 95, "the processor was at its own", true)]
+    [InlineData("P-core 0 Distance to TjMax", "\u00B0C", 12, 20, 95, null, false)]
+    [InlineData("GPU Temperature", "\u00B0C", 40, 60, 84, "reached 84 \u00B0C", false)]
+    [InlineData("GPU Hot Spot Temperature", "\u00B0C", 40, 60, 95, null, false)]
+    [InlineData("GPU Memory Junction Temperature", "\u00B0C", 40, 60, 104, "reached 104 \u00B0C", false)]
+    [InlineData("Core Thermal Throttling", "% of the time", 0, 2.5, 100, "slowed down because of heat for 2.5 %", false)]
+    [InlineData("Core Thermal Throttling", "% of the time", 0, 0, 0, null, false)]
+    [InlineData("Performance Limit - Power", "% of the time", 0, 100, 100, null, false)]
+    [InlineData("CPU Package Power", "W", 60, 120, 200, null, false)]
+    [InlineData("Something new", "\u00B0C", 60, 120, 200, null, false)]
+    public void A_value_near_its_limit_is_named(string name, string unit, double min, double average, double max, string? why, bool low)
+    {
+        SensorLimits? found = SensorLimits.Of(name, unit, min, average, max); Assert.Equal((why != null, low), (found != null, found?.Low ?? false)); if (why != null) Assert.StartsWith(why, found!.Why); Assert.Null(SensorLimits.Of(name, unit, null, null, null));
+    }
+
     /// <summary>The summaries from before there was our own program do not say who made the log. All of them are from HWiNFO64.</summary>
     [Fact]
     public void A_summary_says_which_program_made_the_log()

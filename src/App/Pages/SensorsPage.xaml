@@ -7,14 +7,20 @@
       <TextBlock Text="Search" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="18,0,10,0"/>
       <Grid><Grid.ColumnDefinitions><ColumnDefinition MaxWidth="220"/></Grid.ColumnDefinitions><TextBox x:Name="Search" AutomationProperties.Name="Search"/></Grid>
     </DockPanel>
+    <TextBlock x:Name="High" DockPanel.Dock="Top" Style="{StaticResource Note}" Margin="0,0,0,12" Visibility="Collapsed"/>
     <Grid>
       <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="14"/><RowDefinition Height="270"/></Grid.RowDefinitions>
       <Border Style="{StaticResource Card}" Padding="1"><DataGrid x:Name="Table" theme:Rounded.Radius="9" BorderThickness="0" Background="Transparent" AutomationProperties.Name="Sensors"/></Border>
       <Border Grid.Row="2" Style="{StaticResource Card}" Padding="1">
         <Grid theme:Rounded.Radius="9">
-          <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition/></Grid.RowDefinitions>
-          <TextBlock x:Name="PlotTitle" FontWeight="SemiBold" VerticalAlignment="Center" Margin="20,0" TextTrimming="CharacterEllipsis"/>
-          <Border x:Name="PlotHost" Grid.Row="1"/>
+          <Grid.RowDefinitions><RowDefinition Height="50"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+          <DockPanel Margin="20,0,14,0">
+            <ComboBox x:Name="Other" theme:Help.Topic="Sensors.Other" DockPanel.Dock="Right" Width="220" VerticalAlignment="Center" AutomationProperties.Name="Also show"/>
+            <TextBlock Text="Also show" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="16,0,10,0"/>
+            <TextBlock x:Name="PlotTitle" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+          </DockPanel>
+          <TextBlock x:Name="OtherTitle" Grid.Row="1" FontSize="12.5" Margin="20,0,20,4" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+          <Border x:Name="PlotHost" Grid.Row="2"/>
         </Grid>
       </Border>
       <Border x:Name="EmptyHost" Grid.RowSpan="3"/>

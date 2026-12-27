@@ -57,7 +57,8 @@ public static class Guide
         new("Compare.Page", Compare, "Compare", "Says whether a change made CS2 faster. \"Before\" and \"After\" are two sets. A result only counts as better or worse when every run of one set beats every run of the other. Otherwise it is too close to call, and more runs can help."),
         new("Compare.View", Compare, "View", "What is compared. The overview has the FPS. The others show latency, how evenly the frames came, how fast each core of the processor was, which drivers disturbed, and every sensor."),
 
-        new("Sensors.Page", Sensors, "Sensors", "Clocks, temperatures, power and load during the sensor run of a test. Click on a row to see its course below. Look at clocks that drop and at temperatures near the limit."),
+        new("Sensors.Page", Sensors, "Sensors", "Clocks, temperatures, power and load during the sensor run of a test. Click on a row to see its course below. Look at clocks that drop and at values marked with \"!\", which are near a limit. \"Clock really reached\" shows for each core whether it does what its clock promises. Under 97 % it is stretching."),
+        new("Sensors.Other", Sensors, "Also show", "Lays a second value over the chosen one, for example the power over the clock. When a clock drops at the moment the temperature rises, heat is a likely cause. Two values with different units each have their own scale, so compare when they change and not how high they are."),
 
         new("Settings.Sky", Settings, "Moving sky", "Only decoration. It always stands still during a test, so it cannot change a result."),
         new("Settings.Colors", Settings, "Colors of the sets", "A set has the same color in all graphs. This gives every set its first color again."),

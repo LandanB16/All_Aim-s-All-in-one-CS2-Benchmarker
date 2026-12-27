@@ -246,7 +246,16 @@ public class GraphPageTests
     {
         w.NavSensors.IsChecked = true; var p = (SensorsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(300);
         Assert.Equal(new[] { "baseline (Dust2)", "gone" }, p.Tests.Items.Cast<object>().Select(i => i.ToString()).OrderBy(n => n)); List<string> names = p.Table.Items.OfType<SensorsPage.Line>().Select(l => l.Sensor).ToList();
-        Assert.True(names.Count > 20); int main = names.Count(Comparison.IsMainSensor); Assert.InRange(main, 5, 11); Assert.All(names.Take(main), n => Assert.True(Comparison.IsMainSensor(n))); Assert.Equal("Core 0 Clock", names[main]);
+        Assert.True(names.Count > 20); int main = names.Count(Comparison.IsMainSensor); Assert.InRange(main, 5, 11); Assert.All(names.Take(main), n => Assert.True(Comparison.IsMainSensor(n))); Assert.Equal(new[] { "Core 0, clock really reached", "Core 0 Clock" }, new[] { names[main], names[main + 8] });
+    });
+
+    [Fact]
+    public void A_second_sensor_is_laid_over_the_first_and_high_values_are_marked() => OnPage(root => { string log = Path.Combine(BenchPlan.Folder(root, TestKind.Dust2, "tuned"), "hwinfo-summary.csv"); CsvTable t = CsvTable.Read(log); t.Rows.First(r => r["Sensor"] == "CPU (Tctl/Tdie)")["Max"] = "96.1"; t.Write(log); File.SetLastWriteTime(log, DateTime.Now.AddHours(1)); }, async (w, g, root) =>
+    {
+        w.NavSensors.IsChecked = true; var p = (SensorsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(500); SensorsPage.Line Of(string sensor) => p.Table.Items.OfType<SensorsPage.Line>().First(l => l.Sensor == sensor);
+        Assert.StartsWith("! 96.1", Of("CPU (Tctl/Tdie)").Highest); Assert.StartsWith("Marked with \"!\": CPU (Tctl/Tdie) reached 96.1", p.High.Text); Assert.Equal(System.Windows.Visibility.Collapsed, p.OtherTitle.Visibility); Assert.InRange(Of("Core 5, clock really reached").Average!.Value, 80, 95);
+        p.Table.SelectedItem = Of("Core 5, clock really reached"); p.Other.SelectedItem = p.Other.Items.OfType<SensorsPage.Second>().First(s => s.Value?.Sensor == "CPU Package Power"); await Task.Delay(400); Assert.StartsWith("CPU Package Power, ", p.OtherTitle.Text); Assert.EndsWith("W, with its own scale", p.OtherTitle.Text); Assert.True(p.OtherTitle.IsVisible);
+        p.Other.SelectedItem = p.Other.Items.OfType<SensorsPage.Second>().First(s => s.Value?.Sensor == "Core 0, clock really reached"); await Task.Delay(300); Assert.EndsWith("%", p.OtherTitle.Text); p.Search.Text = "GPU"; await Task.Delay(300); Assert.StartsWith("GPU", p.PlotTitle.Text); Assert.True(p.OtherTitle.IsVisible); p.Other.SelectedIndex = 0; await Task.Delay(300); Assert.False(p.OtherTitle.IsVisible);
     });
 
     [Fact]

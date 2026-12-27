@@ -11,38 +11,39 @@ Every feature has ten small questions of 10 points each: yes 10, partly 5, no 0.
 
 Scored on top of release 3.0.2.
 
-| Feature | Start | Round 1 | Round 2 | Round 3 | Round 4 | Not verified |
-|---|--:|--:|--:|--:|--:|--:|
-| Settings page | 60 | 60 | 60 | 60 | 70 |  |
-| Core stretching | 65 | 65 | 65 | 65 | 65 | 10 |
-| Demo test | 65 | 65 | 65 | 65 | 65 | 10 |
-| Sensor run | 65 | 65 | 65 | 65 | 65 | 20 |
-| Compare | 55 | 70 | 70 | 70 | 80 |  |
-| Latency run (DPC) | 70 | 70 | 70 | 70 | 70 |  |
-| Leetify | 70 | 70 | 70 | 70 | 70 | 10 |
-| Sensors page | 55 | 55 | 70 | 70 | 70 |  |
-| Session profile (settings that are only on during a test) | 0 | 0 | 70 | 70 | 70 | 10 |
-| Advice | 65 | 75 | 75 | 75 | 75 |  |
-| Dust2 test | 55 | 65 | 65 | 75 | 75 | 10 |
-| Hands-off guard and stopping | 75 | 75 | 75 | 75 | 75 | 10 |
-| Install, update and version | 60 | 60 | 75 | 75 | 75 |  |
-| What else changed | 10 | 75 | 75 | 75 | 75 | 10 |
-| Demo list and hardest round | 80 | 80 | 80 | 80 | 80 |  |
-| Look and accessibility | 80 | 80 | 80 | 80 | 80 |  |
-| Record a video | 80 | 80 | 80 | 80 | 80 |  |
-| Background apps | 65 | 65 | 65 | 85 | 85 | 10 |
-| Frame recording and numbers | 85 | 85 | 85 | 85 | 85 |  |
-| Graphs | 90 | 90 | 90 | 90 | 90 |  |
-| Results page | 50 | 70 | 70 | 90 | 95 |  |
-| Putting settings back | 95 | 95 | 95 | 95 | 95 |  |
-| **Average** | **63** | **69** | **73** | **76** | **77** | |
+| Feature | Start | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Not verified |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| Settings page | 60 | 60 | 60 | 60 | 70 | 70 |  |
+| Core stretching | 65 | 65 | 65 | 65 | 65 | 75 | 10 |
+| Demo test | 65 | 65 | 65 | 65 | 65 | 65 | 10 |
+| Sensor run | 65 | 65 | 65 | 65 | 65 | 65 | 20 |
+| Compare | 55 | 70 | 70 | 70 | 80 | 80 |  |
+| Latency run (DPC) | 70 | 70 | 70 | 70 | 70 | 70 |  |
+| Leetify | 70 | 70 | 70 | 70 | 70 | 70 | 10 |
+| Sensors page | 55 | 55 | 70 | 70 | 70 | 90 |  |
+| Session profile (settings that are only on during a test) | 0 | 0 | 70 | 70 | 70 | 70 | 10 |
+| Advice | 65 | 75 | 75 | 75 | 75 | 75 |  |
+| Dust2 test | 55 | 65 | 65 | 75 | 75 | 75 | 10 |
+| Hands-off guard and stopping | 75 | 75 | 75 | 75 | 75 | 75 | 10 |
+| Install, update and version | 60 | 60 | 75 | 75 | 75 | 75 |  |
+| What else changed | 10 | 75 | 75 | 75 | 75 | 75 | 10 |
+| Demo list and hardest round | 80 | 80 | 80 | 80 | 80 | 80 |  |
+| Look and accessibility | 80 | 80 | 80 | 80 | 80 | 80 |  |
+| Record a video | 80 | 80 | 80 | 80 | 80 | 80 |  |
+| Background apps | 65 | 65 | 65 | 85 | 85 | 85 | 10 |
+| Frame recording and numbers | 85 | 85 | 85 | 85 | 85 | 85 |  |
+| Graphs | 90 | 90 | 90 | 90 | 90 | 90 |  |
+| Results page | 50 | 70 | 70 | 90 | 95 | 95 |  |
+| Putting settings back | 95 | 95 | 95 | 95 | 95 | 95 |  |
+| **Average** | **63** | **69** | **73** | **76** | **77** | **78** | |
 
 **Round 1:** the setup of the PC is saved and compared, chance is explained, odd runs are named, results can be copied.
 **Round 2:** a power plan only during tests, the Sensors page begins with the important values, a button that looks for a new version.
 **Round 3:** hiding apps is off until it is chosen and the choice is remembered, a warm-up run for Dust2, notes and a search on the Results page.
 **Round 4:** sets can be renamed, a comparison can be copied as text, Settings shows which programs are missing.
+**Round 5:** core stretching over time, two sensors in one graph, values near their limit are marked.
 **Asked for by the owner in round 4:** CS2 always runs without a limit of the FPS, every recording option is in the app, recordings of CS2 itself are made in pieces, and every setting has a question mark. None of the ten questions of a feature asks for these, so they add no points. On a real PC, nobody has seen yet that `fps_max -1` removes the limit, or that the pieces are joined without a gap.
-**Next, lowest first:** core stretching over time, comparing two setups in mixed order, the sensor run, removing sets.
+**Next, lowest first:** the sensor run, the Settings page (moving the folder of the results, taking settings to another PC), several latency runs, comparing two setups in mixed order.
 
 ## Drivers
 
@@ -172,7 +173,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is the summary of the graph in words for a screen reader? | yes | 10 | `Chart.Peer` |
 | Can the same moment of two runs be read side by side as a difference? | no | 0 | Missing |
 
-## Sensors page: 70
+## Sensors page: 90
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -181,8 +182,8 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is each value drawn over time? | yes | 10 | Yes |
 | Does it say which program to run when it is empty? | yes | 10 | Test |
 | Do the important values come first? | yes | 10 | Clocks, temperature, power and load |
-| Are values that are too high marked? | no | 0 | Missing |
-| Can two values be laid over each other? | no | 0 | Missing |
+| Are values that are too high marked? | yes | 10 | `SensorLimits`: a "!" and the reason, tests. The limits are typical ones, not those of the very part |
+| Can two values be laid over each other? | yes | 10 | "Also show", tests |
 | Can a value be seen on the clock of the frames? | no | 0 | Missing |
 | Is the name of the test shown as the user wrote it? | yes | 10 | `driver 591.86 (Dust2)` |
 | Is a damaged log handled? | yes | 10 | Yes, the message names it |
@@ -217,7 +218,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is it right on an Intel CPU? | not verified | 0 | Not tested |
 | Is it right on an AMD graphics card? | not verified | 0 | Not tested |
 
-## Core stretching: 65
+## Core stretching: 75
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -227,7 +228,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is it never judged between two programs? | yes | 10 | Test |
 | Does it say when the log cannot answer? | yes | 10 | Yes |
 | Is the view explained on the page? | yes | 10 | Note |
-| Is it shown over time? | no | 0 | Only an average |
+| Is it shown over time? | yes | 10 | A line for each core on the Sensors page, tests |
 | Is chance taken into account? | no | 0 | One run each |
 | Do both programs agree? | partly | 5 | Same verdict, but 7 of 8 cores differ by over 1 point |
 | Is it right on a CPU with two kinds of cores? | not verified | 0 | Only made-up logs |
