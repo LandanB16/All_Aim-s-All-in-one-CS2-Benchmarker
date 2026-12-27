@@ -7,7 +7,7 @@ using Cs2Benchmark.Core;
 namespace Cs2Benchmark.Engine;
 
 /// <summary>Controls LatencyMon. It has no command line, so its buttons are clicked.</summary>
-sealed class LatencyMon : IDisposable
+sealed class LatencyMon : ILatencyMonitor
 {
     readonly Process program; readonly IntPtr window, bar, tabs; readonly StopSignal stop;
     bool measuring;
@@ -37,12 +37,12 @@ sealed class LatencyMon : IDisposable
         catch { Programs.Kill(p); p.Dispose(); throw; }
     }
 
+    public void Prepare() { } // it can be started again at any time
+
     public void StartMeasuring() { WindowTools.Click(bar, 20, 15); measuring = true; }
 
-    /// <summary>Starts it unless it already measures.</summary>
     public void StartOnce() { if (!measuring) StartMeasuring(); }
 
-    /// <summary>Does nothing when it is not measuring.</summary>
     public void StopMeasuring() { if (!measuring) return; WindowTools.Click(bar, 52, 15); measuring = false; }
 
     /// <summary>Saves a picture of every tab, and the text of the report.</summary>
@@ -63,13 +63,13 @@ sealed class LatencyMon : IDisposable
 
     static string ReportFile(string prefix) => prefix + "-report.txt";
 
-    /// <summary>LatencyMon writes how long it measured into its report. One that is much shorter than planned gets another name, so nothing compares it.</summary>
+    /// <summary>LatencyMon and our own program write how long they measured into the report. One that is much shorter than planned gets another name, so nothing compares it.</summary>
     public static bool CheckTime(string prefix, double seconds, Reporter report)
     {
-        string file = ReportFile(prefix); int measured = File.Exists(file) ? DpcReport.MeasuredSeconds(File.ReadAllText(file)) : 0;
+        string file = ReportFile(prefix), text = File.Exists(file) ? File.ReadAllText(file) : ""; int measured = DpcReport.MeasuredSeconds(text);
         if (measured >= 0.8 * seconds) return true;
         if (File.Exists(file)) { string aside = prefix + "-report-too-short.txt"; if (File.Exists(aside)) File.Delete(aside); File.Move(file, aside); }
-        report.Problem($"LatencyMon only measured {measured} of {Numbers.Write(seconds)} s, so its results are not used.");
+        report.Problem($"{DpcReport.ProgramOf(text)} only measured {measured} of {Numbers.Write(seconds)} s, so its results are not used.");
         return false;
     }
 

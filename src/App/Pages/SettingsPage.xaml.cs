@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Cs2Benchmark.App.Dialogs;
 using Cs2Benchmark.App.Shell;
+using Cs2Benchmark.Core;
 using Cs2Benchmark.Engine;
 
 namespace Cs2Benchmark.App.Pages;
@@ -18,8 +19,15 @@ partial class SettingsPage : UserControl
         void Change() { model.Settings.AnimatedSky = Sky.IsChecked == true; window.UpdateMotion(); model.SaveSettings(); }
         Sky.Checked += delegate { Change(); }; Sky.Unchecked += delegate { Change(); }; Open.Click += delegate { Folders.Open(model.Root, model); };
         Loaded += delegate { ResetColors.IsEnabled = model.Settings.Colors.Count > 0; }; ResetColors.Click += delegate { model.Settings.Colors.Clear(); model.SaveSettings(); ResetColors.IsEnabled = false; model.Reload(); };
+        Tool(model, OwnLatency, model.Settings.Tools.Latency, (t, on) => t with { Latency = on });
         UpdateLeetify(model); LeetifyKey.PasswordChanged += delegate { UpdateLeetify(model); }; LeetifyGet.Click += delegate { Links.Open(Leetify.KeyPage, model); }; LeetifySave.Click += async delegate { await SaveLeetify(model); };
         LeetifyRemove.Click += delegate { model.Settings.LeetifyKey = ""; model.SaveSettings(); LeetifyKey.Clear(); UpdateLeetify(model); SayLeetify("The key was removed. Leetify is not asked any more."); };
+    }
+
+    /// <summary>Connects the switch of one of our own programs. Each of them has such a line above.</summary>
+    static void Tool(AppModel model, CheckBox box, bool on, Func<OwnTools, bool, OwnTools> with)
+    {
+        box.IsChecked = on; void Change() => model.Use(with(model.Settings.Tools, box.IsChecked == true)); box.Checked += delegate { Change(); }; box.Unchecked += delegate { Change(); };
     }
 
     void UpdateLeetify(AppModel model) { LeetifySave.IsEnabled = LeetifyKey.Password.Trim().Length > 0; LeetifyRemove.IsEnabled = model.Settings.LeetifyKey.Length > 0; if (LeetifyKey.Password.Length == 0) SayLeetify(model.Settings.LeetifyKey.Length == 0 ? "" : Leetify.Show(model.Settings.LeetifyKey).Length > 0 ? "A key is saved." : "The saved key cannot be read, because it was saved by another Windows user or on another PC. Enter it again."); }

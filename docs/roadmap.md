@@ -10,7 +10,7 @@ Work branch: `own-tools`. Reference build: release v3.0.1.
 |---|---|
 | 0. Inventory and parity checklist | done |
 | 1. Bugs in the existing files | done: 20 found, 19 confirmed and fixed, 1 unproven and made safer |
-| 2. LatencyMon | program `cs2-latency` built, not connected to the app yet |
+| 2. LatencyMon | connected, off by default (Settings, Tools). 9 of 18 lines pass, 8 fail because LatencyMon misses events, 1 open. In review |
 | 3. HWiNFO64 | not started |
 | 4. PresentMon | source chosen (Intel `main`, commit 9f01bdf), not started |
 | 5. CS Demo Manager | not started |
@@ -19,7 +19,7 @@ Work branch: `own-tools`. Reference build: release v3.0.1.
 **Done:** inventory, licences, allowed differences, bug fixes, first version of `cs2-latency`.
 **Passing:** net8.0 104 of 104, net48 without window 176 of 177.
 **Failing:** `EngineTests.The_settings_belong_to_the_account_that_is_signed_in` fails on the reference PC, also in the unchanged code: it reads the real Steam login.
-**Next:** connect `cs2-latency` to the app, parity runs against LatencyMon, review.
+**Next:** review of `cs2-latency`, then tool 2.
 
 ## Bugs fixed in the existing files
 
@@ -63,31 +63,33 @@ Used by `Engine/LatencyMon.cs`, `Core/DpcReport.cs`, `Core/Advice.cs`, `CompareP
 
 | # | Item | Allowed difference | State |
 |---|---|---|---|
-| L1 | Start, stop and close at exact moments of a test | starts and stops within 250 ms of the request | open |
-| L2 | Measured time (`hh:mm:ss`) | 1 s | open |
-| L3 | Longest DPC routine, in µs | 5 % or 2 µs, the larger | open |
-| L4 | Driver of the longest DPC | same file name | open |
-| L5 | Time in DPCs, all cores, in % | 5 % of the value or 0.02 points, the larger | open |
-| L6 | Driver with the most DPC time | same file name | open |
-| L7 | Longest ISR routine, in µs | 5 % or 2 µs, the larger | open |
-| L8 | DPC time per CPU, in s | 5 % or 5 ms, the larger | open |
-| L9 | Hard page faults, total | 5 % or 5, the larger | open |
-| L10 | Longest interrupt to process latency, in µs | 50 % or 50 µs, the larger | open |
-| L11 | Text report `*-report.txt` that `DpcReport` can read, old reports included | reads both | open |
-| L12 | A picture of each of the five tabs | same content as a readable report | open |
+| L1 | Start, stop and close at exact moments of a test | starts and stops within 250 ms of the request | pass |
+| L2 | Measured time (`hh:mm:ss`) | 1 s | pass |
+| L3 | Longest DPC routine, in µs | 5 % or 2 µs, the larger | fail, LatencyMon misses events |
+| L4 | Driver of the longest DPC | same file name | fail, same reason |
+| L5 | Time in DPCs, all cores, in % | 5 % of the value or 0.02 points, the larger | pass |
+| L6 | Driver with the most DPC time | same file name | fail, same reason |
+| L7 | Longest ISR routine, in µs | 5 % or 2 µs, the larger | fail, LatencyMon ignores message interrupts |
+| L8 | DPC time per CPU, in s | 5 % or 5 ms, the larger | fail on 2 of 8 CPUs, same reason; pass against Windows |
+| L9 | Hard page faults, total | 5 % or 5, the larger | pass |
+| L10 | Longest interrupt to process latency, in µs | 50 % or 50 µs, the larger | fail in 1 of 3 runs |
+| L11 | Text report `*-report.txt` that `DpcReport` can read, old reports included | reads both | pass |
+| L12 | A picture of each of the five tabs | same content as a readable report | pass, as text and tables instead of pictures |
 
 ### What a user of the original would also miss
 
 | # | Item | Allowed difference | State |
 |---|---|---|---|
-| L13 | Every driver with DPC count, ISR count, longest and total time (the app only gets the worst one today) | count and total 5 %, for drivers with 100 or more DPCs | open |
-| L14 | Hard page faults per process | 5 % or 5 | open |
-| L15 | ISR time per CPU | 5 % or 5 ms | open |
-| L16 | Interrupt to DPC latency | 50 % or 50 µs | open |
-| L17 | A verdict in words, and the PC's basic data (Windows, CPU, clock) | present | open |
-| L18 | Live values while it measures | present | open |
+| L13 | Every driver with DPC count, ISR count, longest and total time (the app only gets the worst one today) | count and total 5 %, for drivers with 100 or more DPCs | fail; pass against the counter of Windows (24 of 24) |
+| L14 | Hard page faults per process | 5 % or 5 | open, LatencyMon shows it only as a picture |
+| L15 | ISR time per CPU | 5 % or 5 ms | fail on CPU 2, ignored interrupts; pass against Windows |
+| L16 | Interrupt to DPC latency | 50 % or 50 µs | pass |
+| L17 | A verdict in words, and the PC's basic data (Windows, CPU, clock) | present | pass |
+| L18 | Live values while it measures | present | pass |
 
-Better than the original: a command line, no clicking, no kernel driver, names for all drivers.
+Better than the original: a command line, no clicking, no kernel driver, all drivers named, all events counted, and the time of each long routine on the clock of the frame recordings.
+
+Evidence: [parity/latency.md](parity/latency.md). The failed lines are right in ours and wrong in LatencyMon, shown with two counters of Windows. LatencyMon stays the default, because switching changes the numbers: results from both cannot be compared, and the app says so. That decision is the owner's.
 
 ## 2. HWiNFO64
 

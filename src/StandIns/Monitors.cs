@@ -53,6 +53,33 @@ sealed class LatencyMonitor : ApplicationContext
     string Report() => $"LatencyMon has been analyzing your system for  00:00:{(int)Math.Ceiling(seconds):00}  (hh:mm:ss) on all processors.\r\nHighest DPC routine execution time (us):              120.5\r\nDriver with highest DPC routine execution time:       nvlddmkm.sys - x\r\n" + string.Join("\r\n", Enumerable.Range(0, 8).Select(i => $"CPU {i} DPC total execution time (s):                   0.{i}"));
 }
 
+/// <summary>Our own cs2-latency: one answer for each command, and a report that says how long it measured. Like the real one it measures only once. It writes down what it was told.</summary>
+static class CommandMonitor
+{
+    static System.Threading.Timer? end;
+
+    public static int Run(string[] args)
+    {
+        if (args.Contains("--stop-session")) { Console.WriteLine("There was no session"); return 0; }
+        string prefix = Program.Value(args, "--output"); DateTime? started = null; double? seconds = null; void Note(string what) => File.AppendAllText(Path.Combine(Program.Home, "monitor.txt"), what + "\r\n"); Note("open"); Console.WriteLine("ready");
+        using var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)); while (input.ReadLine() is string command)
+        {
+            Note(command);
+            switch (command)
+            {
+                case "start" when started == null:
+                    started = DateTime.Now; File.WriteAllText(Path.Combine(Program.Home, "measuring.txt"), ""); Console.WriteLine("started");
+                    if (Program.Behaves("monitor dies")) end = new System.Threading.Timer(_ => { Console.Error.WriteLine("The trace could not be read completely"); Environment.Exit(1); }, null, 700, -1);
+                    break;
+                case "stop" when started is DateTime from && seconds == null: seconds = (DateTime.Now - from).TotalSeconds; Console.WriteLine("stopped"); break;
+                case "save" when seconds is double s: File.WriteAllText(prefix + "-report.txt", $"CS2 Benchmark latency report\r\nCS2 Benchmark has been analyzing your system for  00:00:{(int)Math.Ceiling(s):00}  (hh:mm:ss) on all processors.\r\nHighest DPC routine execution time (us):              90.5\r\n", new UTF8Encoding(true)); Console.WriteLine("saved"); break;
+                default: Console.WriteLine("error it cannot do that now"); break;
+            }
+        }
+        Note("close"); return 0; // the end of the input
+    }
+}
+
 /// <summary>HWiNFO64: the start window, the sensor window with its log button, and the window that asks for the name of the log. It writes its settings when it ends.</summary>
 sealed class SensorMonitor : ApplicationContext
 {

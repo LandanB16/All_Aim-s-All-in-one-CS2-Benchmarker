@@ -30,7 +30,7 @@
                 <TextBlock Text="Scored runs per test" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                 <ComboBox x:Name="Runs" Width="64" AutomationProperties.Name="Scored runs per test"/>
               </StackPanel>
-              <CheckBox x:Name="Details" Content="LatencyMon run after them" IsChecked="True"/>
+              <CheckBox x:Name="Details" IsChecked="True"/>
               <CheckBox x:Name="HwEnd" Content="HWiNFO64 run at the very end" IsChecked="True"/>
             </StackPanel>
             <RadioButton x:Name="HwOnly" Content="Only the HWiNFO64 tests"/>

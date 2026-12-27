@@ -110,16 +110,16 @@ sealed class DemoTest : BenchTest
         bool good = true;
         if (request.Details)
         {
-            report.Unit("LatencyMon run ...");
+            report.Unit($"{request.Tools.LatencyProgram} run ...");
             good = Extra(() =>
             {
-                using LatencyMon latency = LatencyMon.Open(at, stop);
+                using ILatencyMonitor latency = OpenMonitor("latencymon");
                 try
                 {
                     WithRetry(() => Play("latencymon", latency, played), "latencymon.csv"); stop.Wait(1000);
                     latency.Save(InFolder("latencymon")); LatencyMon.CheckTime(InFolder("latencymon"), t.DemoMeasured, report);
                 }
-                finally { report.Safely("closing LatencyMon", latency.Close); }
+                finally { report.Safely($"closing {request.Tools.LatencyProgram}", latency.Close); }
             });
         }
         report.Say($"Saved in {folder}");
@@ -139,11 +139,12 @@ sealed class DemoTest : BenchTest
     }
 
     /// <summary>
-    /// Plays the demo once. With LatencyMon, <paramref name="expected"/> is how long CS2 ran in the previous playback. That tells when the measured
+    /// Plays the demo once. With a latency monitor, <paramref name="expected"/> is how long CS2 ran in the previous playback. That tells when the measured
     /// part starts and ends.
     /// </summary>
-    Playback Play(string name, LatencyMon? latency, double expected)
+    Playback Play(string name, ILatencyMonitor? latency, double expected)
     {
+        latency?.Prepare();
         Timing t = at.Times; double limit = t.DemoLoad + t.DemoWarmUp + t.DemoMeasured + t.DemoTail, gameAt = 0; double? focusAt = null; bool done = false, measured = false;
         string csv = InFolder($"{name}.csv"), output = InFolder($"{name}.log"), errors = InFolder($"{name}.err.log");
         Recorder? recorder = null; Process? player = null; GameWatch? game = null; Stopwatch clock = Stopwatch.StartNew(), search = Stopwatch.StartNew();
@@ -190,9 +191,9 @@ sealed class DemoTest : BenchTest
     }
 
     /// <summary>No CS2 or demo playback ran before the test, so these are ours to close.</summary>
-    void Abort(LatencyMon? latency, Process? player)
+    void Abort(ILatencyMonitor? latency, Process? player)
     {
-        if (latency != null) report.Safely("stopping LatencyMon", latency.StopMeasuring);
+        if (latency != null) report.Safely($"stopping {request.Tools.LatencyProgram}", latency.StopMeasuring);
         report.Safely("closing CS2", () => Programs.KillAll("cs2"));
         // CS Demo Manager's background program removes its plugin once the game has closed, so the whole process tree is never ended. Normally
         // the command ends by itself now. If not, only the command itself is stopped.

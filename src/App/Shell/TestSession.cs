@@ -103,7 +103,7 @@ sealed class TestSession
         catch (Exception e) { error = e.Message; code = (int)EngineExit.Failed; }
 
         units = before + step.Units;
-        if (code == (int)EngineExit.ExtraRunFailed) failed.Add($"{step.Test}, LatencyMon run"); // its scored runs are fine
+        if (code == (int)EngineExit.ExtraRunFailed) failed.Add($"{step.Test}, {step.Request.Tools.LatencyProgram} run"); // its scored runs are fine
         else if (code != (int)EngineExit.Done && code != (int)EngineExit.Stopped)
         {
             Said?.Invoke(error.Length > 0 ? error : $"The test ended unexpectedly (code {code})");

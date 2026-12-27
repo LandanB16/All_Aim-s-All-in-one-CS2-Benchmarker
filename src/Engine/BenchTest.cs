@@ -32,7 +32,7 @@ abstract class BenchTest
         if (Directory.Exists(at.VideoBackup)) problems.Add(VideoSettings.Pending(at)); if (DemoVideo.StillRuns(at) is string video) problems.Add(video); // making the video file would cost FPS
         void Need(string file, string more = "") { if (!File.Exists(file)) problems.Add($"Not found: {file}{more}"); }
         Need(at.PresentMon, " (it comes with CapFrameX)");
-        if (request.Details) Need(at.LatencyMon);
+        if (request.Details) Need(request.Tools.Latency ? at.OwnLatency : at.LatencyMon);
         if (Programs.IsRunning("cs2")) problems.Add("CS2 is already running. Close it first");
         if (Programs.IsRunning("LatMon")) problems.Add("LatencyMon is already open. Close it first");
         if (Programs.IsRunning("HWiNFO64")) problems.Add("HWiNFO64 is already open and would slow the test down. Close it first");
@@ -79,6 +79,9 @@ abstract class BenchTest
 
     /// <summary>A run that counts needs all of its frames. The runs that are repeated anyway, or are not scored, do not.</summary>
     protected void CheckLost(int run, string lost) { if (lost.Length > 0) report.Problem($"PresentMon missed some frames in run {run}, so do not trust its numbers: {lost}"); }
+
+    /// <summary>LatencyMon or our own program, whichever the user chose. Ours has to know where its files go before it starts.</summary>
+    protected ILatencyMonitor OpenMonitor(string prefix) => request.Tools.Latency ? OwnLatency.Open(at, InFolder(prefix), stop) : LatencyMon.Open(at, stop);
 
     /// <summary>The extra run after the scored ones. They are already saved, so only this part can fail.</summary>
     protected bool Extra(Action run)

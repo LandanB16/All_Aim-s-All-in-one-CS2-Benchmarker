@@ -15,8 +15,9 @@ public sealed record BenchOptions
     public bool Demo { get; init; }
     public bool HwInfoOnly { get; init; }
     public bool HwInfoAtEnd { get; init; }
-    /// <summary>One more run after the scored ones, with LatencyMon.</summary>
+    /// <summary>One more run after the scored ones, with LatencyMon or our own program for that.</summary>
     public bool Details { get; init; }
+    public OwnTools Tools { get; init; } = new();
     public bool OwnResolution { get; init; }
     public string Label { get; init; } = "";
     public int Runs { get; init; } = 3;
@@ -37,6 +38,7 @@ public sealed record EngineRequest
     public int Runs { get; init; } = 3;
     public bool HwInfoOnly { get; init; }
     public bool Details { get; init; }
+    public OwnTools Tools { get; init; } = new();
     public int Width { get; init; } = 1280;
     public int Height { get; init; } = 720;
     public string DemoFile { get; init; } = "";
@@ -48,7 +50,7 @@ public sealed record EngineRequest
 
     public string ToText() => new Json.Map
     {
-        [nameof(Root)] = Root, [nameof(Test)] = Test.ToString(), [nameof(Label)] = Label, [nameof(Runs)] = Runs, [nameof(HwInfoOnly)] = HwInfoOnly, [nameof(Details)] = Details,
+        [nameof(Root)] = Root, [nameof(Test)] = Test.ToString(), [nameof(Label)] = Label, [nameof(Runs)] = Runs, [nameof(HwInfoOnly)] = HwInfoOnly, [nameof(Details)] = Details, [nameof(Tools)] = Tools.ToMap(),
         [nameof(Width)] = Width, [nameof(Height)] = Height, [nameof(DemoFile)] = DemoFile, [nameof(OwnResolution)] = OwnResolution,
         ["DemoPart"] = DemoChoice.Part.ToString(), ["DemoRound"] = DemoChoice.Round, ["DemoPlayer"] = DemoChoice.Player, ["DemoWhy"] = DemoChoice.Why, ["DemoDecided"] = DemoChoice.Decided
     }.ToText();
@@ -65,7 +67,7 @@ public sealed record EngineRequest
         return new EngineRequest
         {
             Root = Text(nameof(Root)), Test = test, Label = Text(nameof(Label)), Runs = Number(nameof(Runs)), HwInfoOnly = Flag(nameof(HwInfoOnly)),
-            Details = Flag(nameof(Details)), Width = Number(nameof(Width)), Height = Number(nameof(Height)), DemoFile = Text(nameof(DemoFile)), OwnResolution = Flag(nameof(OwnResolution)),
+            Details = Flag(nameof(Details)), Tools = OwnTools.From(m.Child(nameof(Tools))), Width = Number(nameof(Width)), Height = Number(nameof(Height)), DemoFile = Text(nameof(DemoFile)), OwnResolution = Flag(nameof(OwnResolution)),
             DemoChoice = new DemoChoice { Part = part, Round = Number("DemoRound"), Player = Text("DemoPlayer"), Why = Text("DemoWhy"), Decided = Flag("DemoDecided") }
         };
     }
@@ -103,7 +105,7 @@ public static class BenchPlan
                 int.TryParse(o.Width, out int width); int.TryParse(o.Height, out int height);
                 var request = new EngineRequest
                 {
-                    Root = root, Test = test, Label = o.Label, Runs = o.Runs, HwInfoOnly = hwinfo, Details = o.Details && !hwinfo,
+                    Root = root, Test = test, Label = o.Label, Runs = o.Runs, HwInfoOnly = hwinfo, Details = o.Details && !hwinfo, Tools = o.Tools,
                     Width = width, Height = height, DemoFile = o.DemoFile, OwnResolution = o.OwnResolution, DemoChoice = o.DemoChoice
                 };
                 steps.Add(new PlanStep($"{test}, {(hwinfo ? "HWiNFO64 run (not scored)" : "scored runs")}", request, units, units * UnitSeconds(test)));

@@ -145,6 +145,16 @@ public class GraphPageTests
     });
 
     [Fact]
+    public void The_latency_monitor_that_is_used_is_named_everywhere() => OnPage(null, async (w, g, root) =>
+    {
+        T Page<T>(RadioButton nav) where T : UserControl { nav.IsChecked = true; return (T)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; } SettingsPage s = Page<SettingsPage>(w.NavSettings); Assert.False(s.OwnLatency.IsChecked); Assert.Equal(("LatencyMon run after them", new OwnTools()), (w.Test.Details.Content, w.Test.Chosen.Tools));
+        ComparePage c = Page<ComparePage>(w.NavCompare); c.Look.SelectedItem = Comparison.DpcView; await Task.Delay(300); Assert.StartsWith("One LatencyMon run each", c.Note.Text); c.Before.SelectedItem = "tuned"; await Task.Delay(300); Assert.Contains("Run the LatencyMon test again", c.Note.Text);
+        s.OwnLatency.IsChecked = true; await Task.Delay(300); Assert.Equal(new OwnTools { Latency = true }, Saved(root).Tools); Assert.Equal(("cs2-latency run after them", Saved(root).Tools), (w.Test.Details.Content, w.Test.Chosen.Tools)); Assert.Contains("Run the cs2-latency test again", c.Note.Text);
+        string file = Path.Combine(BenchPlan.Folder(root, TestKind.Dust2, "tuned"), "details-latencymon-report.txt"); File.WriteAllText(file, "CS2 Benchmark latency report\r\n" + File.ReadAllText(file)); c.Before.SelectedItem = "baseline"; await Task.Delay(300); Assert.StartsWith("The numbers cannot be compared, because LatencyMon measured before and cs2-latency after", c.Note.Text);
+        s.OwnLatency.IsChecked = false; Assert.Equal(new OwnTools(), Saved(root).Tools); Assert.Equal("LatencyMon run after them", w.Test.Details.Content);
+    });
+
+    [Fact]
     public void Compare_begins_with_a_test_that_has_two_sets() => OnPage(root => File.WriteAllLines(BenchPlan.ResultsFile(root, TestKind.Demo), new[] { "Label,Run,Date,AvgFps", "one,1,2030-01-01T10:00:00,300" }), async (w, g, root) =>
     {
         Assert.Equal("Demo", w.Model.Newest!.Test); w.NavCompare.IsChecked = true; await Task.Delay(300); var c = (ComparePage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; Assert.Equal(0, c.Which.SelectedIndex); Assert.True(c.Table.Items.Count > 5);
@@ -207,8 +217,8 @@ public class GraphPageTests
     public void The_program_runs_as_the_engine()
     {
         using var tmp = new TempFolder(); Directory.CreateDirectory(BenchPlan.Folder(tmp.Path, TestKind.Dust2, "x")); // the name is used, so nothing can start. The engine looks at the real programs here, and on the PC of a player nothing else is missing: it would open CS2
-        string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CS2 Benchmark.exe"), request = tmp.Write("request.json", new EngineRequest { Root = tmp.Path, Label = "x" }.ToText()); using var self = System.Diagnostics.Process.GetCurrentProcess();
+        string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CS2 Benchmark.exe"), request = tmp.Write("request.json", new EngineRequest { Root = tmp.Path, Label = "x", Details = true, Tools = new OwnTools { Latency = true } }.ToText()); using var self = System.Diagnostics.Process.GetCurrentProcess();
         using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, $"--engine \"{request}\" test{Guid.NewGuid():N} {self.Id}") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = new System.Text.UTF8Encoding(false) })!; string said = p.StandardOutput.ReadToEnd(), problem = p.StandardError.ReadToEnd(); Assert.True(p.WaitForExit(20000)); Assert.True(problem.Length == 0, problem);
-        EngineMessage m = EngineMessage.Parse(said.TrimEnd().Split('\n').Last().TrimEnd('\r')); Assert.Equal((MessageKind.Error, (int)EngineExit.Failed), (m.Kind, p.ExitCode)); Assert.Contains("The name 'x' was already used", m.Text); Assert.DoesNotContain("PresentationFramework", said);
+        EngineMessage m = EngineMessage.Parse(said.TrimEnd().Split('\n').Last().TrimEnd('\r')); Assert.Equal((MessageKind.Error, (int)EngineExit.Failed), (m.Kind, p.ExitCode)); Assert.Contains("The name 'x' was already used", m.Text); Assert.Contains($"Not found: {Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"bin\tools\cs2-latency.exe")}", m.Text); /* it looks there, and only the finished app has it */ Assert.DoesNotContain("PresentationFramework", said);
     }
 }

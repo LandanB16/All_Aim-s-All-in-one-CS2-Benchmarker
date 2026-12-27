@@ -8,10 +8,14 @@ namespace Cs2Benchmark.Core;
 
 public sealed record CpuDpc(int Cpu, double Seconds);
 
-/// <summary>What LatencyMon's report says. It names only the worst driver, not all of them.</summary>
+/// <summary>What the report of LatencyMon says, or that of our own program. LatencyMon names only the worst driver, not all of them.</summary>
 public sealed class DpcReport
 {
-    /// <summary>How long LatencyMon measured.</summary>
+    public const string LatencyMon = "LatencyMon", Own = "cs2-latency";
+
+    /// <summary>The program that wrote it: <see cref="LatencyMon"/> or <see cref="Own"/>.</summary>
+    public string Program { get; private init; } = LatencyMon;
+    /// <summary>How long it measured.</summary>
     public int Seconds { get; private init; }
     public IReadOnlyList<CpuDpc> Cpus { get; private init; } = Array.Empty<CpuDpc>();
     public int? TopCpu { get; private init; }
@@ -39,7 +43,7 @@ public sealed class DpcReport
         double sum = cpus.Sum(c => c.Seconds); CpuDpc? top = cpus.OrderByDescending(c => c.Seconds).FirstOrDefault();
         return new DpcReport
         {
-            Seconds = seconds, Cpus = cpus, TopCpu = top?.Cpu,
+            Program = ProgramOf(text), Seconds = seconds, Cpus = cpus, TopCpu = top?.Cpu,
             TopShare = top != null && sum > 0 ? 100 * top.Seconds / sum : 0, TopLoad = top != null && seconds > 0 ? 100 * top.Seconds / seconds : 0,
             LongestDpc = Number("Highest DPC routine execution time"), LongestDriver = Driver("Driver with highest DPC routine execution time"),
             TotalDpc = Number("Total time spent in DPCs"), TotalDriver = Driver("Driver with highest DPC total execution time"),
@@ -47,7 +51,10 @@ public sealed class DpcReport
         };
     }
 
-    /// <summary>LatencyMon writes how long it measured into its report. 0 when it does not say.</summary>
+    /// <summary>Our own program says in the first line that it wrote the report.</summary>
+    public static string ProgramOf(string text) => text.StartsWith("CS2 Benchmark latency report", StringComparison.Ordinal) ? Own : LatencyMon;
+
+    /// <summary>Both programs write how long they measured into their report. 0 when it does not say.</summary>
     public static int MeasuredSeconds(string text)
     {
         Match t = Regex.Match(text, @"analyzing your system for\s+(\d+):(\d+):(\d+)");
@@ -69,5 +76,13 @@ public sealed class DpcReport
                     result.Add(new ComparedValue($"CPU {c.Cpu}, time in DPCs", "%", 100 * c.Seconds / before.Seconds, 100 * other.Seconds / after.Seconds));
         result.Add(new ComparedValue("Hard page faults", "", before.Faults, after.Faults, main: false));
         return result;
+    }
+
+    /// <summary>What one has to know to read the comparison.</summary>
+    public static string Note(DpcReport before, DpcReport after)
+    {
+        string drivers = $"Longest DPC: {before.LongestDriver}, then {after.LongestDriver}. Most DPC time: {before.TotalDriver}, then {after.TotalDriver}.";
+        if (before.Program != after.Program) return $"The numbers cannot be compared, because {before.Program} measured before and {after.Program} after, and {LatencyMon} misses many DPCs and ignores interrupts that are sent as messages. {drivers}";
+        return $"One {after.Program} run each, so small differences can be chance. {drivers}{(after.Program == LatencyMon ? " The report names only these drivers." : "")}";
     }
 }

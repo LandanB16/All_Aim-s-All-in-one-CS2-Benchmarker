@@ -66,7 +66,7 @@ public static class Advice
     /// <param name="usage">How busy each core was in percent, if HWiNFO64 recorded it.</param>
     public static List<Suggestion> ForDpcs(DpcReport before, DpcReport after, IReadOnlyDictionary<int, double>? usage)
     {
-        if (after.LongestDpc == null) return new() { new Suggestion("The report of LatencyMon has no DPC times, so it says nothing about them.", "Run the test with LatencyMon again.") };
+        if (after.LongestDpc == null) return new() { new Suggestion($"The report of {after.Program} has no DPC times, so it says nothing about them.", $"Run the test with {after.Program} again.") };
         var list = new List<Suggestion>(); string device = DeviceOf(after.TotalDriver);
         if (after.LongestDpc >= 500)
         {
@@ -83,7 +83,7 @@ public static class Advice
                     ? $"Try moving the interrupts of the {device} to CPU {free.Cpu}{(usage != null ? ", the least busy core" : "")}, with its interrupt affinity. Test again and undo it if it is not better."
                     : "Find the device of this driver and try another core for its interrupts. Test again and undo it if it is not better."));
         }
-        if (before.TotalDpc > 0 && after.TotalDpc >= 1.5 * before.TotalDpc && after.TotalDpc >= 1)
+        if (before.Program == after.Program && before.TotalDpc > 0 && after.TotalDpc >= 1.5 * before.TotalDpc && after.TotalDpc >= 1) // two different programs do not count the same
             list.Add(new Suggestion($"Time in DPCs grew from {Numbers.Show(before.TotalDpc!.Value, "0.0")} to {Numbers.Show(after.TotalDpc!.Value, "0.0")} %.", $"Undo what changed between the two tests, first at the {(device.Length > 0 ? device : $"driver {after.TotalDriver}")}."));
         if (list.Count == 0)
             list.Add(new Suggestion($"DPC work is low and spread well. The longest took {Numbers.Show(after.LongestDpc ?? 0, "0")} {Micro}s.", "Leave the core affinity as it is."));

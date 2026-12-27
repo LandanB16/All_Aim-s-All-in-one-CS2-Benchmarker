@@ -17,6 +17,12 @@
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Colors of the sets" Style="{StaticResource Name}"/><TextBlock Style="{StaticResource Note}" Text="Each set of runs keeps its color in all graphs. A click on the colored dot of a run changes it."/></StackPanel>
       </DockPanel></Border>
 
+      <TextBlock Text="Tools" Style="{StaticResource Head}" Margin="0,18,0,8"/>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="OwnLatency" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own latency monitor"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own latency monitor" Style="{StaticResource Name}"/><TextBlock Style="{StaticResource Note}" Text="It replaces LatencyMon in the run after the scored ones. The results of the two cannot be compared."/></StackPanel>
+      </DockPanel></Border>
+
       <TextBlock Text="Files" Style="{StaticResource Head}" Margin="0,18,0,8"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <Button x:Name="Open" DockPanel.Dock="Right" Content="Open folder" VerticalAlignment="Center"/>

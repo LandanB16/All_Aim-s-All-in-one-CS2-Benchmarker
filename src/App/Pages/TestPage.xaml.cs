@@ -41,6 +41,7 @@ partial class TestPage : UserControl
         Runs.SelectionChanged += delegate { UpdateOptions(); }; Picker.Changed += delegate { if (Picker.File != asked) ShowProblem(""); UpdateStart(); ShowLastUsed(); };
         Start.Click += async delegate { await StartTests(); }; Stop.Click += delegate { Session?.Stop(); }; Apps.Click += async delegate { await CloseOrBringBack(); };
         Stage.SizeChanged += delegate { ShowMoon(); }; window.IsVisibleChanged += delegate { ShowUnseen(); }; window.StateChanged += delegate { ShowMoon(); };
+        void NameTools() => Details.Content = $"{model.Settings.Tools.LatencyProgram} run after them"; NameTools(); model.ToolsChanged += NameTools;
         model.Said += Say; if (model.FirstProblem is string problem) Say(problem);
         Arrange(Log.Text.Length > 0); UpdateOptions(); UpdateAppButton(); ShowNewest(); Loaded += async delegate { if (!broughtBack) { broughtBack = true; await Repair(); } };
     }
@@ -52,7 +53,7 @@ partial class TestPage : UserControl
     internal BenchOptions Chosen => new()
     {
         Dust2 = Dust2.IsChecked == true, Demo = Demo.IsChecked == true, HwInfoOnly = HwOnly.IsChecked == true, HwInfoAtEnd = HwEnd.IsChecked == true, Details = Details.IsChecked == true, OwnResolution = OwnRes.IsChecked == true,
-        Label = Label.Text.Trim(), Runs = (int)Runs.SelectedItem, Width = Wide.Text.Trim(), Height = High.Text.Trim(), DemoFile = Picker.File, DemoChoice = Picker.Choice
+        Label = Label.Text.Trim(), Runs = (int)Runs.SelectedItem, Width = Wide.Text.Trim(), Height = High.Text.Trim(), DemoFile = Picker.File, DemoChoice = Picker.Choice, Tools = model.Settings.Tools
     };
 
     void UpdateOptions()

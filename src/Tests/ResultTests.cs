@@ -221,6 +221,20 @@ public sealed class ResultTests : IDisposable
         Assert.Equal((0, null, null), (nothing.Seconds, nothing.TopCpu, nothing.LongestDpc)); Assert.Single(Advice.ForDpcs(nothing, nothing, null));
     }
 
+    static readonly string OwnReport = "CS2 Benchmark latency report\r\n" + Report.Replace("LatencyMon has", "CS2 Benchmark has");
+
+    /// <summary>LatencyMon misses DPCs, so against it our own program always seems to have found more.</summary>
+    [Fact]
+    public void Reports_of_two_programs_are_not_compared()
+    {
+        DpcReport mon = DpcReport.Parse(Report), own = DpcReport.Parse(OwnReport); Assert.Equal(("LatencyMon", "cs2-latency", 100, 612.5), (mon.Program, own.Program, own.Seconds, own.LongestDpc)); Assert.Equal("LatencyMon", DpcReport.Parse("").Program);
+        const string Drivers = "Longest DPC: nvlddmkm.sys, then nvlddmkm.sys. Most DPC time: dxgkrnl.sys, then dxgkrnl.sys.", Why = "and LatencyMon misses many DPCs and ignores interrupts that are sent as messages.";
+        Assert.Equal($"The numbers cannot be compared, because LatencyMon measured before and cs2-latency after, {Why} {Drivers}", DpcReport.Note(mon, own)); Assert.Equal($"The numbers cannot be compared, because cs2-latency measured before and LatencyMon after, {Why} {Drivers}", DpcReport.Note(own, mon));
+        Assert.Equal($"One LatencyMon run each, so small differences can be chance. {Drivers} The report names only these drivers.", DpcReport.Note(mon, mon)); Assert.Equal($"One cs2-latency run each, so small differences can be chance. {Drivers}", DpcReport.Note(own, own));
+        DpcReport less = DpcReport.Parse(Report.Replace("1.36", "0.10")); Assert.Contains(Advice.ForDpcs(less, mon, null), s => s.Problem.StartsWith("Time in DPCs grew")); Assert.DoesNotContain(Advice.ForDpcs(less, own, null), s => s.Problem.StartsWith("Time in DPCs grew"));
+        DpcReport none = DpcReport.Parse("CS2 Benchmark latency report\r\n"); Assert.Equal(new Suggestion("The report of cs2-latency has no DPC times, so it says nothing about them.", "Run the test with cs2-latency again."), Assert.Single(Advice.ForDpcs(none, none, null)));
+    }
+
     /// <summary>LatencyMon writes its numbers with the decimal sign of Windows.</summary>
     [Fact]
     public void A_DPC_report_with_decimal_commas_is_read()

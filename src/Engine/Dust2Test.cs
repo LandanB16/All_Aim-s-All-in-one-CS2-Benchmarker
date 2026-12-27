@@ -66,7 +66,7 @@ sealed class Dust2Test : BenchTest
         return good;
     }
 
-    /// <summary>One start of the game. With details, LatencyMon and the sensors of the graphics card are recorded too.</summary>
+    /// <summary>One start of the game. With details, a latency monitor and the sensors of the graphics card are recorded too.</summary>
     Result Once(string name, bool details)
     {
         stop.Check();
@@ -78,14 +78,14 @@ sealed class Dust2Test : BenchTest
             try
             {
                 run.Recorder = Recorder.Start(at, csv);
-                if (details) run.LatencyMon = LatencyMon.Open(at, stop);
+                if (details) run.Monitor = OpenMonitor($"{name}-latencymon");
                 stop.Check();
                 using (Process.Start(new ProcessStartInfo(at.Steam, launch) { UseShellExecute = false })) run.Launched = true;
                 start = Follow(run, log, name, details);
                 if (run.Game!.Tries > 0) report.Say("  CS2 started behind another window and was brought to the front");
-                if (run.LatencyMon != null)
-                    try { run.LatencyMon.Save(InFolder($"{name}-latencymon")); LatencyMon.CheckTime(InFolder($"{name}-latencymon"), at.Times.Dust2Measured, report); }
-                    catch (Exception e) when (e is not StoppedException) { report.Problem($"Problem while saving the LatencyMon results: {e.Message}"); } // the frames of this run are still good
+                if (run.Monitor != null)
+                    try { run.Monitor.Save(InFolder($"{name}-latencymon")); LatencyMon.CheckTime(InFolder($"{name}-latencymon"), at.Times.Dust2Measured, report); }
+                    catch (Exception e) when (e is not StoppedException) { report.Problem($"Problem while saving the {request.Tools.LatencyProgram} results: {e.Message}"); } // the frames of this run are still good
             }
             finally { CleanUp(run, log, name, logExisted); lost = run.Recorder?.Lost ?? ""; }
 
@@ -103,8 +103,8 @@ sealed class Dust2Test : BenchTest
     /// <summary>What runs during one run and has to be ended afterwards.</summary>
     sealed class Parts : IDisposable
     {
-        public Recorder? Recorder; public LatencyMon? LatencyMon; public GameWatch? Game; public Process? CardLog; public bool Launched;
-        public void Dispose() { Recorder?.Dispose(); LatencyMon?.Dispose(); Game?.Dispose(); CardLog?.Dispose(); }
+        public Recorder? Recorder; public ILatencyMonitor? Monitor; public GameWatch? Game; public Process? CardLog; public bool Launched;
+        public void Dispose() { Recorder?.Dispose(); Monitor?.Dispose(); Game?.Dispose(); CardLog?.Dispose(); }
     }
 
     /// <summary>Waits until the flight is over. Returns the time at which it began.</summary>
@@ -125,14 +125,14 @@ sealed class Dust2Test : BenchTest
                 switch (steps.Read(line))
                 {
                     case RunStep.Flight:
-                        start = Recorder.Counter; flight = Stopwatch.StartNew(); run.LatencyMon?.StartMeasuring();
+                        start = Recorder.Counter; flight = Stopwatch.StartNew(); run.Monitor?.StartMeasuring();
                         if (details) run.CardLog = StartCardLog(name);
                         break;
                     case RunStep.End: ended = true; break;
                 }
 
             double seconds = flight?.Elapsed.TotalSeconds ?? 0;
-            if (seconds > t.Dust2Measured) run.LatencyMon?.StopMeasuring();
+            if (seconds > t.Dust2Measured) run.Monitor?.StopMeasuring();
             // CS2 pauses and slows to a few FPS when another window takes over, so such a run is worthless.
             if (flight != null && seconds < t.Dust2Measured && run.Game?.InFront == false) throw new SpoiledRunException("Another window took over during the test");
             if (flight == null && clock.Elapsed.TotalSeconds > t.Dust2Load) throw new TimeoutException($"The benchmark did not start within {Numbers.Write(t.Dust2Load)} s");
@@ -156,7 +156,7 @@ sealed class Dust2Test : BenchTest
             Programs.Kill(run.CardLog); run.CardLog.WaitForExit(5000);
             var errors = new FileInfo(InFolder($"{name}-gpu.err.txt")); if (errors.Exists && errors.Length == 0) errors.Delete();
         });
-        if (run.LatencyMon != null) report.Safely("closing LatencyMon", run.LatencyMon.Close);
+        if (run.Monitor != null) report.Safely($"closing {request.Tools.LatencyProgram}", run.Monitor.Close);
         report.Safely("closing CS2", () =>
         {
             // Steam was told to start CS2. If that has not happened yet, wait for it, or it would open after the test has ended.

@@ -9,13 +9,15 @@
       <LayoutLibrary Include="$(OutDir)*.dll" />
       <LayoutNative Include="$(OutDir)x64/lib*.dll" />
       <LayoutLicense Include="$(MSBuildThisFileDirectory)Licenses/*.txt" />
+      <LayoutTool Include="@(OwnTool);@(OwnTool->'%(FullPath).config')" />
     </ItemGroup>
     <!-- only what a build puts there: whoever tries the program from this folder has results and settings in it -->
-    <ItemGroup><OldLayout Include="$(LayoutDir)bin/*.dll;$(LayoutDir)bin/x64/*.dll;$(LayoutDir)bin/licenses/*.txt" /></ItemGroup>
+    <ItemGroup><OldLayout Include="$(LayoutDir)bin/*.dll;$(LayoutDir)bin/x64/*.dll;$(LayoutDir)bin/licenses/*.txt;$(LayoutDir)bin/tools/*.exe;$(LayoutDir)bin/tools/*.config" /></ItemGroup>
     <Delete Files="@(OldLayout)" />
     <Copy SourceFiles="@(LayoutProgram)" DestinationFolder="$(LayoutDir)" />
     <Copy SourceFiles="@(LayoutLibrary)" DestinationFolder="$(LayoutDir)bin" />
     <Copy SourceFiles="@(LayoutNative)" DestinationFolder="$(LayoutDir)bin/x64" />
     <Copy SourceFiles="@(LayoutLicense)" DestinationFolder="$(LayoutDir)bin/licenses" />
+    <Copy SourceFiles="@(LayoutTool)" DestinationFolder="$(LayoutDir)bin/tools" Condition="Exists('%(LayoutTool.FullPath)')" />
   </Target>
 </Project>

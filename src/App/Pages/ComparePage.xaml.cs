@@ -47,7 +47,7 @@ partial class ComparePage : UserControl
         result = Add(Tables.Column("Result", nameof(Line.Result), 150)); var head = new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader), (Style)FindResource(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader))); head.Setters.Add(new Setter(ToolTipProperty, $"{Comparison.TooClose}: the single runs of both sets overlap.")); result.HeaderStyle = head; device = Add(Tables.Column("Device", nameof(Line.Device), 220));
         Which.SelectionChanged += delegate { test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; FillLists(); }; Look.SelectionChanged += delegate { FillLists(); }; Before.SelectionChanged += delegate { Compare(); }; After.SelectionChanged += delegate { Compare(); }; Search.TextChanged += delegate { ShowRows(); };
         Tables.OnWidth(Table, wide => difference.Visibility = wide < 900 ? Visibility.Collapsed : Visibility.Visible); // the change in percent says the same
-        OpenGraphs.Click += delegate { OpenRuns(1); }; model.ResultsChanged += FillLists;
+        OpenGraphs.Click += delegate { OpenRuns(1); }; model.ResultsChanged += FillLists; model.ToolsChanged += Compare;
         // a click on a row shows all the runs behind it, up to three of each set. It has to begin there too: a list that is open takes the press for itself and closes, and only the release comes here
         DataGridRow? pressed = null; Table.PreviewMouseLeftButtonDown += (_, e) => pressed = Tables.RowOf(e.OriginalSource);
         Table.PreviewMouseLeftButtonUp += (_, e) => { DataGridRow? began = pressed; pressed = null; if (began != null && began == Tables.RowOf(e.OriginalSource) && OpenGraphs.IsEnabled) OpenRuns(RunsOfEach); }; Table.PreviewKeyDown += (_, e) => { if (e.Key != Key.Enter || Table.SelectedItem == null || !OpenGraphs.IsEnabled) return; e.Handled = true; OpenRuns(RunsOfEach); };
@@ -61,7 +61,7 @@ partial class ComparePage : UserControl
 
     // ---------- choosing ----------
 
-    /// <summary>The names of all sets that have what this view needs, newest first. HWiNFO64 and LatencyMon save theirs in the folders of the tests.</summary>
+    /// <summary>The names of all sets that have what this view needs, newest first. HWiNFO64 and the latency monitor save theirs in the folders of the tests.</summary>
     List<string> Names()
     {
         if (File is not string file) return model.Sets(test).Select(s => s.Label).ToList();
@@ -115,9 +115,9 @@ partial class ComparePage : UserControl
         bool empty = Before.Items.Count == 0; Pair.Visibility = empty ? Visibility.Collapsed : Visibility.Visible; Answer.Visibility = empty ? Visibility.Collapsed : Visibility.Visible; EmptyHost.Child = empty ? new EmptyCard("Compare", "There is nothing to compare yet", $"Run {TestFor(view)} once as it is now and call it baseline. Then change one thing on your PC, and run it again under a new name.", model.GoToTest) : null; ShowRows();
     }
 
-    static string TestFor(string view) => view switch { Comparison.DpcView => "the LatencyMon test", Comparison.StretchView or Comparison.SensorView => "the HWiNFO64 test", _ => "the benchmark" };
+    string TestFor(string view) => view switch { Comparison.DpcView => $"the {model.Settings.Tools.LatencyProgram} test", Comparison.StretchView or Comparison.SensorView => "the HWiNFO64 test", _ => "the benchmark" };
 
-    static string Report(string folder) => Directory.GetFiles(folder, "*latencymon-report.txt").FirstOrDefault() ?? throw new FileNotFoundException($"There is no LatencyMon report in {folder}");
+    static string Report(string folder) => Directory.GetFiles(folder, "*latencymon-report.txt").FirstOrDefault() ?? throw new FileNotFoundException($"There is no report about DPCs in {folder}");
 
     /// <summary>Reading a sensor log takes a moment, so the results are kept while the window is open.</summary>
     List<CoreSpeed> SpeedOf(string folder)
@@ -156,7 +156,7 @@ partial class ComparePage : UserControl
             return new(rows, Advice.ForStretching(after), rows.Count > 0 ? "How much of its reported clock each core really reached while it was awake. Under 97 % it is stretching. The effective clock alone is lower, because cores sleep between frames." : "These logs have no clock, effective clock and C0 residency for each core, so stretching cannot be calculated.");
         }
         DpcReport a = DpcReport.Read(Report(x)), b = DpcReport.Read(Report(y));
-        return new(DpcReport.Compare(a, b), Advice.ForDpcs(a, b, HwSummary.CoreUsage(y)), $"One LatencyMon run each, so small differences can be chance. Longest DPC: {a.LongestDriver}, then {b.LongestDriver}. Most DPC time: {a.TotalDriver}, then {b.TotalDriver}. The report names only these drivers.");
+        return new(DpcReport.Compare(a, b), Advice.ForDpcs(a, b, HwSummary.CoreUsage(y)), DpcReport.Note(a, b));
     }
 
     // ---------- showing ----------

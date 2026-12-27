@@ -22,6 +22,48 @@ public class WholeRunTests
         Assert.Contains("-applaunch 730 -condebug +map_workshop 3240880604 de_dust2", File.ReadAllText(pc.Folder["launches.txt"])); pc.AssertCleanedUp();
     }
 
+    static string Told(StandIns pc) => string.Join(" ", File.ReadAllLines(pc.Folder["monitor.txt"]));
+
+    [Theory]
+    [InlineData(TestKind.Dust2, "details-latencymon-report.txt")]
+    [InlineData(TestKind.Demo, "latencymon-report.txt")]
+    public void Our_own_latency_monitor_takes_the_place_of_LatencyMon(TestKind test, string name)
+    {
+        using var pc = new StandIns(); File.Delete(pc.At.LatencyMon); EngineRequest request = pc.Request(test) with { Details = true, Tools = new OwnTools { Latency = true } }; Assert.True(pc.Run(request) == EngineExit.Done, pc.Log);
+        DpcReport r = DpcReport.Read(Path.Combine(request.Folder, name)); Assert.Equal((DpcReport.Own, 90.5), (r.Program, r.LongestDpc)); Assert.InRange(r.Seconds, 2, 5); Assert.Equal("open start stop save close", Told(pc)); Assert.Empty(Directory.GetFiles(request.Folder, "*latencymon*.png"));
+        Assert.DoesNotContain("LatencyMon", pc.Log); if (test == TestKind.Demo) Assert.Contains("Unit: cs2-latency run ...", pc.Log); pc.AssertCleanedUp();
+    }
+
+    /// <summary>The scored runs are saved before, so nothing happens to them.</summary>
+    [Theory]
+    [InlineData(TestKind.Dust2, "dust2_results.csv")]
+    [InlineData(TestKind.Demo, "results.csv")]
+    public void Our_own_latency_monitor_can_die_without_harm(TestKind test, string results)
+    {
+        using var pc = new StandIns("monitor dies"); EngineRequest request = pc.Request(test) with { Details = true, Tools = new OwnTools { Latency = true } }; Assert.True(pc.Run(request) == EngineExit.ExtraRunFailed, pc.Log);
+        Assert.Contains("This run failed: The latency monitor ended by itself. The trace could not be read completely", pc.Log); Assert.Single(CsvTable.Read(pc.Result(results)).Rows); Assert.Empty(Directory.GetFiles(request.Folder, "*latencymon-report.txt")); pc.AssertCleanedUp();
+    }
+
+    /// <summary>It has to end by itself then. By force its trace would stay behind and cost FPS.</summary>
+    [Theory]
+    [InlineData(TestKind.Dust2, "dust2_results.csv")]
+    [InlineData(TestKind.Demo, "results.csv")]
+    public void A_test_can_be_stopped_while_our_own_latency_monitor_measures(TestKind test, string results)
+    {
+        using var pc = new StandIns(); ThreadPool.QueueUserWorkItem(_ => { while (!File.Exists(pc.Folder["measuring.txt"])) Thread.Sleep(20); using var window = new StopSignal(pc.At.Session); window.Stop(true); });
+        Assert.True(pc.Run(pc.Request(test) with { Details = true, Tools = new OwnTools { Latency = true } }) == EngineExit.Stopped, pc.Log); Assert.Equal("open start close", Told(pc)); Assert.Single(CsvTable.Read(pc.Result(results)).Rows); pc.AssertCleanedUp();
+    }
+
+    /// <summary>Our own program measures only once, so the second try needs a new one. Otherwise the report would be about the run that was spoiled.</summary>
+    [Theory]
+    [InlineData(false, "LatencyMon")]
+    [InlineData(true, "cs2-latency")]
+    public void A_spoiled_demo_is_measured_again(bool own, string program)
+    {
+        using var pc = new StandIns("hides in the second demo"); EngineRequest request = pc.Request(TestKind.Demo) with { Details = true, Tools = new OwnTools { Latency = own } }; Assert.True(pc.Run(request) == EngineExit.Done, pc.Log); Assert.Contains($"Unit: {program} run ...", pc.Log);
+        Assert.Contains("Another window took over during the test. Trying once more", pc.Log); if (own) Assert.Equal("open start stop close open start stop save close", Told(pc)); DpcReport r = DpcReport.Read(Path.Combine(request.Folder, "latencymon-report.txt")); Assert.Equal(program, r.Program); Assert.InRange(r.Seconds, 2, 5); pc.AssertCleanedUp();
+    }
+
     [Fact]
     public void Dust2_with_HWiNFO64()
     {
@@ -102,5 +144,15 @@ public class WholeRunTests
         using var pc = new StandIns(); File.Delete(pc.At.PresentMon); File.Delete(pc.At.LatencyMon); File.Delete(pc.At.MapData); File.AppendAllText(Path.Combine(pc.At.Csgo, "gameinfo.gi"), " csgo/csdm"); Directory.CreateDirectory(pc.Request(TestKind.Dust2).Folder);
         Assert.Equal(EngineExit.Failed, pc.Run(pc.Request(TestKind.Dust2) with { Details = true })); foreach (string part in new[] { "PresentMon.exe (it comes with CapFrameX)", "LatMon.exe", "The map is not installed", "plugin is still installed", "already used" }) Assert.Contains(part, pc.Log);
         Assert.False(File.Exists(pc.Folder["launches.txt"]));
+        EngineRequest own = pc.Request(TestKind.Dust2) with { Details = true, Tools = new OwnTools { Latency = true } }; Assert.DoesNotContain(BenchTest.Problems(pc.At, own), p => p.Contains("LatMon") || p.Contains("cs2-latency")); // only the one that is used has to be there
+        File.Delete(pc.At.OwnLatency); Assert.Contains($"Not found: {pc.At.OwnLatency}", BenchTest.Problems(pc.At, own)); Assert.DoesNotContain(BenchTest.Problems(pc.At, own with { Details = false }), p => p.Contains("cs2-latency"));
+    }
+
+    /// <summary>It would measure too, and slow the test down.</summary>
+    [Fact]
+    public void An_open_LatencyMon_is_a_problem_for_our_own_one_too()
+    {
+        using var pc = new StandIns(); using System.Diagnostics.Process open = StandIns.Start(pc.At.LatencyMon, "", pc.Folder.Path); Assert.True(Programs.IsRunning("LatMon"));
+        foreach (bool own in new[] { false, true }) Assert.Contains("LatencyMon is already open. Close it first", BenchTest.Problems(pc.At, pc.Request(TestKind.Dust2) with { Details = true, Tools = new OwnTools { Latency = own } })); Programs.Kill(open); Assert.True(open.WaitForExit(5000));
     }
 }

@@ -36,6 +36,7 @@ static class Program
                 case "steam": return Steam(args);
                 case "cs2": Application.Run(new Game(args)); return 0;
                 case "latmon": Application.Run(new LatencyMonitor()); return 0;
+                case "cs2-latency": return CommandMonitor.Run(args);
                 case "hwinfo64": Application.Run(new SensorMonitor()); return 0;
                 case "csda": return Analyzer.Run(args);
                 case "csdmvideo": return VideoMaker.Run(args);

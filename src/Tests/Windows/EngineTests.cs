@@ -319,6 +319,22 @@ public sealed class EngineTests : IDisposable
         Assert.True(LatencyMon.CheckTime(prefix, 11, r)); Assert.Empty(said); Assert.False(LatencyMon.CheckTime(prefix, 60, r)); Assert.Equal(MessageKind.Problem, Assert.Single(said).Kind); Assert.Empty(Directory.GetFiles(tmp.Path, "*latencymon-report.txt")); Assert.True(File.Exists(prefix + "-report-too-short.txt"));
     }
 
+    [Fact]
+    public void A_short_report_of_our_own_program_is_named_by_its_name()
+    {
+        string prefix = tmp["latencymon"]; File.WriteAllText(prefix + "-report.txt", "CS2 Benchmark latency report\r\nCS2 Benchmark has been analyzing your system for  00:00:10  (hh:mm:ss) on all processors.", new System.Text.UTF8Encoding(true));
+        Assert.True(LatencyMon.CheckTime(prefix, 11, report)); Assert.False(LatencyMon.CheckTime(prefix, 60, report)); Assert.Equal("cs2-latency only measured 10 of 60 s, so its results are not used.", Assert.Single(said));
+    }
+
+    /// <summary>With the real program, which starts nothing else. When it is ended by force, Windows goes on with its trace.</summary>
+    [WindowsFact(NeedsWindows = true)]
+    public void A_trace_that_a_crash_left_behind_is_ended()
+    {
+        Installation at = At with { OwnLatency = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cs2-latency.exe"), Session = "CS2BenchTest" + Guid.NewGuid().ToString("N") }; Assert.Empty(EngineChecks.Repair(at, 1));
+        using (Process p = Process.Start(new ProcessStartInfo(at.OwnLatency, $"--control --session {at.Session}Latency") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true })!) { Assert.Equal("ready", p.StandardOutput.ReadLine()); Programs.Kill(p); Assert.True(p.WaitForExit(5000)); }
+        Assert.Contains("The trace of cs2-latency was still running and was ended", Assert.Single(EngineChecks.Repair(at, 1))); Assert.Empty(EngineChecks.Repair(at, 1)); Assert.Empty(EngineChecks.Repair(at with { OwnLatency = tmp["none.exe"] }, 1));
+    }
+
     /// <summary>Settings shows this version, and Windows the one of the file. Release v3.0.1 still called itself 2.0.0.</summary>
     [Fact]
     public void The_program_says_a_version_above_the_last_release()

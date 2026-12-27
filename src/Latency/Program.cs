@@ -67,8 +67,10 @@ static class Program
     /// <summary>Every command is answered with one line. The end of the input is the end of the program that sends them, and stops everything.</summary>
     static int Controlled(string session, string output)
     {
+        // when Windows is set to UTF-8, .NET puts a mark before the first command, and only this reader leaves it out
+        using var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
         using var run = new Run(session); Thread.Sleep(WarmUp); Report? done = null; bool started = false; Console.WriteLine("ready");
-        while (Console.ReadLine() is string command)
+        while (input.ReadLine() is string command)
             switch (command.Trim())
             {
                 case "start": if (started) { Console.WriteLine("error it was already started"); break; } run.Data.Begin(Stopwatch.GetTimestamp()); started = true; Console.WriteLine("started"); break;

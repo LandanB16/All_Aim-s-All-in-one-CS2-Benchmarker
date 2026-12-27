@@ -17,6 +17,8 @@
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />
     <ProjectReference Include="../Engine/Engine.csproj" />
+    <!-- a program of its own that the app starts. It is only built with the app, and Layout.targets puts it in its place -->
+    <ProjectReference Include="../Latency/Latency.csproj" ReferenceOutputAssembly="false" OutputItemType="OwnTool" />
     <!-- ScottPlot draws into SkiaSharp's WPF element directly, so the app decides itself what the mouse does and when something is drawn. -->
     <PackageReference Include="ScottPlot" Version="5.1.59" />
     <PackageReference Include="SkiaSharp.Views.WPF" Version="3.119.0" />

@@ -18,6 +18,8 @@ public sealed record Installation
     public string SteamFolder { get; init; } = FindSteam();
     public string PresentMon { get; init; } = @"C:\Program Files\CapFrameX\PresentMon\CX-PresentMon-2.6.1-x64.exe";
     public string LatencyMon { get; init; } = @"C:\Program Files\LatencyMon\LatMon.exe";
+    /// <summary>Our own program for the same. It comes with the app.</summary>
+    public string OwnLatency { get; init; } = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "tools", "cs2-latency.exe");
     public string HwInfo { get; init; } = @"C:\Program Files\HWiNFO64\HWiNFO64.EXE";
     public string HwInfoSettings { get; init; } = @"C:\Program Files\HWiNFO64\HWiNFO64.INI";
     /// <summary>Below HKEY_CURRENT_USER.</summary>

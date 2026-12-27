@@ -34,6 +34,21 @@ public sealed class PlanTests : IDisposable
     }
 
     [Fact]
+    public void Our_own_tools_reach_the_engine()
+    {
+        OwnTools own = new() { Latency = true, Demos = true }; Assert.All(BenchPlan.Make(Options with { Tools = own }, tmp.Path), s => Assert.Equal(own, EngineRequest.Parse(s.Request.ToText()).Tools)); Assert.Equal(("cs2-latency", "LatencyMon"), (own.LatencyProgram, new OwnTools().LatencyProgram));
+        foreach (OwnTools one in new[] { new OwnTools { Latency = true }, new OwnTools { Sensors = true }, new OwnTools { Frames = true }, new OwnTools { Demos = true } }) { Assert.NotEqual(new OwnTools(), one); Assert.Equal(one, EngineRequest.Parse(new EngineRequest { Tools = one }.ToText()).Tools); Assert.Equal(one, AppSettings.Parse(new AppSettings { Tools = one }.ToText()).Tools); }
+    }
+
+    [Fact]
+    public void Requests_and_settings_from_before_our_own_tools_use_none()
+    {
+        static string Without(string text) { var m = (Json.Map)Json.Parse(text)!; Assert.True(m.Has("Tools")); m.Remove("Tools"); return m.ToText(); }
+        var request = new EngineRequest { Root = "r", Label = "x", Details = true }; Assert.Equal(request, EngineRequest.Parse(Without(request.ToText()))); Assert.False(request.Tools.Latency);
+        AppSettings s = AppSettings.Parse(Without(new AppSettings { AnimatedSky = false }.ToText())); Assert.Equal((false, new OwnTools()), (s.AnimatedSky, s.Tools)); Assert.Equal(new OwnTools(), AppSettings.Parse("{\"Tools\":{\"Latency\":\"yes\",\"Sensors\":1}}").Tools); Assert.Equal(new OwnTools(), AppSettings.Parse("{\"Tools\":true}").Tools);
+    }
+
+    [Fact]
     public void What_is_wrong_is_found_before_the_test()
     {
         int Count(BenchOptions o) => BenchPlan.Problems(o, tmp.Path).Count;
