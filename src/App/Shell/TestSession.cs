@@ -24,9 +24,14 @@ sealed class TestSession
     readonly List<string> failed = new(), problems = new(); readonly HashSet<TestKind> failedTests = new(); readonly TaskCompletionSource<SessionResult> done = new();
     StopSignal? stop; RawInput? input; (int X, int Y) cursor; bool stopping, moved, told; string? byInput; int units;
 
-    public TestSession(IReadOnlyList<PlanStep> plan, Dispatcher dispatcher)
+    readonly int forgiven; int moves;
+    /// <summary>How often the mouse was moved until now.</summary>
+    public int Moves => moves;
+
+    /// <param name="forgiven">How many movements do not end the tests.</param>
+    public TestSession(IReadOnlyList<PlanStep> plan, Dispatcher dispatcher, int forgiven = 1)
     {
-        this.plan = plan; this.dispatcher = dispatcher; folder = Path.Combine(Path.GetTempPath(), "cs2bench_" + Guid.NewGuid().ToString("N"));
+        this.forgiven = forgiven; this.plan = plan; this.dispatcher = dispatcher; folder = Path.Combine(Path.GetTempPath(), "cs2bench_" + Guid.NewGuid().ToString("N"));
     }
 
     /// <summary>A line for the log. The listener should only draw it when the window can be seen.</summary>
@@ -42,7 +47,7 @@ sealed class TestSession
     {
         Directory.CreateDirectory(folder);
         using (stop = new StopSignal(stopName))
-        using (input = new RawInput())
+        using (input = new RawInput(forgiven))
         {
             cursor = WindowTools.CursorPosition(); input.Counted += c => dispatcher.BeginInvoke(new Action(() => Watch(c)));
             Efficiency.Quiet(true);
@@ -68,10 +73,10 @@ sealed class TestSession
         if (stopping) return;
         if (c.Exceeded)
         {
-            byInput = c.Presses > 0 ? "a key, a click or the mouse wheel" : "a second mouse movement";
+            byInput = c.Presses > 0 ? "a key, a click or the mouse wheel" : forgiven == 0 ? "a mouse movement" : forgiven == 1 ? "a second mouse movement" : $"more than {forgiven} mouse movements";
             Said?.Invoke($"Input detected: {byInput}. All tests are being stopped."); Stop(true);
         }
-        else if (c.Moves > 0 && !moved) { moved = true; Said?.Invoke("The mouse was moved once. One more movement stops the tests."); }
+        else if (c.Moves > moves) { moves = c.Moves; moved = true; Said?.Invoke(InputCounter.Moved(moves, forgiven)); }
     }
 
     double Share(double inUnit) => (units + inUnit) / plan.Sum(s => s.Units);

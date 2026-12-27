@@ -27,6 +27,9 @@ sealed class AppModel
     readonly List<(string Key, Task<RunData> Data)> kept = new();
 
     public string Root { get; }
+    /// <summary>The folder of the app, where the results are at first.</summary>
+    public string Home { get => home ?? Root; init => home = value; }
+    readonly string? home;
     public AppSettings Settings { get; }
     /// <summary>There are new results.</summary>
     public event Action? ResultsChanged;
@@ -38,18 +41,34 @@ sealed class AppModel
     /// <summary>The demos on this PC.</summary>
     public DemoLibrary Demos { get; }
     public Leetify Leetify { get; }
+    /// <summary>The events and results of professional matches.</summary>
+    public PandaScore PandaScore { get; }
+    public Faceit Faceit { get; }
+    /// <summary>Where the pages are that are shown, and where their cookies go.</summary>
+    public Installation At { get; }
+    /// <summary>The demos of them on this PC.</summary>
+    public ProDemos ProDemos { get; }
+    /// <summary>Another page wants to test or record this round of a demo.</summary>
+    public event Action<string, int, bool>? DemoWanted;
     /// <summary>CS2 plays a demo for a video, so no test can start.</summary>
     public bool Recording { get; set; }
 
-    public AppModel(string root, DemoLibrary? demos = null, Leetify? leetify = null)
+    public AppModel(string root, DemoLibrary? demos = null, Leetify? leetify = null, PandaScore? pandaScore = null, Faceit? faceit = null)
     {
-        Demos = demos ?? new DemoLibrary(root); Leetify = leetify ?? new Leetify();
+        Demos = demos ?? new DemoLibrary(root); Leetify = leetify ?? new Leetify(); PandaScore = pandaScore ?? new PandaScore(); Faceit = faceit ?? new Faceit(); At = Installation.For(root); ProDemos = new ProDemos(root);
         Root = root; Settings = AppSettings.Load(root, out string? problem); FirstProblem = problem;
         foreach (TestKind test in new[] { TestKind.Dust2, TestKind.Demo }) Load(test);
     }
 
     /// <summary>What went wrong before anybody could listen.</summary>
     public string? FirstProblem { get; private set; }
+
+    public void SayFirst(string problem) => FirstProblem = FirstProblem == null ? problem : problem + "\n" + FirstProblem;
+
+    /// <summary>The app starts again with what is in the files now. From here on nothing of this window is saved over it.</summary>
+    public event Action? RestartWanted;
+    public void Restart() { leaving = true; RestartWanted?.Invoke(); }
+    bool leaving;
 
     public CsvTable Table(TestKind test) => tables[test];
     public IReadOnlyList<RunSet> Sets(TestKind test) => sets[test];
@@ -79,6 +98,13 @@ sealed class AppModel
         SaveSettings(); return Look.FromHex(Settings.Colors[key]);
     }
 
+    /// <summary>Takes a round of a demo to the Test page, or to the Record page.</summary>
+    public void UseDemo(string file, int round, bool forVideo)
+    {
+        if (Recording) { Say("A video is being recorded on the Record page. Wait until it is done"); return; }
+        DemoWanted?.Invoke(file, round, forVideo);
+    }
+
     public void ShowInGraphs(TestKind test, IEnumerable<SavedRun> runs) => GraphsWanted?.Invoke(test, runs.ToList());
 
     /// <summary>One damaged file must not keep the rest of the window from working.</summary>
@@ -97,13 +123,26 @@ sealed class AppModel
 
     public bool SaveSettings()
     {
+        if (leaving) return true;
         try { if (Settings.Save(Root)) return true; Say("This was not saved, because your settings could not be read when the app started. Start it again"); }
         catch (Exception e) when (Errors.OfFile(e)) { Say($"Your settings could not be saved: {e.Message}"); }
         return false;
     }
 
+    /// <summary>
+    /// Our own demo player and latency monitor are on from the first start: they need no other program and measure better. It only happens once, so what the user turns off stays off.
+    /// Whoever has results already is told, because the old ones cannot be compared with the new ones.
+    /// </summary>
+    public void OfferOwnTools()
+    {
+        Installation at = Installation.For(Root); if (Settings.OwnToolsOffered || !File.Exists(at.OwnDemo) || !File.Exists(at.OwnLatency)) return; OwnTools before = Settings.Tools; Settings.Tools = before with { Demos = true, Latency = true }; Settings.OwnToolsOffered = true; SaveSettings();
+        if (before != Settings.Tools && sets.Values.Any(s => s.Count > 0)) SayFirst("The app now uses its own demo player and latency monitor. Do not compare their results with older ones from CS Demo Manager and LatencyMon. Settings, Tools turns them off again.");
+    }
+
     /// <summary>Another program measures from now on. Pages that name it have to say so.</summary>
     public event Action? ToolsChanged;
+    public event Action? ProChanged;
+    public void UsePro(ProChoice pro) { Settings.Pro = pro; SaveSettings(); ProChanged?.Invoke(); }
     public void Use(OwnTools tools) { Settings.Tools = tools; SaveSettings(); ToolsChanged?.Invoke(); }
 
     // ---------- recordings ----------

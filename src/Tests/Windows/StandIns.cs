@@ -24,7 +24,10 @@ sealed class StandIns : IDisposable
     public const string Info = "SearchPaths\n\t\t{\n\t\t\tGame_LowViolence\tcsgo_lv\n\t\t\tGame\tcsgo\n\t\t\tGame\tcsgo_core\n\t\t}\n"; public const string Video = "\"setting.defaultres\" \"1280\"\n\"setting.defaultresheight\" \"720\"\n", HwSettings = "[Settings]\r\nTheme=1\r\n", ManagerSettings = "{ \"playback\": { \"width\": 800, \"height\": 600, \"displayMode\": \"windowed\" } }";
     public string VideoFile => Folder[@"userdata\1\730\local\cfg\cs2_video.txt"]; public string LimitFile => Folder[@"userdata\1\730\local\cfg\cs2_machine_convars.vcfg"]; const string Limit = "\"fps_max\" \"400\""; public string HwKey { get; } = @"SOFTWARE\CS2BenchStandIn" + Guid.NewGuid().ToString("N");
 
-    public StandIns(string behavior = "")
+    public bool NoCookies { get; set; }
+
+    /// <param name="web">Where the public pages are. Nobody answers there unless a test wants it.</param>
+    public StandIns(string behavior = "", string web = "http://127.0.0.1:9")
     {
         foreach (string name in new[] { "steam.exe", "cs2.exe", "PresentMon.exe", "cs2-frames.exe", "LatMon.exe", "cs2-latency.exe", "HWiNFO64.exe", "cs2-sensors.exe", "csda.exe", "csdmvideo.exe", "cs2-demo.exe" }) File.Copy(Program, Folder[name]);
         Directory.CreateDirectory(Folder[@"ffmpeg\bin"]); File.Copy(Program, Folder[@"ffmpeg\bin\ffmpeg.exe"]);
@@ -36,7 +39,7 @@ sealed class StandIns : IDisposable
         At = new Installation
         {
             SteamFolder = Folder.Path, PresentMon = Folder["PresentMon.exe"], OwnFrames = Folder["cs2-frames.exe"], LatencyMon = Folder["LatMon.exe"], OwnLatency = Folder["cs2-latency.exe"], HwInfo = Folder["HWiNFO64.exe"], HwInfoSettings = Folder["HWiNFO64.INI"], HwInfoKey = HwKey, OwnSensors = Folder["cs2-sensors.exe"], SensorDriver = @"SOFTWARE\Microsoft\Windows" /* is on every PC */, DemoManager = Folder["csdm.cmd"], DemoAnalyzer = Folder["csda.exe"], OwnDemo = Folder["cs2-demo.exe"],
-            DemoManagerSettings = Folder["settings.json"], StateFolder = Folder["state"], Session = stopName, Power = Power,
+            DemoManagerSettings = Folder["settings.json"], StateFolder = Folder["state"], ProDemos = Folder["Pro"], Downloads = Folder["downloads"], Hltv = web, FaceitSite = web, AdDns = web + "/resolve", CookiesBlocked = () => NoCookies, Session = stopName, Power = Power,
             Times = new Timing { Dust2Measured = 2.5, Dust2Load = 20, Dust2Finish = 12, DemoWarmUp = 1, DemoMeasured = 2, DemoTail = 1, DemoLoad = 20, FocusGrace = 1.5, BetweenRuns = 0.1, ShowGame = 0.5, Frozen = 4, CloseGame = 5, VideoStuck = 2, FilmHeld = 0.5 }
         };
         using (Process self = Process.GetCurrentProcess()) self.PriorityClass = ProcessPriorityClass.Normal; // a test program can run below normal, and its children would inherit that. What counts is that the engine does not lower it

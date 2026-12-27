@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Cs2Benchmark.Core;
 
 /// <summary>
@@ -12,12 +14,33 @@ public sealed class InputCounter
     readonly object gate = new(); readonly long began;
     long last, lastMove = long.MinValue / 2, sum; bool counted, armed; int moves, presses;
 
-    public InputCounter(long now) { began = now; last = now; }
+    /// <summary>For <see cref="Forgiven"/>: only keys, clicks and the wheel end a test.</summary>
+    public const int AnyMovement = -1;
+    /// <summary>How many movements do not end the test.</summary>
+    public int Forgiven { get; }
+    /// <summary>What can be chosen in the settings.</summary>
+    public static readonly IReadOnlyList<int> Choices = new[] { 0, 1, 3, AnyMovement };
+
+    public InputCounter(long now, int forgiven = 1) { began = now; last = now; Forgiven = forgiven; }
+
+    /// <summary>What the user has to know before a test, after "Take your hands off".</summary>
+    public static string Rule(int forgiven) => forgiven switch
+    {
+        AnyMovement => "Mouse movements are only noted. Any key, click or turn of the wheel stops all tests.", 0 => "Any mouse movement, key, click or turn of the wheel stops all tests.",
+        1 => "One small mouse movement is forgiven. The second one, or any key, click or turn of the wheel, stops all tests.", _ => $"{forgiven} small mouse movements are forgiven. One more, or any key, click or turn of the wheel, stops all tests."
+    };
+
+    /// <summary>What is said after a movement that was forgiven.</summary>
+    public static string Moved(int moves, int forgiven)
+    {
+        string what = moves == 1 ? "The mouse was moved." : $"The mouse was moved {moves} times."; int left = forgiven - moves;
+        return forgiven == AnyMovement ? $"{what} Any key or click ends the test." : left > 0 ? $"{what} {left} more {(left == 1 ? "is" : "are")} forgiven. Any key or click ends the test." : $"{what} One more movement, or any key or click, ends the test.";
+    }
 
     public int Moves { get { lock (gate) return moves; } }
     public int Presses { get { lock (gate) return presses; } }
-    /// <summary>One movement is forgiven. The second one, or any key, click or turn of the wheel, ends the test.</summary>
-    public bool Exceeded { get { lock (gate) return moves >= 2 || presses >= 1; } }
+    /// <summary>At first one movement is forgiven. The second one, or any key, click or turn of the wheel, ends the test.</summary>
+    public bool Exceeded { get { lock (gate) return presses >= 1 || Forgiven != AnyMovement && moves > Forgiven; } }
 
     bool Ready(long now)
     {

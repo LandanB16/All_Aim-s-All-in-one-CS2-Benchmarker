@@ -15,6 +15,12 @@ static class FrameRecorder
         if (args.Contains("--terminate_existing_session")) { end.Set(); return 0; }
         end.Reset(); double start = Program.Counter;
         if (Program.Behaves("loses frames")) Console.Error.WriteLine("warning: 7 ETW events were lost.");
+        if (args.Contains("--output_stdout"))
+        {
+            Console.WriteLine("Application,ProcessID,SwapChainAddress,MsBetweenPresents,MsPCLatency"); // while the game runs, a line for each frame
+            while (!end.WaitOne(20)) { for (int i = 0; i < 10; i++) Console.WriteLine("cs2.exe,1,0x1,2.0000,9.5000"); Console.Out.Flush(); }
+            return 0;
+        }
         end.WaitOne(120000); double stop = Program.Counter;
 
         string flight = Path.Combine(Program.Home, "flight.txt"); double long1 = File.Exists(flight) ? double.Parse(File.ReadAllText(flight), CultureInfo.InvariantCulture) : -1; var r = new Random(5); bool done = false;

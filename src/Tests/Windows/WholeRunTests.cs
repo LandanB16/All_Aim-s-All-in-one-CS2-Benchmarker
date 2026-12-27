@@ -43,6 +43,15 @@ public class WholeRunTests
         Assert.DoesNotContain("LatencyMon", pc.Log); if (test == TestKind.Demo) Assert.Contains("Unit: cs2-latency run ...", pc.Log); pc.AssertCleanedUp();
     }
 
+    [Theory]
+    [InlineData(TestKind.Dust2, "details", "details-latencymon")]
+    [InlineData(TestKind.Demo, "latencymon", "latencymon")]
+    public void The_latency_monitor_can_measure_several_times(TestKind test, string frames, string first)
+    {
+        using var pc = new StandIns(); EngineRequest request = pc.Request(test) with { Details = true, LatencyRuns = 2, Tools = new OwnTools { Latency = true } }; Assert.True(pc.Run(request) == EngineExit.Done, pc.Log);
+        foreach (string file in new[] { $"{frames}.csv", $"{first}-report.txt", "extra2.csv", "extra2-latencymon-report.txt" }) Assert.True(File.Exists(Path.Combine(request.Folder, file)), $"{file} is missing\n{pc.Log}"); Assert.Equal("open start stop save close open start stop save close", Told(pc)); Assert.Contains("run 2 of 2", pc.Log); pc.AssertCleanedUp();
+    }
+
     /// <summary>The scored runs are saved before, so nothing happens to them.</summary>
     [Theory]
     [InlineData(TestKind.Dust2, "dust2_results.csv")]

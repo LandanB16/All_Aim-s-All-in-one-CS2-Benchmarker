@@ -17,11 +17,11 @@ You need Windows (tested on Windows 11), administrator rights, and these program
 | Steam and CS2 | everything | anywhere, the app finds both |
 | [CapFrameX](https://www.capframex.com/) | everything, it brings the frame recorder PresentMon 2.6.1 | `C:\Program Files\CapFrameX` |
 | [CS2 FPS BENCHMARK DUST2](https://steamcommunity.com/sharedfiles/filedetails/?id=3240880604) | the Dust2 test | subscribe to it in the Steam Workshop |
-| [CS Demo Manager](https://cs-demo-manager.com/) | the demo test and videos | its default folder, set up once |
-| [LatencyMon](https://www.resplendence.com/latencymon) | the LatencyMon run (optional) | `C:\Program Files\LatencyMon` |
+| [CS Demo Manager](https://cs-demo-manager.com/) | videos | its default folder, set up once |
+| [LatencyMon](https://www.resplendence.com/latencymon) | only when `cs2-latency` is off | `C:\Program Files\LatencyMon` |
 | [HWiNFO64](https://www.hwinfo.com/) | the sensor run (optional) | `C:\Program Files\HWiNFO64`, started once and closed |
 
-**The app also brings its own programs for these four.** Each one can be switched on under Settings, Tools, and then the outside program is not needed. They are off by default.
+**The app also brings its own programs for these four.** `cs2-demo` and `cs2-latency` are on from the first start, the other two are off. Settings, Tools changes that. With one that is on, the outside program is not needed.
 
 | Own program | Instead of | Needs |
 |---|---|---|
@@ -58,7 +58,7 @@ Start Steam. Close CS2, LatencyMon and HWiNFO64. Then set up the left side of th
 
 <p><img src="docs/readme/step-hands.png" width="1000" alt="The question before a test starts, and the eclipse whose rim burns further as the tests progress."></p>
 
-The window hides itself while CS2 runs. One small mouse movement is forgiven. A second one, or any key, click or turn of the wheel, stops all tests and puts your settings back. That is also how you stop early: press any key.
+The window hides itself while CS2 runs. One small mouse movement is forgiven. A second one, or any key, click or turn of the wheel, stops all tests and puts your settings back. That is also how you stop early: press any key. Settings can forgive more or fewer movements.
 
 ### 5. Read the result
 
@@ -105,15 +105,40 @@ Choose a demo of a match you played, and the app reads it in a few seconds. It f
 
 <p><img src="docs/readme/demo-suggest.png" width="1000" alt="The dialog Suggest a demo, with all demos sorted by their hardest round, and the rounds of the chosen demo with their scores."></p>
 
-**Leetify (optional).** With your own Leetify key in Settings, the app also names your recent match with the most grenades per round, even when its demo is not on your PC. Without a key, nothing is sent to Leetify. The key is encrypted on your PC.
+**Leetify (optional).** With your own Leetify key in Settings, the app also names your recent match with the most grenades per round, even when its demo is not on your PC. Without a key, or with "Ask Leetify" switched off in Settings, nothing is sent to Leetify. The key is encrypted on your PC.
+
+### Pro events and their demos
+
+The page **Pro events** shows professional CS2: the LAN events that run now, what comes next, and every event since the last Major, with its matches, results, teams and players. At the end of 2026 that is the PGL Major Singapore 2026.
+
+**No key is needed.** The page shows HLTV's matches, events and results and FACEIT's website in a Chromium view inside the app (Microsoft WebView2). You move around with the app's own buttons. The view is locked to those two sites, opens no popups and hides the buttons for signing in.
+
+**Ads and cookies.** The view asks the free [AdGuard DNS](https://adguard-dns.io/) about every other address on a page and does not load those that only have ads. Your network settings stay as they are. Cookie banners are accepted for you. They are refused if cookies are blocked in the Internet Options of Windows or by a rule for Edge, or if "Do Not Track" is on there.
+
+**Getting a demo.** Open a match and press its demo download. The app saves the file, unpacks it into `C:\Demos\Pro` and reads it. If FACEIT wants you to sign in for a demo, "Open in browser" shows the page in your own browser, and the app still finds the finished download. "Add file" takes in demos that you already have.
+
+**Testing with it.** Each round gets the same score as your own demos: how much CS2 has to draw, compared with the other rounds of that match. "Test round" takes the round to the Test page, and "Record it" to the Record page. "Players" counts kills and deaths in the demo.
+
+**With free keys** you get the app's own tables instead of the web pages. "Key" asks for them:
+
+- [PandaScore](https://www.pandascore.co/) for events, teams and results. The free plan is enough and has no player statistics, which is why those are counted from the demos.
+- [FACEIT for developers](https://developers.faceit.com/) for the ten best players of every region, each with a button for the latest demo. Make an app in the App Studio, and a client side key under API Keys. FACEIT keeps demos for about a month.
+
+Both keys are encrypted on your PC.
+
+**Switches.** Under Settings, "Pro events", you can turn off the whole page, its browser, the ad filter, the answers to cookie banners and the tables.
 
 ### Record a video
 
 The Record page makes a video of a round, of all your kills, of all your rounds or of the whole match. CS2 opens, plays the demo and closes by itself, with your own graphics, crosshair, viewmodel and HUD. You can choose any cfg file and add console commands. This is no test: nothing is measured, and your results stay as they are.
 
+**Watch first, then record.** "Watch in CS2" opens the demo in the game, with a second window beside it, on your second screen if you have one. It goes to any round, pauses, changes the speed and marks the parts you want: whole rounds, or from "Start here" to "End here" (Ctrl+Alt+R in the game). Then CS2 closes and only these parts are recorded. Settings turns all of this off, or only the overlay or some of its values. An overlay above the game shows latency, CPU load, GPU load and FPS. Settings turns it off. It is not in the video, and it never shows in a match or a test.
+
 <p><img src="docs/readme/record.png" width="1000" alt="The Record page with the options for the video on the left and the rounds of the demo on the right."></p>
 
 CS Demo Manager does the recording. The first time, it downloads the tools HLAE and FFmpeg for that.
+
+**A size that is not 16:9**, such as 1280x960, is stretched to 16:9 in the finished video, as it looks on your screen. Black bars or the size as it was recorded can be chosen under "Shape of the picture" in the recording options.
 
 **All recording options** opens a window with everything else that CS Demo Manager, HLAE and FFmpeg can be told: file type, codec (also on the graphics card), quality or bitrate, sound, single pictures, one video or one for each part, names and kills of each player, the seconds around a kill, and your own parameters for FFmpeg. What you do not change is as in CS Demo Manager. Only its fixed cameras are missing, because they are saved in its own database.
 
@@ -131,6 +156,7 @@ CS Demo Manager does the recording. The first time, it downloads the tools HLAE 
 - **A warm-up run when you want one.** Tick it on the Test page, and Dust2 plays once before anything counts.
 - **Notes and a search.** On the Results page, write what you changed before a set, and find it again later.
 - **It names a run that stands out.** One disturbed run can decide a comparison, so Results and Compare point at it.
+- **It says when to stop testing.** For a close result, Compare gives the range of the real change and how many runs would settle it. For a loss, it looks in the sensor logs for heat, a power limit or a lower clock.
 - **Extra runs that never count.** Latency and sensors cost FPS to measure, so they get runs of their own after the scored ones.
 - **It stays out of the way.** While a test runs, its window is hidden and draws nothing.
 - **No limit of the FPS.** Everything that the app starts in CS2 runs with `fps_max -1`, and your own value comes back afterwards. Demo tests from before version 3.1.0 had the limit of CS Demo Manager, 400 FPS, so do not compare them with new ones. Valve itself only names 0 for "no limit"; the log of a Dust2 test says what CS2 made of the -1.
@@ -250,10 +276,10 @@ The 1% low is about frames of 2 to 3 ms that come in step with the game tick. CS
 ## Known limits
 
 - **Stopping a test by input has not yet been tested with a real mouse and keyboard in CS2.**
-- The demo test starts CS2 with `-insecure`. **Restart CS2 before you play online.**
+- The demo test and "Watch in CS2" start CS2 with `-insecure`. **Restart CS2 before you play online.**
 - With "Hide" ticked, apps whose windows cannot be hidden are closed by force. Unsaved work in them is lost.
 - LatencyMon and HWiNFO64 are controlled by clicking their buttons, so other versions may not work. Tested with LatencyMon 7.40 and HWiNFO64 8.60.
-- LatencyMon's report names only the worst driver, not all of them. On the PC of the tests it also missed about half of the DPCs and all interrupts that devices send as messages. `cs2-latency` counts all of them.
+- LatencyMon's report names only the worst driver, not all of them. On the PC of the tests it also missed about half of the DPCs and all interrupts that devices send as messages. `cs2-latency` counts all of them, and Compare, "DPC and cores" then also says which slow frames had a long driver routine at the same moment.
 - `cs2-sensors` was only tested with a Ryzen 7 9800X3D and a GeForce RTX 5080.
 - CS2 cannot play a demo from a folder with letters like ü or é in its path. The app tells you which demo to move.
 - A CS2 update can break demo playback and videos until CS Demo Manager is updated (made for 3.21.1). `cs2-demo` uses only what CS2 itself has for demos, and installs nothing into it.
@@ -282,4 +308,4 @@ Some of my clips:
 
 The windows are the real app, run in Wine. Results and Compare show my own results. The recordings on the Graphs page and the demos are made up for the pictures. The benchmark numbers come from `dust2_results.csv` and a frame time report from December 25, 2026. Some curves were read off that report's graphs, and their cards say so. Player stats are from December 26, 2026 and will change.
 
-Free to use under the [MIT License](LICENSE). The graphs are drawn with [ScottPlot](https://scottplot.net/) and [SkiaSharp](https://github.com/mono/SkiaSharp) (MIT License), and the font is [Geist](https://github.com/vercel/geist-font) (SIL Open Font License). Match data comes from [Leetify](https://leetify.com/), if you use a key.
+Free to use under the [MIT License](LICENSE). The graphs are drawn with [ScottPlot](https://scottplot.net/) and [SkiaSharp](https://github.com/mono/SkiaSharp), demos of FACEIT are unpacked with [ZstdSharp](https://github.com/oleg-st/ZstdSharp) (all MIT License), web pages are shown with [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) (BSD License), and the font is [Geist](https://github.com/vercel/geist-font) (SIL Open Font License). Match data comes from [Leetify](https://leetify.com/), [PandaScore](https://www.pandascore.co/) and [FACEIT](https://www.faceit.com/), if you use their keys.

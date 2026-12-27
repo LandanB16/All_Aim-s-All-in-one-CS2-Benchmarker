@@ -8,6 +8,8 @@
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <!-- unpacks the demos of FACEIT, which Windows itself cannot do before Windows 11 -->
+    <PackageReference Include="ZstdSharp.Port" Version="0.8.6" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Management" />
     <Reference Include="System.Net.Http" />

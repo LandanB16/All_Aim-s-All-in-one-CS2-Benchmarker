@@ -48,8 +48,9 @@
           <!-- no part of the benchmark -->
           <Border Height="1" Background="{StaticResource Line}" Margin="10,10"/>
           <RadioButton x:Name="NavRecord" Style="{StaticResource NavItem}" Content="Record" Tag="{StaticResource IconRecord}" ToolTip="Ctrl+6" AutomationProperties.Name="Record"/>
+          <RadioButton x:Name="NavPro" Style="{StaticResource NavItem}" Content="Pro events" Tag="{StaticResource IconPro}" ToolTip="Ctrl+7" AutomationProperties.Name="Pro events"/>
         </StackPanel>
-        <RadioButton x:Name="NavSettings" Style="{StaticResource NavItem}" Content="Settings" Tag="{StaticResource IconSettings}" ToolTip="Ctrl+7" VerticalAlignment="Bottom" AutomationProperties.Name="Settings"/>
+        <RadioButton x:Name="NavSettings" Style="{StaticResource NavItem}" Content="Settings" Tag="{StaticResource IconSettings}" ToolTip="Ctrl+8" VerticalAlignment="Bottom" AutomationProperties.Name="Settings"/>
         <!-- slides to the chosen page -->
         <Border x:Name="Pill" Width="3" Height="18" CornerRadius="1.5" Background="{StaticResource Fire}" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"><Border.RenderTransform><TranslateTransform x:Name="PillAt"/></Border.RenderTransform></Border>
       </Grid>

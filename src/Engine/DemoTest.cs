@@ -154,7 +154,7 @@ sealed class DemoTest : BenchTest
             {
                 Cell("Label", request.Label), Cell("Run", Numbers.Write(i)), Cell("Date", Clock()), Cell("Demo", Path.GetFileName(request.DemoFile)), Cell("StartTick", Numbers.Write(pick.StartTick)), Cell("Seconds", Numbers.Write(t.DemoMeasured)),
                 Cell("OwnResolution", request.OwnResolution.ToString()), Cell("Resolution", size), Cell("Round", Numbers.Write(pick.Round)), Cell("Pov", pick.Own ? "own" : "other"), Cell("Player", pick.PlayerName), Cell(Comparison.Playback, request.Tools.DemoPlayer), Cell("SteamWindows", "closed"), Cell(Comparison.FpsMax, GameSettings.NoFpsLimitValue), Cell("Game", game), Cell("Driver", driver)
-            }.Concat(s.ToCells().Where(c => c.Key != nameof(FrameStats.Seconds)))); // Seconds is the planned length
+            }.Concat(s.ToAllCells().Where(c => c.Key != nameof(FrameStats.Seconds)))); // Seconds is the planned length
             report.Scored(Summary(s));
             stop.Wait((int)(1000 * t.BetweenRuns));
         }
@@ -162,16 +162,17 @@ sealed class DemoTest : BenchTest
         SayOdd(); if (spread > 15) report.Say($"  The runs differ by {Numbers.Show(spread, "0")} s in length. If CS2 was closed early, that run scored another part of the demo");
 
         bool good = true;
-        if (request.Details)
+        for (int i = 1; request.Details && i <= request.LatencyRuns; i++)
         {
-            report.Unit($"{request.Tools.LatencyProgram} run ...");
-            good = Extra(() =>
+            string name = BenchPlan.LatencyRunName(i, "latencymon"), prefix = i == 1 ? name : $"{name}-latencymon";
+            report.Unit($"{request.Tools.LatencyProgram} run{(request.LatencyRuns > 1 ? $" {i} of {request.LatencyRuns}" : "")} ...");
+            good &= Extra(() =>
             {
-                using ILatencyMonitor latency = OpenMonitor("latencymon");
+                using ILatencyMonitor latency = OpenMonitor(prefix);
                 try
                 {
-                    WithRetry(() => Play("latencymon", latency, played), "latencymon.csv"); stop.Wait(1000);
-                    latency.Save(InFolder("latencymon")); LatencyMon.CheckTime(InFolder("latencymon"), t.DemoMeasured, report);
+                    WithRetry(() => Play(name, latency, played), $"{name}.csv"); stop.Wait(1000);
+                    latency.Save(InFolder(prefix)); LatencyMon.CheckTime(InFolder(prefix), t.DemoMeasured, report);
                 }
                 finally { report.Safely($"closing {request.Tools.LatencyProgram}", latency.Close); }
             });

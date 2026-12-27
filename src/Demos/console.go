@@ -121,6 +121,15 @@ func (c *console) wait(from int, right func(string) bool, limit time.Duration) (
 	}
 }
 
+// since gives the lines after a place and moves the place behind them.
+func (c *console) since(from *int) []string {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	fresh := append([]string(nil), c.lines[*from:]...)
+	*from = len(c.lines)
+	return fresh
+}
+
 // last gives the newest lines, for an error message.
 func (c *console) last(count int) string {
 	c.mutex.Lock()

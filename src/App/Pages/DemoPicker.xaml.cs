@@ -82,6 +82,9 @@ partial class DemoPicker : UserControl
     /// <summary>Chooses what an earlier test measured.</summary>
     public void Restore(LastTest t) { FileBox.Text = t.File; wish = new Wish(t.Player, t.Part, VideoPart.Round, t.Round, true); if (Match != null) Fill(); else { typed.Stop(); Start(); } }
 
+    /// <summary>Chooses a round of a demo that another page shows. It is seen through nobody chosen, as there, so that its score is the same.</summary>
+    public void Choose(string file, int round) { FileBox.Text = file; wish = new Wish("", DemoPart.Utility, VideoPart.Round, round); if (Match != null) Fill(); else { typed.Stop(); Start(); } }
+
     /// <summary>The demo, the view or the part is another one now, or the demo was read.</summary>
     public event Action? Changed;
 

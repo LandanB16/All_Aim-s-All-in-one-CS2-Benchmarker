@@ -11,38 +11,43 @@ Every feature has ten small questions of 10 points each: yes 10, partly 5, no 0.
 
 Scored on top of release 3.0.2.
 
-| Feature | Start | Round 1 | Round 2 | Round 3 | Round 4 | Not verified |
-|---|--:|--:|--:|--:|--:|--:|
-| Settings page | 60 | 60 | 60 | 60 | 70 |  |
-| Core stretching | 65 | 65 | 65 | 65 | 65 | 10 |
-| Demo test | 65 | 65 | 65 | 65 | 65 | 10 |
-| Sensor run | 65 | 65 | 65 | 65 | 65 | 20 |
-| Compare | 55 | 70 | 70 | 70 | 80 |  |
-| Latency run (DPC) | 70 | 70 | 70 | 70 | 70 |  |
-| Leetify | 70 | 70 | 70 | 70 | 70 | 10 |
-| Sensors page | 55 | 55 | 70 | 70 | 70 |  |
-| Session profile (settings that are only on during a test) | 0 | 0 | 70 | 70 | 70 | 10 |
-| Advice | 65 | 75 | 75 | 75 | 75 |  |
-| Dust2 test | 55 | 65 | 65 | 75 | 75 | 10 |
-| Hands-off guard and stopping | 75 | 75 | 75 | 75 | 75 | 10 |
-| Install, update and version | 60 | 60 | 75 | 75 | 75 |  |
-| What else changed | 10 | 75 | 75 | 75 | 75 | 10 |
-| Demo list and hardest round | 80 | 80 | 80 | 80 | 80 |  |
-| Look and accessibility | 80 | 80 | 80 | 80 | 80 |  |
-| Record a video | 80 | 80 | 80 | 80 | 80 |  |
-| Background apps | 65 | 65 | 65 | 85 | 85 | 10 |
-| Frame recording and numbers | 85 | 85 | 85 | 85 | 85 |  |
-| Graphs | 90 | 90 | 90 | 90 | 90 |  |
-| Results page | 50 | 70 | 70 | 90 | 95 |  |
-| Putting settings back | 95 | 95 | 95 | 95 | 95 |  |
-| **Average** | **63** | **69** | **73** | **76** | **77** | |
+| Feature | Start | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Round 6 | Round 7 | Round 8 | Round 9 | Not verified |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Settings page | 60 | 60 | 60 | 60 | 70 | 70 | 95 | 95 | 95 | 95 |  |
+| Core stretching | 65 | 65 | 65 | 65 | 65 | 75 | 75 | 75 | 75 | 75 | 10 |
+| Demo test | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 75 | 75 | 75 | 10 |
+| Sensor run | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 65 | 20 |
+| Compare | 55 | 70 | 70 | 70 | 80 | 80 | 80 | 90 | 90 | 90 |  |
+| Latency run (DPC) | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 80 | 100 | 100 |  |
+| Leetify | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 10 |
+| Sensors page | 55 | 55 | 70 | 70 | 70 | 90 | 90 | 90 | 90 | 90 |  |
+| Session profile (settings that are only on during a test) | 0 | 0 | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 70 | 10 |
+| Advice | 65 | 75 | 75 | 75 | 75 | 75 | 75 | 95 | 95 | 95 |  |
+| Dust2 test | 55 | 65 | 65 | 75 | 75 | 75 | 75 | 75 | 75 | 75 | 10 |
+| Hands-off guard and stopping | 75 | 75 | 75 | 75 | 75 | 75 | 85 | 85 | 85 | 85 | 10 |
+| Install, update and version | 60 | 60 | 75 | 75 | 75 | 75 | 75 | 75 | 75 | 75 | 10 |
+| What else changed | 10 | 75 | 75 | 75 | 75 | 75 | 75 | 80 | 80 | 80 | 10 |
+| Demo list and hardest round | 80 | 80 | 80 | 80 | 80 | 80 | 80 | 80 | 80 | 80 |  |
+| Look and accessibility | 80 | 80 | 80 | 80 | 80 | 80 | 80 | 80 | 80 | 80 |  |
+| Record a video | 80 | 80 | 80 | 80 | 80 | 80 | 80 | 80 | 80 | 90 |  |
+| Background apps | 65 | 65 | 65 | 85 | 85 | 85 | 85 | 85 | 85 | 85 | 10 |
+| Frame recording and numbers | 85 | 85 | 85 | 85 | 85 | 85 | 85 | 85 | 85 | 95 |  |
+| Graphs | 90 | 90 | 90 | 90 | 90 | 90 | 90 | 90 | 90 | 90 |  |
+| Results page | 50 | 70 | 70 | 90 | 95 | 95 | 95 | 95 | 95 | 95 |  |
+| Putting settings back | 95 | 95 | 95 | 95 | 95 | 95 | 95 | 95 | 95 | 95 |  |
+| **Average** | **63** | **69** | **73** | **76** | **77** | **78** | **80** | **82** | **83** | **84** | |
 
 **Round 1:** the setup of the PC is saved and compared, chance is explained, odd runs are named, results can be copied.
 **Round 2:** a power plan only during tests, the Sensors page begins with the important values, a button that looks for a new version.
 **Round 3:** hiding apps is off until it is chosen and the choice is remembered, a warm-up run for Dust2, notes and a search on the Results page.
 **Round 4:** sets can be renamed, a comparison can be copied as text, Settings shows which programs are missing.
+**Round 5:** core stretching over time, two sensors in one graph, values near their limit are marked.
+**Round 6:** the results can be in another folder, settings can be taken to another PC, how much input stops a test can be chosen, a sound at the end.
+**Round 7:** Compare gives the range of the real change and how many runs would settle it, looks for the reason of a loss in the sensor log, marks tiny changes, and judges once more without a run that stands out. Our own demo player and latency monitor are on from the first start.
+**Round 8:** a long driver routine is shown with the frame that it held up, and up to three latency runs are averaged. Every tool has a switch in Settings.
+**Round 9:** a recording says how long it still takes, the change from frame to frame is measured, and a published release gets its files by itself.
 **Asked for by the owner in round 4:** CS2 always runs without a limit of the FPS, every recording option is in the app, recordings of CS2 itself are made in pieces, and every setting has a question mark. None of the ten questions of a feature asks for these, so they add no points. On a real PC, nobody has seen yet that `fps_max -1` removes the limit, or that the pieces are joined without a gap.
-**Next, lowest first:** core stretching over time, comparing two setups in mixed order, the sensor run, removing sets.
+**Next, lowest first:** the demo test, the sensor run, several latency runs, answers of Leetify, comparing two setups in mixed order.
 
 ## Drivers
 
@@ -67,7 +72,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is the user told when one run does not fit to the others? | yes | 10 | `RunCheck` |
 | Does it work on other PCs than the owner's (Intel, AMD graphics)? | not verified | 0 | Not tested |
 
-## Demo test: 65
+## Demo test: 75
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -77,12 +82,12 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Does it say when another part than last time is chosen? | yes | 10 | `ShowLastUsed`, tests |
 | Is a demo that CS2 cannot play refused with a way out? | yes | 10 | `PathProblem`, tests |
 | Is CS2 clean afterwards (plugin, settings)? | yes | 10 | Whole-run tests, owner's test with the real CS2 |
-| Are runs repeatable enough to see 2%? | no | 0 | Runs through CS Demo Manager differ by 21% (docs/parity). `cs2-demo` differs by 0.2% but is off by default |
+| Are runs repeatable enough to see 2%? | yes | 10 | `cs2-demo`, which is on from the first start, differs by 0.2% (docs/parity). CS Demo Manager differs by 21% |
 | Is it measured with the user's own graphics settings? | no | 0 | No: 4x MSAA of CS Demo Manager, only without its `fps_max` 400 now. Waits for the owner's decision |
 | Is the load of each grenade measured and not guessed? | partly | 5 | An estimate, and the app says so |
 | Can `cs2-demo` be stopped in the real CS2? | not verified | 0 | Only tested with stand-ins |
 
-## Frame recording and numbers: 85
+## Frame recording and numbers: 95
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -95,7 +100,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Do numbers read the same on a PC with decimal commas? | yes | 10 | Tests |
 | Can a long recording be read without running out of memory? | yes | 10 | Test across buffer ends, 120,000 frames per run |
 | Can the recorder work without another program? | partly | 5 | `cs2-frames` is ready, but off by default |
-| Is smoothness measured beyond single slow frames (change from frame to frame)? | no | 0 | Missing |
+| Is smoothness measured beyond single slow frames (change from frame to frame)? | yes | 10 | `ChangeMs`, in Compare under "CPU and frame pacing". Tests. Older sets do not have it |
 
 ## Results page: 95
 
@@ -112,22 +117,22 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Can a note be written to a set (what was changed)? | yes | 10 | `note.txt` in the folder of the set, tests |
 | Can the history be searched? | yes | 10 | In names and notes, tests |
 
-## Compare: 80
+## Compare: 90
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Does it say in one line whether it got better? | yes | 10 | `Headline`, tests |
 | Is chance kept apart from a change? | yes | 10 | Overlap of the runs, "Too close to call" |
 | Does it say how reliable "better" is with this number of runs? | yes | 10 | 3 runs each are wrong for 1 value in 10 |
-| Does it warn when a single run decides the answer? | partly | 5 | Names the run, but still counts it |
+| Does it warn when a single run decides the answer? | yes | 10 | Names the run, and says what the answer would be without it, tests |
 | Are six views there, from FPS to sensors? | yes | 10 | Tests |
 | Are better and worse readable without color? | yes | 10 | Words, bars and an edge line |
 | Does a click show the frames behind a number? | yes | 10 | Tests |
-| Are differences too small to feel marked as such? | partly | 5 | Only by the overlap; a clear 0.3% counts as "Better" |
+| Are differences too small to feel marked as such? | yes | 10 | Under 2% it says "Better, but tiny", tests. The 2% are a rule of thumb |
 | Can more than two sets be compared at once? | no | 0 | Only in Graphs |
 | Can the comparison be shared (picture or text)? | yes | 10 | Copy, as text for a chat, tests |
 
-## What else changed: 75
+## What else changed: 80
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -137,12 +142,12 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Are power plan and power mode compared? | yes | 10 | New |
 | Are Windows build, Game Mode and GPU scheduling compared? | yes | 10 | New |
 | Are CPU, memory speed and BIOS compared? | yes | 10 | New |
-| Can older sets without this data still be compared? | partly | 5 | Yes, but nothing says that it is missing |
+| Can older sets without this data still be compared? | yes | 10 | Yes, and Compare says which set has none, tests |
 | Is nothing saved that says who the user is? | yes | 10 | Test looks for the names of the user and the PC |
 | Are settings of the graphics driver compared (NVIDIA profile)? | no | 0 | Missing |
 | Are all values read right on a real PC? | not verified | 0 | Needs one run on the owner's PC |
 
-## Advice: 75
+## Advice: 95
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -153,9 +158,9 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is it short (three at most)? | yes | 10 | `Most` |
 | Does it make sense when the difference is what the user changed on purpose? | yes | 10 | New text |
 | Does it name the device behind a driver? | yes | 10 | `DeviceOf`, tests |
-| Does it use the sensor log to explain a loss (heat, power limit)? | no | 0 | It only sends the user there |
-| Does it say how many more runs would settle a close result? | no | 0 | Missing |
-| Is it right for AMD graphics too? | partly | 5 | One text names only NVIDIA Reflex |
+| Does it use the sensor log to explain a loss (heat, power limit)? | partly | 5 | Heat, power limit or a lower clock that was not there before (`Causes`, tests). Never seen with a real loss |
+| Does it say how many more runs would settle a close result? | yes | 10 | `Certainty`, tests. It also gives the range of the real change |
+| Is it right for AMD graphics too? | yes | 10 | Reflex and Anti-Lag 2 are both named, the rest fits both |
 
 ## Graphs: 90
 
@@ -172,7 +177,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is the summary of the graph in words for a screen reader? | yes | 10 | `Chart.Peer` |
 | Can the same moment of two runs be read side by side as a difference? | no | 0 | Missing |
 
-## Sensors page: 70
+## Sensors page: 90
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -181,13 +186,13 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is each value drawn over time? | yes | 10 | Yes |
 | Does it say which program to run when it is empty? | yes | 10 | Test |
 | Do the important values come first? | yes | 10 | Clocks, temperature, power and load |
-| Are values that are too high marked? | no | 0 | Missing |
-| Can two values be laid over each other? | no | 0 | Missing |
+| Are values that are too high marked? | yes | 10 | `SensorLimits`: a "!" and the reason, tests. The limits are typical ones, not those of the very part |
+| Can two values be laid over each other? | yes | 10 | "Also show", tests |
 | Can a value be seen on the clock of the frames? | no | 0 | Missing |
 | Is the name of the test shown as the user wrote it? | yes | 10 | `driver 591.86 (Dust2)` |
 | Is a damaged log handled? | yes | 10 | Yes, the message names it |
 
-## Latency run (DPC): 70
+## Latency run (DPC): 100
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -197,10 +202,10 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Are results of two programs never mixed? | yes | 10 | Tests |
 | Is the driver named? | yes | 10 | Tests |
 | Is the free core for interrupts suggested? | yes | 10 | Tests |
-| Are all events counted? | partly | 5 | `cs2-latency` yes, LatencyMon (the default) misses about half |
-| Does it work without clicking another program's buttons? | partly | 5 | Only with `cs2-latency` |
-| Is a long DPC shown at the frame it delayed? | no | 0 | The time is recorded, but not drawn |
-| Are several runs averaged? | no | 0 | One run each |
+| Are all events counted? | yes | 10 | `cs2-latency`, which is on from the first start. LatencyMon misses about half |
+| Does it work without clicking another program's buttons? | yes | 10 | With `cs2-latency`, which is on from the first start |
+| Is a long DPC shown at the frame it delayed? | yes | 10 | In words: driver, moment, length of that frame and the usual one. Only with `cs2-latency`. Tests |
+| Are several runs averaged? | yes | 10 | Up to three, chosen in Settings. The highest value is told too. Tests |
 
 ## Sensor run: 65
 
@@ -213,11 +218,11 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is it kept away from the scored runs? | yes | 10 | A run of its own |
 | Is it repeated when the logger ends? | yes | 10 | Tests |
 | Does it work without another program? | partly | 5 | `cs2-sensors`, off by default, needs the driver PawnIO |
-| Does usage match within 3 points on all cores? | no | 0 | Fails on 5 of 8 cores (parity H11) |
+| Does usage match within 3 points on all cores? | no | 0 | Fails on 5 of 8 cores (parity H11). Ours is what Windows counts, and only a real PC can show what HWiNFO64 does differently |
 | Is it right on an Intel CPU? | not verified | 0 | Not tested |
 | Is it right on an AMD graphics card? | not verified | 0 | Not tested |
 
-## Core stretching: 65
+## Core stretching: 75
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -227,7 +232,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is it never judged between two programs? | yes | 10 | Test |
 | Does it say when the log cannot answer? | yes | 10 | Yes |
 | Is the view explained on the page? | yes | 10 | Note |
-| Is it shown over time? | no | 0 | Only an average |
+| Is it shown over time? | yes | 10 | A line for each core on the Sensors page, tests |
 | Is chance taken into account? | no | 0 | One run each |
 | Do both programs agree? | partly | 5 | Same verdict, but 7 of 8 cores differ by over 1 point |
 | Is it right on a CPU with two kinds of cores? | not verified | 0 | Only made-up logs |
@@ -247,7 +252,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is the user warned in the dialog? | yes | 10 | Yes |
 | Do Store apps come back on a real PC? | not verified | 0 | Not in the test plan of the owner |
 
-## Hands-off guard and stopping: 75
+## Hands-off guard and stopping: 85
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -259,7 +264,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Are finished runs kept? | yes | 10 | Yes |
 | Does closing the window ask first? | yes | 10 | Test |
 | Is there a way to know how long it still takes? | partly | 5 | Only before the start and as a share, hidden during the test |
-| Is there a sound or a message at the end? | no | 0 | Only videos call the user (`Taskbar.Call`) |
+| Is there a sound or a message at the end? | yes | 10 | A sound of Windows, another one after a problem. A switch in Settings |
 | Does a real mouse and keyboard stop it in CS2? | not verified | 0 | Known limit in the README |
 
 ## Putting settings back: 95
@@ -292,7 +297,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Are the weights of the grenades measured? | no | 0 | Estimate |
 | Does it learn from the FPS of demos that were tested? | no | 0 | Shown beside it, but not used |
 
-## Record a video: 80
+## Record a video: 90
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -305,7 +310,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is a finished video never lost? | yes | 10 | Test |
 | Is it clean afterwards? | yes | 10 | Tests |
 | Does it work without CS Demo Manager? | no | 0 | No |
-| Does it say how long it still takes while CS2 records? | no | 0 | Only how long it has been running |
+| Does it say how long it still takes while CS2 records? | yes | 10 | From the second video of the same kind on, going by the last one (`RecordingPace`). Tests |
 
 ## Leetify: 70
 
@@ -319,10 +324,10 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Can the key be removed? | yes | 10 | Yes |
 | Is the user told what is sent? | yes | 10 | Settings, README |
 | Is there more than one fact from it? | no | 0 | Only the match with the most grenades |
-| Are answers kept between two starts? | no | 0 | Only in memory |
+| Are answers kept between two starts? | no | 0 | On purpose: Leetify wants copies to be gone after 8 hours, and an app that is closed cannot delete a file |
 | Does it work with a real key? | not verified | 0 | Never tested |
 
-## Settings page: 70
+## Settings page: 95
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
@@ -332,9 +337,9 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Can the motion be switched off? | yes | 10 | Yes |
 | Can the colors be reset? | yes | 10 | Yes |
 | Can the folder be opened? | yes | 10 | Yes |
-| Can the folder of the results be moved? | no | 0 | Missing |
-| Can the limits of input (one movement) be set? | no | 0 | Missing |
-| Can settings be taken to another PC? | no | 0 | Missing |
+| Can the folder of the results be moved? | partly | 5 | Copied and checked in tests. The app starting again by itself has not been seen yet |
+| Can the limits of input (one movement) be set? | yes | 10 | Four choices, tests |
+| Can settings be taken to another PC? | yes | 10 | A file without keys and folders, tests |
 | Does it show the state of all needed programs? | yes | 10 | A list with a button for each missing one, tests |
 
 ## Look and accessibility: 80
@@ -363,9 +368,9 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is it built and tested on Windows for each change? | yes | 10 | Six jobs |
 | Are results of the older version taken over? | yes | 10 | Yes |
 | Is the README enough to start? | yes | 10 | Step by step, with pictures |
-| Does a tag make the release with the right zip name? | no | 0 | By hand; the zip of v3.0.1 is called 2.0.0 |
+| Does a tag make the release with the right zip name? | not verified | 0 | A published release gets its files by itself, and a wrong version is refused. No release has been made with it yet |
 | Are licences included? | yes | 10 | `licenses` |
-| Is it usable without four other programs? | partly | 5 | With our own ones, which are off by default |
+| Is it usable without four other programs? | partly | 5 | With our own ones. Two of them are on from the first start, CapFrameX is still needed |
 
 ## Session profile (settings that are only on during a test): 70
 

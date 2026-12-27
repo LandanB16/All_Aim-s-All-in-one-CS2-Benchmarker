@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
@@ -7,10 +8,10 @@ using Cs2Benchmark.Core;
 
 namespace Cs2Benchmark.App.Graphs;
 
-/// <summary>One sensor over time. The wheel zooms, dragging moves, a double click shows everything.</summary>
+/// <summary>One sensor over time, and a second one over it when that is wanted. The wheel zooms, dragging moves, a double click shows everything.</summary>
 sealed class SensorChart : Chart
 {
-    double[] x = Array.Empty<double>(), y = Array.Empty<double>(); string name = "", unit = ""; double from, to = 1; Point? pressed; double pressedFrom, keyAt = -1;
+    double[] x = Array.Empty<double>(), y = Array.Empty<double>(); string name = "", unit = ""; double[]? other; string otherName = "", otherUnit = ""; double from, to = 1; Point? pressed; double pressedFrom, keyAt = -1;
 
     public SensorChart()
     {
@@ -26,17 +27,30 @@ sealed class SensorChart : Chart
 
     public void Clear() => Show(Array.Empty<double>(), Array.Empty<double>(), "", "");
 
-    public void Show(double[] seconds, double[] values, string name, string unit)
+    /// <summary>The color of the second value.</summary>
+    public const string OtherColor = "Set2";
+
+    /// <param name="other">A second value with its name and unit. It has the axis of the first one when both have the same unit, and else fills the height of the graph with its own scale.</param>
+    public void Show(double[] seconds, double[] values, string name, string unit, (double[] Values, string Name, string Unit)? other = null)
     {
-        x = seconds; y = values; this.name = name; this.unit = unit; HideGuide(); Plot.Clear(); if (x.Length > 0) Plot.PlottableList.Add(new RunLine(x, y, Look.Color("Fire"), 0));
-        double[] known = y.Where(v => !double.IsNaN(v)).ToArray(); Describe(name, known.Length > 0 ? $"From {Numbers.Show(known.Min(), "0.###")} to {Numbers.Show(known.Max(), "0.###")} {unit}, average {Numbers.Show(known.Average(), "0.###")}. Arrow keys move through the time, plus and minus zoom, Home shows everything" : "No values"); View(0, double.MaxValue);
+        x = seconds; y = values; this.name = name; this.unit = unit; (this.other, otherName, otherUnit) = other is var (v, n, u) ? (v, n, u) : (null, "", ""); HideGuide();
+        double[] known = y.Where(v => !double.IsNaN(v)).ToArray(); Describe(name, known.Length > 0 ? $"From {Numbers.Show(known.Min(), "0.###")} to {Numbers.Show(known.Max(), "0.###")} {unit}, average {Numbers.Show(known.Average(), "0.###")}. Arrow keys move through the time, plus and minus zoom, Home shows everything{(this.other != null ? $". Also {otherName}" : "")}" : "No values"); View(0, double.MaxValue);
     }
 
     void View(double a, double b) { from = Math.Max(0, a); to = Math.Min(Length, Math.Max(from + Math.Min(1, Length), b)); from = Math.Max(0, Math.Min(from, to - Math.Min(1, Length))); Redraw(); }
 
     protected override void Prepare()
     {
-        double low = double.MaxValue, high = double.MinValue; for (int i = 0; i < x.Length; i++) if (x[i] >= from && x[i] <= to && !double.IsNaN(y[i])) { low = Math.Min(low, y[i]); high = Math.Max(high, y[i]); }
+        (double Low, double High) Range(double[] of) { double a = double.MaxValue, b = double.MinValue; for (int i = 0; i < x.Length; i++) if (x[i] >= from && x[i] <= to && !double.IsNaN(of[i])) { a = Math.Min(a, of[i]); b = Math.Max(b, of[i]); } return (a, b); }
+        (double low, double high) = Range(y); double[]? second = other;
+        if (other != null)
+        {
+            (double a, double b) = Range(other); double l = low, h = high;
+            if (otherUnit == unit || l > h) (low, high) = (Math.Min(l, a), Math.Max(h, b));
+            else if (h > l) second = Array.ConvertAll(other, v => b > a ? l + (v - a) / (b - a) * (h - l) : (l + h) / 2 + (v - v)); // a missing value stays missing
+            else second = Array.ConvertAll(other, v => b > a ? l + ((v - a) / (b - a) - 0.5) * Math.Max(0.5, Math.Abs(l) * 0.1) : l + (v - v));
+        }
+        Plot.Clear(); if (x.Length > 0) { if (second != null) Plot.PlottableList.Add(new RunLine(x, second, Look.Color(OtherColor), 0)); Plot.PlottableList.Add(new RunLine(x, y, Look.Color("Fire"), 0)); }
         if (low > high) { low = 0; high = 1; } double room = high > low ? (high - low) * 0.12 : Math.Max(0.5, Math.Abs(high) * 0.1); SetAxes(from, to, low >= 0 ? Math.Max(0, low - room) : low - room, high + room);
     }
 
@@ -44,6 +58,7 @@ sealed class SensorChart : Chart
     {
         if (x.Length == 0 || p.X < Area.Left || p.X > Area.Right) { HideGuide(); return; }
         double at = ValueX(p.X); int i = Array.BinarySearch(x, at); if (i < 0) i = ~i; i = Math.Min(x.Length - 1, i); if (i > 0 && at - x[i - 1] < x[i] - at) i--;
-        ShowGuide(PixelX(x[i])); ShowTip(p, Units.Seconds(x[i]), new[] { new TipRow(Look.Color("Fire"), name, double.IsNaN(y[i]) ? "-" : $"{Numbers.ShowValue(y[i], unit)} {unit}") });
+        ShowGuide(PixelX(x[i])); string Text(double v, string unit) => double.IsNaN(v) ? "-" : $"{Numbers.ShowValue(v, unit)} {unit}"; var rows = new List<TipRow> { new(Look.Color("Fire"), name, Text(y[i], unit)) }; if (other != null) rows.Add(new(Look.Color(OtherColor), otherName, Text(other[i], otherUnit)));
+        ShowTip(p, Units.Seconds(x[i]), rows);
     }
 }

@@ -24,7 +24,7 @@ public sealed class TempFolder : IDisposable
     public string this[string name] => System.IO.Path.Combine(Path, name);
     public string Write(string name, string text) { Directory.CreateDirectory(System.IO.Path.GetDirectoryName(this[name])!); File.WriteAllText(this[name], text); return this[name]; }
     public string Lines(string name, params string[] lines) => Write(name, string.Join("\r\n", lines) + "\r\n");
-    public void Dispose() { try { Directory.Delete(Path, true); } catch (IOException) { } } // a file that is still open is only left in the temporary folder
+    public void Dispose() { try { Directory.Delete(Path, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } } // a file that is still open is only left in the temporary folder
 }
 
 static class Recordings

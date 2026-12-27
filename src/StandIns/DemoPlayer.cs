@@ -14,7 +14,7 @@ static class DemoPlayer
 {
     static int Fail(string why) { Console.Error.WriteLine(why); return 1; }
 
-    public static int Run(string[] args) => args[0] == "read" ? Read(Program.Value(args, "--demo"), Program.Value(args, "--output")) : args[0] == "play" ? Play(args) : 2;
+    public static int Run(string[] args) => args[0] == "read" ? Read(Program.Value(args, "--demo"), Program.Value(args, "--output")) : args[0] == "play" ? Play(args) : args[0] == "watch" ? Watch(args) : 2;
 
     static int Read(string demo, string output)
     {
@@ -22,6 +22,16 @@ static class DemoPlayer
         string ready = Path.ChangeExtension(demo, ".json"), text = File.Exists(ready) ? File.ReadAllText(ready) : "{\"game\":\"CS2\",\"mapName\":\"de_test\",\"tickrate\":64,\"tickCount\":0,\"type\":\"GOTV\",\"clientName\":\"\",\"players\":{\"76561198000000011\":{\"name\":\"me\",\"userId\":4}},\"rounds\":[{\"number\":3,\"freezeTimeEndTick\":30000,\"endTick\":36400,\"teamASide\":2,\"teamAEconomyType\":\"full\",\"teamBEconomyType\":\"full\"}],\"kills\":null,\"shots\":null}\n";
         if (!text.Contains("\"rounds\"")) return Fail("the demo is damaged"); // the real one never writes half a file
         File.WriteAllText(output, text); return 0;
+    }
+
+    /// <summary>Leaves the game open and does what it is told, line by line.</summary>
+    static int Watch(string[] args)
+    {
+        File.AppendAllText(Path.Combine(Program.Home, "watched.txt"), string.Join(" ", args) + "\r\n"); foreach (string f in Directory.GetFiles(Path.Combine(Program.Value(args, "--settings"), "cfg"))) File.WriteAllText(f, "saved by CS2");
+        using Process game = Process.Start(new ProcessStartInfo(Program.Value(args, "--game"), "demo 600") { UseShellExecute = false }); Console.WriteLine("started"); if (Program.Behaves("player fails")) { Thread.Sleep(500); game.Kill(); game.WaitForExit(); return Fail("CS2 did not get to tick 1 of the demo: Host_Error"); }
+        Thread.Sleep(700); Console.WriteLine("at " + Program.Value(args, "--from")); Console.Out.Flush();
+        new Thread(() => { for (string line; (line = Console.In.ReadLine()) != null && line != "quit";) { File.AppendAllText(Path.Combine(Program.Home, "remote.txt"), line + "\n"); if (line.StartsWith("goto ")) { Thread.Sleep(200); Console.WriteLine("at " + line.Substring(5)); Console.Out.Flush(); } } try { game.Kill(); } catch (InvalidOperationException) { } }) { IsBackground = true }.Start();
+        game.WaitForExit(); Console.WriteLine("Counter-Strike closed"); return 0;
     }
 
     static int Play(string[] args)

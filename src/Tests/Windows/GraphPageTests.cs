@@ -2,6 +2,7 @@ using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using Cs2Benchmark.App.Dialogs;
 using Cs2Benchmark.App.Graphs;
 using Cs2Benchmark.App.Pages;
 using Cs2Benchmark.App.Shell;
@@ -138,7 +139,7 @@ public class GraphPageTests
     }, async (w, g, root) =>
     {
         w.NavCompare.IsChecked = true; var c = (ComparePage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(500);
-        Assert.Contains("The power plan (Balanced, then High performance) changed too.", c.Suggestions.Children.OfType<TextBlock>().Select(b => b.Text)); Assert.Contains("Run 2 of baseline stands out", c.Note.Text);
+        Assert.Contains("The power plan (Balanced, then High performance) changed too.", c.Suggestions.Children.OfType<TextBlock>().Select(b => b.Text)); Assert.Contains("Run 2 of baseline stands out", c.Note.Text); Assert.Contains("Without it the answer for the average FPS", c.Note.Text); Assert.DoesNotContain("were not saved with", c.Note.Text);
         w.NavResults.IsChecked = true; await Task.Delay(300); var r = (ResultsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; Assert.StartsWith("Run 2 of baseline stands out", r.Odd.Text); Assert.True(r.Copy.IsEnabled);
     });
 
@@ -195,6 +196,10 @@ public class GraphPageTests
             s.OwnFrames.IsChecked = false; Assert.False(s.OwnFrames.IsEnabled); /* it was on, and could be switched off */ s.OwnDemos.IsChecked = true; Assert.Equal(new OwnTools { Demos = true }, Saved(root).Tools);
             w.NavTest.IsChecked = true; await Task.Delay(100); Put("cs2-frames.exe"); File.Delete(Path.Combine(tools, "cs2-latency.exe")); w.NavSettings.IsChecked = true; await Task.Delay(200); Assert.Equal((false, true), (s.OwnLatency.IsEnabled, s.OwnFrames.IsEnabled)); Assert.Equal(Missing("cs2-latency.exe"), s.OwnLatencyNote.Text); Assert.StartsWith("It replaces the PresentMon of CapFrameX", s.OwnFramesNote.Text);
             s.OwnDemos.IsChecked = false; Assert.Equal(new OwnTools(), Saved(root).Tools);
+
+            // so can everything else that is not a test
+            s.ShowCPU.IsChecked = s.ShowFPS.IsChecked = false; s.UseLeetify.IsChecked = false; Assert.Equal((new WatchChoice { Without = "CPU,FPS" }, false), (Saved(root).Watching, Saved(root).UseLeetify)); var above = new Overlay(Saved(root).Watching); above.Say(new(8, 500, 40, 90)); Assert.Equal("Latency 8.0 ms, GPU 90 %", above.Shown); above.Close();
+            s.WatchOffered.IsChecked = false; Assert.False(s.WatchOverlay.IsEnabled || s.OverlayValues.IsEnabled); Assert.False(Saved(root).Watching.Offered); w.NavRecord.IsChecked = true; Assert.Equal(Visibility.Collapsed, ((RecordPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child).WatchRow.Visibility);
         });
     }
 
@@ -246,7 +251,27 @@ public class GraphPageTests
     {
         w.NavSensors.IsChecked = true; var p = (SensorsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(300);
         Assert.Equal(new[] { "baseline (Dust2)", "gone" }, p.Tests.Items.Cast<object>().Select(i => i.ToString()).OrderBy(n => n)); List<string> names = p.Table.Items.OfType<SensorsPage.Line>().Select(l => l.Sensor).ToList();
-        Assert.True(names.Count > 20); int main = names.Count(Comparison.IsMainSensor); Assert.InRange(main, 5, 11); Assert.All(names.Take(main), n => Assert.True(Comparison.IsMainSensor(n))); Assert.Equal("Core 0 Clock", names[main]);
+        Assert.True(names.Count > 20); int main = names.Count(Comparison.IsMainSensor); Assert.InRange(main, 5, 11); Assert.All(names.Take(main), n => Assert.True(Comparison.IsMainSensor(n))); Assert.Equal(new[] { "Core 0, clock really reached", "Core 0 Clock" }, new[] { names[main], names[main + 8] });
+    });
+
+    [Fact]
+    public void A_second_sensor_is_laid_over_the_first_and_high_values_are_marked() => OnPage(root => { string log = Path.Combine(BenchPlan.Folder(root, TestKind.Dust2, "tuned"), "hwinfo-summary.csv"); CsvTable t = CsvTable.Read(log); t.Rows.First(r => r["Sensor"] == "CPU (Tctl/Tdie)")["Max"] = "96.1"; t.Write(log); File.SetLastWriteTime(log, DateTime.Now.AddHours(1)); }, async (w, g, root) =>
+    {
+        w.NavSensors.IsChecked = true; var p = (SensorsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(500); SensorsPage.Line Of(string sensor) => p.Table.Items.OfType<SensorsPage.Line>().First(l => l.Sensor == sensor);
+        Assert.StartsWith("! 96.1", Of("CPU (Tctl/Tdie)").Highest); Assert.StartsWith("Marked with \"!\": CPU (Tctl/Tdie) reached 96.1", p.High.Text); Assert.Equal(System.Windows.Visibility.Collapsed, p.OtherTitle.Visibility); Assert.InRange(Of("Core 5, clock really reached").Average!.Value, 80, 95);
+        p.Table.SelectedItem = Of("Core 5, clock really reached"); p.Other.SelectedItem = p.Other.Items.OfType<SensorsPage.Second>().First(s => s.Value?.Sensor == "CPU Package Power"); await Task.Delay(400); Assert.StartsWith("CPU Package Power, ", p.OtherTitle.Text); Assert.EndsWith("W, with its own scale", p.OtherTitle.Text); Assert.True(p.OtherTitle.IsVisible);
+        p.Other.SelectedItem = p.Other.Items.OfType<SensorsPage.Second>().First(s => s.Value?.Sensor == "Core 0, clock really reached"); await Task.Delay(300); Assert.EndsWith("%", p.OtherTitle.Text); p.Search.Text = "GPU"; await Task.Delay(300); Assert.StartsWith("GPU", p.PlotTitle.Text); Assert.True(p.OtherTitle.IsVisible); p.Other.SelectedIndex = 0; await Task.Delay(300); Assert.False(p.OtherTitle.IsVisible);
+    });
+
+    [Fact]
+    public void Settings_and_results_can_be_moved_from_the_page() => OnPage(null, async (w, g, root) =>
+    {
+        w.NavSettings.IsChecked = true; var s = (SettingsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(300); int restarts = 0; w.Model.RestartWanted += () => restarts++; AppSettings Now() => AppSettings.Load(root, out _);
+        s.Forgiven.SelectedIndex = 2; s.EndSound.IsChecked = false; Assert.Equal((3, false), (Now().Forgiven, Now().EndSound)); string file = Path.Combine(root, "mine.json"); s.Export(w.Model, file); Assert.StartsWith("Saved: ", s.FileNote.Text); s.Forgiven.SelectedIndex = 0; Assert.Equal(0, Now().Forgiven);
+        File.WriteAllText(file + ".bad", "{}"); s.Import(w.Model, file + ".bad", (_, _, _) => true); Assert.StartsWith("Nothing was changed", s.FileNote.Text); s.Import(w.Model, file, (_, _, _) => false); Assert.Equal((0, 0), (Now().Forgiven, restarts));
+        string to = Path.Combine(root, "elsewhere"); await s.MoveTo(w.Model, w, to, (_, _, _) => true); Assert.StartsWith("Nothing can be saved", s.Where.Text); Directory.CreateDirectory(to); await s.MoveTo(w.Model, w, to, (_, _, _) => false); Assert.False(File.Exists(ResultsHome.File(root))); Assert.Equal(0, restarts);
+        await s.MoveTo(w.Model, w, to, (_, text, yes) => { Assert.Contains("The old ones stay", text); return yes == "Copy and use it"; }); Assert.Equal(1, restarts); Assert.Equal(to, ResultsHome.Of(root, out _)); Assert.Equal(File.ReadAllText(BenchPlan.ResultsFile(root, TestKind.Dust2)), File.ReadAllText(BenchPlan.ResultsFile(to, TestKind.Dust2))); Assert.True(w.IsEnabled);
+        s.Import(w.Model, file, (_, _, _) => true); Assert.Equal((3, 2), (Now().Forgiven, restarts)); w.Model.Settings.Forgiven = 1; w.Model.SaveSettings(); Assert.Equal(3, Now().Forgiven); // the window that closes does not write over it
     });
 
     [Fact]

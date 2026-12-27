@@ -9,6 +9,28 @@ public sealed class ResultTests : IDisposable
     readonly TempFolder tmp = new();
     public void Dispose() => tmp.Dispose();
 
+    /// <summary>The highest value is still told, because an average can hide it.</summary>
+    [Fact]
+    public void Several_latency_runs_are_averaged()
+    {
+        static DpcReport One(double longest, string driver, double cpu1) => DpcReport.Parse(FormattableString.Invariant($"CS2 Benchmark latency report\r\nCS2 Benchmark has been analyzing your system for  00:00:10  (hh:mm:ss)\r\nHighest DPC routine execution time (us):   {longest}\r\nDriver with highest DPC routine execution time:   {driver} - x\r\nCPU 0 DPC total execution time (s):   1\r\nCPU 1 DPC total execution time (s):   {cpu1}\r\n"));
+        DpcReport one = One(100, "a.sys", 0.5), both = DpcReport.Average(new[] { one, One(600, "b.sys", 5.5) }); Assert.Equal((2, 350, 600, "b.sys", 1, 75, 30), (both.Runs, both.LongestDpc, both.HighestDpc, both.LongestDriver, both.TopCpu, both.TopShare, both.TopLoad)); Assert.Same(one, DpcReport.Average(new[] { one }));
+        Assert.StartsWith("Averages of 1 cs2-latency run before and 2 after, so small differences can be chance. The longest DPC of all newer runs was 600 \u00B5s. Longest DPC: a.sys, then b.sys.", DpcReport.Note(one, both)); Assert.StartsWith("One cs2-latency run each, so small", DpcReport.Note(one, one));
+    }
+
+    /// <summary>A long routine only counts when it took a good part of the extra time.</summary>
+    [Fact]
+    public void A_long_driver_routine_is_shown_at_the_frame_that_it_held_up()
+    {
+        var frames = new List<string> { "SwapChainAddress,PresentMode,CPUStartQPCTimeInMs,MsBetweenPresents" }; double t = 50000; for (int i = 0; i < 2000; i++) { double ms = i is 500 or 900 or 1500 ? 9 : 2; frames.Add(FormattableString.Invariant($"0x1,Flip,{t:0.0000},{ms}")); t += ms; }
+        const string Head = "CounterMs,SecondsIn,Us,Kind,Driver,Cpu\n"; // frame 500 begins at 51000, frame 900 at 51807, frame 1500 at 53014
+        string report = tmp.Write("details-latencymon-report.txt", "CS2 Benchmark latency report\r\nCS2 Benchmark has been analyzing your system for  00:00:04  (hh:mm:ss) on all processors."); Assert.Null(DriverDelays.Beside(new[] { report })); tmp.Write("details.csv", string.Join("\n", frames) + "\n");
+        string Says(string table) { tmp.Write("details-latencymon-longest.csv", Head + table); return DriverDelays.Beside(new[] { report })!; }
+        Assert.Equal("2 of the 3 frames that took twice as long as usual had a long driver routine at the same moment. The longest: 1.0 s after the start, nvlddmkm.sys kept a core busy for 6500 \u00B5s, and the frame of that moment took 9.0 ms instead of 2.0.", Says("51001,1.001,6500,DPC,nvlddmkm.sys,4\n53013.5,3.0135,4000,ISR,ndis.sys,2\n51808,1.808,300,DPC,storport.sys,1\n50100,0.1,250,DPC,x.sys,1\n"));
+        Assert.Equal("None of the 3 frames that took twice as long as usual was held up by a long driver routine, so look for another reason.", Says("50100,0.1,250,DPC,x.sys,1\n51808,1.808,300,DPC,storport.sys,1\n"));
+        Assert.Null(DriverDelays.Beside(new[] { tmp.Write("latencymon-report.txt", "LatencyMon has been analyzing your system for  00:00:04") })); Assert.Equal("No frame of the latency run took twice as long as usual.", DriverDelays.Say(new List<SlowFrame>()));
+    }
+
     static KeyValuePair<string, string>[] Cells(params (string, string)[] cells) => cells.Select(c => new KeyValuePair<string, string>(c.Item1, c.Item2)).ToArray();
 
     static readonly CsvTable Sets = CsvTable.Parse("""
@@ -132,6 +154,52 @@ public sealed class ResultTests : IDisposable
         Assert.EndsWith("so look at several together. Use at least 3 runs each for a reliable answer.", Note(3, 2)); Assert.Equal("Average of 5 runs before and 5 after.", Note(5, 5));
     }
 
+    static CsvTable Fps(double[] a, double[] b) { var t = new CsvTable(); foreach ((string label, double[] all) in new[] { ("a", a), ("b", b) }) for (int i = 0; i < all.Length; i++) t.Add(Cells(("Label", label), ("Run", $"{i + 1}"), ("AvgFps", Numbers.Write(all[i])), ("Low1", "300"))); return t; }
+
+    /// <summary>The range was worked out by hand: both sets have a variance of 100, so the error is 8.165, and with 4 degrees of freedom 2.776 of these.</summary>
+    [Fact]
+    public void A_close_result_says_what_would_settle_it()
+    {
+        (double from, double to) = Certainty.Between(new double[] { 990, 1000, 1010 }, new double[] { 1000, 1010, 1020 })!.Value; Assert.Equal((-12.67, 32.67), (Math.Round(from, 2), Math.Round(to, 2))); Assert.Null(Certainty.Between(new double[] { 1 }, new double[] { 1, 2 }));
+        static Suggestion? Of(double[] a, double[] b) => Certainty.OfClose(Fps(a, b), "a", "b");
+        Suggestion few = Of(new double[] { 980, 1000, 1020 }, new double[] { 1010, 1030, 1050 })!; Assert.StartsWith("No clear difference: the real change of the average FPS is between \u22121.5% and +7.5%", few.Problem); Assert.Equal("About 8 runs of each set would settle it. You have 3.", few.Todo);
+        Assert.StartsWith("Nobody would notice so little", Of(new double[] { 999, 1000, 1001 }, new double[] { 999, 1001, 1002 })!.Todo); Assert.Contains("More runs alone would take over 30 of each.", Of(new double[] { 900, 1000, 1100 }, new double[] { 910, 1000, 1100 })!.Todo);
+        Suggestion real = Of(new double[] { 1000, 1001, 1002, 1003, 1060 }.Take(4).Append(1012).ToArray(), new double[] { 1011, 1040, 1041, 1042, 1043 })!; Assert.StartsWith("The single runs overlap, but the averages do differ", real.Problem); Assert.StartsWith("The change is probably real. Keep it", real.Todo);
+        Assert.Null(Of(new double[] { 1000, 1001, 1002 }, new double[] { 1100, 1101, 1102 })); Assert.Null(Of(new double[] { 1000, 1010 }, new double[] { 1005, 1006, 1007 })); // clear, and too few to know
+        ComparedValue close = new("Average FPS", "FPS", 1000, 1030, Comparison.TooClose); Assert.Equal(few, Assert.Single(Advice.ForSets(new[] { close }, Array.Empty<string>(), null, few))); Assert.DoesNotContain(few, Advice.ForSets(new[] { close, new("Latency", "ms", 2, 3, "Worse") }, Array.Empty<string>(), null, few));
+    }
+
+    [Fact]
+    public void A_clear_change_that_nobody_notices_is_called_tiny()
+    {
+        ComparedValue Of(string unit, double before, double after, string verdict) => new("x", unit, before, after, verdict); Assert.Equal("Better, but tiny", Of("FPS", 1000, 1003, "Better").Shown); Assert.Equal("Better", Of("FPS", 1000, 1020, "Better").Shown);
+        Assert.Equal((Comparison.TooClose, "Worse", "Better"), (Of("FPS", 1000, 1003, Comparison.TooClose).Shown, Of("", 100, 101, "Worse").Shown, Of("%", 98, 99, "Better").Shown)); Assert.Equal("Better", Of("FPS", 1000, 1003, "Better").Verdict); // the verdict itself is the one of the PowerShell version
+        Assert.StartsWith("Every clear change is under 2%", Comparison.AllTiny(new[] { Of("FPS", 1000, 1003, "Better"), Of("ms", 1, 2, Comparison.TooClose) })); Assert.Null(Comparison.AllTiny(new[] { Of("FPS", 1000, 1003, "Better"), Of("ms", 1, 2, "Worse") })); Assert.Null(Comparison.AllTiny(new[] { Of("ms", 1, 2, Comparison.TooClose) }));
+    }
+
+    [Fact]
+    public void The_answer_without_a_run_that_stands_out_is_said()
+    {
+        Assert.Equal("Without it the answer for the average FPS would be \"Better\" (+5.0%) instead of \"Too close to call\".", Comparison.WithoutOdd(Fps(new double[] { 1000, 1000, 1200 }, new double[] { 1050, 1050, 1050 }), "a", "b"));
+        Assert.Equal("Without it the answer for the average FPS stays the same.", Comparison.WithoutOdd(Fps(new double[] { 1000, 1000, 900 }, new double[] { 1050, 1050, 1050 }), "a", "b")); Assert.Null(Comparison.WithoutOdd(Fps(new double[] { 1000, 1001, 1002 }, new double[] { 1050, 1050, 1050 }), "a", "b"));
+        Assert.Null(PcState.Missing("a", new PcState(), "b", new PcState())); Assert.StartsWith("The settings of Windows and CS2 were not saved with a and b,", PcState.Missing("a", null, "b", null));
+    }
+
+    /// <summary>A loss is explained by what the sensor log shows after the change and did not show before it.</summary>
+    [Fact]
+    public void The_sensor_log_explains_a_loss()
+    {
+        static CsvTable Log(string sensor, string unit, double average, double max, string program = "cs2-sensors") { var t = new CsvTable(); foreach ((string s, string u, double a, double m) in new[] { ("Fan", "RPM", 900, 900), (sensor, unit, average, max) }) t.Add(Cells(("Device", "d"), ("Sensor", s), ("Unit", u), ("Min", "0"), ("Average", Numbers.Write(a)), ("Max", Numbers.Write(m)), ("Program", program))); return t; }
+        var worse = new ComparedValue[] { new("Average FPS", "FPS", 100, 90, "Worse"), new("GPU time per frame", "ms", 1, 2, "Worse") }; string? Why(CsvTable a, CsvTable b, ComparedValue[]? rows = null) => Causes.Of(rows ?? worse, a, b)?.Problem;
+        CsvTable cool = Log("GPU Temperature", "\u00B0C", 60, 65), hot = Log("GPU Temperature", "\u00B0C", 80, 86); Assert.StartsWith("Heat is a likely reason. In the sensor run of the newer set, GPU Temperature: reached 86 \u00B0C", Why(cool, hot)); Assert.Contains("fan curve of the graphics card", Causes.Of(worse, cool, hot)!.Todo);
+        Assert.Null(Why(hot, hot)); Assert.Null(Why(hot, cool)); Assert.Null(Why(new(), hot)); Assert.Null(Why(cool, hot, new[] { new ComparedValue("Average FPS", "FPS", 90, 100, "Better") })); Assert.Null(Why(Log("GPU Temperature", "\u00B0C", 60, 65, "HWiNFO64"), hot));
+        Assert.Null(Why(Log("Drive Temperature", "\u00B0C", 50, 50), Log("Drive Temperature", "\u00B0C", 75, 80)));
+        Assert.Contains("held back by it for 40 % of the time, before for 2 %", Why(Log("Performance Limit - Power", "% of the time", 2, 100), Log("Performance Limit - Power", "% of the time", 40, 100))); Assert.Null(Why(Log("Performance Limit - Power", "% of the time", 38, 100), Log("Performance Limit - Power", "% of the time", 40, 100)));
+        Assert.Contains("used 99 % of the power", Why(Log("CPU PPT Limit", "%", 80, 90), Log("CPU PPT Limit", "%", 99, 100))); Assert.StartsWith("Heat", Why(Log("Performance Limit - Thermal", "% of the time", 1, 100), Log("Performance Limit - Thermal", "% of the time", 20, 100)));
+        CsvTable fast = Log("GPU Clock", "MHz", 2800, 2900), slow = Log("GPU Clock", "MHz", 2600, 2900); Assert.Contains("2600 instead of 2800 MHz", Why(fast, slow)); Assert.Null(Why(fast, slow, worse.Take(1).ToArray())); // a card with little to do lowers its clock too
+        var reason = new Suggestion("p", "t"); Assert.Equal(1, Advice.ForSets(worse, new[] { "driver (1, then 2)" }, reason, null).IndexOf(reason)); Assert.Equal(0, Advice.ForSets(worse, Array.Empty<string>(), reason, null).IndexOf(reason));
+    }
+
     static string? Odd(params double[] fps) => RunCheck.Odd(fps.Select((f, i) => { var t = new CsvTable(); return t.Add(Cells(("Label", "a"), ("Run", $"{i + 1}"), ("AvgFps", Numbers.Write(f)), ("Low1", "300"))); }).ToList());
 
     [Fact]
@@ -244,6 +312,34 @@ public sealed class ResultTests : IDisposable
         Assert.StartsWith("No clock stretching", Advice.ForStretching(speed.Take(1).ToList())[0].Problem);
         Assert.Empty(Advice.ForStretching(Array.Empty<CoreSpeed>()));
         Assert.Equal(("Core 0, clock really reached", "Same"), (CoreSpeed.Compare(speed, speed)[0].Name, CoreSpeed.Compare(speed, speed)[0].Verdict));
+    }
+
+    /// <summary>Core 1 stretches only in the second half, which its average hides. One line that is far off is no stretching.</summary>
+    [Fact]
+    public void Stretching_is_shown_over_time()
+    {
+        var text = new List<string> { "Date,Time,\"Core 0 Clock [MHz]\",\"Core 1 Clock [MHz]\",\"Core 0 T0 Effective Clock [MHz]\",\"Core 1 T0 Effective Clock [MHz]\",\"Core 0 T0 C0 Residency [%]\",\"Core 1 T0 C0 Residency [%]\"," };
+        for (int i = 0; i < 40; i++) text.Add($"25.12.2026,9:0:{i}.000,5000,5000,{(i == 7 ? 1000 : 2500)},{(i < 20 ? 5000 : 4500)},{(i == 30 ? 1 : 50)},100,"); text.Add(",,CPU,CPU,CPU,CPU,CPU,CPU,");
+        List<CoreSpeed.Course> all = CoreSpeed.Courses(HwLog.Read(tmp.Lines("core.csv", text.ToArray()))); Assert.Equal(new[] { ("Core 0, clock really reached", "CPU"), ("Core 1, clock really reached", "CPU") }, all.Select(c => (c.Name, c.Device)));
+        Assert.True(double.IsNaN(all[0].Percent[30])); Assert.All(all[0].Percent.Where(v => !double.IsNaN(v)), v => Assert.Equal(100, v)); Assert.All(all[1].Percent.Take(20), v => Assert.Equal(100, v)); Assert.All(all[1].Percent.Skip(20), v => Assert.Equal(90, v));
+    }
+
+    [Theory]
+    [InlineData("CPU (Tctl/Tdie)", "\u00B0C", 60, 80, 95.2, "reached 95.2 \u00B0C", false)]
+    [InlineData("CPU (Tctl/Tdie)", "\u00B0C", 60, 80, 89, null, false)]
+    [InlineData("P-core 0 Distance to TjMax", "\u00B0C", 1, 20, 95, "the processor was at its own", true)]
+    [InlineData("P-core 0 Distance to TjMax", "\u00B0C", 12, 20, 95, null, false)]
+    [InlineData("GPU Temperature", "\u00B0C", 40, 60, 84, "reached 84 \u00B0C", false)]
+    [InlineData("GPU Hot Spot Temperature", "\u00B0C", 40, 60, 95, null, false)]
+    [InlineData("GPU Memory Junction Temperature", "\u00B0C", 40, 60, 104, "reached 104 \u00B0C", false)]
+    [InlineData("Core Thermal Throttling", "% of the time", 0, 2.5, 100, "slowed down because of heat for 2.5 %", false)]
+    [InlineData("Core Thermal Throttling", "% of the time", 0, 0, 0, null, false)]
+    [InlineData("Performance Limit - Power", "% of the time", 0, 100, 100, null, false)]
+    [InlineData("CPU Package Power", "W", 60, 120, 200, null, false)]
+    [InlineData("Something new", "\u00B0C", 60, 120, 200, null, false)]
+    public void A_value_near_its_limit_is_named(string name, string unit, double min, double average, double max, string? why, bool low)
+    {
+        SensorLimits? found = SensorLimits.Of(name, unit, min, average, max); Assert.Equal((why != null, low), (found != null, found?.Low ?? false)); if (why != null) Assert.StartsWith(why, found!.Why); Assert.Null(SensorLimits.Of(name, unit, null, null, null));
     }
 
     /// <summary>The summaries from before there was our own program do not say who made the log. All of them are from HWiNFO64.</summary>

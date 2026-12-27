@@ -12,7 +12,7 @@ public sealed record GuideEntry(string Topic, string Page, string Title, string 
 /// <summary>What the question marks in the app say. All of it is also in one list, so it can be read and searched like a small manual.</summary>
 public static class Guide
 {
-    const string Test = "Test", Demo = "Choosing a demo", Record = "Record", Results = "Results", Graphs = "Graphs", Compare = "Compare", Sensors = "Sensors", Settings = "Settings", Values = "What the numbers mean";
+    const string Test = "Test", Demo = "Choosing a demo", Record = "Record", Pro = "Pro events", Results = "Results", Graphs = "Graphs", Compare = "Compare", Sensors = "Sensors", Settings = "Settings", Values = "What the numbers mean";
     public const string Options = "Recording options";
 
     public static readonly IReadOnlyList<GuideEntry> All = new GuideEntry[]
@@ -35,7 +35,8 @@ public static class Guide
         new("Demo.Part", Demo, "Part", "Which part of the demo is played. The hardest round has the most smokes, fires and grenades at once. For a video you can also take all kills of the player, all rounds until death, or the whole match."),
 
         new("Record.Page", Record, "Record", "Makes a video of a demo with your own crosshair, viewmodel, HUD and graphics. CS Demo Manager plays the demo in CS2 and records it. This is not a test, and your results do not change. Do not use the PC until CS2 has closed."),
-        new("Record.Size", Record, "Size and frames per second", "The size of the video and how many pictures each second has. 60 FPS is right for YouTube, more is for slow motion. The video is always smooth, however fast your PC is, because CS2 waits for every picture. Any other rate can be set in the recording options."),
+        new("Record.Watch", Record, "Watch in CS2", "Opens the demo in CS2 to look at it first. A second window beside the game goes to any round, pauses, and marks the parts you want. When you are done, CS2 closes and only these parts are recorded, with the settings of this page. Your own CS2 settings do not change."),
+        new("Record.Size", Record, "Size and frames per second", "The size of the video and how many pictures each second has. 60 FPS is right for YouTube, more is for slow motion. The video is always smooth, however fast your PC is, because CS2 waits for every picture. A size that is not 16:9, such as 1280 x 960, is stretched to 16:9 in the finished video. The recording options can change that, and have any other rate."),
         new("Record.Sound", Record, "Game sound", "Records what the player heard: steps, shots and grenades."),
         new("Record.Voices", Record, "Player voices", "Adds what the players said to each other, when the demo has it. Not every demo does. Ask before you publish the voices of others."),
         new("Record.XRay", Record, "X-ray", "Shows the outlines of all players through walls, as spectators see them."),
@@ -46,6 +47,12 @@ public static class Guide
         new("Record.Recorder", Record, "Record with", "HLAE takes the pictures out of the game and packs them at once. It needs little space, but often an update after one of CS2. CS2 itself needs no other tool in the game, but writes every picture as a file first, which is many gigabytes."),
         new("Record.Options", Record, "All recording options", "Everything else that CS Demo Manager, HLAE and FFmpeg can do: file type, codec, quality, sound, single pictures, names of players, seconds around a kill and more. What you do not change stays as it is in CS Demo Manager."),
 
+        new("Pro.Page", Pro, "Pro events", "Professional CS2: which events run, what comes next, and all matches since the last Major. The pages of HLTV are shown here. Open a match, press its demo download, and the app unpacks the demo into C:\\Demos\\Pro and rates every round. Only HLTV and FACEIT can be opened. Ads are blocked through the DNS of AdGuard, and cookies are accepted unless Windows is set to block them. With a free key you get tables of the app instead."),
+        new("Pro.Lan", Pro, "Only LAN events", "Shows only events that are played on site, at least in part. Without it, online leagues and cups are listed too. The very smallest cups are never listed."),
+        new("Pro.Score", Pro, "Rounds and players of a demo", "The same score as when you choose a demo for a test. It says how much CS2 has to draw in a round, compared with the other rounds of this match. \"Test\" takes the round to the Test page, so you can measure your PC with it. A score is no measure for how well somebody played. \"Players\" counts kills and deaths in this demo."),
+
+        new("Pro.Faceit", Pro, "Best players on FACEIT", "The ten best players of every region, from FACEIT's own ranking. \"Get demo\" looks for the last match of a player that has a demo and opens its page. Press \"Watch demo\" there, because FACEIT does not let programs download demos. The rest is done here. FACEIT keeps demos for about a month. Without a key, FACEIT's own pages are shown instead."),
+
         new("Results.Page", Results, "Results", "Every scored run. Click on a head to sort. The runs of one test are one set. Hold Ctrl to choose several runs. \"Show in graphs\" draws them, \"Copy\" puts the numbers into a spreadsheet, and \"Rename\" gives a set another name."),
         new("Results.Search", Results, "Search", "Shows only the runs whose name or note has these letters."),
         new("Results.Note", Results, "Note", "Write down what you changed before this set. It is saved by itself, and Compare shows it too."),
@@ -54,21 +61,36 @@ public static class Guide
         new("Graphs.Page", Graphs, "Graphs", "Shows how a run went, frame by frame. Turn the mouse wheel to zoom and drag to move. All graphs move together, so a stutter can be found in every one. A high peak in the frame time is a stutter."),
         new("Graphs.Views", Graphs, "Views and Customize", "\"Customize\" chooses which graphs, numbers and limits are shown. \"Views\" saves such a choice under a name and brings it back later."),
 
-        new("Compare.Page", Compare, "Compare", "Says whether a change made CS2 faster. \"Before\" and \"After\" are two sets. A result only counts as better or worse when every run of one set beats every run of the other. Otherwise it is too close to call, and more runs can help."),
+        new("Compare.Page", Compare, "Compare", "Says whether a change made CS2 faster. \"Before\" and \"After\" are two sets. A result only counts as better or worse when every run of one set beats every run of the other. Otherwise it is too close to call, and the box says how large the real change can be and whether more runs are worth it. \"But tiny\" means a clear change of under 2 percent, which hardly anybody notices."),
         new("Compare.View", Compare, "View", "What is compared. The overview has the FPS. The others show latency, how evenly the frames came, how fast each core of the processor was, which drivers disturbed, and every sensor."),
 
-        new("Sensors.Page", Sensors, "Sensors", "Clocks, temperatures, power and load during the sensor run of a test. Click on a row to see its course below. Look at clocks that drop and at temperatures near the limit."),
+        new("Sensors.Page", Sensors, "Sensors", "Clocks, temperatures, power and load during the sensor run of a test. Click on a row to see its course below. Look at clocks that drop and at values marked with \"!\", which are near a limit. \"Clock really reached\" shows for each core whether it does what its clock promises. Under 97 % it is stretching."),
+        new("Sensors.Other", Sensors, "Also show", "Lays a second value over the chosen one, for example the power over the clock. When a clock drops at the moment the temperature rises, heat is a likely cause. Two values with different units each have their own scale, so compare when they change and not how high they are."),
 
         new("Settings.Sky", Settings, "Moving sky", "Only decoration. It always stands still during a test, so it cannot change a result."),
         new("Settings.Colors", Settings, "Colors of the sets", "A set has the same color in all graphs. This gives every set its first color again."),
         new("Settings.Power", Settings, "High performance during tests", "Lets the processor stay at high clocks while a test runs. Your own power plan comes back afterwards, also after a crash. Use the same choice for all sets that you want to compare."),
-        new("Settings.Latency", Settings, "Our own latency monitor", "Measures how long drivers keep the processor busy, like LatencyMon, but without another program to install. Do not compare its values with those of LatencyMon."),
+        new("Settings.LatencyRuns", Settings, "Latency runs", "The longest delay of a driver differs from run to run, so one run says little. Three give a steadier average. Each one starts CS2 once more, and your scores do not change."),
+        new("Settings.Input", Settings, "What stops a test", "While a test runs, the app watches whether somebody uses the PC, because that changes the result. At first one small bump of the mouse is forgiven. If your desk shakes, forgive more. Every movement is written into the log, so you can see which run it was."),
+        new("Settings.Overlay", Settings, "Overlay while you watch a demo", "Shows the latency of the PC, the load of processor and graphics card, and the FPS above CS2. It only shows when you open a demo with Watch in CS2, never in a match or a test. It costs a few FPS and is not in your videos."),
+        new("Settings.Watch", Settings, "Watch in CS2", "Off hides the button Watch in CS2 on the Record page, for whoever only records whole rounds. Parts are then chosen in the list of rounds, as before. Nothing else changes."),
+        new("Settings.OverlayValues", Settings, "Values in the overlay", "Leave out what you do not need, so that the box covers less of the game. When no value is ticked, no overlay is shown."),
+        new("Settings.UseLeetify", Settings, "Ask Leetify", "With it, Leetify is asked about your last matches when you open Suggest a demo. Off sends nothing and keeps your key, so you can turn it on again without typing it."),
+        new("Settings.WatchWarning", Settings, "Warning before a demo opens", "Explains before each demo that CS2 runs without VAC and that the overlay lies above it. Turn it on again here after you have hidden it."),
+        new("Settings.Sound", Settings, "Sound at the end", "Tests can take a long time, and the window is hidden meanwhile. The sound is that of Windows and follows its volume. A test that you stop yourself makes none."),
+        new("Settings.Latency", Settings, "Our own latency monitor", "Measures how long drivers keep the processor busy, like LatencyMon, but without another program to install. It is on at first. Do not compare its values with those of LatencyMon."),
         new("Settings.Sensors", Settings, "Our own sensor log", "Reads clocks and temperatures instead of HWiNFO64. For that it needs the signed driver PawnIO. Anti-cheat programs can have their own opinion of drivers, so close it before you play."),
         new("Settings.Frames", Settings, "Our own frame recorder", "Writes down every frame, as PresentMon from CapFrameX does, but without CapFrameX. Both are built from the same source, so the results fit together."),
-        new("Settings.Demos", Settings, "Our own demo player", "Reads and plays demos in tests without CS Demo Manager, and installs nothing into CS2. Videos still need CS Demo Manager."),
+        new("Settings.Demos", Settings, "Our own demo player", "Reads and plays demos in tests without CS Demo Manager, and installs nothing into CS2. It is on at first, because its runs differ much less from each other. Videos still need CS Demo Manager."),
         new("Settings.Needed", Settings, "Programs that are needed", "Which programs your choices need, and whether they are there. What is missing has a button that opens its page."),
-        new("Settings.Folder", Settings, "Results and recordings", "Where all results are. Copy this folder to keep them or to take them to another PC."),
+        new("Settings.Folder", Settings, "Results and recordings", "Where all results are. \"Change\" copies them to another folder, for example on a larger drive, and uses that from then on. The old ones stay until you delete them. Copy this folder to keep your results or to take them to another PC."),
+        new("Settings.File", Settings, "Your settings", "Saves graphs, views, colors, tools and recording options to one file, and loads them again on this or another PC. Keys, folders, the last demo and the size of the window are not in it, because they belong to one PC."),
         new("Settings.Leetify", Settings, "Leetify key", "Optional. Leetify knows how many grenades your last matches had, so the hardest demos are found faster. Your Steam ID is sent for that. Without a key nothing is sent."),
+        new("Settings.Pro", Settings, "Pro events page", "The page with professional matches, FACEIT and pro demos. Off takes it out of the navigation, closes its browser and asks nobody anything. Demos that you already have stay on this PC."),
+        new("Settings.ProWeb", Settings, "Browser on the page", "A Chromium view that only opens HLTV and FACEIT. Off never starts it. Then you need a key for the tables, or you add demos from a file. It is always closed when you leave the page, so it never runs beside a test."),
+        new("Settings.ProAds", Settings, "Block ads", "The free DNS of AdGuard is asked about every address on a page outside of the site itself, and those with ads are not loaded. AdGuard sees these addresses. The network settings of Windows do not change."),
+        new("Settings.ProCookies", Settings, "Answer cookie banners", "Presses accept on cookie banners. If cookies are blocked in the Internet Options of Windows or by a rule for Edge, or if Do Not Track is on there, it presses reject. Off leaves every banner to you."),
+        new("Settings.ProTables", Settings, "Tables with your own keys", "With a free key of PandaScore or FACEIT, the page shows tables of the app instead of the web pages. Off keeps your keys, but nothing is sent to these two and the web pages are shown."),
         new("Settings.Updates", Settings, "Updates", "Asks GitHub whether there is a newer version. It only happens when you press the button, and nothing is installed by itself."),
 
         new("Value.Average", Values, "Average FPS", "How many frames came each second over the whole test. Higher is better. It says little about stutter."),
@@ -78,6 +100,7 @@ public static class Guide
         new("Value.Slow", Values, "Slow frames", "Frames that took more than 2.5 times as long as the usual one. Each can be felt as a small stutter."),
         new("Value.Busy", Values, "CPU and GPU time", "How long the processor and the graphics card worked on a frame. The one that needs longer is the limit. In CS2 that is mostly the processor."),
         new("Value.Latency", Values, "Latency", "The time from the start of a frame until it is on the screen. Lower means that your mouse is seen earlier."),
+        new("Value.Change", Values, "Change from frame to frame", "How much each frame differs in length from the one before, on average. When it is small, the frames come evenly and the game feels smooth. Two PCs with the same FPS can differ here."),
         new("Value.Dpc", Values, "DPC", "Short work of drivers that everything else has to wait for. Under 0.5 ms is good. Above 1 ms can cause stutter or crackling sound, and the name of the driver shows what to update.")
     }.Concat(VideoOptions.All.Select(o => new GuideEntry(o.Key, Options, o.Name, o.Help))).ToList();
 

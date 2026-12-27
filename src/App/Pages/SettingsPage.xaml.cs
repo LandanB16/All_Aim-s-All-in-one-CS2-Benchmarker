@@ -23,14 +23,36 @@ partial class SettingsPage : UserControl
         void Change() { model.Settings.AnimatedSky = Sky.IsChecked == true; window.UpdateMotion(); model.SaveSettings(); }
         Sky.Checked += delegate { Change(); }; Sky.Unchecked += delegate { Change(); }; Open.Click += delegate { Folders.Open(model.Root, model); }; OpenGuide.Click += delegate { new Dialogs.GuideDialog(Window.GetWindow(this)!).ShowDialog(); };
         HighPower.IsChecked = model.Settings.HighPower; void Power() { model.Settings.HighPower = HighPower.IsChecked == true; model.SaveSettings(); } HighPower.Checked += delegate { Power(); }; HighPower.Unchecked += delegate { Power(); };
+        foreach (int n in InputCounter.Choices) Forgiven.Items.Add(new ComboBoxItem { Tag = n, Content = n switch { InputCounter.AnyMovement => "No movement stops it", 0 => "Any movement stops it", 1 => "The 2nd movement stops it", _ => $"The {n + 1}th movement stops it" } });
+        Forgiven.SelectedIndex = Math.Max(0, InputCounter.Choices.ToList().IndexOf(model.Settings.Forgiven)); Forgiven.SelectionChanged += delegate { if (Forgiven.SelectedItem is ComboBoxItem { Tag: int n }) { model.Settings.Forgiven = n; model.SaveSettings(); } };
+        for (int n = 1; n <= BenchPlan.MostLatencyRuns; n++) LatencyRuns.Items.Add(new ComboBoxItem { Content = n == 1 ? "1 run" : $"{n} runs" });
+        LatencyRuns.SelectedIndex = model.Settings.LatencyRuns - 1; LatencyRuns.SelectionChanged += delegate { model.Settings.LatencyRuns = LatencyRuns.SelectedIndex + 1; model.Use(model.Settings.Tools); }; // the Test page shows how long it takes
+        EndSound.IsChecked = model.Settings.EndSound; void Sound() { model.Settings.EndSound = EndSound.IsChecked == true; model.SaveSettings(); } EndSound.Checked += delegate { Sound(); }; EndSound.Unchecked += delegate { Sound(); };
+        void Usable() { WatchOverlay.IsEnabled = WatchWarn.IsEnabled = WatchOffered.IsChecked == true; OverlayValues.IsEnabled = WatchOverlay.IsEnabled && WatchOverlay.IsChecked == true; }
+        bool showing = false; void ShowWatching() { showing = true; WatchOverlay.IsChecked = model.Settings.Watching.Overlay; WatchWarn.IsChecked = model.Settings.Watching.Warn; WatchOffered.IsChecked = model.Settings.Watching.Offered; foreach (CheckBox b in OverlayValues.Children) b.IsChecked = model.Settings.Watching.Shows((string)b.Content); Usable(); showing = false; } void Watching() { if (showing) return; model.Settings.Watching = new() { Overlay = WatchOverlay.IsChecked == true, Warn = WatchWarn.IsChecked == true, Offered = WatchOffered.IsChecked == true, Without = string.Join(",", OverlayValues.Children.Cast<CheckBox>().Where(b => b.IsChecked != true).Select(b => b.Content)) }; Usable(); model.SaveSettings(); }
+        ShowWatching(); Loaded += delegate { ShowWatching(); }; /* the warning itself can change them */ foreach (CheckBox b in OverlayValues.Children.Cast<CheckBox>().Concat(new[] { WatchOffered, WatchOverlay, WatchWarn })) { b.Checked += delegate { Watching(); }; b.Unchecked += delegate { Watching(); }; }
+        ChangeFolder.Click += async delegate { try { if (FolderDialog.Ask(window, "Where should your results be?", model.Root) is string chosen) await MoveTo(model, window, chosen, (head, text, yes) => QuestionDialog.Ask(window, head, text, yes, "Cancel")); } catch (System.Runtime.InteropServices.COMException e) { Look.Tell(Where, $"The folder could not be chosen: {e.Message}"); } };
+        SaveSettings.Click += delegate { var d = new Microsoft.Win32.SaveFileDialog { FileName = "cs2-benchmark-my-settings.json", Filter = "Settings (*.json)|*.json" }; if (d.ShowDialog(window) == true) Export(model, d.FileName); };
+        LoadSettings.Click += delegate { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Settings (*.json)|*.json" }; if (d.ShowDialog(window) == true) Import(model, d.FileName, (head, text, yes) => QuestionDialog.Ask(window, head, text, yes, "Cancel")); };
         LookForUpdate.Click += async delegate { await FindUpdate(); }; GetUpdate.Click += delegate { Links.Open(Release.Page, model); };
         Loaded += delegate { ResetColors.IsEnabled = model.Settings.Colors.Count > 0; }; ResetColors.Click += delegate { model.Settings.Colors.Clear(); model.SaveSettings(); ResetColors.IsEnabled = false; model.Reload(); };
         Installation at = Installation.For(model.Root); OwnTools now = model.Settings.Tools;
         Tool(model, OwnLatency, OwnLatencyNote, at.OwnLatency, now.Latency, (t, on) => t with { Latency = on }); Tool(model, OwnSensors, OwnSensorsNote, at.OwnSensors, now.Sensors, (t, on) => t with { Sensors = on });
         Tool(model, OwnFrames, OwnFramesNote, at.OwnFrames, now.Frames, (t, on) => t with { Frames = on }); Tool(model, OwnDemos, OwnDemosNote, at.OwnDemo, now.Demos, (t, on) => t with { Demos = on });
         ShowNeeded(model); Loaded += delegate { ShowNeeded(model); }; model.ToolsChanged += delegate { ShowNeeded(model); };
+        UseLeetify.IsChecked = model.Settings.UseLeetify; void Asking() { model.Settings.UseLeetify = UseLeetify.IsChecked == true; model.SaveSettings(); } UseLeetify.Checked += delegate { Asking(); }; UseLeetify.Unchecked += delegate { Asking(); };
         UpdateLeetify(model); LeetifyKey.PasswordChanged += delegate { UpdateLeetify(model); }; LeetifyGet.Click += delegate { Links.Open(Leetify.KeyPage, model); }; LeetifySave.Click += async delegate { await SaveLeetify(model); };
         LeetifyRemove.Click += delegate { model.Settings.LeetifyKey = ""; model.SaveSettings(); LeetifyKey.Clear(); UpdateLeetify(model); SayLeetify("The key was removed. Leetify is not asked any more."); };
+        ShowPro(model);
+    }
+
+    /// <summary>The switches of the Pro events page. What belongs to a part that is off cannot be changed.</summary>
+    void ShowPro(AppModel model)
+    {
+        ProChoice p = model.Settings.Pro; ProShown.IsChecked = p.Shown; ProWeb.IsChecked = p.Web; ProAds.IsChecked = p.BlockAds; ProCookies.IsChecked = p.AnswerCookies; ProTables.IsChecked = p.Tables;
+        void Usable() { ProWeb.IsEnabled = ProTables.IsEnabled = ProShown.IsChecked == true; ProAds.IsEnabled = ProCookies.IsEnabled = ProWeb.IsEnabled && ProWeb.IsChecked == true; }
+        void Change() { model.UsePro(new ProChoice { Shown = ProShown.IsChecked == true, Web = ProWeb.IsChecked == true, BlockAds = ProAds.IsChecked == true, AnswerCookies = ProCookies.IsChecked == true, Tables = ProTables.IsChecked == true }); Usable(); }
+        Usable(); foreach (CheckBox b in new[] { ProShown, ProWeb, ProAds, ProCookies, ProTables }) { b.Checked += delegate { Change(); }; b.Unchecked += delegate { Change(); }; }
     }
 
     /// <summary>Connects the switch of one of our own programs. Each of them has such a line above. Without its program it cannot be switched on, and the note says why.</summary>
@@ -48,6 +70,38 @@ partial class SettingsPage : UserControl
         NeededHead.Text = missing.Count == 0 ? "Everything that the tests need is there" : $"{missing.Count} of {all.Count} things that the tests need are missing";
         foreach (NeededProgram p in missing) Needed.Children.Add(new TextBlock { Style = Look.Style("Note"), Margin = new Thickness(0, 2, 0, 2), Text = $"Missing: {p.Name}, for {p.WhatFor}. {p.Help}" });
         if (found.Count > 0) Needed.Children.Add(new TextBlock { Style = Look.Style("Note"), Margin = new Thickness(0, 2, 0, 2), Text = $"Found: {string.Join(", ", found.Select(p => p.Name))}." });
+    }
+
+    // ---------- files ----------
+
+    /// <summary>Uses another folder for the results, and copies them there when it has none. The old ones stay where they are.</summary>
+    /// <param name="ask">Head, text and the answer that goes on.</param>
+    internal async Task MoveTo(AppModel model, MainWindow window, string folder, Func<string, string, string, bool> ask)
+    {
+        if (model.Recording) { Look.Tell(Where, "Wait until the video is finished."); return; }
+        if (ResultsHome.Problem(model.Root, model.Home, folder) is string wrong) { Look.Tell(Where, wrong); return; }
+        bool there = ResultsHome.HasResults(folder);
+        if (!ask("Use this folder for your results?", $"{folder}\n\n{(there ? "It has results already. They are shown from now on, and nothing is copied." : "Your results, recordings and settings are copied there. The old ones stay where they are, and you can delete them yourself later.")}\n\nCS2 Benchmark starts again after that.", there ? "Use it" : "Copy and use it")) return;
+        window.IsEnabled = false; Look.Tell(Where, "Copying ...");
+        try { model.SaveSettings(); await Task.Run(() => { if (!there) ResultsHome.Copy(model.Root, folder); ResultsHome.Use(model.Home, folder); }); }
+        catch (Exception e) when (Errors.OfFile(e) || e is InvalidOperationException) { Look.Tell(Where, $"Not everything could be copied, so your results stay where they are: {e.Message}"); return; }
+        finally { window.IsEnabled = true; }
+        model.Restart();
+    }
+
+    internal void Export(AppModel model, string file)
+    {
+        try { File.WriteAllText(file, SettingsFile.Export(model.Settings)); Look.Tell(FileNote, $"Saved: {file}"); } catch (Exception e) when (Errors.OfFile(e)) { Look.Tell(FileNote, $"This could not be saved: {e.Message}"); }
+    }
+
+    internal void Import(AppModel model, string file, Func<string, string, string, bool> ask)
+    {
+        AppSettings loaded; try { loaded = SettingsFile.Import(model.Settings, File.ReadAllText(file)); } catch (Exception e) when (Errors.OfFile(e)) { Look.Tell(FileNote, $"Nothing was changed: {e.Message}"); return; }
+        if (model.Settings.Untouchable) { Look.Tell(FileNote, "Nothing was changed, because your settings could not be read when the app started. Start it again."); return; }
+        if (model.Recording) { Look.Tell(FileNote, "Wait until the video is finished."); return; }
+        if (!ask("Use the settings of this file?", "They replace yours. Your results do not change.\n\nCS2 Benchmark starts again after that.", "Use them")) return;
+        try { loaded.Save(model.Root); } catch (Exception e) when (Errors.OfFile(e)) { Look.Tell(FileNote, $"Nothing was changed: {e.Message}"); return; }
+        model.Restart();
     }
 
     async Task FindUpdate()

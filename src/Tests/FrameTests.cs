@@ -24,6 +24,22 @@ public sealed class FrameTests : IDisposable
         Assert.Equal(50, FrameLog.Window(all, 1, 50).Length);
     }
 
+    /// <summary>Both have the same frame times and so the same FPS, lows and deviation. Only the order differs.</summary>
+    [Fact]
+    public void An_uneven_rhythm_is_measured()
+    {
+        static FrameStats Of(Func<int, double> ms) => FrameStats.Measure(Enumerable.Range(0, 200).Select(i => new Frame { FrameTime = ms(i), Chain = "1", Mode = "Flip" }).ToArray());
+        FrameStats calm = Of(i => i < 100 ? 2 : 4), uneven = Of(i => i % 2 == 0 ? 2 : 4); Assert.Equal((calm.AvgFps, calm.StdDevMs, calm.P99Ms), (uneven.AvgFps, uneven.StdDevMs, uneven.P99Ms)); Assert.Equal((0.01, 2), (calm.ChangeMs, uneven.ChangeMs));
+        Assert.Equal("ChangeMs", uneven.ToAllCells().Last().Key); Assert.DoesNotContain(uneven.ToCells(), c => c.Key == "ChangeMs");
+    }
+
+    [Fact]
+    public void The_time_that_a_recording_still_takes_is_known_from_the_last_one()
+    {
+        Assert.Equal(2, RecordingPace.Of(240, 100, 1)); Assert.Null(RecordingPace.Of(60, 2, 1)); Assert.Equal("", RecordingPace.Left(null, 100, 1, 0)); Assert.Equal(" About 3 min left, if it is as fast as last time.", RecordingPace.Left(2, 100, 1, 80)); Assert.StartsWith(" Less than a minute", RecordingPace.Left(2, 100, 1, 200)); Assert.Equal(" It takes longer than last time.", RecordingPace.Left(2, 100, 1, 300));
+        var s = new AppSettings(); string kind = RecordingPace.KeyOf(new VideoRequest()); s.Paces[kind] = 2.5; Assert.Equal(2.5, AppSettings.Parse(s.ToText()).Paces[kind]);
+    }
+
     [Fact]
     public void A_recording_that_is_too_short_is_refused()
     {

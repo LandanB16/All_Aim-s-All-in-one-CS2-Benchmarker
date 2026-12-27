@@ -41,6 +41,8 @@ public sealed record VideoRequest
     public IReadOnlyList<int> Views { get; init; } = Array.Empty<int>();
     public int Width { get; init; } = 1920;
     public int Height { get; init; } = 1080;
+    /// <summary>The size of the finished video, which is 16:9 at first.</summary>
+    public (int Width, int Height) FinalSize => Options.FinalSize(Width, Height);
     public int Fps { get; init; } = 60;
     public bool OnlyKillFeed { get; init; }
     public bool XRay { get; init; }
@@ -115,7 +117,7 @@ public sealed record VideoRequest
     /// <summary>How much space the pictures and the sound of CS2 need before the video is made of them, for the longest piece: three bytes for each point of a picture, and stereo sound.</summary>
     public double RawBytes(double rate) => Pieces().Max(p => Seconds(p, rate)) * (3.0 * Width * Height * Fps + 200_000);
     /// <summary>About how large the video gets. It depends on what can be seen, so this is rather too much.</summary>
-    public double VideoBytes(double rate) => Seconds(Parts, rate) * (0.03 * Width * Height * Fps + 40_000 + (Options[VideoOptions.Output] != "video" || Options[VideoOptions.Encoder] != "FFmpeg" ? 3.0 * Width * Height * Fps : 0));
+    public double VideoBytes(double rate) => Seconds(Parts, rate) * (0.03 * FinalSize.Width * FinalSize.Height * Fps + 40_000 + (Options[VideoOptions.Output] != "video" || Options[VideoOptions.Encoder] != "FFmpeg" ? 3.0 * Width * Height * Fps : 0));
 
     /// <summary>
     /// The settings for the video file. They are those of CS Demo Manager, except for its old standard AVI with MP3 sound: many programs and sites only take MP4.

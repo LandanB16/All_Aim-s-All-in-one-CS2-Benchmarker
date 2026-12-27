@@ -213,7 +213,7 @@ sealed class DemosDialog : Dialog
 
     void BuildLeetify()
     {
-        leetifyRow.Visibility = Leetify.Show(model.Settings.LeetifyKey).Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        leetifyRow.Visibility = model.Settings.UseLeetify && Leetify.Show(model.Settings.LeetifyKey).Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         var badge = new Button { Style = Look.Style("RowButton"), Padding = default, Cursor = Cursors.Hand, ToolTip = "Data Provided by Leetify", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0), Content = new Image { Source = new BitmapImage(new Uri("pack://application:,,,/CS2 Benchmark;component/Pictures/leetify.png")), Height = 40 } };
         AutomationProperties.SetName(badge, "Data Provided by Leetify"); badge.Click += delegate { Links.Open(Leetify.Home, model); }; WindowChrome.SetIsHitTestVisibleInChrome(badge, true); DockPanel.SetDock(badge, Dock.Left);
         leetify.Style = Look.Style("Note"); leetify.TextWrapping = TextWrapping.Wrap; leetify.VerticalAlignment = VerticalAlignment.Center; leetify.Text = "Asking Leetify ..."; leetifyRow.Children.Add(badge); leetifyRow.Children.Add(leetify);
@@ -221,7 +221,7 @@ sealed class DemosDialog : Dialog
 
     async Task<IReadOnlyList<LeetifyMatch>> AskLeetify()
     {
-        string key = Leetify.Show(model.Settings.LeetifyKey); if (key.Length == 0) return Array.Empty<LeetifyMatch>();
+        string key = model.Settings.UseLeetify ? Leetify.Show(model.Settings.LeetifyKey) : ""; if (key.Length == 0) return Array.Empty<LeetifyMatch>();
         try
         {
             string id = await Task.Run(() => model.Demos.OwnSteamId); if (id.Length == 0) { leetify.Text = "Leetify was not asked, because no Steam account was found on this PC."; return Array.Empty<LeetifyMatch>(); }

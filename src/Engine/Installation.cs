@@ -40,6 +40,22 @@ public sealed record Installation
     /// <summary>The program that reads a demo.</summary>
     public string DemoReader(OwnTools tools) => tools.Demos ? OwnDemo : DemoAnalyzer;
     public string DemoManagerSettings { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".csdm", "settings.json");
+    /// <summary>Where the demos of professional matches are. CS2 can only play a demo from a folder with a plain name.</summary>
+    public string ProDemos { get; init; } = Path.Combine(Engine.DemoManager.SafeFolder, "Pro");
+    /// <summary>Where the browser puts its files. Empty for the usual places.</summary>
+    public string Downloads { get; init; } = "";
+    /// <summary>The public pages that the user can look at in the app.</summary>
+    public string Hltv { get; init; } = "https://www.hltv.org";
+    public string FaceitSite { get; init; } = "https://www.faceit.com";
+    /// <summary>The DNS that says which computers only have ads.</summary>
+    public string AdDns { get; init; } = "https://dns.adguard-dns.com/resolve";
+    /// <summary>Whether the user does not want cookies.</summary>
+    public Func<bool> CookiesBlocked { get; init; } = CookieChoice.Blocked;
+    /// <summary>The cookies of those pages.</summary>
+    public string WebData => Path.Combine(StateFolder, "web");
+    /// <summary>Windows' own program that unpacks files, and another one that knows more kinds of them.</summary>
+    public string Tar { get; init; } = Path.Combine(Environment.SystemDirectory, "tar.exe");
+    public string SevenZip { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "7-Zip", "7z.exe");
     /// <summary>The name of the recording session. Another one keeps the tests away from a real recording.</summary>
     public string Session { get; init; } = "XosCs2Bench";
     /// <summary>What has to be put back after a test or a crash is kept here.</summary>
@@ -59,7 +75,10 @@ public sealed record Installation
     /// The PowerShell version keeps its copies in the folder "lib". When it is there, the same folder is used, so that each version can put back
     /// what the other one left behind.
     /// </summary>
-    public static Installation For(string root) => InTests ?? new() { StateFolder = Path.Combine(root, Directory.Exists(Path.Combine(root, "lib")) ? "lib" : "bin") };
+    public static Installation For(string root) { string home = Home ?? root; return InTests ?? new() { StateFolder = Path.Combine(home, Directory.Exists(Path.Combine(home, "lib")) ? "lib" : "bin") }; }
+
+    /// <summary>The folder of the app. The copies of the settings stay there when the results are somewhere else. Null when the results are there too, or in tests.</summary>
+    public static string? Home { get; set; }
 
     /// <summary>A PC with stand-ins, for the tests of the window.</summary>
     internal static Installation? InTests { get; set; }
