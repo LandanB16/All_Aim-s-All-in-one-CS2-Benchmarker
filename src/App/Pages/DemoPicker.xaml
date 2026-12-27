@@ -3,13 +3,17 @@
     <TextBlock Text="Demo" Style="{StaticResource Head}"/>
     <DockPanel Margin="0,0,0,8">
       <Button x:Name="Browse" DockPanel.Dock="Right" Content="Browse" Height="32" Margin="8,0,0,0" Padding="12,0"/>
-      <TextBox x:Name="FileBox" AutomationProperties.Name="Demo file"/>
+      <Grid>
+        <TextBox x:Name="FileBox" AutomationProperties.Name="Demo file"/>
+        <!-- The path is too long for the box, so only the name of the demo shows until somebody types in it. -->
+        <TextBlock x:Name="FileName" IsHitTestVisible="False" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Ink}"/><Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{StaticResource Quiet}"/></Trigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+      </Grid>
     </DockPanel>
-    <Button x:Name="Suggest" Content="Suggest a demo" Height="32" ToolTip="Compares the demos on this PC and names the one that should cost the most FPS"/>
+    <Button x:Name="Suggest" Height="32"/>
     <Grid Margin="0,12,0,0">
       <Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <TextBlock Text="View of" Style="{StaticResource Plain}" VerticalAlignment="Center"/>
-      <ComboBox x:Name="Views" Grid.Column="1" AutomationProperties.Name="View of"/>
+      <TextBlock Text="Player" Style="{StaticResource Plain}" VerticalAlignment="Center"/>
+      <ComboBox x:Name="Views" Grid.Column="1" AutomationProperties.Name="Player"/>
       <TextBlock x:Name="ViewNote" Grid.Row="1" Grid.Column="1" Style="{StaticResource Note}" Margin="0,5,0,0" Visibility="Collapsed"/>
       <TextBlock x:Name="PartHead" Grid.Row="2" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,8,0,0"/>
       <ComboBox x:Name="Parts" Grid.Row="2" Grid.Column="1" Margin="0,8,0,0"/>

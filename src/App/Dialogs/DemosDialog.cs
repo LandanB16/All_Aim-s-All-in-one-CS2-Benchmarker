@@ -61,7 +61,7 @@ sealed class DemosDialog : Dialog
         public double MeasuredDrop => Drop ?? -1;
     }
 
-    readonly AppModel model; readonly CancellationTokenSource stop = new(); List<DemoLine> lines = new(); DemoMatch? shownMatch; string shownPlayer = ""; bool looking = true; readonly DataGrid demos = new(), rounds = new(); readonly TextBlock head, about, progress, roundHead, leetify = new();
+    readonly AppModel model; readonly CancellationTokenSource stop = new(); List<DemoLine> lines = new(); DemoMatch? shownMatch; string shownPlayer = ""; List<UtilityScore> shownScores = new(); bool looking = true; readonly DataGrid demos = new(), rounds = new(); readonly TextBlock head, about, progress, roundHead, leetify = new();
     readonly ProgressBar bar = new() { Height = 4, Maximum = 1, Margin = new Thickness(0, 0, 0, 12) }; readonly Button use; readonly DockPanel leetifyRow = new() { Margin = new Thickness(0, 14, 0, 0) }; bool byUser, filling; int round;
 
     /// <summary>The demo that the user wants.</summary>
@@ -86,16 +86,20 @@ sealed class DemosDialog : Dialog
         foreach (DataGridColumn c in new DataGridColumn[]
         {
             Tables.Column("Map", nameof(DemoLine.MapName), 104, first: true), Tables.Column("Demo", nameof(DemoLine.Name), 0, tip: true), Tables.Column("Date", nameof(DemoLine.Date), 106, sort: nameof(DemoLine.Written)), you,
-            Tables.Column("Round", nameof(DemoLine.RoundText), 66, true, nameof(DemoLine.Round)), Tables.Column("Most grenades at once", nameof(DemoLine.AtOnce), 262, sort: nameof(DemoLine.Peak), tip: true, tipOf: nameof(DemoLine.About)), bar2,
+            Tables.Column("Round", nameof(DemoLine.RoundText), 74, sort: nameof(DemoLine.Round)), Tables.Column("Most grenades at once", nameof(DemoLine.AtOnce), 262, sort: nameof(DemoLine.Peak), tip: true, tipOf: nameof(DemoLine.About)), bar2,
             Tables.Hint(Tables.Column("1% low drop", nameof(DemoLine.Measured), 108, true, nameof(DemoLine.MeasuredDrop)), "How far the 1% low was below the average FPS in your own tests of this demo")
         }) demos.Columns.Add(c);
-        RoundLine.Prepare(rounds); rounds.SelectionChanged += delegate { if (!filling) ChooseRound(); }; rounds.MouseDoubleClick += (_, e) => { if (Tables.RowOf(e.OriginalSource) != null && Chosen != null) DialogResult = true; };
+        RoundLine.Prepare(rounds); rounds.SelectionChanged += delegate { if (!filling) ChooseRound(); }; foreach (DataGrid t in new[] { demos, rounds })
+        {
+            t.MouseDoubleClick += (_, e) => { if (Tables.RowOf(e.OriginalSource) != null && use!.IsEnabled) DialogResult = true; };
+            t.PreviewKeyDown += (_, e) => { if (e.Key != Key.Enter || Tables.RowOf(e.OriginalSource) == null) return; e.Handled = true; if (use!.IsEnabled) DialogResult = true; };
+        }
         rounds.SizeChanged += delegate { if (rounds.SelectedItem is object chosen) rounds.ScrollIntoView(chosen); }; // it stays in view when the window gets smaller
         rounds.PreviewMouseLeftButtonDown += (_, e) => { if (Tables.RowOf(e.OriginalSource) != null) byUser = true; }; // who looks at the rounds of a demo wants to keep it
         foreach (DataGrid t in new[] { demos, rounds }) { Rounded.SetRadius(t, 9); t.BorderThickness = default; t.Background = Brushes.Transparent; WindowChrome.SetIsHitTestVisibleInChrome(t, true); }
-        demos.SelectionChanged += delegate { if (!filling) { byUser = demos.SelectedItem != null; ShowRounds(); } }; demos.MouseDoubleClick += (_, e) => { if (Tables.RowOf(e.OriginalSource) != null && Chosen != null) DialogResult = true; };
+        demos.SelectionChanged += delegate { if (!filling) { byUser = demos.SelectedItem != null; ShowRounds(); } };
         // a click on the demo that is already chosen changes nothing, but it says that the user wants this one
-        demos.PreviewMouseLeftButtonDown += (_, e) => { if (Tables.RowOf(e.OriginalSource) != null) byUser = true; }; demos.PreviewKeyDown += (_, e) => { if (e.Key is Key.Space or Key.Enter && demos.SelectedItem != null) byUser = true; };
+        demos.PreviewMouseLeftButtonDown += (_, e) => { if (Tables.RowOf(e.OriginalSource) != null) byUser = true; }; demos.PreviewKeyDown += (_, e) => { if (e.Key == Key.Space && demos.SelectedItem != null) byUser = true; };
 
         Button cancel = Answer("Cancel", false); cancel.IsCancel = true; use = Answer("Use this demo", true); use.MinWidth = 150; use.Click += delegate { DialogResult = true; };
         BuildLeetify(); var foot = new DockPanel { Margin = new Thickness(0, 18, 0, 0) }; StackPanel answers = Row(cancel, use); DockPanel.SetDock(answers, Dock.Right); foot.Children.Add(answers); foot.Children.Add(new Border());
@@ -147,27 +151,34 @@ sealed class DemosDialog : Dialog
         List<DemoLine> order = lines.OrderByDescending(l => l.Peak).ThenByDescending(l => l.Written).ToList(); DemoLine? best = order.FirstOrDefault(l => l.Peak > 0); var chosen = (DemoLine?)demos.SelectedItem;
         filling = true; Tables.Refill(demos, order); demos.SelectedItem = byUser && chosen != null ? chosen : best ?? order.FirstOrDefault(); filling = false;
         progress.Text = text; progress.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; bar.Visibility = done != null ? Visibility.Visible : Visibility.Collapsed; bar.Value = done ?? 0;
-        head.Text = looking ? "Looking for demos ..." : lines.Count == 0 ? "No demos were found on this PC" : best == null ? $"{lines.Count} {(lines.Count == 1 ? "demo" : "demos")} on this PC" : $"{(done != null ? "So far the hardest" : "Suggested")}: {best.MapName} from {best.Date}, with {best.Best!.Grenades()} at once";
+        Look.Tell(head, looking ? "Looking for demos ..." : lines.Count == 0 ? "No demos were found on this PC" : best == null ? $"{lines.Count} {(lines.Count == 1 ? "demo" : "demos")} on this PC" : $"{(done != null ? "So far the hardest" : "Suggested")}: {best.MapName} from {best.Date}, with {best.Best!.Grenades()} at once");
         roundHead.Visibility = lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed; if (!looking && lines.Count == 0) about.Text = "Demos are looked for on the desktop, in the downloads, in the replays folder of CS2, and in the folders you have set up in CS Demo Manager.";
         ShowRounds();
     }
 
     void ShowRounds()
     {
-        var l = (DemoLine?)demos.SelectedItem; use.IsEnabled = l != null; DemoMatch? m = l?.Match;
+        var l = (DemoLine?)demos.SelectedItem; DemoMatch? m = l?.Match;
         if (m != shownMatch || l?.Owner.Player != shownPlayer) // reading goes on, and the place in the table stays
         {
-            shownMatch = m; shownPlayer = l?.Owner.Player ?? ""; filling = true; Tables.Refill(rounds, m == null ? new List<RoundLine>() : UtilityScore.Rate(m, l!.Owner.Player).Select(s => new RoundLine(s, m.TickRate, l.Owner.IsKnown)).ToList()); filling = false; round = 0; SelectRound();
+            shownMatch = m; shownPlayer = l?.Owner.Player ?? ""; filling = true; shownScores = m == null ? new() : UtilityScore.Rate(m, shownPlayer); Tables.Refill(rounds, shownScores.Select(s => new RoundLine(s, m!.TickRate, shownPlayer.Length > 0)).ToList()); filling = false; round = 0; SelectRound();
         }
-        roundHead.Text = l == null ? "Choose a demo to see its rounds" : m == null ? $"The rounds of {l.Name} show here when it was read" : $"Rounds of {l.Name}. The hardest one is chosen, and you can choose another.";
-        use.Content = round > 0 ? $"Use round {round}" : "Use this demo";
+        ShowChoice();
+    }
+
+    /// <summary>Says what is used when the user presses the button.</summary>
+    void ShowChoice()
+    {
+        var l = (DemoLine?)demos.SelectedItem; use.IsEnabled = l is { Problem.Length: 0 }; use.Content = round > 0 ? $"Use round {round}" : "Use this demo";
+        string why = l is { Match: DemoMatch m, Best: UtilityScore b } ? UtilityScore.WhyNotHighest(shownScores, b, m.TickRate, "") : "";
+        roundHead.Text = l == null ? "Choose a demo to see its rounds" : l.Problem.Length > 0 ? l.Problem : l.Match == null ? $"The rounds of {l.Name} show here once it has been read" : round > 0 ? $"Rounds of {l.Name}. Round {round} is chosen." : why.Length > 0 ? $"Rounds of {l.Name}. Round {l.Best!.Round.Number} is chosen. {why}." : $"Rounds of {l.Name}. The hardest one is chosen, and you can choose another.";
     }
 
     /// <summary>The hardest round is chosen until the user chooses another. A round without the user cannot be chosen.</summary>
     void ChooseRound()
     {
         int best = ((DemoLine?)demos.SelectedItem)?.Best?.Round.Number ?? 0; if (rounds.SelectedItem is RoundLine { Rated.Plays: true } r) { round = r.Number == best ? 0 : r.Number; byUser = true; }
-        SelectRound(); use.Content = round > 0 ? $"Use round {round}" : "Use this demo";
+        SelectRound(); ShowChoice();
     }
 
     void SelectRound()

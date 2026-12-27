@@ -22,7 +22,7 @@ namespace Cs2Benchmark.App.Pages;
 partial class RecordPage : UserControl
 {
     const string NoConfig = "No cfg file"; static readonly int[] Rates = { 30, 60, 120, 240 }; readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) }; DateTime begun; string length = "", doing = "";
-    readonly AppModel model; readonly MainWindow window; StopSignal? stop; bool filling, starting; int parts; string film = ""; Task recording = Task.CompletedTask;
+    readonly AppModel model; readonly MainWindow window; StopSignal? stop; bool filling, starting; int parts; string film = ""; IReadOnlyList<UtilityScore>? shown; Task recording = Task.CompletedTask;
 
     public RecordPage(AppModel model, MainWindow window)
     {
@@ -41,7 +41,7 @@ partial class RecordPage : UserControl
         Rounds.SelectionChanged += delegate { if (!filling && Rounds.SelectedItem is RoundLine l) { Picker.ChooseRound(l.Number); if (Picker.Part.Round != l.Number) ShowRounds(); } }; // a round without this player cannot be chosen
         BrowseFolder.Click += delegate { try { if (FolderDialog.Ask(window, "Where should the videos be saved?", Folder.Text) is string chosen) Folder.Text = chosen; } catch (System.Runtime.InteropServices.COMException e) { ShowProblem($"Windows could not show its folder dialog: {e.Message}. Type the folder instead"); } };
         Start.Click += delegate { if (!starting && !model.Recording) recording = Record(); }; Stop.Click += delegate { AskToStop(); };
-        EmptyHelp.Click += delegate { if (Picker.State == DemoState.NoManager) Links.Open("https://cs-demo-manager.com/", model); else Picker.OpenSuggestions(); };
+        EmptyHelp.Click += delegate { Picker.Help(); }; Log.SizeChanged += delegate { Log.ScrollToEnd(); };
         Retry.Click += delegate { if (starting || model.Recording) return; Recorder.SelectedIndex = 1 - Recorder.SelectedIndex; recording = Record(); };
         ShowFile.Click += delegate { Open($"/select,\"{film}\""); }; Play.Click += delegate { Open($"\"{film}\""); }; Update();
     }
@@ -69,7 +69,7 @@ partial class RecordPage : UserControl
     void Update()
     {
         if (filling || starting || model.Recording) return;
-        Status.Text = "Record your demo"; Hint.ToolTip = null; Done.Visibility = Retry.Visibility = Wrong.Visibility = Visibility.Collapsed; Start.Style = Look.Style("Primary");
+        Status.Text = "Record your demo"; Hint.ToolTip = null; Play.Visibility = Retry.Visibility = Wrong.Visibility = Visibility.Collapsed; ShowDone("Show last video"); Start.Style = Look.Style("Primary");
         ShowProblem(""); DemoMatch? m = Picker.Match; VideoRequest r = Chosen; double rate = m?.TickRate ?? 64, seconds = VideoRequest.Seconds(r.Parts, rate);
         RecorderNote.Text = r.Recorder == VideoRecorder.Hlae ? "A tool that CS Demo Manager downloads the first time. It writes the video at once, so it needs little space. After an update of CS2 it can take some days until it works again." : $"Works without another tool in the game, but writes every picture as a file first{(seconds > 0 ? $": {DemoVideo.SpaceText(r.RawBytes(rate))} on the drive of CS2 for this video" : "")}. They are deleted afterwards.";
         Estimate.Text = m == null ? Picker.State switch { DemoState.Reading => "Reading the demo ...", DemoState.Broken => "This demo cannot be recorded.", DemoState.NotThere => "This file does not exist.", DemoState.NoManager => "CS Demo Manager is missing.", _ => "Choose a demo first." } : r.Player.Length == 0 ? "Choose whose view is recorded." : r.Parts.Count == 0 ? "This player has nothing to record here." : $"CS2 opens and plays the demo. Do not use the PC until it closes. {(r.Parts.Count == 1 ? "" : $"{r.Parts.Count} parts, together ")}{Minutes(seconds)} min of video, about {DemoVideo.SpaceText(r.VideoBytes(rate))}.";
@@ -85,17 +85,20 @@ partial class RecordPage : UserControl
         (EmptyTitle.Text, EmptyText.Text, EmptyHelp.Content) = Picker.State switch
         {
             DemoState.Reading => ("Reading the demo", "This takes a few seconds.", ""), DemoState.Broken => ("The demo could not be read", Picker.Problem, "Suggest a demo"), DemoState.NotThere => ("This file does not exist", "Choose another demo.", "Suggest a demo"),
-            DemoState.NoManager => ("CS Demo Manager is missing", "This program reads and records demos. Install it in its default folder and open it once.", "Get CS Demo Manager"), _ => ("No demo yet", "Choose a demo at the left. Its rounds show here with their score.", "Suggest a demo")
+            DemoState.NoManager => ("CS Demo Manager is missing", "This program reads and records demos. Install it in its default folder and open it once.", "Get CS Demo Manager"), _ => ("No demo yet", "Its rounds show here with their score.", "Suggest a demo")
         };
         EmptyHelp.Visibility = Picker.State == DemoState.Reading ? Visibility.Collapsed : Visibility.Visible;
-        if (m == null) { Hint.Text = "Makes a video of your demo with your own CS2 settings. It is no test and changes no results."; return; }
-        filling = true; List<RoundLine> lines = Picker.Scores.Select(s => new RoundLine(s, m.TickRate, Picker.Player.Length > 0)).ToList();
-        Tables.Refill(Rounds, lines); Rounds.SelectedItem = lines.FirstOrDefault(l => l.Number == chosen?.Round.Number); if (Rounds.SelectedItem != null) Rounds.ScrollIntoView(Rounds.SelectedItem); filling = false;
+        if (m == null) { Hint.Text = "Makes a video of your demo with your own CS2 settings. This is not a test and does not change your results."; return; }
+        filling = true; if (Picker.Scores != shown) { shown = Picker.Scores; Tables.Refill(Rounds, shown.Select(s => new RoundLine(s, m.TickRate, Picker.Player.Length > 0)).ToList()); } // else the rows stay, and with them the place of the keyboard
+        Rounds.SelectedItem = Rounds.Items.OfType<RoundLine>().FirstOrDefault(l => l.Number == chosen?.Round.Number); if (Rounds.SelectedItem != null) Rounds.ScrollIntoView(Rounds.SelectedItem); filling = false;
         bool own = Picker.Player == Picker.Owner.Player; RoundLine.SetView(Rounds, own); Strip.Show(chosen, m.TickRate, own); StripBox.Visibility = chosen != null ? Visibility.Visible : Visibility.Collapsed; StripHead.Text = $"Grenades over time in round {chosen?.Round.Number}, weighted by how much CS2 has to draw";
-        Hint.Text = $"{DemoMatch.MapName(m.Map)}, {m.Rounds.Count} rounds. Click a round to record it.";
+        Hint.Text = $"{DemoMatch.MapName(m.Map)}, {m.Rounds.Count} rounds. The score says how much CS2 has to draw because of grenades. Choose a round, then press Record video.";
     }
 
-    void ShowProblem(string text) { Problem.Text = text; Problem.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
+    void ShowProblem(string text) { Problem.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Look.Tell(Problem, text); }
+
+    /// <summary>The way to the video that was made last. It stays when the settings are changed for the next one.</summary>
+    void ShowDone(string text) { ShowFile.Content = text; ShowFile.ToolTip = film.Length > 0 ? film : null; Done.Visibility = film.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
 
     void Keep(VideoRequest r)
     {
@@ -114,33 +117,32 @@ partial class RecordPage : UserControl
         finally { starting = false; Options.IsEnabled = Start.IsEnabled = true; }
         ShowProblem(string.Join("\n", problems)); if (problems.Count > 0) return;
 
-        Keep(r); Log.Clear(); film = ""; begun = DateTime.UtcNow; double rate = Picker.Match?.TickRate ?? 64; parts = r.Parts.Count; length = Minutes(VideoRequest.Seconds(r.Parts, rate)); SetRunning(true); string? problem = null; bool stopped = false, again = false; int left = 0; // what could not be put back or deleted
+        Keep(r); Log.Clear(); string made = ""; begun = DateTime.UtcNow; double rate = Picker.Match?.TickRate ?? 64; parts = r.Parts.Count; length = Minutes(VideoRequest.Seconds(r.Parts, rate)); SetRunning(true); string? problem = null; bool stopped = false, again = false; int left = 0; // what could not be put back or deleted
         using (stop = new StopSignal("CS2Benchmark-video-" + Guid.NewGuid().ToString("N")))
         {
             StopSignal signal = stop; void Heard(EngineMessage m) => Dispatcher.BeginInvoke(new Action(() => { if (m.Kind == MessageKind.Problem) left++; Say(m.Text); }));
-            try { film = await Task.Run(() => DemoVideo.Record(r, signal, Heard)); }
+            try { made = await Task.Run(() => DemoVideo.Record(r, signal, Heard)); }
             catch (StoppedException) { stopped = true; }
             catch (VideoFailedException e) { problem = e.Message; again = true; }
             catch (Exception e) { problem = e.Message; }
         }
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background); stop = null; SetRunning(false); if (problem != null) Say(problem); // what was said last is in the log by now
-        Status.Text = stopped ? "Stopped" : problem != null ? "The video could not be made" : "Your video is ready"; Hint.ToolTip = film.Length > 0 ? film : null; Wrong.Visibility = problem != null ? Visibility.Visible : Visibility.Collapsed; if (film.Length > 0) Start.ClearValue(StyleProperty); // Play is the next step
+        Hint.ToolTip = made.Length > 0 ? made : null; Wrong.Visibility = problem != null ? Visibility.Visible : Visibility.Collapsed; if (made.Length > 0) { film = made; Play.Visibility = Visibility.Visible; ShowDone("Show in folder"); Start.ClearValue(StyleProperty); } // Play is the next step
         Retry.Content = r.Recorder == VideoRecorder.Hlae ? "Try with CS2 itself" : "Try with HLAE"; Retry.Visibility = again ? Visibility.Visible : Visibility.Collapsed;
-        Hint.Text = (stopped ? left == 0 ? "CS2 was closed and your settings were put back." : "CS2 was closed." : problem != null ? problem.TrimEnd('.') + "." : $"{Path.GetFileName(film)}, {length} min, {FileSize(film)}, in {Path.GetDirectoryName(film)}") + (left == 0 ? "" : " Not everything could be put back or deleted. The log says what."); Done.Visibility = film.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (film.Length > 0) Play.Focus(); else Start.Focus();
+        Hint.Text = (stopped ? left == 0 ? "CS2 was closed and your settings were put back." : "CS2 was closed." : problem != null ? problem.TrimEnd('.') + "." : $"{Path.GetFileName(made)}, {length} min, {FileSize(made)}, in {Path.GetDirectoryName(made)}") + (left == 0 ? "" : " Not everything could be put back or deleted. The log says what.");
+        Look.Tell(Status, stopped ? "Stopped" : problem != null ? "The video could not be made" : "Your video is ready"); if (made.Length > 0) Play.Focus(); else Start.Focus();
     }
 
     void SetRunning(bool on)
     {
         model.Recording = on; window.Night.Testing = on; Options.IsEnabled = Start.IsEnabled = Rounds.IsEnabled = !on; Stop.Visibility = on ? Visibility.Visible : Visibility.Collapsed; Bar.Visibility = on ? Visibility.Visible : Visibility.Hidden; Bar.Value = 0; Bar.IsIndeterminate = on; clock.IsEnabled = on; if (on) Done.Visibility = Retry.Visibility = Wrong.Visibility = Visibility.Collapsed;
-        if (!on) { Walk.Visibility = Visibility.Hidden; Update(); return; } Stop.IsEnabled = true; Status.Text = "Getting ready"; Hint.ToolTip = null; doing = "CS2 starts in a moment."; ShowTime(); Estimate.Text = "CS2 plays the demo and closes by itself. Do not use the PC until then."; LogRow.Height = new GridLength(0.6, GridUnitType.Star);
+        if (!on) { Walk.Visibility = Visibility.Hidden; Update(); return; } Stop.IsEnabled = true; Look.Tell(Status, "Getting ready"); Hint.ToolTip = null; doing = "CS2 starts in a moment."; ShowTime(); Estimate.Text = "CS2 plays the demo and closes by itself. Do not use the PC until then."; LogRow.Height = new GridLength(0.6, GridUnitType.Star);
     }
 
-    /// <summary>CS Demo Manager says nothing while it records, which can take many minutes. The clock shows that it goes on.</summary>
-    /// <summary>Each second the time and the bar go on. While CS2 records, nobody knows how much is left, so a part of the bar walks from one end to the other and back.</summary>
+    /// <summary>Each second the time and the bar go on, because CS Demo Manager can say nothing for many minutes. While CS2 records, nobody knows how much is left, so a part of the bar walks from one end to the other and back.</summary>
     void ShowTime()
     {
-        double seconds = (DateTime.UtcNow - begun).TotalSeconds; Hint.Text = $"{doing} {Minutes(seconds)} min so far.";
+        double seconds = (DateTime.UtcNow - begun).TotalSeconds; Hint.Text = $"{doing} Running for {Minutes(seconds)}.";
         const int Steps = 16; int step = (int)Math.Round(seconds) % (2 * Steps); Walk.Margin = new Thickness(Math.Max(0, Bar.ActualWidth - Walk.Width) * (step <= Steps ? step : 2 * Steps - step) / Steps, 0, 0, 0);
         Walk.Visibility = clock.IsEnabled && Bar.IsIndeterminate ? Visibility.Visible : Visibility.Hidden;
     }
@@ -159,12 +161,12 @@ partial class RecordPage : UserControl
     void Say(string text)
     {
         Log.AppendText((Log.Text.Length > 0 ? "\r\n" : "") + text.Replace("\n", "\r\n")); Log.ScrollToEnd(); if (stop == null) return;
-        if (Step(text, parts, length) is var (title, what)) { Status.Text = title; doing = what; ShowTime(); if (what.StartsWith("Step 2")) Estimate.Text = "CS2 is done. You can use the PC again, but do not start CS2 before the video is ready."; }
+        if (Step(text, parts, length) is var (title, what)) { Look.Tell(Status, title); doing = what; ShowTime(); if (what.StartsWith("Step 2")) Estimate.Text = "CS2 is done. You can use the PC again, but do not start CS2 before the video is ready."; }
         // "Converting sequence #2 (2/5)..." is said when the second one begins, so one of five is done
         Match m = Regex.Match(text, @"^Converting .*\((\d+)/(\d+)\)"); if (m.Success && double.Parse(m.Groups[2].Value) is > 0 and double all) { Bar.Value = (double.Parse(m.Groups[1].Value) - 1) / all; Bar.IsIndeterminate = all == 1; ShowTime(); }
     }
 
-    void AskToStop() { if (stop != null && QuestionDialog.Ask(window, "A video is being recorded", "Stop it? CS2 closes, and there is no video.", "Stop", "Keep recording")) { Stop.IsEnabled = false; Status.Text = "Stopping"; doing = "CS2 closes and your settings are put back."; ShowTime(); stop?.Stop(false); } }
+    void AskToStop() { if (stop != null && QuestionDialog.Ask(window, "A video is being recorded", "Stop it? CS2 closes, and there is no video.", "Stop", "Keep recording")) { Stop.IsEnabled = false; Look.Tell(Status, "Stopping"); doing = "CS2 closes and your settings are put back."; ShowTime(); stop?.Stop(false); } }
 
     /// <summary>The window may only close when no video is being recorded. It closes by itself when the user stops it.</summary>
     public bool MayClose()

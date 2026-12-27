@@ -104,8 +104,8 @@ sealed class DemoManager
         {
             string output = Path.Combine(folder, "out.txt"), errors = Path.Combine(folder, "err.txt");
             using Process p = Programs.StartHidden(at.DemoManager, $"analyze \"{demo}\"", output, errors);
-            try { while (!p.WaitForExit(250)) stop.Check(); }
-            catch (StoppedException) { Programs.KillChildren(p); Programs.Kill(p); throw; }
+            try { for (var t = Stopwatch.StartNew(); !p.WaitForExit(250);) { stop.Check(); if (t.Elapsed.TotalMinutes >= 10) throw new TimeoutException("CS Demo Manager could not analyze the demo within 10 minutes"); } }
+            catch (Exception e) when (e is StoppedException or TimeoutException) { Programs.KillChildren(p); Programs.Kill(p); throw; }
             if (p.ExitCode != 0) throw new InvalidOperationException($"CS Demo Manager could not analyze the demo, which it needs to follow a player: {ReadText(output)} {ReadText(errors)}");
         }
         finally { TryDelete(folder); }
@@ -114,8 +114,20 @@ sealed class DemoManager
     /// <summary>CS Demo Manager adds a plugin to CS2 for each playback and removes it when the game has closed.</summary>
     public bool PluginIsInstalled()
     {
-        string file = Path.Combine(at.Csgo, "gameinfo.gi");
-        return File.Exists(file) && File.ReadAllText(file).IndexOf("csgo/csdm", StringComparison.OrdinalIgnoreCase) >= 0;
+        return new[] { at.Csgo, at.DemoCsgo }.Distinct(StringComparer.OrdinalIgnoreCase).Select(f => Path.Combine(f, "gameinfo.gi")).Any(f => File.Exists(f) && File.ReadAllText(f).IndexOf("csgo/csdm", StringComparison.OrdinalIgnoreCase) >= 0);
+    }
+
+    /// <summary>
+    /// Takes the plugin out in the way in which CS Demo Manager does it. It cannot do that itself when CS2 was still open or the PC went off. Only the line that it adds is
+    /// removed, so an update of CS2 since then stays. Returns whether the plugin is gone.
+    /// </summary>
+    public bool RemovePlugin()
+    {
+        string file = Path.Combine(at.DemoCsgo, "gameinfo.gi"), plugin = Path.Combine(at.DemoCsgo, "csdm"); if (!PluginIsInstalled()) return true; if (!File.Exists(file) || Programs.IsRunning("cs2")) return false;
+        var signs = System.Text.Encoding.GetEncoding(28591); string text = signs.GetString(File.ReadAllBytes(file)), without = Regex.Replace(text, "Game\tcsgo/csdm\r?\n\t*", ""); /* each byte stays as it is */ if (without == text) return false;
+        SafeFile.Write(file, signs.GetBytes(without)); SafeFile.Delete(file + ".backup");
+        try { if (Directory.Exists(plugin)) Directory.Delete(plugin, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // CS2 does not look into it any more
+        return !PluginIsInstalled();
     }
 
     // ---------- its playback settings ----------

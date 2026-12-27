@@ -23,11 +23,19 @@ static class VideoMaker
     static readonly string Csgo = Path.Combine(Program.Home, @"steamapps\common\Counter-Strike Global Offensive\game\csgo"), Settings = Path.Combine(Program.Home, @"cfg\cfg"), Running = Path.Combine(Program.Home, "recording-now.txt");
     static void DeletePictures() { foreach (string f in new[] { Path.Combine(Csgo, @"csdm\movie"), Path.Combine(Csgo, "movie") }) if (Directory.Exists(f)) Directory.Delete(f, true); }
 
+    static readonly string Info = Path.Combine(Csgo, "gameinfo.gi");
+    static void AddPlugin()
+    {
+        string file = Path.Combine(Csgo, @"csdm\bin\server.dll"), text = File.ReadAllText(Info); Directory.CreateDirectory(Path.GetDirectoryName(file)); File.WriteAllText(file, "plugin");
+        if (!text.Contains("Game\tcsgo/csdm")) { File.Copy(Info, Info + ".backup", true); File.WriteAllText(Info, text.Replace("Game\tcsgo", "Game\tcsgo/csdm\n\t\t\tGame\tcsgo")); }
+    }
+    static void RemovePlugin() { string f = Path.Combine(Csgo, "csdm"); if (Directory.Exists(f)) Directory.Delete(f, true); if (File.Exists(Info + ".backup")) { File.Copy(Info + ".backup", Info, true); File.Delete(Info + ".backup"); } }
+
     static int Watch(int process)
     {
         try { using Process p = Process.GetProcessById(process); p.WaitForExit(); } catch (ArgumentException) { } // it was over at once
         if (!File.Exists(Running)) return 0; string folder = File.ReadAllText(Running); foreach (Process game in Process.GetProcessesByName("cs2")) using (game) try { game.Kill(); } catch (InvalidOperationException) { }
-        Thread.Sleep(700); DeletePictures(); if (Directory.Exists(folder)) foreach (string raw in Directory.GetDirectories(folder, "*-sequence")) Directory.Delete(raw, true); File.Delete(Running); return 0;
+        Thread.Sleep(700); DeletePictures(); if (Directory.Exists(folder)) foreach (string raw in Directory.GetDirectories(folder, "*-sequence")) Directory.Delete(raw, true); RemovePlugin(); File.Delete(Running); return 0;
     }
 
     public static int Run(string[] args)
@@ -41,7 +49,7 @@ static class VideoMaker
         string Part(int i) => Path.Combine(folder, $"sequence-{parts[i]["number"]}-tick-{parts[i]["startTick"]}-to-{parts[i]["endTick"]}{end}"); string Raw(int i) => Path.Combine(folder, $"{parts[i]["number"]}-sequence");
         if (Program.Behaves("no tools")) { Say("Installing HLAE..."); Say("Installing FFmpeg..."); }
         DeletePictures(); File.WriteAllText(Running, folder); Process.Start(new ProcessStartInfo(Path.Combine(Program.Home, "csdmvideo.exe"), "watch " + Process.GetCurrentProcess().Id) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden }).Dispose(); // it must not hold the output
-        Say("Waiting for the video generation..."); Say($"Recording {parts.Count} {(parts.Count == 1 ? "sequence" : "sequences")}...");
+        AddPlugin(); Say("Waiting for the video generation..."); Say($"Recording {parts.Count} {(parts.Count == 1 ? "sequence" : "sequences")}...");
         for (int i = 0; i < parts.Count; i++) { Directory.CreateDirectory(Raw(i)); if (!pictures) File.WriteAllText(Path.Combine(Raw(i), "video" + end), "pictures"); }
         string shots = Path.Combine(Csgo, @"csdm\movie\20261227"), sound = Path.Combine(Csgo, @"movie\20261227"); if (pictures) foreach (string f in new[] { shots, sound }) { Directory.CreateDirectory(f); File.WriteAllText(Path.Combine(f, "0"), "x"); }
 
@@ -49,6 +57,10 @@ static class VideoMaker
         foreach (string f in new[] { graphics, Path.Combine(Program.Home, @"userdata\1\730\local\cfg\cs2_video.txt") }) { Directory.CreateDirectory(Path.GetDirectoryName(f)); File.WriteAllText(f, "other"); } // CS2 can save another resolution
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(graphics), "cs2_user_convars_0_slot0.vcfg"), "cl_drawhud 0"); // and it saves what the video has changed
         if (Program.Behaves("no steam")) return Fail("Failed to start the game, make sure Steam is running and you are connected.");
+        if (Program.Behaves("hlae error")) // it shows an error in the window of CS2 and leaves it open, so the plugin cannot be removed
+        {
+            Process.Start(new ProcessStartInfo(Path.Combine(Program.Home, "cs2.exe"), "demo 60") { UseShellExecute = true }).Dispose(); Thread.Sleep(1500); File.Delete(Running); Say("Error while generating the video\r\nHLAE returned an error.", true); return 1;
+        }
         using (Process game = Process.Start(new ProcessStartInfo(Path.Combine(Program.Home, "cs2.exe"), "demo " + (Program.Behaves("stuck") ? "60" : Program.Behaves("long video") ? "8" : "3")) { UseShellExecute = false }))
         {
             for (int i = 1; !game.WaitForExit(300); i++) if (Program.Behaves("stuck")) { } else if (pictures) File.WriteAllText(Path.Combine(shots, i.ToString()), "x"); else File.AppendAllText(Path.Combine(Raw(0), "video" + end), "more");
@@ -65,9 +77,9 @@ static class VideoMaker
         }
         for (int i = 0; i < parts.Count; i++) Directory.Delete(Raw(i), true);
         if (Program.Behaves("folder gone")) File.WriteAllText(Path.Combine(Program.Home, "Jo\u00ebl"), "now a file"); // the video cannot be moved there
-        DeletePictures(); File.Delete(Running);
+        DeletePictures(); RemovePlugin(); File.Delete(Running);
         Say($"\u001b[32m✔\u001b[39m Video generated in {folder} (4s)"); return 0;
     }
 
-    static int Fail(string why) { DeletePictures(); File.Delete(Running); Say("Error while generating the video\r\n" + why, true); return 1; }
+    static int Fail(string why) { DeletePictures(); RemovePlugin(); File.Delete(Running); Say("Error while generating the video\r\n" + why, true); return 1; }
 }

@@ -80,4 +80,6 @@ public static class EngineChecks
     }
 
     public static string NewestDemo() => DemoManager.NewestDemo();
+    /// <summary>Why CS2 cannot play a demo from this place, or null.</summary>
+    public static string? DemoPathProblem(string demo) => DemoManager.PathProblem(demo);
 }

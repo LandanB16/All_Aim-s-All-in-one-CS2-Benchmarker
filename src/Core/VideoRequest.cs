@@ -69,7 +69,7 @@ public sealed record VideoRequest
             VideoPart.Lives => match.Rounds.Where(r => r.Has(player)).Select(r => (r.From, Died(r) + Lead * rate)),
             _ => new[] { (match.Rounds.Min(r => r.From), match.Rounds.Max(r => r.To) + Lead * rate) }
         };
-        var parts = new List<(int From, int To)>(); int last = match.LastTick > 0 ? match.LastTick - (int)rate - 1 : int.MaxValue; // CS2 is told to quit one second after the last part, and never hears it when the demo is over before
+        var parts = new List<(int From, int To)>(); int last = match.LastTick > 0 ? match.LastTick - (int)(1.25 * rate) : int.MaxValue; // CS2 is told to quit one second after the last part. It never hears it when the demo is over before, and it can jump over some ticks
         foreach ((double from, double to) in all.OrderBy(p => p.From))
         {
             int start = (int)Math.Max(1, Math.Round(from - Lead * rate)), end = Math.Min(last, (int)Math.Round(to)); if (end <= start) continue;

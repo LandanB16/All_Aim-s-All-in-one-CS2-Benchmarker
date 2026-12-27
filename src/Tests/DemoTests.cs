@@ -122,6 +122,32 @@ public sealed class DemoTests
         Assert.Equal(1, Choice(hard, safe)); Assert.Equal(2, Choice(dies, safe)); Assert.Equal(1, Choice(dies, R(2, 100, 1, 1, six.Take(2).ToArray())));
     }
 
+    /// <summary>The kill that ends a round has the same tick as its end, and some die in the seconds after it.</summary>
+    [Fact]
+    public void A_death_at_the_end_of_the_round_is_a_death()
+    {
+        MatchRound r = R(1, 50, 1, 1, E(Grenade.Smoke, 10, 32)) with { From = 6400, To = 6400 + 50 * 64, Deaths = new Dictionary<string, double> { ["1"] = 6400 + 50 * 64, ["2"] = 6400 + 54 * 64 } }; r = r with { Effects = r.Effects.Select(e => e with { From = e.From + 6400, To = e.To + 6400 }).ToList() };
+        UtilityScore me = UtilityScore.Rate(M(r), "1")[0]; Assert.Equal((false, r.To, r.To), (me.Survives, me.Dies, me.ViewEnds)); Assert.Equal("You die 50 s into the test", DemoRound.SelectUtility(M(r), "1", true, 0, 60, 10, 3).DescribeDeath(60));
+        Assert.Equal("other dies 54 s into the test", DemoRound.SelectUtility(M(r), "", false, 0, 60, 10, 3).DescribeDeath(60)); // nobody was chosen, so it is the one who lives longest
+        DemoMatch three = M(r) with { Players = new Dictionary<string, string> { ["1"] = "me", ["2"] = "other", ["3"] = "lives" } }; Assert.Equal(("3", ""), (DemoRound.SelectUtility(three, "", false, 0, 60, 10, 3).Player, DemoRound.SelectUtility(three, "", false, 0, 60, 10, 3).DescribeDeath(60)));
+    }
+
+    /// <summary>The player can still be dead from the round before when the playback begins, and CS2 is told only once whom to show.</summary>
+    [Fact]
+    public void A_playback_that_begins_before_the_round_goes_back_to_the_player()
+    {
+        MatchRound r = R(1, 100, 1, 1, E(Grenade.Smoke, 110, 132)) with { From = 6400, To = 12800 }; DemoRound d = DemoRound.SelectUtility(M(r), "1", true, 0, 60, 10, 3); Assert.Equal((6400 - 640, 6400 - 192), (d.StartTick, d.ViewTick));
+        d = DemoRound.SelectUtility(M(r with { Effects = new[] { E(Grenade.Smoke, 150, 172) } }), "1", true, 0, 60, 10, 3); Assert.True(d.StartTick >= 6400 - 192); Assert.Equal(0, d.ViewTick);
+    }
+
+    [Fact]
+    public void The_reason_for_another_round_than_the_hardest_one_is_given()
+    {
+        Effect[] six = Enumerable.Range(0, 6).Select(i => E(Grenade.Smoke, 5 + i, 27 + i)).ToArray(); MatchRound dies = R(1, 100, 1, 1, six) with { Deaths = new Dictionary<string, double> { ["1"] = 64 * 13 } }, safe = R(2, 100, 1, 1, six.Take(4).ToArray()), small = R(1, 14, 1, 1, six);
+        string Why(string name, params MatchRound[] all) { List<UtilityScore> s = UtilityScore.Rate(M(all), "1"); return UtilityScore.WhyNotHighest(s, UtilityScore.Best(s, 64, 60, 3), 64, name); }
+        Assert.Equal("Round 1 has a higher score, but you die 13 s into it", Why("", dies, safe)); Assert.Equal("Round 1 has a higher score, but me dies 13 s into it", Why("me", dies, safe)); Assert.Equal("Round 1 has a higher score, but it is over after 14 s", Why("", small, safe)); Assert.Equal("", Why("", R(1, 100, 1, 1, six), safe));
+    }
+
     /// <summary>CS Demo Manager also lists who only watched or left before the first round.</summary>
     [Fact]
     public void Somebody_who_is_in_no_round_has_no_view()
@@ -217,6 +243,7 @@ public sealed class DemoTests
         Assert.Equal(new DemoOwner("2", "last Steam login on this PC"), DemoOwner.Find(demo, new[] { "2", "1" }, none));
         Assert.Equal(new DemoOwner("1", "another Steam login on this PC"), DemoOwner.Find(demo, new[] { "9", "1" }, none));
         Assert.Equal(new DemoOwner("3", "you recorded this demo"), DemoOwner.Find(demo, new[] { "9" }, none));
+        DemoMatch watched = demo with { Rounds = new[] { R(1, 100, 1, 1) with { Present = new[] { "1" } } } }; Assert.Equal("1", DemoOwner.Find(watched, new[] { "2", "1" }, none).Player); Assert.Same(DemoOwner.Nobody, DemoOwner.Find(watched, new[] { "2" }, none)); // who only watched has no view
         DemoMatch[] library = { With("", "1", "2"), With("", "1", "4"), With("", "1", "2"), With("", "5", "6") };
         Assert.Equal(new DemoOwner("1", "in 3 of your 4 demos"), DemoOwner.Find(library[0], Array.Empty<string>(), library));
         Assert.Same(DemoOwner.Nobody, DemoOwner.Find(library[0], Array.Empty<string>(), library.Take(2).ToArray())); // too few demos
@@ -262,7 +289,7 @@ public sealed class DemoTests
     [Fact]
     public void The_last_part_ends_before_the_demo_does()
     {
-        DemoMatch m = M(R(1, 60, 1, 1) with { From = 1000, To = 5000 }) with { LastTick = 5100 }; Assert.Equal(new[] { (1000 - 192, 5100 - 65) }, VideoRequest.PartsOf(m, VideoPart.Round, 1, "1")); // CS2 gets its command to quit 64 ticks later
+        DemoMatch m = M(R(1, 60, 1, 1) with { From = 1000, To = 5000 }) with { LastTick = 5100 }; Assert.Equal(new[] { (1000 - 192, 5100 - 80) }, VideoRequest.PartsOf(m, VideoPart.Round, 1, "1")); // CS2 gets its command to quit 64 ticks later
         Assert.Equal(new[] { (1000 - 192, 5000 + 192) }, VideoRequest.PartsOf(m with { LastTick = 0 }, VideoPart.Round, 1, "1")); Assert.Empty(VideoRequest.PartsOf(m with { LastTick = 800 }, VideoPart.Round, 1, "1"));
     }
 

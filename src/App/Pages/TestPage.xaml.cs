@@ -23,6 +23,7 @@ partial class TestPage : UserControl
     readonly AppModel model; readonly MainWindow window; readonly BackgroundApps background; readonly StringBuilder unseen = new();
     /// <summary>The tests that run at this moment.</summary>
     internal TestSession? Session { get; set; }
+    string asked = ""; // the demo when Start was pressed
     bool busy, broughtBack; double scale = 1, moonSize, moonStep = -1, progress; bool logShown; int painting;
 
     public UIElement MoonGlow => MoonGlowImage;
@@ -34,7 +35,7 @@ partial class TestPage : UserControl
         Runs.SelectedIndex = 2; Label.Text = NewName(); Picker.Connect(model, false); Picker.File = EngineChecks.NewestDemo();
         foreach (CheckBox b in new[] { Dust2, Demo, Details, HwEnd }) { b.Checked += delegate { UpdateOptions(); }; b.Unchecked += delegate { UpdateOptions(); }; }
         foreach (RadioButton b in new[] { Full, HwOnly }) b.Checked += delegate { UpdateOptions(); };
-        Runs.SelectionChanged += delegate { UpdateOptions(); };
+        Runs.SelectionChanged += delegate { UpdateOptions(); }; Picker.Changed += delegate { if (Picker.File != asked) ShowProblem(""); UpdateStart(); };
         Start.Click += async delegate { await StartTests(); }; Stop.Click += delegate { Session?.Stop(); }; Apps.Click += async delegate { await CloseOrBringBack(); };
         Stage.SizeChanged += delegate { ShowMoon(); }; window.IsVisibleChanged += delegate { ShowUnseen(); }; window.StateChanged += delegate { ShowMoon(); };
         model.Said += Say; if (model.FirstProblem is string problem) Say(problem);
@@ -55,11 +56,17 @@ partial class TestPage : UserControl
     {
         if (Runs.SelectedItem == null) return;
         FullOptions.IsEnabled = Full.IsChecked == true; Dust2Options.Visibility = Dust2.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; DemoOptions.Visibility = Demo.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; // only what matters for the chosen tests
-        List<PlanStep> plan = BenchPlan.Make(Chosen, model.Root); int starts = plan.Sum(s => s.Units); ShowProblem("");
-        Estimate.Text = plan.Count > 0 ? $"CS2 starts {starts} {(starts == 1 ? "time" : "times")}. Takes about {Math.Ceiling(plan.Sum(s => s.Seconds) / 60)} minutes." : "Choose at least one test.";
+        ShowProblem(""); UpdateStart();
     }
 
-    void ShowProblem(string text) { Problem.Text = text; Problem.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
+    /// <summary>Start can only be pressed when there is something to test. Else the line above it says what is missing.</summary>
+    void UpdateStart()
+    {
+        List<PlanStep> plan = BenchPlan.Make(Chosen, model.Root); int starts = plan.Sum(s => s.Units); string missing = Demo.IsChecked != true ? "" : Picker.State switch { DemoState.None => "Choose a demo first.", DemoState.NotThere => "The demo file does not exist.", DemoState.NoManager => "The demo test needs CS Demo Manager.", DemoState.Broken => "This demo cannot be tested. Choose another one.", _ => "" };
+        Start.IsEnabled = Options.IsEnabled && plan.Count > 0 && missing.Length == 0; Estimate.Text = missing.Length > 0 ? missing : plan.Count > 0 ? $"CS2 starts {starts} {(starts == 1 ? "time" : "times")}. Takes about {Math.Ceiling(plan.Sum(s => s.Seconds) / 60)} minutes." : "Choose at least one test.";
+    }
+
+    void ShowProblem(string text) { Problem.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Look.Tell(Problem, text); }
 
     // ---------- the eclipse ----------
 
@@ -129,7 +136,7 @@ partial class TestPage : UserControl
 
     async Task StartTests()
     {
-        if (busy || Session != null) return;
+        if (busy || Session != null) return; asked = Picker.File;
         if (model.Recording) { ShowProblem("A video is being recorded on the Record page. Wait until it is done"); return; }
         BenchOptions options = Chosen; List<PlanStep> plan = BenchPlan.Make(options, model.Root); List<string> problems = BenchPlan.Problems(options, model.Root);
         if (problems.Count == 0)
@@ -154,7 +161,7 @@ partial class TestPage : UserControl
     async Task RunTests(IReadOnlyList<PlanStep> plan)
     {
         Session = new TestSession(plan, Dispatcher); NoticeWindow? notice = null; SessionResult? result = null; string? problem = null;
-        Session.Said += Say; Session.Progressed += (text, share) => { Status.Text = text; SetProgress(share); };
+        Session.Said += Say; Session.Progressed += (text, share) => { Look.Tell(Status, text); SetProgress(share); };
         Session.Warn += async () =>
         {
             notice = new NoticeWindow("The mouse was moved. One more movement, or any key or click, ends the test."); notice.Show();
@@ -166,7 +173,7 @@ partial class TestPage : UserControl
         catch (Exception e) { problem = e.Message; }
         notice?.Close(); notice = null; Session = null;
 
-        SetRunning(false); SetProgress(result is { Stopped: false } ? 1 : 0); Status.Text = Summary(result, problem);
+        SetRunning(false); SetProgress(result is { Stopped: false } ? 1 : 0); Look.Tell(Status, Summary(result, problem));
         window.Night.Testing = false; window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate();
         model.Reload(); ShowNewest(); Label.Text = NewName(); Picker.Resume();
         if (result?.StoppedByInput != null) QuestionDialog.Tell(window, "The tests were stopped", $"Input was detected: {result.StoppedByInput}. {(result.Problems.Count > 0 ? $"Look at this:\n\n{string.Join("\n", result.Problems)}\n\n" : "Your settings were put back. ")}Runs that were already finished are saved.");
@@ -184,10 +191,10 @@ partial class TestPage : UserControl
 
     void SetRunning(bool on)
     {
-        Options.IsEnabled = Start.IsEnabled = Apps.IsEnabled = !on; Stop.Visibility = BarRow.Visibility = on ? Visibility.Visible : Visibility.Collapsed; Last.Visibility = on ? Visibility.Collapsed : Last.Visibility;
+        Options.IsEnabled = Apps.IsEnabled = !on; UpdateStart(); Stop.Visibility = BarRow.Visibility = on ? Visibility.Visible : Visibility.Collapsed; Last.Visibility = on ? Visibility.Collapsed : Last.Visibility;
     }
 
-    void SetBusy(bool on, string text) { busy = on; Options.IsEnabled = Start.IsEnabled = Apps.IsEnabled = !on; Status.Text = text; Mouse.OverrideCursor = on ? Cursors.AppStarting : null; if (!on && closeWhenReady) { closeWhenReady = false; Dispatcher.BeginInvoke(new Action(window.Close), DispatcherPriority.Background); } }
+    void SetBusy(bool on, string text) { busy = on; Options.IsEnabled = Apps.IsEnabled = !on; UpdateStart(); Look.Tell(Status, text); Mouse.OverrideCursor = on ? Cursors.AppStarting : null; if (!on && closeWhenReady) { closeWhenReady = false; Dispatcher.BeginInvoke(new Action(window.Close), DispatcherPriority.Background); } }
 
     /// <summary>Puts back what an earlier test or a crash left behind.</summary>
     async Task Repair()

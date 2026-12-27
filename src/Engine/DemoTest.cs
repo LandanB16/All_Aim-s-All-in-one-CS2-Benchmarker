@@ -61,12 +61,19 @@ sealed class DemoTest : BenchTest
         Json.Map data = manager.Analyze(request.DemoFile, stop); DemoMatch match = DemoMatch.From(data); DemoChoice choice = request.DemoChoice;
         DemoOwner owner = choice.Decided ? new DemoOwner(choice.Why.Length > 0 ? choice.Player : "", choice.Why) : DemoOwner.Find(match, manager.Accounts(), new DemoLibrary(at).All); string player = choice.Player.Length > 0 ? choice.Player : owner.Player; bool own = player.Length > 0 && player == owner.Player;
         int warmUp = (int)Math.Ceiling(t.DemoWarmUp), tail = (int)Math.Ceiling(t.DemoTail);
-        pick = choice.Part == DemoPart.FullBuy ? DemoRound.Select(data, player, seconds, warmUp, tail) with { Own = own } : DemoRound.SelectUtility(match, player, own, choice.Round, seconds, warmUp, tail);
+        pick = choice.Part == DemoPart.FullBuy ? DemoRound.Select(data, player, seconds, warmUp, tail) : DemoRound.SelectUtility(match, player, own, choice.Round, seconds, warmUp, tail); if (!own) pick = pick with { Own = false }; // a player whom the user chose is not the user
         foreach (string line in pick.Describe(seconds, match.TickRate)) report.Say(line);
-        if (own) report.Say($"  {match.NameOf(player)} is taken for you: {owner.Why}");
+        if (pick.Own) report.Say($"  {match.NameOf(player)} is taken for you: {owner.Why}");
         int quit = pick.StartTick + (int)((t.DemoWarmUp + t.DemoMeasured + t.DemoTail) * TickRate);
-        arguments = $"watch \"{request.DemoFile}\" --tick {pick.StartTick} --exec \"{quit}:quit\"{(pick.Player.Length > 0 ? $" --focus-player {pick.Player}" : "")}";
+        arguments = Arguments(request.DemoFile, pick, data, quit);
         if (pick.Player.Length > 0) manager.AddDemo(request.DemoFile, stop);
+    }
+
+    internal static string Arguments(string demo, DemoRound pick, Json.Map data, int quit)
+    {
+        string all = $"watch \"{demo}\" --tick {pick.StartTick} --exec \"{quit}:quit\"{(pick.Player.Length > 0 ? $" --focus-player {pick.Player}" : "")}";
+        // CS2 knows a player by a number that is one more than the one in the demo. With these two commands CS Demo Manager shows a player too
+        return pick.ViewTick > 0 && data.Child("players")?.Child(pick.Player)?.Number("userId") is double user ? $"{all} --exec \"{pick.ViewTick}:spec_mode 1\" --exec \"{pick.ViewTick}:spec_player {Numbers.Write(user + 1)}\"" : all;
     }
 
     bool RunDemo(string size)

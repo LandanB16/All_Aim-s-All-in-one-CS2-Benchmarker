@@ -7,11 +7,13 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Cs2Benchmark.App.Dialogs;
 using Cs2Benchmark.App.Shell;
 using Cs2Benchmark.App.Theme;
 using Cs2Benchmark.Core;
+using Cs2Benchmark.Engine;
 
 namespace Cs2Benchmark.App.Pages;
 
@@ -28,16 +30,18 @@ partial class DemoPicker : UserControl
     internal sealed record PartItem(string Text, DemoPart Test, VideoPart Video, int Round) { public override string ToString() => Text; }
     /// <summary>What a demo test measures. The same numbers as in the engine.</summary>
     const int Measured = 60, WarmUp = 10, Tail = 3;
+    internal const string ManagerPage = "https://cs-demo-manager.com/";
 
-    AppModel? model; bool forVideo, filling, paused; int wanted; CancellationTokenSource? reading; string shown = ""; readonly DispatcherTimer typed = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    AppModel? model; bool forVideo, filling, paused; int wanted; CancellationTokenSource? reading; string shown = ""; DemoState told; (long, DateTime) version; Window? at; readonly DispatcherTimer typed = new() { Interval = TimeSpan.FromMilliseconds(500) };
 
     public DemoPicker()
     {
         InitializeComponent(); typed.Tick += delegate { typed.Stop(); Start(); };
         FileBox.TextChanged += delegate { ShowName(); typed.Stop(); if (File != shown) { Cancel(); Match = null; shown = ""; Fill(); typed.Start(); } else Describe(); };
         Views.SelectionChanged += delegate { if (!filling) FillParts(); }; Parts.SelectionChanged += delegate { if (!filling) Describe(); };
-        Browse.Click += delegate { var d = new Microsoft.Win32.OpenFileDialog { Filter = "CS2 demo (*.dem)|*.dem" }; if (d.ShowDialog(Window.GetWindow(this)) == true) FileBox.Text = d.FileName; };
-        Suggest.Click += delegate { OpenSuggestions(); }; IsVisibleChanged += delegate { if (IsVisible) { ShowName(); Start(); } else Cancel(); }; FileBox.LostKeyboardFocus += delegate { ShowName(); };
+        Browse.Click += delegate { var d = new Microsoft.Win32.OpenFileDialog { Filter = "CS2 demo (*.dem)|*.dem" }; if (d.ShowDialog(Window.GetWindow(this)) == true) { if (d.FileName == File) ReadAgain(); else FileBox.Text = d.FileName; } };
+        Suggest.Click += delegate { Help(); }; IsVisibleChanged += delegate { if (IsVisible) { ShowName(); LookAgain(null, EventArgs.Empty); Start(); } else Cancel(); }; FileBox.GotKeyboardFocus += delegate { ShowName(); }; FileBox.LostKeyboardFocus += delegate { ShowName(); };
+        Loaded += delegate { if (at != null) at.Activated -= LookAgain; at = Window.GetWindow(this); if (at != null) at.Activated += LookAgain; }; Unloaded += delegate { if (at != null) at.Activated -= LookAgain; at = null; };
     }
 
     public void Connect(AppModel model, bool forVideo)
@@ -45,8 +49,23 @@ partial class DemoPicker : UserControl
         this.model = model; this.forVideo = forVideo; PartHead.Text = forVideo ? "Record" : "Measure"; AutomationProperties.SetName(Parts, PartHead.Text); Fill();
     }
 
-    /// <summary>The name of a demo is at the end of its path, so that is the part to show.</summary>
-    void ShowName() { FileBox.ToolTip = FileBox.Text.Length > 0 ? FileBox.Text : null; if (!FileBox.IsKeyboardFocused) Dispatcher.BeginInvoke(new Action(() => FileBox.ScrollToHorizontalOffset(double.MaxValue)), DispatcherPriority.Loaded); }
+    /// <summary>Shows only the name of the demo, or its whole path for who types in the box.</summary>
+    void ShowName()
+    {
+        FileBox.ToolTip = FileBox.Text.Length > 0 ? FileBox.Text : null; string name = FileBox.IsKeyboardFocused ? "" : File.Substring(File.LastIndexOfAny(new[] { '\\', '/' }) + 1); FileName.Text = name;
+        if (name.Length > 0) FileBox.Foreground = Brushes.Transparent; else FileBox.ClearValue(ForegroundProperty);
+    }
+
+    /// <summary>CS Demo Manager was installed, or the demo was copied or replaced, while another program was in front.</summary>
+    void LookAgain(object? sender, EventArgs e) { if (reading == null && !paused && IsVisible && (Match == null && Problem.Length == 0 ? State != told : Version(File) != version)) ReadAgain(); }
+
+    void ReadAgain() { Cancel(); Match = null; Problem = ""; shown = ""; Fill(); Start(); }
+
+    /// <summary>Another file with the same name has another one.</summary>
+    static (long, DateTime) Version(string file) { try { var f = new FileInfo(file); return f.Exists ? (f.Length, f.LastWriteTimeUtc) : default; } catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException) { return default; } }
+
+    /// <summary>What helps when there is no demo to show: another demo, or the program that reads them.</summary>
+    public void Help() { if (model == null) return; if (State == DemoState.NoManager) Links.Open(ManagerPage, model); else OpenSuggestions(); }
 
     /// <summary>The demo, the view or the part is another one now, or the demo was read.</summary>
     public event Action? Changed;
@@ -57,7 +76,7 @@ partial class DemoPicker : UserControl
     public DemoOwner Owner { get; private set; } = DemoOwner.Nobody;
     /// <summary>Why the demo could not be read. Empty when nothing went wrong.</summary>
     public string Problem { get; private set; } = "";
-    public DemoState State => Match != null ? DemoState.Ready : Problem.Length > 0 ? DemoState.Broken : reading != null ? DemoState.Reading : File.Length == 0 ? DemoState.None : !System.IO.File.Exists(File) ? DemoState.NotThere : model?.Demos.CanRead == false ? DemoState.NoManager : DemoState.Reading; // it is read in a moment
+    public DemoState State => Match != null ? DemoState.Ready : Problem.Length > 0 ? DemoState.Broken : reading != null ? DemoState.Reading : model?.Demos.CanRead == false ? DemoState.NoManager : File.Length == 0 ? DemoState.None : !System.IO.File.Exists(File) ? DemoState.NotThere : DemoState.Reading; // it is read in a moment
     public PartItem Part => (PartItem?)Parts.SelectedItem ?? Items(new List<UtilityScore>())[0];
     /// <summary>The Steam ID of the chosen player, else of the owner. Empty when nobody is known.</summary>
     public string Player => ((PlayerItem?)Views.SelectedItem)?.Id is { Length: > 0 } id ? id : Owner.Player;
@@ -84,15 +103,16 @@ partial class DemoPicker : UserControl
     async Task Read(AppModel model)
     {
         string file = File; if (file.Length == 0 || !System.IO.File.Exists(file) || !model.Demos.CanRead) { Problem = ""; Describe(); return; }
-        using var stop = new CancellationTokenSource(); reading = stop; shown = file; Problem = ""; Describe();
+        using var stop = new CancellationTokenSource(); reading = stop; shown = file; version = Version(file); Problem = ""; Describe();
         try
         {
+            if (EngineChecks.DemoPathProblem(file) is string where) throw new NotSupportedException(where);
             (DemoMatch match, DemoOwner owner) = await Task.Run(() => { DemoMatch m = model.Demos.Read(file, stop.Token); return (m, model.Demos.OwnerOf(m)); });
             if (stop.IsCancellationRequested) return;
             reading = null; Match = match; Owner = owner; Fill();
         }
         catch (OperationCanceledException) { } // another demo was chosen, or a test starts
-        catch (Exception e) when (!stop.IsCancellationRequested) { reading = null; Problem = $"This demo could not be read: {e.Message}"; Describe(); }
+        catch (Exception e) when (!stop.IsCancellationRequested) { reading = null; Problem = e is NotSupportedException ? e.Message + "." : $"This demo could not be read: {e.Message}"; Describe(); }
         catch (Exception) { } // nobody waits for this demo any more
     }
 
@@ -103,7 +123,7 @@ partial class DemoPicker : UserControl
         if (model == null) return;
         filling = true; string before = ((PlayerItem?)Views.SelectedItem)?.Id ?? ""; Views.Items.Clear(); if (Match == null) Owner = DemoOwner.Nobody;
         Views.Items.Add(new PlayerItem("", Match == null ? "Me" : Owner.IsKnown ? $"{Match.NameOf(Owner.Player)} (you)" : forVideo ? "Choose a player" : "The player who lives longest"));
-        if (Match != null) foreach (KeyValuePair<string, string> p in Match.Players.Where(p => p.Key != Owner.Player).OrderBy(p => p.Value, StringComparer.CurrentCultureIgnoreCase)) Views.Items.Add(new PlayerItem(p.Key, p.Value.Length > 0 ? p.Value : p.Key));
+        if (Match != null) foreach (KeyValuePair<string, string> p in Match.Players.Where(p => p.Key != Owner.Player && Match.Plays(p.Key)).OrderBy(p => p.Value, StringComparer.CurrentCultureIgnoreCase)) Views.Items.Add(new PlayerItem(p.Key, p.Value.Length > 0 ? p.Value : p.Key));
         Views.SelectedItem = Views.Items.OfType<PlayerItem>().FirstOrDefault(p => p.Id == before) ?? Views.Items[0]; Views.IsEnabled = Match != null; filling = false; FillParts();
     }
 
@@ -125,26 +145,28 @@ partial class DemoPicker : UserControl
     {
         bool nobody = Match != null && !Owner.IsKnown && Player.Length == 0; ViewNote.Text = nobody ? "None of the players could be found as you." : ""; ViewNote.Visibility = nobody ? Visibility.Visible : Visibility.Collapsed;
         string why = Match != null && Owner.IsKnown && Player == Owner.Player ? $"This is you: {Owner.Why}" : ""; Views.ToolTip = why.Length > 0 ? why : null; AutomationProperties.SetHelpText(Views, why);
-        DemoState state = State; string more = ""; PartNote.Text = state switch
+        DemoState state = told = State; string more = ""; bool missing = state == DemoState.NoManager; Suggest.Content = missing ? "Get CS Demo Manager" : "Suggest a demo"; Suggest.ToolTip = missing ? ManagerPage : "Compares the demos on this PC and names the one that should cost the most FPS";
+        string note = state switch
         {
-            DemoState.None => "Choose a demo.", DemoState.NotThere => "This file does not exist.", DemoState.NoManager => "CS Demo Manager is needed to read demos. It was not found.", DemoState.Reading => "Reading the demo ...", DemoState.Broken => Problem,
+            DemoState.None => "", DemoState.NotThere => "This file does not exist.", DemoState.NoManager => "CS Demo Manager is needed to read demos. It was not found. Install it in its default folder and open it once.", DemoState.Reading => "Reading the demo ...", DemoState.Broken => Problem,
             _ => Part.Test == DemoPart.FullBuy ? "A long round in which both sides could buy everything. Choose it to compare with older results." : Chosen is UtilityScore s ? Sentence(s, out more) : ""
         };
         PartNote.Foreground = Look.Brush(state is DemoState.NotThere or DemoState.NoManager or DemoState.Broken ? "Alert" : "Muted"); PartNote.ToolTip = more.Length > 0 ? more : null; AutomationProperties.SetHelpText(PartNote, more);
-        PartNote.Visibility = PartNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PartNote.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Look.Tell(PartNote, note);
         Changed?.Invoke();
     }
 
     /// <summary>What makes this round heavy. The score and the buys are only the reason for it, so they are in the hint.</summary>
     string Sentence(UtilityScore s, out string more)
     {
-        DemoRound r = DemoRound.SelectUtility(Match!, Player, Owner.Player == Player && Player.Length > 0, s.Round.Number, Measured, WarmUp, Tail); string death = forVideo ? "" : r.DescribeDeath(Measured); more = $"{(forVideo ? "" : r.DescribeStart() + ". " + (death.Length > 0 ? "After a death CS2 shows another player. " : ""))}{r.DescribeScore()}."; return $"{r.DescribePeak(Match!.TickRate)}.{(death.Length > 0 ? $" {death}." : "")}";
+        DemoRound r = DemoRound.SelectUtility(Match!, Player, Owner.Player == Player && Player.Length > 0, s.Round.Number, Measured, WarmUp, Tail); string death = forVideo ? "" : r.DescribeDeath(Measured); string why = Part.Round > 0 ? "" : UtilityScore.WhyNotHighest(Scores, s, Match!.TickRate, Player == Owner.Player ? "" : Match.NameOf(Player));
+        more = $"{(forVideo ? "" : r.DescribeStart() + ". " + (death.Length > 0 ? "After a death CS2 shows another player. " : ""))}{r.DescribeScore()}."; return $"{r.DescribePeak(Match!.TickRate)}.{(death.Length > 0 ? $" {death}." : "")}{(why.Length > 0 ? $" {why}." : "")}{(Player.Length == 0 && !forVideo ? $" Seen from the view of {r.PlayerName}." : "")}";
     }
 
     public void OpenSuggestions()
     {
         if (model == null) return; var d = new DemosDialog(Window.GetWindow(this)!, model, forVideo); Cancel(); bool chosen = d.ShowDialog() == true;
-        if (chosen && d.Chosen is string file) { wanted = d.ChosenRound; if (file == File) Match = null; else FileBox.Text = file; }
+        if (chosen && d.Chosen is string file) { wanted = d.ChosenRound; if (file == File) ReadAgain(); else FileBox.Text = file; }
         typed.Stop(); if (Match != null) FindOwner(Match, model); else Start();
     }
 

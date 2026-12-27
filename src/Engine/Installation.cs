@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Cs2Benchmark.Core;
 using Microsoft.Win32;
 
 namespace Cs2Benchmark.Engine;
@@ -33,8 +34,8 @@ public sealed record Installation
 
     static string FindSteam()
     {
-        const string Usual = @"C:\Program Files (x86)\Steam"; if (File.Exists(Path.Combine(Usual, "steam.exe"))) return Usual;
-        using RegistryKey? k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam"); return k?.GetValue("SteamPath") is string own && File.Exists(Path.Combine(own, "steam.exe")) ? Path.GetFullPath(own) : Usual;
+        const string Usual = @"C:\Program Files (x86)\Steam"; using RegistryKey? k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam"); // Steam writes there where it is. An old folder can be left at the usual place
+        return k?.GetValue("SteamPath") is string own && File.Exists(Path.Combine(own, "steam.exe")) && Path.GetFullPath(own) is string full && !full.Equals(Usual, StringComparison.OrdinalIgnoreCase) ? full : Usual;
     }
 
     static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -49,18 +50,35 @@ public sealed record Installation
     internal static Installation? InTests { get; set; }
 
     public string Steam => Path.Combine(SteamFolder, "steam.exe");
-    /// <summary>CS2 can be in any library of Steam, also on another drive. When it is nowhere, this is the usual place.</summary>
+    /// <summary>
+    /// CS2 can be in any library of Steam, also on another drive. Steam writes down in which one it is. After CS2 was moved, its old folder can still be there with the
+    /// cfg files of the user, so a folder alone does not count when Steam names another one. When CS2 is nowhere, this is the usual place.
+    /// </summary>
     string Library
     {
         get
         {
-            static bool HasGame(string library) => Directory.Exists(GameIn(library)); if (HasGame(SteamFolder)) return SteamFolder;
-            try { return Regex.Matches(File.ReadAllText(Path.Combine(SteamFolder, "steamapps", "libraryfolders.vdf")), "\"path\"\\s+\"([^\"]+)\"").Cast<Match>().Select(m => m.Groups[1].Value.Replace(@"\\", @"\")).FirstOrDefault(HasGame) ?? SteamFolder; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return SteamFolder; }
+            static bool HasGame(string library) => Directory.Exists(GameIn(library)); string text = ""; try { text = File.ReadAllText(Path.Combine(SteamFolder, "steamapps", "libraryfolders.vdf")); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            var all = Regex.Matches(text, "\"path\"\\s+\"([^\"]+)\"((?:(?!\"path\")[\\s\\S])*)").Cast<Match>().Select(m => (Folder: m.Groups[1].Value.Replace(@"\\", @"\"), Listed: Regex.IsMatch(m.Groups[2].Value, "\"apps\"\\s*\\{\\s*(?:\"\\d+\"\\s+\"\\d*\"\\s*)*?\"730\"\\s"))).ToList();
+            try { return all.Where(l => l.Listed).Select(l => l.Folder).FirstOrDefault(HasGame) ?? all.Select(l => l.Folder).Prepend(SteamFolder).FirstOrDefault(HasGame) ?? SteamFolder; } catch (ArgumentException) { return SteamFolder; } // no path at all
         }
     }
     static string GameIn(string library) => Path.Combine(library, "steamapps", "common", "Counter-Strike Global Offensive", "game", "csgo");
     public string Csgo => GameIn(Library);
+    /// <summary>The CS2 that CS Demo Manager starts. The user can have chosen another one there than that of Steam.</summary>
+    public string DemoCsgo
+    {
+        get
+        {
+            try
+            {
+                if (File.Exists(DemoManagerSettings) && (Json.Parse(File.ReadAllText(DemoManagerSettings)) as Json.Map)?.Child("playback") is Json.Map p && p.Flag("customCs2LocationEnabled") == true && p.Text("cs2ExecutablePath") is { Length: > 0 } exe)
+                    return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(exe)!, "..", "..", "csgo")); // from game\bin\win64\cs2.exe
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or ArgumentException) { }
+            return Csgo;
+        }
+    }
     public string ConsoleLog => Path.Combine(Csgo, "console.log");
     public string MapData => Path.Combine(Library, "steamapps", "workshop", "content", "730", MapId, "publish_data.txt");
     public string HwInfoBackup => Path.Combine(StateFolder, "hwinfo-backup");

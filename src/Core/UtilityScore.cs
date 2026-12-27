@@ -23,7 +23,9 @@ public sealed record UtilityScore
     public int Score { get; init; }
     /// <summary>The tick at which the view of the player ends: the player dies, or the round is over.</summary>
     public double ViewEnds { get; init; }
-    public bool Survives => Plays && ViewEnds >= Round.To;
+    /// <summary>The tick at which the player dies. The kill that ends a round has the same tick as its end, and some die even later. Without a death, it never comes.</summary>
+    public double Dies { get; init; } = double.PositiveInfinity;
+    public bool Survives => Plays && double.IsInfinity(Dies);
     /// <summary>Whether the player is in this round. Without that, there is nothing to see and no score.</summary>
     public bool Plays { get; init; } = true;
     public double PeakSeconds(double rate) => (PeakTick - Round.From) / rate;
@@ -36,8 +38,8 @@ public sealed record UtilityScore
         List<UtilityScore> all = match.Rounds.Select(r =>
         {
             if (player.Length > 0 && !r.Has(player)) return new UtilityScore { Round = r, PeakTick = r.From, ViewEnds = r.From, Plays = false };
-            double ends = Math.Min(r.To, r.Deaths.TryGetValue(player, out double died) ? died : r.To); (double peak, double tick) = Hardest(r, ends);
-            return new UtilityScore { Round = r, Peak = peak, PeakTick = tick, ViewEnds = ends, AtOnce = r.Effects.Where(e => peak > 0 && e.From <= tick && e.To > tick).GroupBy(e => e.Kind).OrderBy(g => g.Key).ToDictionary(g => g.Key, g => g.Count()) };
+            double dies = r.Deaths.TryGetValue(player, out double died) ? died : double.PositiveInfinity, ends = Math.Min(r.To, dies); (double peak, double tick) = Hardest(r, ends);
+            return new UtilityScore { Round = r, Peak = peak, PeakTick = tick, ViewEnds = ends, Dies = dies, AtOnce = r.Effects.Where(e => peak > 0 && e.From <= tick && e.To > tick).GroupBy(e => e.Kind).OrderBy(g => g.Key).ToDictionary(g => g.Key, g => g.Count()) };
         }).ToList();
         double most = all.Max(s => s.Peak);
         double Share(double value, double best) => best > 0 ? value / best : 0;
@@ -83,16 +85,24 @@ public sealed record UtilityScore
     }
 
     /// <summary>
-    /// For the automatic choice: the score, up to a fifth less when the player does not see the whole measured part. After a death CS2 shows somebody else as long as
-    /// the round goes on. When that takes more than a third of the part, it costs much more.
+    /// For the automatic choice: the score, up to a fifth less when the player does not see the whole measured part. After a death CS2 shows somebody else, and after
+    /// the round not much happens. When the player sees less than half of the part, it costs much more.
     /// </summary>
     double Worth(double rate, int seconds, int tail)
     {
-        double at = Window(rate, seconds, tail), end = at + seconds * rate, seen = Math.Max(0, Math.Min(ViewEnds, end) - at) / (seconds * rate), other = Math.Max(0, Math.Min(Round.To, end) - Math.Max(ViewEnds, at)) / (seconds * rate);
-        return Score * (0.8 + 0.2 * seen - 0.6 * Math.Max(0, other - 1 / 3.0));
+        double at = Window(rate, seconds, tail), end = at + seconds * rate, seen = Math.Max(0, Math.Min(ViewEnds, end) - at) / (seconds * rate);
+        return Score * (0.8 + 0.2 * seen - Math.Max(0, 0.5 - seen));
     }
 
     public static UtilityScore Best(IEnumerable<UtilityScore> rounds, double rate, int seconds, int tail) => rounds.OrderByDescending(s => s.Plays).ThenByDescending(s => s.Worth(rate, seconds, tail)).ThenBy(s => s.Round.Number).First();
+
+    /// <summary>Why the best round is not the one with the highest score, such as "Round 8 has a higher score, but you die 22 s into it". Empty when it is.</summary>
+    /// <param name="name">The player, or nothing for the user.</param>
+    public static string WhyNotHighest(IEnumerable<UtilityScore> all, UtilityScore best, double rate, string name)
+    {
+        UtilityScore? top = all.Where(s => s.Plays && s.Score > best.Score).OrderByDescending(s => s.Score).ThenBy(s => s.Round.Number).FirstOrDefault(); if (top == null) return "";
+        return $"Round {top.Round.Number} has a higher score, but {(top.Dies <= top.Round.To ? $"{(name.Length > 0 ? $"{name} dies" : "you die")} {Numbers.Show((top.Dies - top.Round.From) / rate, "0")} s into it" : $"it is over after {Numbers.Show((top.Round.To - top.Round.From) / rate, "0")} s")}";
+    }
 
     /// <summary>Such as "5 smokes, 3 fires and 1 HE".</summary>
     public string Grenades()

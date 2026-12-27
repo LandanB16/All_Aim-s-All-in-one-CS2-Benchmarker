@@ -30,7 +30,7 @@
             </StackPanel>
             <TextBlock x:Name="SizeNote" Style="{StaticResource Note}" Margin="0,6,0,4" Visibility="Collapsed"/>
             <CheckBox x:Name="Sound" Content="Game sound" IsChecked="True"/>
-            <CheckBox x:Name="Voices" Content="Voices of the players"/>
+            <CheckBox x:Name="Voices" Content="Player voices"/>
             <CheckBox x:Name="XRay" Content="X-ray"/>
             <CheckBox x:Name="KillFeed" Content="Hide everything but the kill feed"/>
 

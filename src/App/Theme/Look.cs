@@ -1,5 +1,7 @@
 using System;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
 using System.Windows.Media;
 
 namespace Cs2Benchmark.App.Theme;
@@ -12,6 +14,13 @@ static class Look
     public static Style Style(string name) => (Style)Application.Current.FindResource(name);
     public static Geometry Icon(string name) => (Geometry)Application.Current.FindResource("Icon" + name);
     public static Duration Time(string name) => (Duration)Application.Current.FindResource(name);
+
+    /// <summary>Shows a text. A screen reader says it when it is a new one.</summary>
+    public static void Tell(TextBlock at, string text)
+    {
+        if (at.Text == text) return; at.Text = text;
+        if (text.Length > 0 && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged)) UIElementAutomationPeer.CreatePeerForElement(at)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
 
     public static Color FromHex(string hex) => (Color)ColorConverter.ConvertFromString(hex);
     public static string ToHex(Color c) => $"#{c.R:x2}{c.G:x2}{c.B:x2}";

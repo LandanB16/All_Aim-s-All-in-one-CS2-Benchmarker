@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
@@ -42,6 +43,9 @@ sealed class RoundLine
     public UtilityScore Rated => score;
     public int Number => score.Round.Number;
     public int Score => score.Score;
+    public string ScoreText => score.Plays ? $"{Score}" : "-";
+    /// <summary>The watched player is not in this round, so it cannot be chosen.</summary>
+    public bool Absent => !score.Plays;
     public double Share => score.Score / 100.0;
     public double Peak => score.Peak;
     public string AtOnce => score.Plays ? score.Grenades() : "Not in this round";
@@ -51,7 +55,7 @@ sealed class RoundLine
     public int BuyCt => score.Round.BuyCt;
     public string T => Buy(BuyT, score.Round.EconomyT);
     public string Ct => Buy(BuyCt, score.Round.EconomyCt);
-    public double Lives => (score.ViewEnds - score.Round.From) / rate;
+    public double Lives => !score.Plays ? -1 : score.Survives ? double.MaxValue : (score.Dies - score.Round.From) / rate;
     public string Dies => !someone || !score.Plays ? "-" : score.Survives ? "no" : $"{Numbers.Show(Lives, "0")} s";
     public override string ToString() => score.Plays ? $"Round {Number}, score {Score}, {AtOnce}" : $"Round {Number}, not in this round"; // what a screen reader says
     static string Buy(int money, string kind) => $"${Numbers.Show(money, "#,0")} {UtilityScore.Economy(kind).Split(' ')[0]}"; // such as "$27,950 full"
@@ -63,7 +67,7 @@ sealed class RoundLine
     public static void Prepare(DataGrid table)
     {
         AutomationProperties.SetName(table, "Rounds of the demo"); DataGridColumn bar = ShareBar.Column("", nameof(Share), 84, nameof(Score)), when = Tables.Column("When", nameof(When), 60, true, nameof(PeakAt)), t = Tables.Column("T buy", nameof(T), 118, sort: nameof(BuyT)), ct = Tables.Column("CT buy", nameof(Ct), 118, sort: nameof(BuyCt)), grenades = Tables.Column("Most grenades at once", nameof(AtOnce), 0, sort: nameof(Peak), tip: true);
-        DataGridColumn dies = Tables.Column("You die", nameof(Dies), 74, sort: nameof(Lives)); grenades.MinWidth = 150; Tables.Choices(table); foreach (DataGridColumn c in new[] { Tables.Column("Round", nameof(Number), 74, first: true), Tables.Hint(Tables.Column("Score", nameof(Score), 62, true), "0 to 100: how much CS2 has to draw, compared with the other rounds"), bar, grenades, when, t, ct, dies }) table.Columns.Add(c);
+        DataGridColumn dies = Tables.Column("You die", nameof(Dies), 74, sort: nameof(Lives)); grenades.MinWidth = 150; Tables.Choices(table); var row = new Style(typeof(DataGridRow), table.RowStyle); var absent = new DataTrigger { Binding = new Binding(nameof(Absent)), Value = true }; absent.Setters.Add(new Setter(UIElement.OpacityProperty, 0.5)); row.Triggers.Add(absent); table.RowStyle = row; foreach (DataGridColumn c in new[] { Tables.Column("Round", nameof(Number), 74, first: true), Tables.Hint(Tables.Column("Score", nameof(ScoreText), 62, true, nameof(Score)), "0 to 100: how much CS2 has to draw, compared with the other rounds"), bar, grenades, when, t, ct, dies }) table.Columns.Add(c);
         // in a narrow window the score and what was thrown matter most. The longest text for the grenades needs about 230
         Tables.OnWidth(table, wide => { bar.Visibility = wide > 830 ? Visibility.Visible : Visibility.Collapsed; when.Visibility = wide > 745 ? Visibility.Visible : Visibility.Collapsed; t.Visibility = ct.Visibility = wide > 680 ? Visibility.Visible : Visibility.Collapsed; dies.Visibility = wide > 460 ? Visibility.Visible : Visibility.Collapsed; });
     }
@@ -77,6 +81,7 @@ sealed class LoadStrip : FrameworkElement
 {
     UtilityScore? score; double rate = 64; bool own = true;
     public LoadStrip() { Height = 92; SnapsToDevicePixels = true; }
+    protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this); // else a screen reader does not know that it is there
 
     /// <summary>What stands at the moment in which the watched player dies.</summary>
     internal string DeathText => own ? "you die" : "dies";
