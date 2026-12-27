@@ -125,5 +125,5 @@ abstract class BenchTest
     }
 
     protected static string FileValue(string file, string pattern) => Regex.Match(File.ReadAllText(file), pattern).Groups[1].Value;
-    protected const string WidthPattern = "\"setting\\.defaultres\"\\s+\"(\\d+)\"", HeightPattern = "\"setting\\.defaultresheight\"\\s+\"(\\d+)\"";
+    internal const string WidthPattern = "\"setting\\.defaultres\"\\s+\"(\\d+)\"", HeightPattern = "\"setting\\.defaultresheight\"\\s+\"(\\d+)\"";
 }

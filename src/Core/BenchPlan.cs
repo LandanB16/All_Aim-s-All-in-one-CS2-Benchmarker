@@ -23,6 +23,7 @@ public sealed record BenchOptions
     public string Width { get; init; } = "";
     public string Height { get; init; } = "";
     public string DemoFile { get; init; } = "";
+    public DemoChoice DemoChoice { get; init; } = new();
 
     public bool Includes(TestKind test) => test == TestKind.Dust2 ? Dust2 : Demo;
 }
@@ -40,6 +41,7 @@ public sealed record EngineRequest
     public int Height { get; init; } = 720;
     public string DemoFile { get; init; } = "";
     public bool OwnResolution { get; init; }
+    public DemoChoice DemoChoice { get; init; } = new();
 
     public string Folder => BenchPlan.Folder(Root, Test, Label);
     public string Results => BenchPlan.ResultsFile(Root, Test);
@@ -47,7 +49,8 @@ public sealed record EngineRequest
     public string ToText() => new Json.Map
     {
         [nameof(Root)] = Root, [nameof(Test)] = Test.ToString(), [nameof(Label)] = Label, [nameof(Runs)] = Runs, [nameof(HwInfoOnly)] = HwInfoOnly, [nameof(Details)] = Details,
-        [nameof(Width)] = Width, [nameof(Height)] = Height, [nameof(DemoFile)] = DemoFile, [nameof(OwnResolution)] = OwnResolution
+        [nameof(Width)] = Width, [nameof(Height)] = Height, [nameof(DemoFile)] = DemoFile, [nameof(OwnResolution)] = OwnResolution,
+        ["DemoPart"] = DemoChoice.Part.ToString(), ["DemoRound"] = DemoChoice.Round, ["DemoPlayer"] = DemoChoice.Player
     }.ToText();
 
     public static EngineRequest Parse(string text)
@@ -57,11 +60,13 @@ public sealed record EngineRequest
         int Number(string key) => (int)(m.Number(key) ?? throw new FormatException($"The request has no {key}"));
         bool Flag(string key) => m.Flag(key) ?? throw new FormatException($"The request has no {key}");
         if (!Enum.TryParse(Text(nameof(Test)), out TestKind test) || !Enum.IsDefined(typeof(TestKind), test)) throw new FormatException("The request has an unknown test");
+        if (!Enum.TryParse(Text("DemoPart"), out DemoPart part) || !Enum.IsDefined(typeof(DemoPart), part)) throw new FormatException("The request has an unknown part of a demo");
         if (Number(nameof(Runs)) is < 1 or > BenchPlan.MostRuns) throw new FormatException($"The request must have 1 to {BenchPlan.MostRuns} runs");
         return new EngineRequest
         {
             Root = Text(nameof(Root)), Test = test, Label = Text(nameof(Label)), Runs = Number(nameof(Runs)), HwInfoOnly = Flag(nameof(HwInfoOnly)),
-            Details = Flag(nameof(Details)), Width = Number(nameof(Width)), Height = Number(nameof(Height)), DemoFile = Text(nameof(DemoFile)), OwnResolution = Flag(nameof(OwnResolution))
+            Details = Flag(nameof(Details)), Width = Number(nameof(Width)), Height = Number(nameof(Height)), DemoFile = Text(nameof(DemoFile)), OwnResolution = Flag(nameof(OwnResolution)),
+            DemoChoice = new DemoChoice { Part = part, Round = Number("DemoRound"), Player = Text("DemoPlayer") }
         };
     }
 }
@@ -99,7 +104,7 @@ public static class BenchPlan
                 var request = new EngineRequest
                 {
                     Root = root, Test = test, Label = o.Label, Runs = o.Runs, HwInfoOnly = hwinfo, Details = o.Details && !hwinfo,
-                    Width = width, Height = height, DemoFile = o.DemoFile, OwnResolution = o.OwnResolution
+                    Width = width, Height = height, DemoFile = o.DemoFile, OwnResolution = o.OwnResolution, DemoChoice = o.DemoChoice
                 };
                 steps.Add(new PlanStep($"{test}, {(hwinfo ? "HWiNFO64 run (not scored)" : "scored runs")}", request, units, units * UnitSeconds(test)));
             }

@@ -1,0 +1,50 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Cs2Benchmark.Core;
+
+/// <summary>Who most likely owns a demo, and how that is known.</summary>
+public sealed record DemoOwner(string Player, string Why)
+{
+    public static readonly DemoOwner Nobody = new("", "");
+    public bool IsKnown => Player.Length > 0;
+    const int FewestDemos = 3;
+
+    /// <param name="accounts">The Steam accounts that were used on this PC. The one that is signed in, or was signed in last, comes first.</param>
+    /// <param name="library">All demos that were read so far.</param>
+    public static DemoOwner Find(DemoMatch match, IReadOnlyList<string> accounts, IReadOnlyCollection<DemoMatch> library)
+    {
+        for (int i = 0; i < accounts.Count; i++) if (match.Players.ContainsKey(accounts[i])) return new DemoOwner(accounts[i], i == 0 ? "signed in to Steam" : "another Steam account on this PC");
+        if (match.Recorder.Length > 0)
+        {
+            string[] same = match.Players.Where(p => p.Value == match.Recorder).Select(p => p.Key).ToArray(); // names are not unique
+            if (same.Length == 1) return new DemoOwner(same[0], "recorded this demo");
+        }
+        if (library.Count >= FewestDemos)
+        {
+            // friends are often in the same matches, so only a player who is alone at the top counts
+            var often = match.Players.Keys.Select(id => (Id: id, Times: library.Count(d => d.Players.ContainsKey(id)))).OrderByDescending(p => p.Times).Take(2).ToArray();
+            if (often.Length > 0 && often[0].Times >= Math.Max(FewestDemos, library.Count - 1) && (often.Length == 1 || often[1].Times < often[0].Times)) return new DemoOwner(often[0].Id, $"in {often[0].Times} of your {library.Count} demos");
+        }
+        return Nobody;
+    }
+}
+
+public enum DemoPart
+{
+    /// <summary>The round with the most grenades at once, or the one that was chosen.</summary>
+    Utility,
+    /// <summary>The longest round in which both sides could buy everything. The tests did this before.</summary>
+    FullBuy
+}
+
+/// <summary>Which part of a demo is measured, and through whose eyes.</summary>
+public sealed record DemoChoice
+{
+    public DemoPart Part { get; init; }
+    /// <summary>A round, or 0 for the best one.</summary>
+    public int Round { get; init; }
+    /// <summary>The Steam ID of the player, or nothing for the owner of the demo.</summary>
+    public string Player { get; init; } = "";
+}

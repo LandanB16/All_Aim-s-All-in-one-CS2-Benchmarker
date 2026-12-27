@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using Cs2Benchmark.Core;
+
+namespace Cs2Benchmark.Engine;
+
+/// <summary>The demos on this PC, and what was found in those that were already read. It can be used by several threads.</summary>
+public sealed class DemoLibrary
+{
+    const int Version = 1, MostKept = 300;
+    sealed record Entry(long Size, long Changed, DemoMatch Match);
+
+    readonly Installation at; readonly DemoManager manager; readonly object gate = new(); Dictionary<string, Entry>? kept;
+
+    public DemoLibrary(string root) : this(Installation.For(root)) { }
+    internal DemoLibrary(Installation at) { this.at = at; manager = new DemoManager(at); }
+
+    string KeptFile => Path.Combine(at.StateFolder, "demos.json");
+
+    /// <summary>Whether the analyzer of CS Demo Manager is there.</summary>
+    public bool CanRead => File.Exists(at.DemoAnalyzer);
+
+    // ---------- the files ----------
+
+    /// <summary>Desktop, downloads, the demos of CS2 itself, and the folders that the user has set up in CS Demo Manager.</summary>
+    IEnumerable<(string Path, bool Below)> Folders()
+    {
+        foreach (string f in DemoManager.UserFolders()) yield return (f, false);
+        yield return (at.Csgo, false); yield return (Path.Combine(at.Csgo, "replays"), false);
+        Json.Map? settings = null;
+        try { if (File.Exists(at.DemoManagerSettings)) settings = Json.Parse(File.ReadAllText(at.DemoManagerSettings)) as Json.Map; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException) { } // the other folders are enough for a suggestion
+        if (settings != null) foreach (Json.Map f in settings.Items("folders").Maps) if (f.Text("path") is { Length: > 0 } path) yield return (path, f.Flag("includeSubFolders") == true);
+    }
+
+    /// <summary>All demos, the newest first.</summary>
+    public List<FileInfo> Files()
+    {
+        var found = new Dictionary<string, FileInfo>(StringComparer.OrdinalIgnoreCase);
+        void Look(string folder, int deeper)
+        {
+            try
+            {
+                var d = new DirectoryInfo(folder); if (!d.Exists) return;
+                foreach (FileInfo f in d.GetFiles("*.dem")) if (f.Length > 0) found[f.FullName] = f;
+                if (deeper > 0) foreach (DirectoryInfo below in d.GetDirectories()) Look(below.FullName, deeper - 1);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { } // a folder that is gone or closed has nothing to suggest
+        }
+        foreach ((string path, bool below) in Folders()) Look(path, below ? 4 : 0);
+        return found.Values.OrderByDescending(f => f.LastWriteTimeUtc).ToList();
+    }
+
+    /// <summary>The map in the head of a demo, without reading the rest of it. Empty when it is not there.</summary>
+    public static string MapOf(string file)
+    {
+        try
+        {
+            using var s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); var head = new byte[2048]; int n = s.Read(head, 0, head.Length);
+            // the name follows its field number and its length
+            for (int i = 0; i + 2 < n; i++)
+                if (head[i] == 0x2A && head[i + 1] is > 3 and < 64 && i + 2 + head[i + 1] <= n && Encoding.ASCII.GetString(head, i + 2, head[i + 1]) is string name && Regex.IsMatch(name, @"^[a-z]+_[a-z0-9_]+\z")) return name;
+            return "";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; } // reading the whole demo will say what is wrong
+    }
+
+    // ---------- reading ----------
+
+    Dictionary<string, Entry> Kept()
+    {
+        if (kept != null) return kept;
+        var all = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (File.Exists(KeptFile) && Json.Parse(File.ReadAllText(KeptFile)) is Json.Map m && m.Number("Version") == Version)
+                foreach (Json.Map d in m.Items("Demos").Maps)
+                    if (d.Text("File") is { Length: > 0 } file && d.Child("Match") is Json.Map match && long.TryParse(d.Text("Changed"), out long changed)) all[file] = new Entry((long)(d.Number("Size") ?? 0), changed, DemoMatch.FromJson(match));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException) { all.Clear(); } // every demo can be read again
+        return kept = all;
+    }
+
+    /// <summary>What was found in this demo before, or null when it was not read yet or is another file now.</summary>
+    public DemoMatch? Known(string file)
+    {
+        var f = new FileInfo(file);
+        lock (gate) return f.Exists && Kept().TryGetValue(f.FullName, out Entry? e) && e.Size == f.Length && e.Changed == f.LastWriteTimeUtc.Ticks ? e.Match : null;
+    }
+
+    /// <summary>Everything that was found in demos so far.</summary>
+    public IReadOnlyList<DemoMatch> All { get { lock (gate) return Kept().Values.Select(e => e.Match).ToList(); } }
+
+    /// <summary>Reads a demo at low priority, or returns what is already known. Takes a few seconds, so never call it from the window's own thread.</summary>
+    public DemoMatch Read(string file, CancellationToken stop)
+    {
+        if (Known(file) is DemoMatch known) return known;
+        var f = new FileInfo(file); if (!f.Exists) throw new FileNotFoundException($"Not found: {file}");
+        using var signal = new StopSignal("CS2Benchmark-demo-" + Guid.NewGuid().ToString("N")); DemoMatch match;
+        using (stop.Register(() => signal.Stop(false)))
+        {
+            try { match = DemoMatch.From(manager.Analyze(f.FullName, signal, ProcessPriorityClass.BelowNormal)); }
+            catch (StoppedException) { throw new OperationCanceledException(stop); }
+        }
+        lock (gate) { Kept()[f.FullName] = new Entry(f.Length, f.LastWriteTimeUtc.Ticks, match); Save(); }
+        return match;
+    }
+
+    void Save()
+    {
+        Dictionary<string, Entry> all = Kept(); foreach (string gone in all.Keys.Where(k => !File.Exists(k)).ToList()) all.Remove(gone);
+        foreach (string old in all.OrderByDescending(p => p.Value.Changed).Skip(MostKept).Select(p => p.Key).ToList()) all.Remove(old);
+        var m = new Json.Map { ["Version"] = Version, ["Demos"] = new Json.List(all.Select(p => (object?)new Json.Map { ["File"] = p.Key, ["Size"] = p.Value.Size, ["Changed"] = p.Value.Changed.ToString(Numbers.Invariant), ["Match"] = p.Value.Match.ToJson() })) };
+        try { Directory.CreateDirectory(at.StateFolder); SafeFile.Write(KeptFile, new UTF8Encoding(false).GetBytes(m.ToText())); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // it is only faster with this file
+    }
+
+    // ---------- the owner ----------
+
+    public DemoOwner OwnerOf(DemoMatch match) => DemoOwner.Find(match, manager.Accounts(), All);
+
+    /// <summary>The Steam ID of the user, for Leetify. Empty if Steam does not say.</summary>
+    public string OwnSteamId => manager.OwnSteamId();
+}

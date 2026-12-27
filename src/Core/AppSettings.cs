@@ -45,6 +45,10 @@ public sealed class AppSettings
     public double? WindowWidth { get; set; }
     public double? WindowHeight { get; set; }
     public bool Maximized { get; set; }
+    /// <summary>The key for Leetify, encrypted by Windows. Empty means that Leetify is not used.</summary>
+    public string LeetifyKey { get; set; } = "";
+    /// <summary>What was chosen on the Record page.</summary>
+    public Json.Map? Recording { get; set; }
     /// <summary>The file could not be opened. It is left alone then, because saving would replace good settings with the normal ones.</summary>
     public bool Untouchable { get; private set; }
 
@@ -95,7 +99,7 @@ public sealed class AppSettings
         var colors = new Json.Map(); foreach (var c in Colors) colors[c.Key] = c.Value;
         return new Json.Map
         {
-            ["AnimatedSky"] = AnimatedSky, ["WindowWidth"] = WindowWidth, ["WindowHeight"] = WindowHeight, ["Maximized"] = Maximized, ["Graphs"] = Write(Graphs), ["Colors"] = colors,
+            ["AnimatedSky"] = AnimatedSky, ["WindowWidth"] = WindowWidth, ["WindowHeight"] = WindowHeight, ["Maximized"] = Maximized, ["LeetifyKey"] = LeetifyKey, ["Recording"] = Recording, ["Graphs"] = Write(Graphs), ["Colors"] = colors,
             ["Views"] = new Json.List(Views.Select(v => (object?)new Json.Map { ["Name"] = v.Name, ["Test"] = v.Test.ToString(), ["Runs"] = new Json.List(v.Runs), ["Setup"] = Write(v.Setup) }))
         }.ToText();
     }
@@ -113,7 +117,8 @@ public sealed class AppSettings
         var s = new AppSettings
         {
             AnimatedSky = m.Flag("AnimatedSky") ?? true, Maximized = m.Flag("Maximized") ?? false,
-            WindowWidth = Between(m.Number("WindowWidth"), 200, 20000), WindowHeight = Between(m.Number("WindowHeight"), 200, 20000), Graphs = ReadSetup(m.Child("Graphs"))
+            WindowWidth = Between(m.Number("WindowWidth"), 200, 20000), WindowHeight = Between(m.Number("WindowHeight"), 200, 20000), Graphs = ReadSetup(m.Child("Graphs")),
+            LeetifyKey = m.Text("LeetifyKey") ?? "", Recording = m.Child("Recording")
         };
         if (m.Child("Colors") is Json.Map colors) foreach (string key in colors.Keys) if (colors.Text(key) is string c && IsColor(c)) s.Colors[key] = c;
         foreach (Json.Map v in m.Items("Views").Maps)

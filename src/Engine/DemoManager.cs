@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -17,14 +18,30 @@ sealed class DemoManager
     /// <summary>The newest demo on the desktop or in the downloads, or nothing.</summary>
     public static string NewestDemo()
     {
-        string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var folders = new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Path.Combine(user, "Desktop"), Path.Combine(user, "Downloads") };
-        return folders.Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists).SelectMany(f =>
+        return UserFolders().Where(Directory.Exists).SelectMany(f =>
         {
             try { return Directory.GetFiles(f, "*.dem"); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Array.Empty<string>(); } // only a suggestion, the user can choose any file
         }).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault() ?? "";
     }
+
+    /// <summary>The desktop and the downloads.</summary>
+    internal static IEnumerable<string> UserFolders()
+    {
+        string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Path.Combine(user, "Desktop"), Path.Combine(user, "Downloads") }.Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The Steam IDs of all accounts that were used on this PC. The one that is signed in comes first, then the ones that were used last.</summary>
+    public IReadOnlyList<string> Accounts()
+    {
+        string own = OwnSteamId(), file = Path.Combine(at.SteamFolder, "config", "loginusers.vdf"), text = "";
+        try { if (File.Exists(file)) text = File.ReadAllText(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // Steam is writing it. The account that is signed in is known anyway
+        return new[] { own }.Concat(UsersByTime(text)).Where(id => id.Length > 0).Distinct().ToList();
+    }
+
+    internal static IEnumerable<string> UsersByTime(string text) => Regex.Matches(text, "\"(7656\\d{13})\"\\s*\\{([^}]*)\\}").Cast<Match>()
+        .OrderByDescending(m => long.TryParse(Regex.Match(m.Groups[2].Value, "\"Timestamp\"\\s+\"(\\d+)\"", RegexOptions.IgnoreCase).Groups[1].Value, out long t) ? t : 0).Select(m => m.Groups[1].Value);
 
     /// <summary>The Steam ID of the account that is signed in, or the last one that was. Empty if Steam does not say.</summary>
     public string OwnSteamId() => OwnSteamId(at);
@@ -45,7 +62,7 @@ sealed class DemoManager
     }
 
     /// <summary>Everything the analyzer finds in a demo. It takes a few seconds and needs no database.</summary>
-    public Json.Map Analyze(string demo, StopSignal stop)
+    public Json.Map Analyze(string demo, StopSignal stop, ProcessPriorityClass priority = ProcessPriorityClass.Normal)
     {
         if (!File.Exists(at.DemoAnalyzer)) throw new FileNotFoundException($"Not found: {at.DemoAnalyzer}. Update CS Demo Manager");
         string folder = Path.Combine(Path.GetTempPath(), "cs2bench_demo_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
@@ -53,6 +70,7 @@ sealed class DemoManager
         {
             string output = Path.Combine(folder, "out.txt"), errors = Path.Combine(folder, "err.txt");
             using Process p = Programs.StartHidden(at.DemoAnalyzer, $"-demo-path \"{demo}\" -output \"{folder}\" -format json -minify", output, errors);
+            if (priority != ProcessPriorityClass.Normal) try { p.PriorityClass = priority; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } // it was faster than this
             for (var t = Stopwatch.StartNew(); !p.WaitForExit(250);)
             {
                 if (stop.IsStopped || t.Elapsed.TotalMinutes >= 2) { Programs.Kill(p); p.WaitForExit(5000); stop.Check(); throw new TimeoutException("The demo could not be analyzed within 2 minutes"); }

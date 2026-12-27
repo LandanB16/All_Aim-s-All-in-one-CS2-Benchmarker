@@ -38,4 +38,5 @@
   <ItemGroup Condition="'$(TargetFramework)' != 'net48'">
     <Compile Remove="Windows/**" />
   </ItemGroup>
+  <ItemGroup><None Include="Data\*.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

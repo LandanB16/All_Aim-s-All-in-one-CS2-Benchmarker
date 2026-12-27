@@ -57,8 +57,12 @@ sealed class DemoTest : BenchTest
     protected override void Prepare()
     {
         Timing t = at.Times; int seconds = (int)Math.Ceiling(t.DemoMeasured);
-        pick = DemoRound.Select(manager.Analyze(request.DemoFile, stop), manager.OwnSteamId(), seconds, (int)Math.Ceiling(t.DemoWarmUp), (int)Math.Ceiling(t.DemoTail));
-        foreach (string line in pick.Describe(seconds)) report.Say(line);
+        Json.Map data = manager.Analyze(request.DemoFile, stop); DemoMatch match = DemoMatch.From(data); DemoChoice choice = request.DemoChoice;
+        DemoOwner owner = DemoOwner.Find(match, manager.Accounts(), new DemoLibrary(at).All); string player = choice.Player.Length > 0 ? choice.Player : owner.Player; bool own = player.Length > 0 && player == owner.Player;
+        int warmUp = (int)Math.Ceiling(t.DemoWarmUp), tail = (int)Math.Ceiling(t.DemoTail);
+        pick = choice.Part == DemoPart.FullBuy ? DemoRound.Select(data, player, seconds, warmUp, tail) with { Own = own } : DemoRound.SelectUtility(match, player, own, choice.Round, seconds, warmUp, tail);
+        foreach (string line in pick.Describe(seconds, match.TickRate)) report.Say(line);
+        if (own) report.Say($"  {match.NameOf(player)} is taken for you: {owner.Why}");
         int quit = pick.StartTick + (int)((t.DemoWarmUp + t.DemoMeasured + t.DemoTail) * TickRate);
         arguments = $"watch \"{request.DemoFile}\" --tick {pick.StartTick} --exec \"{quit}:quit\"{(pick.Player.Length > 0 ? $" --focus-player {pick.Player}" : "")}";
         if (pick.Player.Length > 0) manager.AddDemo(request.DemoFile, stop);
