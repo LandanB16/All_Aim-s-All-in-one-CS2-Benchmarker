@@ -196,7 +196,7 @@ public sealed class PlanTests : IDisposable
     [Fact]
     public void Results_are_copied_to_another_folder_and_the_old_ones_stay()
     {
-        string home = tmp["app"], to = tmp["drive/my results"]; Directory.CreateDirectory(Path.Combine(home, "bin")); Directory.CreateDirectory(to);
+        string home = tmp["app"], to = Path.Combine(tmp.Path, "drive", "my results"); Directory.CreateDirectory(Path.Combine(home, "bin")); Directory.CreateDirectory(to);
         foreach (string f in new[] { "results.csv", "dust2_results.csv", AppSettings.FileName, "dust2_a/run1.csv", "dust2_a/deep/x.txt", "b/hwinfo-summary.csv", "docs/readme.md", "bin/run1.csv", "CS2 Benchmark.exe" }) tmp.Write("app/" + f, f);
         Assert.Equal(home, ResultsHome.Of(home, out string? problem)); Assert.Null(problem); Assert.Null(ResultsHome.Problem(home, home, to)); Assert.Equal(6, ResultsHome.Copy(home, to)); ResultsHome.Use(home, to); Assert.Equal(to, ResultsHome.Of(home, out problem)); Assert.Null(problem);
         Assert.Equal(new[] { "b/hwinfo-summary.csv", AppSettings.FileName, "dust2_a/deep/x.txt", "dust2_a/run1.csv", "dust2_results.csv", "results.csv" }.OrderBy(f => f, StringComparer.Ordinal), Directory.GetFiles(to, "*", SearchOption.AllDirectories).Select(f => f.Substring(to.Length + 1).Replace('\\', '/')).OrderBy(f => f, StringComparer.Ordinal));
