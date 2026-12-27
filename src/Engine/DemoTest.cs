@@ -84,8 +84,8 @@ sealed class DemoTest : BenchTest
         Timing t = at.Times;
         if (request.HwInfoOnly)
         {
-            report.Unit("HWiNFO64 run (not scored) ...");
-            Playback p = WithRetry(() => new HwInfo(at, report, stop).During(InFolder("hwinfo-full.csv"), () => Play("hwinfo-run", null, 0)), "hwinfo-full.csv", "hwinfo-run.csv");
+            report.Unit($"{request.Tools.SensorProgram} run (not scored) ...");
+            Playback p = WithRetry(() => SensorLog.During(InFolder("hwinfo-full.csv"), () => Play("hwinfo-run", null, 0)), "hwinfo-full.csv", "hwinfo-run.csv");
             Frame[] all = Read(p); SaveSensors(new HwInfoRun(Part(all).Cut(all)));
             return true;
         }

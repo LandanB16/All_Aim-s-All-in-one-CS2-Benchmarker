@@ -35,6 +35,9 @@ sealed class Logger : IDisposable
 
     public string Warning { get; } = "";
 
+    /// <summary>Only writes these columns and looks for no hardware. This is for the tests.</summary>
+    internal Logger(IEnumerable<Column> made) { computer = new Computer(); counters = new CoreCounters(false, false); columns.AddRange(made); }
+
     /// <summary>LibreHardwareMonitor gives the memory in GB, HWiNFO64 in MB.</summary>
     void AddMemory(IHardware h)
     {
@@ -57,6 +60,7 @@ sealed class Logger : IDisposable
         }
         if (h.HardwareType == HardwareType.Cpu)
         {
+            counters.UseNames(h.Sensors.Where(s => s.SensorType == SensorType.Clock).OrderBy(s => s.Index).Select(s => Names.Of(h.HardwareType, s.SensorType, s.Name)).Where(n => System.Text.RegularExpressions.Regex.IsMatch(n, @"^([PE]-c|C)ore \d+ Clock\z")).Select(n => n.Substring(0, n.Length - 6)).ToList());
             foreach (CoreCounters.Counter c in counters.Threads) { columns.Add(new Column($"{c.Name} Effective Clock", "MHz", device, () => c.Effective)); columns.Add(new Column($"{c.Name} C0 Residency", "%", device, () => c.Awake)); }
             if (counters.Threads.Count > 0) { columns.Add(new Column("Core Effective Clocks (avg)", "MHz", device, () => counters.Threads.Average(c => c.Effective))); columns.Add(new Column("Core C0 Residency (avg)", "%", device, () => counters.Threads.Average(c => c.Awake))); }
             if (smu != null) foreach (var (name, unit, value, format) in smu.Columns()) columns.Add(new Column(name, unit, device, value, format));

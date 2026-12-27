@@ -19,7 +19,7 @@ partial class SettingsPage : UserControl
         void Change() { model.Settings.AnimatedSky = Sky.IsChecked == true; window.UpdateMotion(); model.SaveSettings(); }
         Sky.Checked += delegate { Change(); }; Sky.Unchecked += delegate { Change(); }; Open.Click += delegate { Folders.Open(model.Root, model); };
         Loaded += delegate { ResetColors.IsEnabled = model.Settings.Colors.Count > 0; }; ResetColors.Click += delegate { model.Settings.Colors.Clear(); model.SaveSettings(); ResetColors.IsEnabled = false; model.Reload(); };
-        Tool(model, OwnLatency, model.Settings.Tools.Latency, (t, on) => t with { Latency = on });
+        Tool(model, OwnLatency, model.Settings.Tools.Latency, (t, on) => t with { Latency = on }); Tool(model, OwnSensors, model.Settings.Tools.Sensors, (t, on) => t with { Sensors = on });
         UpdateLeetify(model); LeetifyKey.PasswordChanged += delegate { UpdateLeetify(model); }; LeetifyGet.Click += delegate { Links.Open(Leetify.KeyPage, model); }; LeetifySave.Click += async delegate { await SaveLeetify(model); };
         LeetifyRemove.Click += delegate { model.Settings.LeetifyKey = ""; model.SaveSettings(); LeetifyKey.Clear(); UpdateLeetify(model); SayLeetify("The key was removed. Leetify is not asked any more."); };
     }

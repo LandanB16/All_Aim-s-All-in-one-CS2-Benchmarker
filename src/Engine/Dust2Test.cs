@@ -39,8 +39,8 @@ sealed class Dust2Test : BenchTest
     {
         if (request.HwInfoOnly)
         {
-            report.Unit("HWiNFO64 run (not scored) ...");
-            Result r = WithRetry(() => new HwInfo(at, report, stop).During(InFolder("hwinfo-full.csv"), () => Once("hwinfo-run", false)), "hwinfo-full.csv", "hwinfo-run.csv");
+            report.Unit($"{request.Tools.SensorProgram} run (not scored) ...");
+            Result r = WithRetry(() => SensorLog.During(InFolder("hwinfo-full.csv"), () => Once("hwinfo-run", false)), "hwinfo-full.csv", "hwinfo-run.csv");
             SaveSensors(new HwInfoRun(r.Frames));
             return true;
         }

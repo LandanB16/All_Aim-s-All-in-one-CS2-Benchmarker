@@ -30,6 +30,8 @@
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <ProjectReference Include="../Engine/Engine.csproj" />
     <ProjectReference Include="../Latency/Latency.csproj" />
+    <!-- its libraries have other versions than those of ScottPlot and SkiaSharp, so it gets a folder of its own. See the target below -->
+    <ProjectReference Include="../Sensors/Sensors.csproj" ReferenceOutputAssembly="false" OutputItemType="SensorProgram" />
     <ProjectReference Include="../StandIns/StandIns.csproj" />
     <ProjectReference Include="../App/App.csproj" />
     <Reference Include="System.Windows.Forms" />
@@ -41,4 +43,12 @@
     <Compile Remove="Windows/**" />
   </ItemGroup>
   <ItemGroup><None Include="Data\*.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <!-- Only the compiler sees cs2-sensors.exe and its main library. When a test runs, SensorTests.cs loads them from the folder "sensors" -->
+  <Target Name="SensorsForCompiler" BeforeTargets="CoreCompile" Condition="'$(TargetFramework)' == 'net48'">
+    <ItemGroup><ReferencePathWithRefAssemblies Include="@(SensorProgram);@(SensorProgram->'%(RootDir)%(Directory)LibreHardwareMonitorLib.dll')" /></ItemGroup>
+  </Target>
+  <Target Name="SensorsFolder" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(TargetFramework)' == 'net48'">
+    <ItemGroup><SensorFile Include="%(SensorProgram.RootDir)%(SensorProgram.Directory)*.exe;%(SensorProgram.RootDir)%(SensorProgram.Directory)*.config;%(SensorProgram.RootDir)%(SensorProgram.Directory)*.dll" /></ItemGroup>
+    <Copy SourceFiles="@(SensorFile)" DestinationFolder="$(OutDir)sensors" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

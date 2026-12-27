@@ -29,7 +29,7 @@ public sealed record BenchOptions
     public bool Includes(TestKind test) => test == TestKind.Dust2 ? Dust2 : Demo;
 }
 
-/// <summary>One test for the engine, which reads it from a file. Without scored runs it is a single run in which HWiNFO64 logs.</summary>
+/// <summary>One test for the engine, which reads it from a file. Without scored runs it is a single run in which the sensors are logged, by HWiNFO64 or our own program.</summary>
 public sealed record EngineRequest
 {
     public string Root { get; init; } = "";
@@ -80,7 +80,7 @@ public sealed record PlanStep(string Title, EngineRequest Request, int Units, do
     public bool HwInfo => Request.HwInfoOnly;
 }
 
-/// <summary>Decides which tests are run, and in which order. HWiNFO64 always comes after every scored run.</summary>
+/// <summary>Decides which tests are run, and in which order. The sensor run always comes after every scored run.</summary>
 public static class BenchPlan
 {
     /// <summary>How long one start of the game with its test takes. Only used for the progress and the estimate.</summary>
@@ -108,7 +108,7 @@ public static class BenchPlan
                     Root = root, Test = test, Label = o.Label, Runs = o.Runs, HwInfoOnly = hwinfo, Details = o.Details && !hwinfo, Tools = o.Tools,
                     Width = width, Height = height, DemoFile = o.DemoFile, OwnResolution = o.OwnResolution, DemoChoice = o.DemoChoice
                 };
-                steps.Add(new PlanStep($"{test}, {(hwinfo ? "HWiNFO64 run (not scored)" : "scored runs")}", request, units, units * UnitSeconds(test)));
+                steps.Add(new PlanStep($"{test}, {(hwinfo ? $"{o.Tools.SensorProgram} run (not scored)" : "scored runs")}", request, units, units * UnitSeconds(test)));
             }
         }
         return steps;

@@ -37,7 +37,7 @@ public sealed record Stat(string Column, string Name, string Unit, bool? HigherI
 public static class Comparison
 {
     public const string TooClose = "Too close to call";
-    public const string OverviewView = "Overview", StretchView = "Core stretching", DpcView = "DPC and cores", SensorView = "All HWiNFO64 values";
+    public const string OverviewView = "Overview", StretchView = "Core stretching", DpcView = "DPC and cores", SensorView = "All sensor values";
 
     public static readonly IReadOnlyList<Stat> Stats = new[]
     {
@@ -48,7 +48,7 @@ public static class Comparison
         new Stat("GpuBoundPercent", "Frames limited by the GPU", "%", null), new Stat("StdDevMs", "Frame time variation (std. dev.)", "ms", false), new Stat("PaceMs", "99th percentile minus median", "ms", false)
     };
 
-    /// <summary>What each view shows. The other views get their numbers from HWiNFO64 and LatencyMon.</summary>
+    /// <summary>What each view shows. The other views get their numbers from the sensor log and the latency monitor.</summary>
     static readonly IReadOnlyDictionary<string, string[]> ScoreViews = new Dictionary<string, string[]>
     {
         [OverviewView] = new[] { "AvgFps", "P1Fps", "Low1", "Low01", "MedianMs", "P99Ms", "LongestMs", "StartFrameMs", "Over5ms", "CpuBusyMs", "GpuBusyMs", "LatencyMs", "LatencyP99Ms" },
@@ -142,11 +142,14 @@ public static class Comparison
         return $"{after} is {word}: {string.Join(", ", clear.Where(r => r.Tone == first).OrderBy(r => r.Name switch { "Average FPS" => 0, "1% low" => 1, _ => 2 }).Take(2).Select(r => $"{Small(r.Name)} {Numbers.ShowPercent(r.Percent!.Value)}"))}";
     }
 
-    /// <summary>HWiNFO64's averages. Some names appear twice for one device, so those are matched by their order.</summary>
+    /// <summary>
+    /// The averages of two sensor logs. Some names appear twice for one device, so those are matched by their order. Two different programs do not call the devices the
+    /// same, so there only the names count, and one that several devices have is left out: nothing says which of them belong together.
+    /// </summary>
     public static List<ComparedValue> OfSensors(CsvTable before, CsvTable after)
     {
-        List<(string Key, CsvTable.Row Row)> a = Keyed(before);
-        var b = Keyed(after).ToDictionary(p => p.Key, p => p.Row, StringComparer.OrdinalIgnoreCase);
+        bool devices = HwSummary.ProgramOf(before) == HwSummary.ProgramOf(after); List<(string Key, CsvTable.Row Row)> a = Keyed(before, devices);
+        var b = Keyed(after, devices).ToDictionary(p => p.Key, p => p.Row, StringComparer.OrdinalIgnoreCase);
         var first = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var result = new List<ComparedValue>();
         foreach ((string key, CsvTable.Row row) in a)
         {
@@ -157,16 +160,16 @@ public static class Comparison
         return result;
     }
 
-    static List<(string Key, CsvTable.Row Row)> Keyed(CsvTable table)
+    static List<(string Key, CsvTable.Row Row)> Keyed(CsvTable table, bool devices)
     {
         var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); var result = new List<(string, CsvTable.Row)>();
         foreach (CsvTable.Row r in table.Rows)
         {
-            string key = $"{r["Device"]}|{r["Sensor"]}|{r["Unit"]}";
+            string key = $"{(devices ? r["Device"] : "")}|{r["Sensor"]}|{r["Unit"]}";
             seen.TryGetValue(key, out int n); seen[key] = ++n;
             result.Add(($"{key}|{n}", r));
         }
-        return result;
+        return devices ? result : result.Where(r => seen[r.Item1.Substring(0, r.Item1.LastIndexOf('|'))] == 1).ToList();
     }
 
     /// <summary>What to compare first: the newest set with "baseline", or with the one before it. The names have the newest set first.</summary>

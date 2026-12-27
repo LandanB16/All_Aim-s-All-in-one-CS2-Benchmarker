@@ -71,7 +71,44 @@ public class WholeRunTests
         Assert.Equal(EngineExit.Failed, pc.Run(request)); Assert.Contains("CS2 ran at 1920x1080 instead of 1920x720", pc.Log); pc.AssertCleanedUp(); // another size than wanted is refused
         pc.Folder.Write("behavior.txt", ""); pc.Said.Clear(); request = request with { Width = 1280 };
         Assert.True(pc.Run(request) == EngineExit.Done, pc.Log); Assert.Contains("HWiNFO64 logged 2 values", pc.Log);
-        CsvTable t = CsvTable.Read(Path.Combine(request.Folder, "hwinfo-summary.csv")); Assert.Equal(new[] { "Core Clocks (avg)", "GPU Core Load" }, t.Rows.Select(r => r["Sensor"])); Assert.False(File.Exists(request.Results)); pc.AssertCleanedUp();
+        CsvTable t = CsvTable.Read(Path.Combine(request.Folder, "hwinfo-summary.csv")); Assert.Equal(new[] { "Core Clocks (avg)", "GPU Core Load" }, t.Rows.Select(r => r["Sensor"])); Assert.Equal("HWiNFO64", t.Rows[0]["Program"]); Assert.False(File.Exists(request.Results)); pc.AssertCleanedUp();
+    }
+
+    static string ToldSensors(StandIns pc) => string.Join(" ", File.ReadAllLines(pc.Folder["sensors.txt"]));
+    static EngineRequest OwnSensorRun(StandIns pc, TestKind test) => pc.Request(test) with { HwInfoOnly = true, Tools = new OwnTools { Sensors = true } };
+
+    /// <summary>The files have the same names, so the pages find old and new results in the same way.</summary>
+    [Theory]
+    [InlineData(TestKind.Dust2, "sensors warn", 1)]
+    [InlineData(TestKind.Demo, "", 0)]
+    public void Our_own_sensor_log_takes_the_place_of_HWiNFO64(TestKind test, string behavior, int problems)
+    {
+        using var pc = new StandIns(behavior); File.Delete(pc.At.HwInfo); EngineRequest request = OwnSensorRun(pc, test); Assert.True(pc.Run(request) == EngineExit.Done, pc.Log); Assert.Equal("open stop", ToldSensors(pc)); Assert.DoesNotContain("HWiNFO64", pc.Log);
+        foreach (string said in new[] { "Unit: cs2-sensors run (not scored) ...", "cs2-sensors logged 3 values", "FPS average while cs2-sensors was running" }) Assert.Contains(said, pc.Log); if (problems > 0) Assert.Contains("Problem: cs2-sensors says: The driver PawnIO is not installed, so some values are missing.", pc.Log);
+        CsvTable t = CsvTable.Read(Path.Combine(request.Folder, "hwinfo-summary.csv")); Assert.Equal(("cs2-sensors", "Core Clocks (avg)", "CPU", "\u00B0C", ""), (t.Rows[0]["Program"], t.Rows[0]["Sensor"], t.Rows[0]["Device"], t.Rows[2]["Unit"], t.Rows[2]["Average"])); Assert.True(HwLog.Read(Path.Combine(request.Folder, "hwinfo.csv")).Times.Length >= 10); Assert.False(File.Exists(request.Results)); pc.AssertCleanedUp(problems);
+    }
+
+    [Theory]
+    [InlineData(TestKind.Dust2, "sensor log dies", EngineExit.Done, "Text:   cs2-sensors ended during the test. The disk is full. Trying once more", "open open stop")]
+    [InlineData(TestKind.Demo, "sensor log dies", EngineExit.Done, "Text:   cs2-sensors ended during the test. The disk is full. Trying once more", "open open stop")]
+    [InlineData(TestKind.Dust2, "sensor log always dies", EngineExit.Failed, "Error: cs2-sensors ended during the test. The disk is full", "open open")]
+    public void A_run_without_its_whole_sensor_log_does_not_count(TestKind test, string behavior, EngineExit exit, string message, string told)
+    {
+        using var pc = new StandIns(behavior); EngineRequest request = OwnSensorRun(pc, test); Assert.True(pc.Run(request) == exit, pc.Log); Assert.Contains(message, pc.Log); Assert.Equal(told, ToldSensors(pc)); Assert.Equal(exit == EngineExit.Done, File.Exists(Path.Combine(request.Folder, "hwinfo-summary.csv"))); pc.AssertCleanedUp();
+    }
+
+    [Fact]
+    public void CS2_is_not_started_without_the_sensor_log()
+    {
+        using var pc = new StandIns("no sensors at all"); Assert.True(pc.Run(OwnSensorRun(pc, TestKind.Dust2)) == EngineExit.Failed, pc.Log); Assert.Contains("cs2-sensors ended by itself. Access to the hardware was denied", pc.Log); Assert.False(File.Exists(pc.Folder["launches.txt"])); pc.AssertCleanedUp();
+    }
+
+    [Theory]
+    [InlineData(TestKind.Dust2, true)]
+    [InlineData(TestKind.Demo, false)]
+    public void A_test_can_be_stopped_while_our_own_sensor_log_runs(TestKind test, bool byInput)
+    {
+        using var pc = new StandIns("changes video"); Assert.True(pc.Run(OwnSensorRun(pc, test), 2000, byInput) == EngineExit.Stopped, pc.Log); Assert.True(File.Exists(pc.Folder["logging.txt"])); Assert.Equal("open stop", ToldSensors(pc)); pc.AssertCleanedUp();
     }
 
     [Fact]
@@ -146,6 +183,8 @@ public class WholeRunTests
         Assert.False(File.Exists(pc.Folder["launches.txt"]));
         EngineRequest own = pc.Request(TestKind.Dust2) with { Details = true, Tools = new OwnTools { Latency = true } }; Assert.DoesNotContain(BenchTest.Problems(pc.At, own), p => p.Contains("LatMon") || p.Contains("cs2-latency")); // only the one that is used has to be there
         File.Delete(pc.At.OwnLatency); Assert.Contains($"Not found: {pc.At.OwnLatency}", BenchTest.Problems(pc.At, own)); Assert.DoesNotContain(BenchTest.Problems(pc.At, own with { Details = false }), p => p.Contains("cs2-latency"));
+        EngineRequest sensors = OwnSensorRun(pc, TestKind.Dust2); File.Delete(pc.At.HwInfo); Assert.DoesNotContain(BenchTest.Problems(pc.At, sensors), p => p.Contains("HWiNFO64") || p.Contains("cs2-sensors") || p.Contains("PawnIO")); Assert.Contains($"Not found: {pc.At.HwInfo}", BenchTest.Problems(pc.At, sensors with { Tools = new() }));
+        File.Delete(pc.At.OwnSensors); List<string> without = BenchTest.Problems(pc.At with { SensorDriver = pc.HwKey }, sensors); Assert.Contains($"Not found: {pc.At.OwnSensors}", without); Assert.Contains(without, p => p.Contains("https://pawnio.eu")); Assert.DoesNotContain(BenchTest.Problems(pc.At with { SensorDriver = pc.HwKey }, own), p => p.Contains("cs2-sensors") || p.Contains("PawnIO")); // it is only needed for its own run
     }
 
     /// <summary>It would measure too, and slow the test down.</summary>
@@ -154,5 +193,12 @@ public class WholeRunTests
     {
         using var pc = new StandIns(); using System.Diagnostics.Process open = StandIns.Start(pc.At.LatencyMon, "", pc.Folder.Path); Assert.True(Programs.IsRunning("LatMon"));
         foreach (bool own in new[] { false, true }) Assert.Contains("LatencyMon is already open. Close it first", BenchTest.Problems(pc.At, pc.Request(TestKind.Dust2) with { Details = true, Tools = new OwnTools { Latency = own } })); Programs.Kill(open); Assert.True(open.WaitForExit(5000));
+    }
+
+    [Fact]
+    public void An_open_HWiNFO64_is_a_problem_for_our_own_sensor_log_too()
+    {
+        using var pc = new StandIns(); pc.Folder.Write("HWiNFO64.INI", "SensorInterval=250"); using System.Diagnostics.Process open = StandIns.Start(pc.At.HwInfo, "", pc.Folder.Path); Assert.True(Programs.IsRunning("HWiNFO64"));
+        foreach (bool own in new[] { false, true }) Assert.Contains("HWiNFO64 is already open and would slow the test down. Close it first", BenchTest.Problems(pc.At, pc.Request(TestKind.Dust2) with { HwInfoOnly = true, Tools = new OwnTools { Sensors = own } })); Programs.Kill(open); Assert.True(open.WaitForExit(5000));
     }
 }

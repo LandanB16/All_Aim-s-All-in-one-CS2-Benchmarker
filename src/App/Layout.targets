@@ -9,10 +9,11 @@
       <LayoutLibrary Include="$(OutDir)*.dll" />
       <LayoutNative Include="$(OutDir)x64/lib*.dll" />
       <LayoutLicense Include="$(MSBuildThisFileDirectory)Licenses/*.txt" />
-      <LayoutTool Include="@(OwnTool);@(OwnTool->'%(FullPath).config')" />
+      <!-- with the libraries of these programs. They stay beside them, because some have the name of one in "bin" and another version -->
+      <LayoutTool Include="@(OwnTool);@(OwnTool->'%(FullPath).config');%(OwnTool.RootDir)%(OwnTool.Directory)*.dll" />
     </ItemGroup>
     <!-- only what a build puts there: whoever tries the program from this folder has results and settings in it -->
-    <ItemGroup><OldLayout Include="$(LayoutDir)bin/*.dll;$(LayoutDir)bin/x64/*.dll;$(LayoutDir)bin/licenses/*.txt;$(LayoutDir)bin/tools/*.exe;$(LayoutDir)bin/tools/*.config" /></ItemGroup>
+    <ItemGroup><OldLayout Include="$(LayoutDir)bin/*.dll;$(LayoutDir)bin/x64/*.dll;$(LayoutDir)bin/licenses/*.txt;$(LayoutDir)bin/tools/*.exe;$(LayoutDir)bin/tools/*.config;$(LayoutDir)bin/tools/*.dll" /></ItemGroup>
     <Delete Files="@(OldLayout)" />
     <Copy SourceFiles="@(LayoutProgram)" DestinationFolder="$(LayoutDir)" />
     <Copy SourceFiles="@(LayoutLibrary)" DestinationFolder="$(LayoutDir)bin" />

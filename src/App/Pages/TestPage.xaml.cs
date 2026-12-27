@@ -41,7 +41,8 @@ partial class TestPage : UserControl
         Runs.SelectionChanged += delegate { UpdateOptions(); }; Picker.Changed += delegate { if (Picker.File != asked) ShowProblem(""); UpdateStart(); ShowLastUsed(); };
         Start.Click += async delegate { await StartTests(); }; Stop.Click += delegate { Session?.Stop(); }; Apps.Click += async delegate { await CloseOrBringBack(); };
         Stage.SizeChanged += delegate { ShowMoon(); }; window.IsVisibleChanged += delegate { ShowUnseen(); }; window.StateChanged += delegate { ShowMoon(); };
-        void NameTools() => Details.Content = $"{model.Settings.Tools.LatencyProgram} run after them"; NameTools(); model.ToolsChanged += NameTools;
+        void NameTools() { OwnTools t = model.Settings.Tools; Details.Content = $"{t.LatencyProgram} run after them"; HwEnd.Content = $"{t.SensorProgram} run at the very end"; HwOnly.Content = $"Only the {t.SensorProgram} tests"; HwNote.Text = $"{t.SensorProgram} costs some FPS, so its runs never count."; }
+        NameTools(); model.ToolsChanged += NameTools;
         model.Said += Say; if (model.FirstProblem is string problem) Say(problem);
         Arrange(Log.Text.Length > 0); UpdateOptions(); UpdateAppButton(); ShowNewest(); Loaded += async delegate { if (!broughtBack) { broughtBack = true; await Repair(); } };
     }

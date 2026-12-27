@@ -45,6 +45,13 @@ sealed class CoreCounters : IDisposable
         return all;
     }
 
+    /// <summary>Intel has cores of two kinds, which are counted apart. LibreHardwareMonitor knows which is which and lists them in the same order, so its names are taken when it has as many.</summary>
+    public void UseNames(IReadOnlyList<string> cores)
+    {
+        List<string> own = Threads.Select(t => t.Name.Split(' ')[1]).Distinct().ToList(); if (own.Count != cores.Count) return;
+        foreach (Counter t in Threads) { string[] words = t.Name.Split(' '); t.Name = cores[own.IndexOf(words[1])] + (words.Length > 2 ? " " + words[2] : ""); }
+    }
+
     bool Read(out ulong aperf, out ulong mperf)
     {
         aperf = 0; mperf = 0;

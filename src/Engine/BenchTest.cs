@@ -40,7 +40,7 @@ abstract class BenchTest
         if (File.Exists(request.Results))
             try { using FileStream f = File.Open(request.Results, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { problems.Add($"{request.Results} is open in another program. Close it first"); }
-        if (request.HwInfoOnly) problems.AddRange(HwInfo.Problems(at));
+        if (request.HwInfoOnly) problems.AddRange(request.Tools.Sensors ? OwnSensors.Problems(at) : HwInfo.Problems(at));
         if (request.HwInfoOnly ? File.Exists(Path.Combine(request.Folder, "hwinfo.csv")) : Directory.Exists(request.Folder)) problems.Add($"The name '{request.Label}' was already used. Choose another one");
         problems.AddRange(request.Test == TestKind.Dust2 ? Dust2Test.OwnProblems(at) : DemoTest.OwnProblems(at, request));
         return problems;
@@ -83,6 +83,9 @@ abstract class BenchTest
     /// <summary>LatencyMon or our own program, whichever the user chose. Ours has to know where its files go before it starts.</summary>
     protected ILatencyMonitor OpenMonitor(string prefix) => request.Tools.Latency ? OwnLatency.Open(at, InFolder(prefix), stop) : LatencyMon.Open(at, stop);
 
+    /// <summary>HWiNFO64 or our own program, whichever the user chose.</summary>
+    protected ISensorLog SensorLog => request.Tools.Sensors ? new OwnSensors(at, report, stop) : new HwInfo(at, report, stop);
+
     /// <summary>The extra run after the scored ones. They are already saved, so only this part can fail.</summary>
     protected bool Extra(Action run)
     {
@@ -100,9 +103,9 @@ abstract class BenchTest
 
     protected void SaveSensors(HwInfoRun run)
     {
-        HwSummary h = HwSummary.Save(InFolder("hwinfo"), Recorder.ToClock(run.Frames[0].Time), Recorder.ToClock(run.Frames[^1].Time));
+        HwSummary h = HwSummary.Save(InFolder("hwinfo"), Recorder.ToClock(run.Frames[0].Time), Recorder.ToClock(run.Frames[^1].Time), request.Tools.SensorProgram);
         foreach (string line in h.Lines()) report.Say("  " + line);
-        report.Say($"  {Numbers.Write(FrameStats.Measure(run.Frames).AvgFps)} FPS average while HWiNFO64 was running"); report.Say($"Saved in {folder}");
+        report.Say($"  {Numbers.Write(FrameStats.Measure(run.Frames).AvgFps)} FPS average while {request.Tools.SensorProgram} was running"); report.Say($"Saved in {folder}");
     }
     protected readonly record struct HwInfoRun(Frame[] Frames);
 

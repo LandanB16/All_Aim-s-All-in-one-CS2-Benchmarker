@@ -205,6 +205,35 @@ public sealed class ResultTests : IDisposable
         Assert.Equal(("Core 0, clock really reached", "Same"), (CoreSpeed.Compare(speed, speed)[0].Name, CoreSpeed.Compare(speed, speed)[0].Verdict));
     }
 
+    /// <summary>The summaries from before there was our own program do not say who made the log. All of them are from HWiNFO64.</summary>
+    [Fact]
+    public void A_summary_says_which_program_made_the_log()
+    {
+        var text = new List<string> { "Date,Time,\"GPU Power [W]\"," }; for (int i = 0; i < 20; i++) text.Add($"25.12.2026,9:0:1.{i * 50:000},100,"); File.WriteAllLines(tmp["hw-full.csv"], text); var at = new DateTime(2026, 12, 25, 9, 0, 1); CsvTable Saved() => CsvTable.Read(tmp["hw-summary.csv"]);
+        HwSummary h = HwSummary.Save(tmp["hw"], at, at.AddSeconds(1)); Assert.False(Saved().HasColumn("Program")); Assert.Equal("HWiNFO64", HwSummary.ProgramOf(Saved())); Assert.StartsWith("HWiNFO64 logged 1 values", h.Lines().First());
+        foreach (string program in new[] { HwSummary.HwInfo, HwSummary.Own }) { h = HwSummary.Save(tmp["hw"], at, at.AddSeconds(1), program); Assert.Equal(program, Saved().Rows[0]["Program"]); Assert.Equal(program, HwSummary.ProgramOf(Saved())); Assert.StartsWith($"{program} logged 1 values", h.Lines().First()); }
+        Assert.Equal("HWiNFO64", HwSummary.ProgramOf(new CsvTable())); Assert.StartsWith("cs2-sensors logged only 0 lines", Assert.Throws<InvalidDataException>(() => HwSummary.Save(tmp["hw"], at.AddHours(1), at.AddHours(2), HwSummary.Own)).Message); Assert.StartsWith("cs2-sensors only logged 1 of 100 s", Assert.Throws<InvalidDataException>(() => HwSummary.Save(tmp["hw"], at, at.AddSeconds(100), HwSummary.Own)).Message);
+    }
+
+    /// <summary>The two programs do not call the devices the same.</summary>
+    [Fact]
+    public void Logs_of_two_programs_are_matched_by_the_names_of_their_values()
+    {
+        static CsvTable Table(string program, params (string Device, string Sensor, string Unit, int Average)[] rows) { var t = new CsvTable(); foreach (var r in rows) t.Add(Cells(("Device", r.Device), ("Sensor", r.Sensor), ("Unit", r.Unit), ("Average", $"{r.Average}"), ("Program", program))); return t; }
+        (string, string, string, int)[] theirs = { ("dGPU [#0]: Card: Maker", "GPU Power", "W", 100), ("dGPU [#0]: Card: Maker", "GPU Fan1", "RPM", 1000), ("dGPU [#0]: Card: Maker", "GPU Fan1", "%", 50), ("DIMM 1", "SPD Hub Temperature", "\u00B0C", 40), ("DIMM 2", "SPD Hub Temperature", "\u00B0C", 50) }, ours = { ("Memory 2", "SPD Hub Temperature", "\u00B0C", 50), ("Memory 1", "SPD Hub Temperature", "\u00B0C", 40), ("GPU: Card", "GPU Fan1", "%", 55), ("GPU: Card", "GPU Fan1", "RPM", 1100), ("GPU: Card", "GPU Power", "W", 90) };
+        static string Show(IEnumerable<ComparedValue> all) => string.Join(", ", all.Select(v => $"{v.Name} {v.Unit} {v.Difference} {v.Main}")); Assert.Equal("GPU Power W -10 True, GPU Fan1 RPM 100 False, GPU Fan1 % 5 False", Show(Comparison.OfSensors(Table("HWiNFO64", theirs), Table("cs2-sensors", ours)))); // nothing says which of the memory modules belong together
+        Assert.Empty(Comparison.OfSensors(Table("", theirs), Table("HWiNFO64", ours))); Assert.Equal(5, Comparison.OfSensors(Table("cs2-sensors", ours), Table("cs2-sensors", ours)).Count);
+    }
+
+    [Fact]
+    public void Core_stretching_is_not_judged_between_two_programs()
+    {
+        Assert.Equal("", HwSummary.Mixed("HWiNFO64", "HWiNFO64")); Assert.Equal("", HwSummary.Mixed("cs2-sensors", "cs2-sensors")); const string Why = "the values are of the same kind, but HWiNFO64 reads the time awake and the effective clock only at moments, while cs2-sensors counts them over the whole time, so core stretching cannot be compared.";
+        Assert.Equal($"HWiNFO64 logged before and cs2-sensors after: {Why}", HwSummary.Mixed("HWiNFO64", "cs2-sensors")); Assert.Equal($"cs2-sensors logged before and HWiNFO64 after: {Why}", HwSummary.Mixed("cs2-sensors", "HWiNFO64"));
+        CoreSpeed[] before = { new("Core 0", 90, 5000, 4500, 100) }, after = { new("Core 0", 99, 5000, 4950, 100) }; Assert.Equal("Better", CoreSpeed.Compare(before, after)[0].Verdict); Assert.Equal(("", 90, 99), (CoreSpeed.Compare(before, after, false)[0].Verdict, CoreSpeed.Compare(before, after, false)[0].Before, CoreSpeed.Compare(before, after, false)[0].After));
+        ComparedValue Slower(string name) => new(name, "ms", 1, 2, "Worse"); foreach (var rows in new[] { new[] { Slower("GPU time per frame") }, new[] { Slower("CPU time per frame"), Slower("GPU time per frame") } }) Assert.EndsWith($"under {Comparison.SensorView}.", Advice.ForScores(rows, Array.Empty<string>())[0].Todo); Assert.Contains(Comparison.SensorView, Comparison.AllViews); // the advice names the view as it is called
+    }
+
     const string Report = "LatencyMon has been analyzing your system for  00:01:40  (hh:mm:ss) on all processors.\r\nHighest DPC routine execution time (\u00B5s):              612.5\r\nDriver with highest DPC routine execution time:       nvlddmkm.sys - x\r\nDriver with highest DPC total execution time:         dxgkrnl.sys - x\r\nTotal time spent in DPCs (%)                          1.36\r\n"
         + "CPU 0 DPC total execution time (s):                   0.1\r\nCPU 1 DPC total execution time (s):                   9.8\r\nCPU 2 DPC total execution time (s):                   0.1\r\nCPU 3 DPC total execution time (s):                   0.0\r\nTotal number of hard pagefaults                       37\r\n";
 

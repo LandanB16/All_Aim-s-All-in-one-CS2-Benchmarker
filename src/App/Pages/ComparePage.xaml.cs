@@ -61,7 +61,7 @@ partial class ComparePage : UserControl
 
     // ---------- choosing ----------
 
-    /// <summary>The names of all sets that have what this view needs, newest first. HWiNFO64 and the latency monitor save theirs in the folders of the tests.</summary>
+    /// <summary>The names of all sets that have what this view needs, newest first. The sensor log and the latency monitor save theirs in the folders of the tests.</summary>
     List<string> Names()
     {
         if (File is not string file) return model.Sets(test).Select(s => s.Label).ToList();
@@ -115,7 +115,7 @@ partial class ComparePage : UserControl
         bool empty = Before.Items.Count == 0; Pair.Visibility = empty ? Visibility.Collapsed : Visibility.Visible; Answer.Visibility = empty ? Visibility.Collapsed : Visibility.Visible; EmptyHost.Child = empty ? new EmptyCard("Compare", "There is nothing to compare yet", $"Run {TestFor(view)} once as it is now and call it baseline. Then change one thing on your PC, and run it again under a new name.", model.GoToTest) : null; ShowRows();
     }
 
-    string TestFor(string view) => view switch { Comparison.DpcView => $"the {model.Settings.Tools.LatencyProgram} test", Comparison.StretchView or Comparison.SensorView => "the HWiNFO64 test", _ => "the benchmark" };
+    string TestFor(string view) => view switch { Comparison.DpcView => $"the {model.Settings.Tools.LatencyProgram} test", Comparison.StretchView or Comparison.SensorView => $"the {model.Settings.Tools.SensorProgram} test", _ => "the benchmark" };
 
     static string Report(string folder) => Directory.GetFiles(folder, "*latencymon-report.txt").FirstOrDefault() ?? throw new FileNotFoundException($"There is no report about DPCs in {folder}");
 
@@ -126,6 +126,9 @@ partial class ComparePage : UserControl
         lock (speeds) { if (speeds.TryGetValue(key, out List<CoreSpeed>? known)) return known; }
         List<CoreSpeed> speed = CoreSpeed.From(HwLog.Read(file)); lock (speeds) speeds[key] = speed; return speed;
     }
+
+    /// <summary>What is known about the sensors of a test. The log itself does not say which program made it, only the summary does.</summary>
+    static CsvTable SummaryOf(string folder) => CsvTable.ReadIfThere(Path.Combine(folder, "hwinfo-summary.csv"));
 
     /// <summary>One set alone already has something to say in two of the views.</summary>
     Outcome Alone(string view, string? folder)
@@ -145,15 +148,12 @@ partial class ComparePage : UserControl
 
     Outcome OfFiles(string view, string x, string y)
     {
-        if (view == Comparison.SensorView)
+        if (view is Comparison.SensorView or Comparison.StretchView)
         {
-            List<ComparedValue> rows = Comparison.OfSensors(CsvTable.Read(Path.Combine(x, "hwinfo-summary.csv")), CsvTable.Read(Path.Combine(y, "hwinfo-summary.csv")));
-            return new(rows, new(), $"Averages of one HWiNFO64 run each, so small differences can be chance. {rows.Count} values were found in both.");
-        }
-        if (view == Comparison.StretchView)
-        {
-            List<CoreSpeed> before = SpeedOf(x), after = SpeedOf(y); List<ComparedValue> rows = CoreSpeed.Compare(before, after);
-            return new(rows, Advice.ForStretching(after), rows.Count > 0 ? "How much of its reported clock each core really reached while it was awake. Under 97 % it is stretching. The effective clock alone is lower, because cores sleep between frames." : "These logs have no clock, effective clock and C0 residency for each core, so stretching cannot be calculated.");
+            CsvTable first = SummaryOf(x), second = SummaryOf(y); string program = HwSummary.ProgramOf(second), mixed = HwSummary.Mixed(HwSummary.ProgramOf(first), program); if (mixed.Length > 0) mixed += " ";
+            if (view == Comparison.SensorView) { List<ComparedValue> all = Comparison.OfSensors(first, second); return new(all, new(), $"{mixed}Averages of one {(mixed.Length > 0 ? "" : program + " ")}run each, so small differences can be chance. {all.Count} values were found in both."); }
+            List<CoreSpeed> before = SpeedOf(x), after = SpeedOf(y); List<ComparedValue> rows = CoreSpeed.Compare(before, after, mixed.Length == 0);
+            return new(rows, Advice.ForStretching(after), mixed + (rows.Count > 0 ? "How much of its reported clock each core really reached while it was awake. Under 97 % it is stretching. The effective clock alone is lower, because cores sleep between frames." : "These logs have no clock, effective clock and C0 residency for each core, so stretching cannot be calculated."));
         }
         DpcReport a = DpcReport.Read(Report(x)), b = DpcReport.Read(Report(y));
         return new(DpcReport.Compare(a, b), Advice.ForDpcs(a, b, HwSummary.CoreUsage(y)), DpcReport.Note(a, b));

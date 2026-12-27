@@ -37,6 +37,7 @@ public sealed class PlanTests : IDisposable
     public void Our_own_tools_reach_the_engine()
     {
         OwnTools own = new() { Latency = true, Demos = true }; Assert.All(BenchPlan.Make(Options with { Tools = own }, tmp.Path), s => Assert.Equal(own, EngineRequest.Parse(s.Request.ToText()).Tools)); Assert.Equal(("cs2-latency", "LatencyMon"), (own.LatencyProgram, new OwnTools().LatencyProgram));
+        Assert.Equal("Dust2, HWiNFO64 run (not scored)", BenchPlan.Make(Options, tmp.Path)[2].Title); own = own with { Sensors = true }; Assert.Equal(new[] { "Dust2, scored runs", "Demo, scored runs", "Dust2, cs2-sensors run (not scored)", "Demo, cs2-sensors run (not scored)" }, BenchPlan.Make(Options with { Tools = own }, tmp.Path).Select(s => s.Title)); Assert.Equal(("cs2-sensors", "HWiNFO64"), (own.SensorProgram, new OwnTools().SensorProgram));
         foreach (OwnTools one in new[] { new OwnTools { Latency = true }, new OwnTools { Sensors = true }, new OwnTools { Frames = true }, new OwnTools { Demos = true } }) { Assert.NotEqual(new OwnTools(), one); Assert.Equal(one, EngineRequest.Parse(new EngineRequest { Tools = one }.ToText()).Tools); Assert.Equal(one, AppSettings.Parse(new AppSettings { Tools = one }.ToText()).Tools); }
     }
 

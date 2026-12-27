@@ -24,6 +24,10 @@ public sealed record Installation
     public string HwInfoSettings { get; init; } = @"C:\Program Files\HWiNFO64\HWiNFO64.INI";
     /// <summary>Below HKEY_CURRENT_USER.</summary>
     public string HwInfoKey { get; init; } = @"SOFTWARE\HWiNFO64";
+    /// <summary>Our own program for the same.</summary>
+    public string OwnSensors { get; init; } = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "tools", "cs2-sensors.exe");
+    /// <summary>Below HKEY_LOCAL_MACHINE. The driver through which our own program reads the CPU and the board writes there that it is installed.</summary>
+    public string SensorDriver { get; init; } = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO";
     public string TrayKey { get; init; } = @"Control Panel\NotifyIconSettings";
     public string DemoManager { get; init; } = Path.Combine(Local, "Programs", "cs-demo-manager", "csdm.cmd");
     public string DemoAnalyzer { get; init; } = Path.Combine(Local, "Programs", "cs-demo-manager", "resources", "static", "csda.exe");

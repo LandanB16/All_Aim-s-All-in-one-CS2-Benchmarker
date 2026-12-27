@@ -34,11 +34,11 @@ public static class Advice
             list.Add(new Suggestion($"{Say("99th percentile latency")}, while the usual latency is about the same.", "These are single delays. Look at DPC and cores, and close background apps before the next test."));
 
         if (Bad("CPU time per frame") && Bad("GPU time per frame"))
-            list.Add(new Suggestion($"CPU and GPU both need longer per frame ({Say("CPU time per frame")}).", "Something slows down the whole PC. Compare clocks and temperatures under All HWiNFO64 values."));
+            list.Add(new Suggestion($"CPU and GPU both need longer per frame ({Say("CPU time per frame")}).", $"Something slows down the whole PC. Compare clocks and temperatures under {Comparison.SensorView}."));
         else if (Bad("CPU time per frame"))
             list.Add(new Suggestion($"{Say("CPU time per frame")}.", "Close background apps, then look at Core stretching to see whether the cores keep their speed."));
         else if (Bad("GPU time per frame"))
-            list.Add(new Suggestion($"{Say("GPU time per frame")}.", "Compare GPU clock, power and temperature under All HWiNFO64 values."));
+            list.Add(new Suggestion($"{Say("GPU time per frame")}.", $"Compare GPU clock, power and temperature under {Comparison.SensorView}."));
 
         string? spike = new[] { "Frames over 8 ms", "Frames over 5 ms", "Longest frame", "Frame time variation (std. dev.)", "99th percentile minus median", "0.1% low" }.FirstOrDefault(Bad);
         if (spike != null)
@@ -63,7 +63,7 @@ public static class Advice
         return new() { new Suggestion($"{low.Count} of {after.Count} cores are stretching. {low[0].Core} reaches only {Numbers.Show(low[0].Percent, "0.0")} % of its reported clock.", "Make the undervolt (Curve Optimizer) of these cores smaller, and check CPU temperature and power limits. Then test again.") };
     }
 
-    /// <param name="usage">How busy each core was in percent, if HWiNFO64 recorded it.</param>
+    /// <param name="usage">How busy each core was in percent, if its sensors were logged.</param>
     public static List<Suggestion> ForDpcs(DpcReport before, DpcReport after, IReadOnlyDictionary<int, double>? usage)
     {
         if (after.LongestDpc == null) return new() { new Suggestion($"The report of {after.Program} has no DPC times, so it says nothing about them.", $"Run the test with {after.Program} again.") };

@@ -14,7 +14,7 @@ namespace Cs2Benchmark.Engine;
 /// Runs a test while HWiNFO64 logs every sensor. The free version has no command line for this, so its buttons are pressed. Reading 300 sensors
 /// four times a second costs CPU time. That is why these runs never count.
 /// </summary>
-sealed class HwInfo
+sealed class HwInfo : ISensorLog
 {
     const int PollMs = 250;
     const int ModeList = 2746, StartButton = 1, LogButton = 1437, SaveButton = 1, FileName = 1001; // numbers of HWiNFO64's controls

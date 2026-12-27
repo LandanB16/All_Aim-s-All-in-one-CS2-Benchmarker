@@ -342,6 +342,13 @@ public sealed class EngineTests : IDisposable
         Assert.Contains("The trace of cs2-latency was still running and was ended", Assert.Single(EngineChecks.Repair(at, 1))); Assert.Empty(EngineChecks.Repair(at, 1)); Assert.Empty(EngineChecks.Repair(at with { OwnLatency = tmp["none.exe"] }, 1));
     }
 
+    [Fact]
+    public void Our_own_sensor_log_needs_its_program_and_the_driver()
+    {
+        Assert.Equal(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"bin\tools\cs2-sensors.exe"), At.OwnSensors); Installation at = At with { OwnSensors = tmp.Write("cs2-sensors.exe", ""), SensorDriver = @"SOFTWARE\Microsoft\Windows" }; Assert.Empty(OwnSensors.Problems(at)); // a key that every PC has
+        Assert.Equal("Our own sensor log needs the driver PawnIO, which you get at https://pawnio.eu", Assert.Single(OwnSensors.Problems(at with { SensorDriver = key }))); Assert.Equal($"Not found: {tmp["none.exe"]}", Assert.Single(OwnSensors.Problems(at with { OwnSensors = tmp["none.exe"] })));
+    }
+
     /// <summary>Settings shows this version, and Windows the one of the file. Release v3.0.1 still called itself 2.0.0.</summary>
     [Fact]
     public void The_program_says_a_version_above_the_last_release()

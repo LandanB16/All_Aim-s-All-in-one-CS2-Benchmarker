@@ -26,6 +26,32 @@ static unsafe class LatencyParity
 
     static double? Find(string text, string line) => Regex.Match(text, $@"(?m)^{Regex.Escape(line)}\s+([\d.]+)\s*$") is { Success: true } m ? Numbers.Read(m.Groups[1].Value) : null;
 
+    /// <summary>The lines of the checklist for one measurement. Returns whether Windows dropped events of ours.</summary>
+    static bool Lines(Checklist list, string original, string ours, double seconds, long[]? before, long[]? after)
+    {
+        string a = File.ReadAllText(original + "-report.txt"), b = File.ReadAllText(ours + "-report.txt"); DpcReport x = DpcReport.Parse(a), y = DpcReport.Parse(b); 
+        list.Number("L2", "Measured time, s", x.Seconds, y.Seconds, 0, 1, "s", seconds);
+        list.Number("L3", "Longest DPC, µs", x.LongestDpc, y.LongestDpc, 0.05, 2, "µs"); list.Text("L4", "Driver of the longest DPC", x.LongestDriver, y.LongestDriver);
+        list.Number("L5", "Time in DPCs, %", x.TotalDpc, y.TotalDpc, 0.05, 0.02, "points"); list.Text("L6", "Driver with the most DPC time", x.TotalDriver, y.TotalDriver);
+        list.Number("L7", "Longest ISR, all kinds, µs", x.LongestIsr, y.LongestIsr, 0.05, 2, "µs"); list.Number("L7", "Longest ISR of a line, µs", x.LongestIsr, Find(b, "ISRs of a line only, highest execution time (µs):"), 0.05, 2, "µs");
+        for (int c = 0; c < y.Cpus.Count; c++)
+        {
+            list.Number("L8", $"CPU {c} DPC time, s", x.Cpus.FirstOrDefault(o => o.Cpu == c)?.Seconds, y.Cpus[c].Seconds, 0.05, 0.005, "s");
+            list.Number("L13", $"CPU {c} DPC count", Find(a, $"CPU {c} DPC count:"), Find(b, $"CPU {c} DPC count:"), 0.05, 10, "", after == null || before == null ? null : after[c] - before[c]);
+            list.Number("L15", $"CPU {c} ISR time, s", Find(a, $"CPU {c} ISR total execution time (s):"), Find(b, $"CPU {c} ISR total execution time (s):"), 0.05, 0.005, "s");
+        }
+        list.Number("L9", "Hard page faults", x.Faults, y.Faults, 0.05, 5, ""); list.Number("L10", "Interrupt to process, highest, µs", x.Process, y.Process, 0.5, 50, "µs");
+        list.Number("L16", "Interrupt to DPC, highest, µs", Find(a, "Highest measured interrupt to DPC latency (µs):"), Find(b, "Highest measured interrupt to DPC latency (µs):"), 0.5, 50, "µs");
+        return b.Contains("Windows dropped");
+    }
+
+    /// <summary>For two reports of the same run of the game.</summary>
+    public static void Compare(string original, string ours, double seconds, string output)
+    {
+        var list = new Checklist(); bool lost = Lines(list, original, ours, seconds, null, null);
+        list.Save(output, "LatencyMon and cs2-latency while CS2 runs", $"{DateTime.Now:yyyy-MM-dd HH:mm}, {Checklist.N(seconds, "0")} s of the flight over Dust2, both at the same time", $"Windows dropped events of ours: {(lost ? "yes" : "no")}");
+    }
+
     public static void Run(string program, string folder, int seconds, int runs)
     {
         var list = new Checklist(); var at = new Installation { OwnLatency = program, Session = "CS2BenchParity", StateFolder = Path.GetTempPath() }; Directory.CreateDirectory(folder); long lost = 0;
@@ -41,19 +67,7 @@ static unsafe class LatencyParity
                     stop.Wait(500); latmon.Save(original); own.Save(ours);
                 }
                 finally { latmon.Close(); own.Close(); }
-            string a = File.ReadAllText(original + "-report.txt"), b = File.ReadAllText(ours + "-report.txt"); DpcReport x = DpcReport.Parse(a), y = DpcReport.Parse(b); if (b.Contains("Windows dropped")) lost++;
-            list.Fact("L1", "Answer to a start, ms", "click", Checklist.N(late), "250 ms", late <= 250); list.Number("L2", "Measured time, s", x.Seconds, y.Seconds, 0, 1, "s", seconds);
-            list.Number("L3", "Longest DPC, µs", x.LongestDpc, y.LongestDpc, 0.05, 2, "µs"); list.Text("L4", "Driver of the longest DPC", x.LongestDriver, y.LongestDriver);
-            list.Number("L5", "Time in DPCs, %", x.TotalDpc, y.TotalDpc, 0.05, 0.02, "points"); list.Text("L6", "Driver with the most DPC time", x.TotalDriver, y.TotalDriver);
-            list.Number("L7", "Longest ISR, all kinds, µs", x.LongestIsr, y.LongestIsr, 0.05, 2, "µs"); list.Number("L7", "Longest ISR of a line, µs", x.LongestIsr, Find(b, "ISRs of a line only, highest execution time (µs):"), 0.05, 2, "µs");
-            for (int c = 0; c < y.Cpus.Count; c++)
-            {
-                list.Number("L8", $"CPU {c} DPC time, s", x.Cpus.FirstOrDefault(o => o.Cpu == c)?.Seconds, y.Cpus[c].Seconds, 0.05, 0.005, "s");
-                list.Number("L13", $"CPU {c} DPC count", Find(a, $"CPU {c} DPC count:"), Find(b, $"CPU {c} DPC count:"), 0.05, 10, "", after[c] - before[c]);
-                list.Number("L15", $"CPU {c} ISR time, s", Find(a, $"CPU {c} ISR total execution time (s):"), Find(b, $"CPU {c} ISR total execution time (s):"), 0.05, 0.005, "s");
-            }
-            list.Number("L9", "Hard page faults", x.Faults, y.Faults, 0.05, 5, ""); list.Number("L10", "Interrupt to process, highest, µs", x.Process, y.Process, 0.5, 50, "µs");
-            list.Number("L16", "Interrupt to DPC, highest, µs", Find(a, "Highest measured interrupt to DPC latency (µs):"), Find(b, "Highest measured interrupt to DPC latency (µs):"), 0.5, 50, "µs");
+            list.Fact("L1", "Answer to a start, ms", "click", Checklist.N(late), "250 ms", late <= 250); if (Lines(list, original, ours, seconds, before, after)) lost++;
         }
         list.Save(Path.Combine(folder, "latency.md"), "LatencyMon and cs2-latency", $"{DateTime.Now:yyyy-MM-dd HH:mm}, {runs} runs of {seconds} s, both at the same time", "Referee for the DPC counts: the counter of Windows itself (SystemInterruptInformation)", $"Runs in which Windows dropped events of ours: {lost}");
     }

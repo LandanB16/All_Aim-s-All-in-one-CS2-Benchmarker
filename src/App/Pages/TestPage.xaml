@@ -31,10 +31,10 @@
                 <ComboBox x:Name="Runs" Width="64" AutomationProperties.Name="Scored runs per test"/>
               </StackPanel>
               <CheckBox x:Name="Details" IsChecked="True"/>
-              <CheckBox x:Name="HwEnd" Content="HWiNFO64 run at the very end" IsChecked="True"/>
+              <CheckBox x:Name="HwEnd" IsChecked="True"/>
             </StackPanel>
-            <RadioButton x:Name="HwOnly" Content="Only the HWiNFO64 tests"/>
-            <TextBlock Style="{StaticResource Note}" Margin="28,0,0,0" Text="HWiNFO64 costs some FPS, so its runs never count."/>
+            <RadioButton x:Name="HwOnly"/>
+            <TextBlock x:Name="HwNote" Style="{StaticResource Note}" Margin="28,0,0,0"/>
 
             <TextBlock Text="Name" Style="{StaticResource Head}"/>
             <TextBox x:Name="Label" MaxLength="60" AutomationProperties.Name="Name"/>

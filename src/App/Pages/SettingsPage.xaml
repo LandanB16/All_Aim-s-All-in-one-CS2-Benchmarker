@@ -22,6 +22,10 @@
         <CheckBox x:Name="OwnLatency" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own latency monitor"/>
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own latency monitor" Style="{StaticResource Name}"/><TextBlock Style="{StaticResource Note}" Text="It replaces LatencyMon in the run after the scored ones. The results of the two cannot be compared."/></StackPanel>
       </DockPanel></Border>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="OwnSensors" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own sensor log"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own sensor log" Style="{StaticResource Name}"/><TextBlock Style="{StaticResource Note}" Text="It replaces HWiNFO64 in the run at the very end. It needs the driver PawnIO from https://pawnio.eu."/></StackPanel>
+      </DockPanel></Border>
 
       <TextBlock Text="Files" Style="{StaticResource Head}" Margin="0,18,0,8"/>
       <Border Style="{StaticResource Row}"><DockPanel>
@@ -47,6 +51,7 @@
       <Border Style="{StaticResource Row}"><StackPanel>
         <TextBlock x:Name="Version" Style="{StaticResource Name}"/>
         <TextBlock Style="{StaticResource Note}" Text="By All_Aim, under the MIT License. Frames are recorded by PresentMon. Graphs by ScottPlot and SkiaSharp (MIT). Font: Geist (SIL Open Font License)."/>
+        <TextBlock Style="{StaticResource Note}" Text="Our own sensor log uses LibreHardwareMonitor (MPL 2.0) with modules of PawnIO (LGPL 2.1). All notices are in the folder bin\licenses."/>
       </StackPanel></Border>
     </StackPanel></Grid>
   </ScrollViewer>

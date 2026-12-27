@@ -80,6 +80,22 @@ static class CommandMonitor
     }
 }
 
+/// <summary>Our own cs2-sensors: it says when its log runs, and ends after "stop" or at the end of its input. It writes down what it was told.</summary>
+static class CommandSensors
+{
+    public static int Run(string[] args)
+    {
+        void Note(string what) => File.AppendAllText(Path.Combine(Program.Home, "sensors.txt"), what + "\r\n"); const string Head = "Date,Time,\"Core Clocks (avg) [MHz]\",\"GPU Core Load [%]\",\"CPU (Tctl/Tdie) [\u00B0C]\","; var random = new Random(1);
+        if (Program.Behaves("no sensors at all")) { Console.Error.WriteLine("Access to the hardware was denied"); return 1; }
+        Note("open"); if (Program.Behaves("sensors warn")) Console.Error.WriteLine("The driver PawnIO is not installed, so some values are missing."); System.Threading.Thread.Sleep(300); // it looks for the hardware
+        using var log = new StreamWriter(Program.Value(args, "--output"), false, Encoding.GetEncoding(1252)) { AutoFlush = true }; log.WriteLine(Head);
+        using var clock = new System.Threading.Timer(_ => { lock (random) if (log.BaseStream != null) log.WriteLine(DateTime.Now.ToString("d.M.yyyy,H:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + $",{4000 + random.Next(900)},{random.Next(100)},,"); }, null, 0, 40);
+        using System.Threading.Timer? end = Program.Behaves("sensor log always dies") || Program.Once("sensor log dies") ? new System.Threading.Timer(_ => { Console.Error.WriteLine("The disk is full."); Environment.Exit(1); }, null, 1500, -1) : null;
+        Console.WriteLine("logging"); File.WriteAllText(Path.Combine(Program.Home, "logging.txt"), ""); string? told; while ((told = Console.ReadLine()) != null && told != "stop") { } Note(told ?? "end of input");
+        lock (random) { log.WriteLine(Head); log.WriteLine(",,CPU,GPU,CPU,"); log.Dispose(); } Console.WriteLine("stopped"); return 0;
+    }
+}
+
 /// <summary>HWiNFO64: the start window, the sensor window with its log button, and the window that asks for the name of the log. It writes its settings when it ends.</summary>
 sealed class SensorMonitor : ApplicationContext
 {

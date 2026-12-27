@@ -155,6 +155,25 @@ public class GraphPageTests
     });
 
     [Fact]
+    public void The_sensor_log_that_is_used_is_named_everywhere() => OnPage(null, async (w, g, root) =>
+    {
+        T Page<T>(RadioButton nav) where T : UserControl { nav.IsChecked = true; return (T)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; } string OnTest() => $"{w.Test.HwEnd.Content}|{w.Test.HwOnly.Content}|{w.Test.HwNote.Text}"; const string Theirs = "HWiNFO64 run at the very end|Only the HWiNFO64 tests|HWiNFO64 costs some FPS, so its runs never count.";
+        SettingsPage s = Page<SettingsPage>(w.NavSettings); Assert.False(s.OwnSensors.IsChecked); Assert.Equal((Theirs, new OwnTools()), (OnTest(), w.Test.Chosen.Tools));
+        ComparePage c = Page<ComparePage>(w.NavCompare); async Task<string> Note(string view) { c.Look.SelectedItem = view; await Task.Delay(400); return c.Note.Text; } Assert.StartsWith("Averages of one HWiNFO64 run each", await Note(Comparison.SensorView)); int all = c.Table.Items.Count; Assert.StartsWith("How much of its reported clock", await Note(Comparison.StretchView)); Assert.Contains(c.Table.Items.Cast<ComparePage.Line>(), l => l.Result.Length > 0);
+        c.Before.SelectedItem = "tuned"; Assert.Contains("Run the HWiNFO64 test again", await Note(Comparison.StretchView)); s.OwnSensors.IsChecked = true; await Task.Delay(300); Assert.Equal(new OwnTools { Sensors = true }, Saved(root).Tools); Assert.Equal((Theirs.Replace("HWiNFO64", "cs2-sensors"), Saved(root).Tools), (OnTest(), w.Test.Chosen.Tools)); Assert.Contains("Run the cs2-sensors test again", c.Note.Text);
+        string log = Path.Combine(BenchPlan.Folder(root, TestKind.Dust2, "tuned"), "hwinfo"); DateTime[] times = HwLog.Read(log + ".csv").Times; HwSummary.Save(log, times[0], times[^1], HwSummary.Own); c.Before.SelectedItem = "baseline"; string mixed = HwSummary.Mixed("HWiNFO64", "cs2-sensors");
+        Assert.StartsWith(mixed + " How much of its reported clock", await Note(Comparison.StretchView)); Assert.All(c.Table.Items.Cast<ComparePage.Line>(), l => Assert.Equal("", l.Result)); /* nothing is better or worse then */ Assert.StartsWith(mixed + " Averages of one run each", await Note(Comparison.SensorView)); Assert.Equal(all, c.Table.Items.Count);
+        s.OwnSensors.IsChecked = false; Assert.Equal((new OwnTools(), Theirs), (Saved(root).Tools, OnTest()));
+    });
+
+    [Fact]
+    public void The_empty_sensors_page_names_the_program_that_is_used() => OnPage(root => { foreach (string f in Directory.GetFiles(root, "hwinfo-summary.csv", SearchOption.AllDirectories)) File.Delete(f); }, (w, g, root) =>
+    {
+        w.NavSensors.IsChecked = true; var p = (SensorsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; string Says() => ((StackPanel)((EmptyCard)p.EmptyHost.Child).Child).Children.OfType<TextBlock>().Last().Text;
+        Assert.StartsWith("Tick the HWiNFO64 run on the Test page.", Says()); w.Model.Use(new OwnTools { Sensors = true }); Assert.StartsWith("Tick the cs2-sensors run on the Test page.", Says()); return Task.CompletedTask;
+    });
+
+    [Fact]
     public void Compare_begins_with_a_test_that_has_two_sets() => OnPage(root => File.WriteAllLines(BenchPlan.ResultsFile(root, TestKind.Demo), new[] { "Label,Run,Date,AvgFps", "one,1,2030-01-01T10:00:00,300" }), async (w, g, root) =>
     {
         Assert.Equal("Demo", w.Model.Newest!.Test); w.NavCompare.IsChecked = true; await Task.Delay(300); var c = (ComparePage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; Assert.Equal(0, c.Which.SelectedIndex); Assert.True(c.Table.Items.Count > 5);
