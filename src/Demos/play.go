@@ -86,53 +86,73 @@ func keepReport(game string) func() {
 	}
 }
 
+// game is a CS2 that was started here.
+type game struct {
+	process *os.Process
+	port    int
+	gone    chan struct{}
+	putBack func()
+}
+
+// launch looks at what it is told, and starts CS2 without VAC and with its remote console.
+func launch(p *playback, more []string) (*game, error) {
+	if p.demo == "" {
+		return nil, errors.New("--demo is needed")
+	}
+	if strings.ContainsAny(p.demo, "\";") {
+		return nil, errors.New("CS2 cannot play a demo with such a name")
+	}
+	if _, err := os.Stat(p.demo); err != nil {
+		return nil, err
+	}
+	if p.game == "" {
+		found, err := findGame()
+		if err != nil {
+			return nil, err
+		}
+		p.game = found
+	}
+	port, err := freePort()
+	if err != nil {
+		return nil, err
+	}
+	putBack := keepReport(p.game)
+	cs2 := exec.Command(p.game, append([]string{"-insecure", "-novid", "-vconport", strconv.Itoa(port)}, more...)...)
+	cs2.Dir, cs2.Env = filepath.Dir(p.game), os.Environ()
+	if p.settings != "" {
+		cs2.Env = append(cs2.Env, "USRLOCALCSGO="+p.settings) // CS2 reads and writes its settings there, and not those of the user
+	}
+	if err := cs2.Start(); err != nil {
+		return nil, fmt.Errorf("CS2 could not be started: %w", err)
+	}
+	gone := make(chan struct{})
+	go func() { cs2.Wait(); close(gone) }()
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt)
+	go func() { <-stop; cs2.Process.Kill() }()
+	return &game{cs2.Process, port, gone, putBack}, nil
+}
+
 // play starts CS2, plays a part of a demo from the view of a player and waits until the game has closed itself. Nothing is
 // installed into the game: the start and the end are its own options, and the rest goes through its own remote console.
 func play(p playback) error {
 	if p.demo == "" || p.to <= p.from {
 		return errors.New("--demo, --from and --to are needed, and the part has to end after it begins")
 	}
-	if strings.ContainsAny(p.demo, "\";") {
-		return errors.New("CS2 cannot play a demo with such a name")
-	}
-	if _, err := os.Stat(p.demo); err != nil {
-		return err
-	}
-	if p.game == "" {
-		found, err := findGame()
-		if err != nil {
-			return err
-		}
-		p.game = found
-	}
-	port, err := freePort()
-	if err != nil {
-		return err
-	}
-	args := []string{"-insecure", "-novid", "-vconport", strconv.Itoa(port)}
+	args := []string{}
 	if p.width > 0 && p.height > 0 {
 		args = append(args, "-fullscreen", "-width", strconv.Itoa(p.width), "-height", strconv.Itoa(p.height))
 	}
-	defer keepReport(p.game)()
-	game := exec.Command(p.game, args...)
-	game.Dir, game.Env = filepath.Dir(p.game), os.Environ()
-	if p.settings != "" {
-		game.Env = append(game.Env, "USRLOCALCSGO="+p.settings) // CS2 reads and writes its settings there, and not those of the user
-	}
-	if err := game.Start(); err != nil {
-		return fmt.Errorf("CS2 could not be started: %w", err)
-	}
-	gone := make(chan struct{})
-	go func() { game.Wait(); close(gone) }()
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, os.Interrupt)
-	go func() { <-stop; game.Process.Kill() }()
-
-	err = direct(p, port, gone)
+	g, err := launch(&p, args)
 	if err != nil {
-		game.Process.Kill()
+		return err
 	}
-	<-gone
+	defer g.putBack()
+	err = direct(p, g.port, g.gone)
+	if err != nil {
+		g.process.Kill()
+	}
+	<-g.gone
 	return err
 }
 

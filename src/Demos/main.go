@@ -16,10 +16,11 @@ import (
 	"github.com/akiver/cs-demo-analyzer/pkg/api"
 )
 
-const help = `Reads a CS2 demo, or plays a part of it in CS2.
+const help = `Reads a CS2 demo, plays a part of it in CS2, or opens it there to watch.
 
   cs2-demo read --demo C:\Demos\match.dem --output C:\Demos\match.json
   cs2-demo play --demo C:\Demos\match.dem --from 64000 --to 68000 --player 8
+  cs2-demo watch --demo C:\Demos\match.dem --from 64000 --to 180000
 
 read writes the players, rounds, kills and grenades as JSON.
   --demo FILE        the demo
@@ -36,6 +37,9 @@ play starts CS2 with -insecure, plays the part and closes the game. Steam has to
   --rate N           ticks in a second, 64 without it
   --load SECONDS     how long CS2 may take to start and to load the demo, 120 without it
   --game FILE        where cs2.exe is. Without it, Steam is asked
+
+watch does the same in a window without a frame and leaves the game open. It takes these lines while it runs, and says "at TICK"
+after each jump: goto TICK, pause, resume, speed N, view (look for the player again), quit.
 `
 
 type player struct {
@@ -208,7 +212,7 @@ func readCommand(args []string) error {
 }
 
 func main() {
-	commands := map[string]func([]string) error{"read": readCommand, "play": playCommand}
+	commands := map[string]func([]string) error{"read": readCommand, "play": playCommand, "watch": watchCommand}
 	if len(os.Args) < 2 || os.Args[1] == "--help" || os.Args[1] == "-h" {
 		fmt.Print(help)
 		return

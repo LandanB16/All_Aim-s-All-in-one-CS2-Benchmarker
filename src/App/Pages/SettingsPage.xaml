@@ -32,6 +32,16 @@
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Sound at the end" Style="{StaticResource Name}" theme:Help.Topic="Settings.Sound"/><TextBlock Style="{StaticResource Note}" Text="Windows plays a sound when all tests have ended, so you do not have to watch. It is another one when something went wrong."/></StackPanel>
       </DockPanel></Border>
 
+      <TextBlock Text="Watching demos" Style="{StaticResource Head}" Margin="0,18,0,8"/>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="WatchOverlay" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Overlay in CS2"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Overlay in CS2" Style="{StaticResource Name}" theme:Help.Topic="Settings.Overlay"/><TextBlock Style="{StaticResource Note}" Text="Shows latency, CPU load, GPU load and FPS above the game while you watch a demo. Never in a match or a test."/></StackPanel>
+      </DockPanel></Border>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="WatchWarn" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Warning before a demo opens"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Warning before a demo opens" Style="{StaticResource Name}" theme:Help.Topic="Settings.WatchWarning"/><TextBlock Style="{StaticResource Note}" Text="Says that CS2 runs without VAC then, and what the overlay does."/></StackPanel>
+      </DockPanel></Border>
+
       <TextBlock Text="Tools" Style="{StaticResource Head}" Margin="0,18,0,8"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <CheckBox x:Name="OwnLatency" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own latency monitor"/>

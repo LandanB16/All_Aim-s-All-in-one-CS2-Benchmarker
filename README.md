@@ -111,6 +111,8 @@ Choose a demo of a match you played, and the app reads it in a few seconds. It f
 
 The Record page makes a video of a round, of all your kills, of all your rounds or of the whole match. CS2 opens, plays the demo and closes by itself, with your own graphics, crosshair, viewmodel and HUD. You can choose any cfg file and add console commands. This is no test: nothing is measured, and your results stay as they are.
 
+**Watch first, then record.** "Watch in CS2" opens the demo in the game, with a second window beside it, on your second screen if you have one. It goes to any round, pauses, changes the speed and marks the parts you want: whole rounds, or from "Start here" to "End here" (Ctrl+Alt+R in the game). Then CS2 closes and only these parts are recorded. An overlay above the game shows latency, CPU load, GPU load and FPS. Settings turns it off. It is not in the video, and it never shows in a match or a test.
+
 <p><img src="docs/readme/record.png" width="1000" alt="The Record page with the options for the video on the left and the rounds of the demo on the right."></p>
 
 CS Demo Manager does the recording. The first time, it downloads the tools HLAE and FFmpeg for that.
@@ -253,7 +255,7 @@ The 1% low is about frames of 2 to 3 ms that come in step with the game tick. CS
 ## Known limits
 
 - **Stopping a test by input has not yet been tested with a real mouse and keyboard in CS2.**
-- The demo test starts CS2 with `-insecure`. **Restart CS2 before you play online.**
+- The demo test and "Watch in CS2" start CS2 with `-insecure`. **Restart CS2 before you play online.**
 - With "Hide" ticked, apps whose windows cannot be hidden are closed by force. Unsaved work in them is lost.
 - LatencyMon and HWiNFO64 are controlled by clicking their buttons, so other versions may not work. Tested with LatencyMon 7.40 and HWiNFO64 8.60.
 - LatencyMon's report names only the worst driver, not all of them. On the PC of the tests it also missed about half of the DPCs and all interrupts that devices send as messages. `cs2-latency` counts all of them.

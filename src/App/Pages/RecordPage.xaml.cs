@@ -41,7 +41,7 @@ partial class RecordPage : UserControl
         foreach (TextBox b in new[] { Wide, High, Folder, Commands, Config }) b.TextChanged += delegate { Update(); }; Fps.SelectionChanged += delegate { Update(); }; Pieces.SelectionChanged += delegate { if (filling || Pieces.SelectedIndex < 0) return; options.Set(VideoOptions.RoundsPerPiece, $"{(Pieces.SelectedItem as ComboBoxItem)?.Tag ?? 0}"); Update(); }; BrowseConfig.Click += delegate { AskForConfig(); }; MoreOptions.Click += delegate { AskForOptions(); }; Recorder.SelectionChanged += delegate { Update(); };
         Rounds.SelectionChanged += delegate { if (!filling && Rounds.SelectedItem is RoundLine l) { Picker.ChooseRound(l.Number); if (Picker.Part.Round != l.Number) ShowRounds(); } }; // a round without this player cannot be chosen
         BrowseFolder.Click += delegate { try { if (FolderDialog.Ask(window, "Where should the videos be saved?", Folder.Text) is string chosen) Folder.Text = chosen; } catch (System.Runtime.InteropServices.COMException e) { ShowProblem($"Windows could not show its folder dialog: {e.Message}. Type the folder instead"); } };
-        Start.Click += delegate { if (!starting && !model.Recording) recording = Record(); }; Stop.Click += delegate { AskToStop(); };
+        Start.Click += delegate { if (!starting && !model.Recording) recording = Record(); }; Watch.Click += delegate { if (!starting && !model.Recording) recording = WatchDemo(); }; Stop.Click += delegate { AskToStop(); };
         Rounds.SizeChanged += delegate { if (Rounds.SelectedItem is object chosen) Rounds.ScrollIntoView(chosen); }; // it stays in view when the window gets smaller
         EmptyHelp.Click += delegate { Picker.Help(); }; Log.SizeChanged += delegate { Log.ScrollToEnd(); };
         Retry.Click += delegate { if (starting || model.Recording) return; Recorder.SelectedIndex = 1 - Recorder.SelectedIndex; recording = Record(); };
@@ -106,7 +106,7 @@ partial class RecordPage : UserControl
         PiecesRow.Visibility = r.Recorder == VideoRecorder.Game ? Visibility.Visible : Visibility.Collapsed; Config.ToolTip = r.ConfigFile.Length > 0 ? r.ConfigFile : null; int renamed = r.Players.Count(p => p.Changed); OptionsNote.Text = options.Summary + (renamed > 0 ? $" {renamed} {(renamed == 1 ? "player" : "players")} changed." : "");
         bool sized = r.Width > 0 && r.Height > 0; (int Width, int Height) final = r.FinalSize; string shape = sized && final != (r.Width, r.Height) ? $"The video will be 16:9, {final.Width} x {final.Height}. \"Shape of the picture\" in the recording options changes that." : "";
         SizeNote.Text = $"{plays} {shape}".Trim(); SizeNote.Visibility = SizeNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Look.Tell(Estimate, m == null ? Picker.State switch { DemoState.Reading => "Reading the demo ...", DemoState.Broken => "This demo cannot be recorded.", DemoState.WrongPlace => EngineChecks.DemoPathHelp(Picker.File) + ".", DemoState.NotThere => "This file does not exist.", DemoState.NoManager => "CS Demo Manager is missing.", _ => "Choose a demo first." } : r.Player.Length == 0 ? "Choose whose view is recorded." : r.Parts.Count == 0 ? "This player has nothing to record here." : !sized ? "Enter the width and the height of the video." : $"CS2 opens and plays the demo. Do not use the PC until it closes. {(r.Parts.Count == 1 ? "" : $"{r.Parts.Count} parts, together ")}{Minutes(seconds)} min of video, about {DemoVideo.SpaceText(r.VideoBytes(rate))}.{(r.Pieces().Count > 1 ? $" CS2 starts {r.Pieces().Count} times, and the pieces are joined." : "")}");
-        Start.IsEnabled = m != null && r.Player.Length > 0 && r.Parts.Count > 0 && sized; ShowRounds();
+        Start.IsEnabled = m != null && r.Player.Length > 0 && r.Parts.Count > 0 && sized; Watch.IsEnabled = m != null && r.Player.Length > 0 && sized; ShowRounds();
     }
 
     /// <summary>Such as 74:28. A whole match can be longer than an hour.</summary>
@@ -141,15 +141,48 @@ partial class RecordPage : UserControl
     /// <summary>For the end of the window, which saves the settings then. Without a change the size is not kept, so that it still follows the one of CS2.</summary>
     public void KeepChoices() { if (Choices.ToText() != begin) model.Settings.Recording = Choices; }
 
+    // ---------- watching ----------
+
+    IWatched? watched; internal WatchWindow? Beside; internal Overlay? Above; internal Func<WatchWarning, bool> Warned = d => d.ShowDialog() == true; // the tests answer it themselves
+
+    /// <summary>Opens the demo in CS2 with a window beside it. The parts that were marked there are recorded when CS2 has closed.</summary>
+    async Task WatchDemo()
+    {
+        DemoMatch? m = Picker.Match; VideoRequest r = Chosen; if (m == null || r.Player.Length == 0) return; Screens.Area screen = Screens.All().Select(s => s.Whole).DefaultIfEmpty(new Screens.Area { Right = 1920, Bottom = 1080 }).First();
+        var game = new DemoWatch(model.Root, r.DemoFile, r.Player, m.LastTick > 0 ? m.LastTick : (int)m.Rounds.Max(x => x.To), screen.Width, screen.Height); List<string> problems; starting = true; Options.IsEnabled = Start.IsEnabled = Watch.IsEnabled = false;
+        try { problems = await Task.Run(() => game.Problems().ToList()); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { problems = new() { e.Message }; } finally { starting = false; Options.IsEnabled = true; Update(); }
+        ShowProblem(string.Join("\n", problems)); if (problems.Count > 0) return;
+        if (model.Settings.Watching.Warn) { var d = new WatchWarning(window, model.Settings.Watching); if (!Warned(d)) return; model.Settings.Watching = d.Choice; model.SaveSettings(); }
+
+        string? problem = null; var left = new List<string>(); LiveStats? stats = null; bool make; IReadOnlyList<(int From, int To)> clips; watched = game; SetRunning(true); clock.Stop(); Walk.Visibility = Visibility.Hidden; Bar.Visibility = Visibility.Hidden; Stop.Visibility = Visibility.Collapsed;
+        Look.Tell(Status, "Your demo is open in CS2"); Hint.Text = "Mark what you want to record in the window beside the game. Ctrl+Alt+R starts and ends a part, Ctrl+Alt+P pauses."; Estimate.Text = "Restart CS2 before you play online."; LogRow.Height = new GridLength(0); WatchWindow beside = Beside = new WatchWindow(game, m, r.Player, options.Number(VideoOptions.Lead)); beside.Show(); beside.PlaceBesideGame();
+        try
+        {
+            game.Arrived += tick => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                beside.Arrive(tick); if (!model.Settings.Watching.Overlay || Above != null || watched == null) return; Overlay above = Above = new Overlay(); above.Show(); above.Place(screen);
+                stats = new LiveStats(model.Root, reading => Dispatcher.BeginInvoke(new Action(() => { if (Above != above) return; above.Say(reading); int front = WindowTools.ForegroundProcess(); above.Visibility = front == Process.GetCurrentProcess().Id || front == GameId() ? Visibility.Visible : Visibility.Hidden; })));
+            }));
+            await Task.Factory.StartNew(() => game.Run(message => { if (message.Kind == MessageKind.Problem) lock (left) left.Add(message.Text); }), System.Threading.CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }
+        catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException or FormatException or Win32Exception or StoppedException or TimeoutException) { problem = e.Message; }
+        finally { watched = null; Above?.Close(); Above = null; if (stats != null) await Task.Run(stats.Dispose); make = beside.Wanted; clips = beside.Clips.Parts(); beside.Finish(); Beside = null; SetRunning(false); }
+        if (problem != null) left.Insert(0, $"The demo could not be watched: {problem.TrimEnd('.')}"); ShowProblem(string.Join("\n", left)); if (problem == null && make && clips.Count > 0) await Record(clips);
+    }
+
+    int gameId; int GameId() { if (gameId == 0 || !IsGame(gameId)) using (Process? p = Programs.Find("cs2")) gameId = p?.Id ?? 0; return gameId; }
+    static bool IsGame(int id) { try { using Process p = Process.GetProcessById(id); return p.ProcessName.Equals("cs2", StringComparison.OrdinalIgnoreCase); } catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return false; } }
+
     // ---------- recording ----------
 
-    async Task Record()
+    /// <param name="clips">The parts that were marked while the demo was watched, instead of the ones that are chosen here.</param>
+    async Task Record(IReadOnlyList<(int From, int To)>? clips = null)
     {
         if (model.Recording || starting) return;
-        VideoRequest r = Chosen; List<string> problems = new(); starting = true; Options.IsEnabled = Start.IsEnabled = false;
+        VideoRequest r = Chosen; if (clips != null) r = r with { Parts = clips, Name = Regex.Replace($"{DemoMatch.MapName(Picker.Match?.Map ?? "")} clips {DateTime.Now:yyyy-MM-dd HHmmss}", @"[^\w\- ]", "").Trim() }; List<string> problems = new(); starting = true; Options.IsEnabled = Start.IsEnabled = Watch.IsEnabled = false;
         try { if (!Path.IsPathRooted(r.Folder)) problems.Add("Choose a folder for the video"); problems.AddRange(await Task.Run(() => DemoVideo.Problems(r))); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { problems.Add(e.Message); }
-        finally { starting = false; Options.IsEnabled = Start.IsEnabled = true; }
+        finally { starting = false; Options.IsEnabled = Start.IsEnabled = Watch.IsEnabled = true; }
         ShowProblem(string.Join("\n", problems)); if (problems.Count > 0) { Start.Focus(); return; } // it was disabled while everything was checked
 
         Keep(); Log.Clear(); string made = ""; begun = DateTime.UtcNow; double seconds = VideoRequest.Seconds(r.Parts, Picker.Match?.TickRate ?? 64); parts = r.Parts.Count; piece = 1; pieces = r.Pieces().Count; length = Minutes(seconds); SetRunning(true); string? problem = null; bool stopped = false, again = false; int left = 0; // what could not be put back or deleted
@@ -172,7 +205,7 @@ partial class RecordPage : UserControl
 
     void SetRunning(bool on)
     {
-        model.Recording = on; window.Night.Testing = on; Options.IsEnabled = Start.IsEnabled = Rounds.IsEnabled = !on; Stop.Visibility = on ? Visibility.Visible : Visibility.Collapsed; Bar.Visibility = on ? Visibility.Visible : Visibility.Hidden; Bar.Value = 0; Bar.IsIndeterminate = on; clock.IsEnabled = on; if (on) Done.Visibility = Retry.Visibility = Wrong.Visibility = Visibility.Collapsed;
+        model.Recording = on; window.Night.Testing = on; Options.IsEnabled = Start.IsEnabled = Watch.IsEnabled = Rounds.IsEnabled = !on; Stop.Visibility = on ? Visibility.Visible : Visibility.Collapsed; Bar.Visibility = on ? Visibility.Visible : Visibility.Hidden; Bar.Value = 0; Bar.IsIndeterminate = on; clock.IsEnabled = on; if (on) Done.Visibility = Retry.Visibility = Wrong.Visibility = Visibility.Collapsed;
         if (!on) { Walk.Visibility = Visibility.Hidden; Update(); return; } Stop.IsEnabled = true; Look.Tell(Status, "Getting ready"); Hint.ToolTip = null; doing = "CS Demo Manager looks at the demo. CS2 starts after that."; ShowTime(); Estimate.Text = "CS2 plays the demo and closes by itself. Do not use the PC until then."; LogRow.Height = LogHeight; pictured = false;
     }
 
@@ -212,6 +245,7 @@ partial class RecordPage : UserControl
     public bool MayClose()
     {
         if (recording.IsCompleted) return true;
+        if (watched != null) { watched.Quit(); Dispatcher.BeginInvoke(new Action(async () => { await recording; window.Close(); }), DispatcherPriority.Background); return false; }
         Dispatcher.BeginInvoke(new Action(async () => { AskToStop(); if (Stop.IsEnabled) return; await recording; window.Close(); }), DispatcherPriority.Background); return false; // a window that is just closing cannot ask
     }
 

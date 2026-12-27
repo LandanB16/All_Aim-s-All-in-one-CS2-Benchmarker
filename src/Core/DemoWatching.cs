@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Cs2Benchmark.Core;
+
+/// <summary>What the user has chosen for watching a demo in CS2.</summary>
+public sealed record WatchChoice
+{
+    /// <summary>Whether latency and load are shown above the game.</summary>
+    public bool Overlay { get; init; } = true;
+    /// <summary>Whether it is explained before CS2 opens.</summary>
+    public bool Warn { get; init; } = true;
+
+    public Json.Map ToMap() => new() { [nameof(Overlay)] = Overlay, [nameof(Warn)] = Warn };
+    public static WatchChoice From(Json.Map? m) => m == null ? new() : new() { Overlay = m.Flag(nameof(Overlay)) ?? true, Warn = m.Flag(nameof(Warn)) ?? true };
+}
+
+/// <summary>
+/// Knows where a demo is while CS2 plays it. CS2 only says it after a jump, so in between it is counted from the time, the speed and the pauses. All times are in seconds
+/// of any clock.
+/// </summary>
+public sealed class DemoClock
+{
+    readonly double rate; readonly int last; double tick, since;
+    public DemoClock(double rate, int last) { this.rate = rate; this.last = last; }
+
+    public bool Paused { get; private set; } = true;
+    public double Speed { get; private set; } = 1;
+    /// <summary>Whether CS2 is on its way to another place.</summary>
+    public bool Jumping { get; private set; }
+
+    public int Tick(double now) => (int)Math.Max(1, Math.Min(last, Exact(now)));
+    double Exact(double now) => Paused || Jumping ? tick : tick + Math.Max(0, now - since) * rate * Speed;
+    void Settle(double now) { tick = Tick(now); since = now; }
+
+    /// <summary>CS2 has arrived. The demo goes on from here, unless it is paused.</summary>
+    public void Arrive(int at, double now) { tick = at; since = now; if (!Jumping && !Started) Paused = false; Started = true; Jumping = false; }
+    public bool Started { get; private set; }
+    public void Jump(int to) { tick = Math.Max(1, Math.Min(last, to)); Jumping = true; }
+    public void Pause(bool on, double now) { Settle(now); Paused = on; }
+    public void Run(double speed, double now) { Settle(now); Speed = speed; }
+}
+
+/// <summary>A part of a demo that the user wants to have in the video.</summary>
+public sealed record DemoClip(int From, int To, string Name);
+
+/// <summary>The parts that were marked while the demo was watched.</summary>
+public sealed class DemoClips
+{
+    readonly List<DemoClip> all = new(); readonly DemoMatch match;
+    public DemoClips(DemoMatch match) => this.match = match;
+    public IReadOnlyList<DemoClip> All => all;
+    /// <summary>Where a part begins that has no end yet.</summary>
+    public int? Open { get; private set; }
+
+    public static MatchRound? RoundAt(DemoMatch match, int tick) => match.Rounds.OrderBy(r => r.From).LastOrDefault(r => tick >= r.From - 15 * match.TickRate) ?? match.Rounds.OrderBy(r => r.From).FirstOrDefault(); // the time to buy belongs to its round
+
+    /// <summary>Where a tick is, such as "Round 5, 0:42". The time counts from when the players can move.</summary>
+    public static string Place(DemoMatch match, int tick)
+    {
+        if (RoundAt(match, tick) is not MatchRound r) return ""; double seconds = Math.Max(0, (tick - r.From) / match.TickRate);
+        return $"Round {r.Number}, {(int)seconds / 60}:{(int)seconds % 60:00}";
+    }
+
+    /// <summary>Begins a part, or ends the one that has begun. A part that is shorter than a second is none. Returns whether one is open now.</summary>
+    public bool Mark(int tick)
+    {
+        if (Open is not int from) { Open = tick; return true; }
+        Open = null; if (tick < from) (from, tick) = (tick, from); if (tick - from >= match.TickRate) Add(new(from, tick, Place(match, from))); return false;
+    }
+
+    /// <summary>A whole round, with some seconds before and after it. Nothing happens when it is there already.</summary>
+    public void Add(MatchRound round, double lead)
+    {
+        double around = lead * match.TickRate; int from = (int)Math.Max(1, Math.Round(round.From - around)), to = (int)Math.Round(round.To + around); var clip = new DemoClip(from, to, $"Round {round.Number}, all of it");
+        if (!all.Contains(clip)) Add(clip);
+    }
+
+    void Add(DemoClip clip) { all.Add(clip); all.Sort((a, b) => a.From != b.From ? a.From.CompareTo(b.From) : a.To.CompareTo(b.To)); }
+    public void Remove(DemoClip clip) => all.Remove(clip);
+
+    /// <summary>For the video: in order, and what overlaps is only there once. The end of the demo is left out, because CS2 has to hear its command to quit.</summary>
+    public List<(int From, int To)> Parts()
+    {
+        var parts = new List<(int From, int To)>(); int last = match.LastTick > 0 ? match.LastTick - (int)(1.25 * match.TickRate) : int.MaxValue;
+        foreach (DemoClip c in all)
+        {
+            int to = Math.Min(c.To, last); if (to <= c.From) continue;
+            if (parts.Count > 0 && c.From <= parts[^1].To + match.TickRate) parts[^1] = (parts[^1].From, Math.Max(parts[^1].To, to)); else parts.Add((c.From, to));
+        }
+        return parts;
+    }
+}

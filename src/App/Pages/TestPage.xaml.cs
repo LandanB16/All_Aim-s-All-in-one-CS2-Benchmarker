@@ -159,7 +159,7 @@ partial class TestPage : UserControl
     async Task StartTests()
     {
         if (busy || Session != null) return; asked = Picker.File;
-        if (model.Recording) { ShowProblem("A video is being recorded on the Record page. Wait until it is done"); return; }
+        if (model.Recording) { ShowProblem("A demo is open in CS2, or a video is being recorded on the Record page. Wait until it is done"); return; }
         BenchOptions options = Chosen; List<PlanStep> plan = BenchPlan.Make(options, model.Root); List<string> problems = BenchPlan.Problems(options, model.Root);
         if (problems.Count == 0)
         {

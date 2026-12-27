@@ -285,6 +285,29 @@ public sealed class DemoPageTests : IDisposable
         Assert.Equal(before, File.Exists(Path.Combine(root, "results.csv")) ? File.ReadAllText(Path.Combine(root, "results.csv")) : ""); // it is no test
     }
 
+    /// <summary>The demo opens in CS2 with a window beside it and an overlay above it. What is marked there is recorded afterwards.</summary>
+    [Fact]
+    public void A_demo_is_watched_and_its_marked_parts_are_recorded()
+    {
+        byte[] video = File.ReadAllBytes(pc.At.VideoSettings()!);
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root); w.NavRecord.IsChecked = true; await Task.Delay(300); RecordPage r = Page(w); Assert.False(r.Watch.IsEnabled); r.Picker.File = Path.Combine(demos, "premier-mirage.dem"); await Until(() => r.Picker.Match != null, "the demo to be read"); r.Folder.Text = pc.Folder["videos"]; Assert.True(r.Watch.IsEnabled);
+            int asked = 0; r.Warned = d => { asked++; Assert.True(d.Overlay.IsChecked); return false; }; Click(r.Watch); await r.Recording; Assert.Equal(1, asked); Assert.False(Programs.IsRunning("cs2")); Assert.True(w.Model.Settings.Watching.Warn); // no is no
+            r.Warned = d => { asked++; d.WindowStartupLocation = WindowStartupLocation.Manual; (d.Left, d.Top, d.ShowActivated) = (-20000, 0, false); d.Show(); d.UpdateLayout(); Save((FrameworkElement)d.Content, "9-watch-warning"); d.Never.IsChecked = true; d.Close(); return true; };
+            Click(r.Watch); await Until(() => r.Beside != null, "the window beside the game"); WatchWindow b = r.Beside!; Assert.False(b.Mark.IsEnabled); await Until(() => b.Mark.IsEnabled, "the demo"); Assert.Equal((2, false), (asked, AppSettings.Load(root, out _).Watching.Warn)); Assert.True(w.Model.Recording); Assert.False(r.Start.IsEnabled); Save((FrameworkElement)w.Content, "6-record-watching");
+            await Until(() => r.Above?.Shown.Contains("Latency 9.5 ms") == true, "the overlay"); Assert.Contains("FPS 500", r.Above!.Shown); Assert.Matches(@"CPU \d+ %", r.Above.Shown); Save((FrameworkElement)r.Above.Content, "9-overlay");
+            string Told() => File.Exists(pc.Folder["remote.txt"]) ? File.ReadAllText(pc.Folder["remote.txt"]) : ""; DemoMatch m = r.Picker.Match!; int third = (int)m.Rounds[2].From; b.Rounds.SelectedIndex = 2; await Until(() => b.Place.Text.StartsWith($"Round {m.Rounds[2].Number}, 0:0"), "the third round"); Assert.Contains($"goto {third}\n", Told());
+            Click(b.Whole); Assert.Equal($"Round {m.Rounds[2].Number}, all of it", Assert.Single(b.Clips.All).Name); Click(b.Hold); Assert.Equal("Play", b.Hold.Content); b.Rounds.SelectedIndex = 4; await Until(() => b.Place.Text.StartsWith($"Round {m.Rounds[4].Number}") && b.Mark.IsEnabled, "the fifth round"); Assert.EndsWith(", paused", b.Place.Text);
+            Click(b.Mark); Assert.Equal(("End here", false), (b.Mark.Content, b.Make.IsEnabled)); Click(b.Forward); await Until(() => b.Mark.IsEnabled, "15 seconds later"); Click(b.Mark); Assert.Equal(2, b.Clips.All.Count); b.Speed.SelectedIndex = 1; await Until(() => Told().Contains("pause\n") && Told().Contains("speed 0.5\n"), "the commands"); await Task.Delay(200); Save((FrameworkElement)b.Content, "9-watch-window");
+            DemoClip last = b.Clips.All[1]; Assert.Equal(15 * 64, last.To - last.From); Click(b.Make); await r.Recording; Assert.True(r.Status.Text == "Your video is ready", r.Log.Text + r.Problem.Text); Assert.Null(r.Above); Assert.Null(r.Beside); string told = File.ReadAllText(pc.Folder["video.json"]); Assert.Contains($"{last.From}", told); Assert.Contains($"{last.To}", told); Assert.Contains("clips", Path.GetFileName((string)r.Hint.ToolTip)); Assert.False(w.Model.Recording);
+            // without the overlay, and with a game that does not start
+            w.Model.Settings.Watching = new() { Overlay = false, Warn = false }; Click(r.Watch); await Until(() => r.Beside?.Mark.IsEnabled == true, "the demo"); await Task.Delay(600); Assert.Null(r.Above); r.Beside!.Close(); await r.Recording; Assert.Equal((2, ""), (asked, r.Problem.Text)); Assert.False(Programs.IsRunning("cs2"));
+            pc.Folder.Write("behavior.txt", "player fails"); Click(r.Watch); await r.Recording; Assert.Equal("The demo could not be watched: CS2 did not get to tick 1 of the demo: Host_Error", r.Problem.Text); Assert.True(r.Watch.IsEnabled); pc.Folder.Write("behavior.txt", ""); w.Close();
+        });
+        Assert.Equal(video, File.ReadAllBytes(pc.At.VideoSettings()!)); Assert.False(Directory.Exists(pc.At.DemoSettings)); Assert.False(Directory.Exists(pc.At.VideoBackup)); Assert.False(Directory.Exists(pc.At.OwnBackup)); // CS2 only had a copy
+    }
+
     /// <summary>Everything that CS Demo Manager, HLAE and FFmpeg can be told is in one window. What is chosen there is used and kept.</summary>
     [Fact]
     public void All_recording_options_are_in_a_window()
