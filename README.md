@@ -258,7 +258,7 @@ The 1% low is about frames of 2 to 3 ms that come in step with the game tick. CS
 - The demo test and "Watch in CS2" start CS2 with `-insecure`. **Restart CS2 before you play online.**
 - With "Hide" ticked, apps whose windows cannot be hidden are closed by force. Unsaved work in them is lost.
 - LatencyMon and HWiNFO64 are controlled by clicking their buttons, so other versions may not work. Tested with LatencyMon 7.40 and HWiNFO64 8.60.
-- LatencyMon's report names only the worst driver, not all of them. On the PC of the tests it also missed about half of the DPCs and all interrupts that devices send as messages. `cs2-latency` counts all of them.
+- LatencyMon's report names only the worst driver, not all of them. On the PC of the tests it also missed about half of the DPCs and all interrupts that devices send as messages. `cs2-latency` counts all of them, and Compare, "DPC and cores" then also says which slow frames had a long driver routine at the same moment.
 - `cs2-sensors` was only tested with a Ryzen 7 9800X3D and a GeForce RTX 5080.
 - CS2 cannot play a demo from a folder with letters like ü or é in its path. The app tells you which demo to move.
 - A CS2 update can break demo playback and videos until CS Demo Manager is updated (made for 3.21.1). `cs2-demo` uses only what CS2 itself has for demos, and installs nothing into it.

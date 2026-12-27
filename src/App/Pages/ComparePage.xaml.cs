@@ -137,7 +137,7 @@ partial class ComparePage : UserControl
         string note = $"There must be two different sets to compare. Run {TestFor(view)} again under another name, for example after changing a setting.";
         if (folder == null) return new(new(), new(), note);
         if (view == Comparison.StretchView) return new(new(), Advice.ForStretching(SpeedOf(folder)), note);
-        if (view == Comparison.DpcView) { DpcReport r = DpcReport.Read(Report(folder)); return new(new(), Advice.ForDpcs(r, r, HwSummary.CoreUsage(folder)), note); }
+        if (view == Comparison.DpcView) { DpcReport r = DpcReport.Read(Report(folder)); return new(new(), Advice.ForDpcs(r, r, HwSummary.CoreUsage(folder)), note, null, DriverDelays.Beside(Report(folder))); }
         return new(new(), new(), note);
     }
 
@@ -159,7 +159,7 @@ partial class ComparePage : UserControl
             return new(rows, Advice.ForStretching(after), mixed + (rows.Count > 0 ? "How much of its reported clock each core really reached while it was awake. Under 97 % it is stretching. The effective clock alone is lower, because cores sleep between frames." : "These logs have no clock, effective clock and C0 residency for each core, so stretching cannot be calculated."));
         }
         DpcReport a = DpcReport.Read(Report(x)), b = DpcReport.Read(Report(y));
-        return new(DpcReport.Compare(a, b), Advice.ForDpcs(a, b, HwSummary.CoreUsage(y)), DpcReport.Note(a, b));
+        return new(DpcReport.Compare(a, b), Advice.ForDpcs(a, b, HwSummary.CoreUsage(y)), DpcReport.Note(a, b), null, DriverDelays.Beside(Report(y)) is string held ? $"In the newer set: {held}" : null);
     }
 
     // ---------- showing ----------
