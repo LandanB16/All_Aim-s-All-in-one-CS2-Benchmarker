@@ -5,7 +5,7 @@
       <Button x:Name="OpenFolder" DockPanel.Dock="Right" Content="Open folder" Margin="12,0,0,0"/>
       <ComboBox x:Name="Tests" Width="250" AutomationProperties.Name="Test"/>
       <TextBlock Text="Search" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="18,0,10,0"/>
-      <TextBox x:Name="Search" MaxWidth="220" HorizontalAlignment="Stretch" AutomationProperties.Name="Search"/>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition MaxWidth="220"/></Grid.ColumnDefinitions><TextBox x:Name="Search" AutomationProperties.Name="Search"/></Grid>
     </DockPanel>
     <Grid>
       <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="14"/><RowDefinition Height="270"/></Grid.RowDefinitions>
