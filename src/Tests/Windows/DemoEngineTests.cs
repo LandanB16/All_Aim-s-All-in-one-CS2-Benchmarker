@@ -108,7 +108,7 @@ public sealed class DemoEngineTests : IDisposable
         (double?, double?)[] parts = new[] { 1, 2 }.Select(i => Config(pc, i).Items("sequences").Maps.Single()).Select(s => (s.Number("startTick"), s.Number("endTick"))).ToArray(); Assert.Equal(new (double?, double?)[] { (100, 2100), (2100, 4000) }, parts);
         Assert.Contains("Text: Piece 2 of 2", pc.Log); Assert.Equal(2, pc.Said.Count(m => m.Text.StartsWith("Recording ", StringComparison.Ordinal))); Assert.DoesNotContain(pc.Said, m => m.Kind == MessageKind.Problem); pc.AssertCleanedUp();
         // it cannot be joined, so the pieces are given as they are
-        pc.Folder.Write("behavior.txt", "cannot join"); string folder = Record(pc, Long(pc) with { Name = "other" }); Assert.Equal(pc.Folder[@"videos\other"], folder); Assert.Equal(new[] { "other 01.mp4", "other 02.mp4" }, Directory.GetFiles(folder).Select(Path.GetFileName).OrderBy(n => n)); Assert.Contains("Conversion failed!", pc.Log); pc.AssertCleanedUp();
+        pc.Folder.Write("behavior.txt", "cannot join"); string folder = Record(pc, Long(pc) with { Name = "other" }); Assert.Equal(pc.Folder[@"videos\other"], folder); Assert.Equal(new[] { "other 01.mp4", "other 02.mp4" }, Directory.GetFiles(folder).Select(Path.GetFileName).OrderBy(n => n)); Assert.Contains("Conversion failed!", pc.Log); pc.AssertCleanedUp(1);
     }
 
     [Fact]
