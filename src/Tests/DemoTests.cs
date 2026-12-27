@@ -337,6 +337,32 @@ public sealed class DemoTests
         o.Set(VideoOptions.Quality, "18"); Assert.False(o.IsChanged(VideoOptions.Quality));
     }
 
+    /// <summary>1280 x 960 on a 16:9 screen is what many play. The bars and the size as it was recorded can be chosen.</summary>
+    [Theory]
+    [InlineData(1280, 960, "stretch", 1706, 960, "scale=1706:960:flags=lanczos,setsar=1")]
+    [InlineData(1440, 1080, "stretch", 1920, 1080, "scale=1920:1080:flags=lanczos,setsar=1")]
+    [InlineData(1280, 1024, "bars", 1820, 1024, "pad=1820:1024:270:0,setsar=1")]
+    [InlineData(1680, 1050, "bars", 1866, 1050, "pad=1866:1050:93:0,setsar=1")]
+    [InlineData(1281, 961, "bars", 1708, 962, "scale=1282:962:flags=lanczos,pad=1708:962:213:0,setsar=1")]
+    [InlineData(2560, 1080, "stretch", 2560, 1440, "pad=2560:1440:0:180,setsar=1")] // nobody plays this stretched
+    [InlineData(1280, 960, "recorded", 1280, 960, "")]
+    [InlineData(1920, 1080, "stretch", 1920, 1080, "")]
+    [InlineData(1366, 768, "bars", 1366, 768, "")] // as near to 16:9 as it gets
+    public void A_video_is_made_16_to_9(int width, int height, string shape, int finalWidth, int finalHeight, string filter)
+    {
+        var o = new VideoOptions(); Assert.Equal("stretch", o[VideoOptions.Shape]); Assert.Null(o.Set(VideoOptions.Shape, shape)); Assert.Equal((finalWidth, finalHeight), o.FinalSize(width, height)); string Told() => o.FileSettings(60, width, height).Text("outputParameters")!; Assert.Equal(filter.Length == 0 ? "" : $"-pix_fmt yuv420p -crf 23 -vf {filter}", Told());
+        o.Set(VideoOptions.Extra, "-vf hflip -maxrate 30M"); Assert.Equal($"-crf 23 -pix_fmt yuv420p -vf hflip{(filter.Length == 0 ? "" : "," + filter)} -maxrate 30M", Told()); Assert.DoesNotContain("scale", o.FileSettings(60).Text("outputParameters")); // FFmpeg only takes the last -vf, so there is one
+        o.Set(VideoOptions.Encoder, "VirtualDub"); Assert.Equal((width, height), o.FinalSize(width, height));
+    }
+
+    /// <summary>What was set in CS Demo Manager stays, and the shape comes to it.</summary>
+    [Fact]
+    public void The_shape_does_not_replace_the_parameters_of_CS_Demo_Manager()
+    {
+        var o = new VideoOptions((Json.Map)Json.Parse("""{"video":{"ffmpegSettings":{"outputParameters":"-b:v 20M"}}}""")!); Assert.Equal("-b:v 20M", o.FileSettings(60, 1920, 1080).Text("outputParameters")); Assert.Equal("-b:v 20M -vf scale=1706:960:flags=lanczos,setsar=1", o.FileSettings(60, 1280, 960).Text("outputParameters"));
+        var r = new VideoRequest { Width = 1280, Height = 960, Parts = new[] { (0, 640) } }; Assert.Equal((1706, 960), r.FinalSize); var told = (Json.Map)Json.Parse(r.ToConfig("x"))!; Assert.Equal((1280.0, 960.0), (told.Number("width"), told.Number("height"))); // CS2 itself runs as it is played
+    }
+
     [Theory]
     [InlineData("libx264", "slow", "film", "-preset slow -tune film -crf 20 -pix_fmt yuv420p")]
     [InlineData("libsvtav1", "6", "", "-preset 6 -crf 20 -pix_fmt yuv420p")]

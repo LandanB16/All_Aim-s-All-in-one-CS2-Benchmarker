@@ -115,6 +115,8 @@ The Record page makes a video of a round, of all your kills, of all your rounds 
 
 CS Demo Manager does the recording. The first time, it downloads the tools HLAE and FFmpeg for that.
 
+**A size that is not 16:9**, such as 1280x960, is stretched to 16:9 in the finished video, as it looks on your screen. Black bars or the size as it was recorded can be chosen under "Shape of the picture" in the recording options.
+
 **All recording options** opens a window with everything else that CS Demo Manager, HLAE and FFmpeg can be told: file type, codec (also on the graphics card), quality or bitrate, sound, single pictures, one video or one for each part, names and kills of each player, the seconds around a kill, and your own parameters for FFmpeg. What you do not change is as in CS Demo Manager. Only its fixed cameras are missing, because they are saved in its own database.
 
 **Recording with CS2 itself** writes every picture as a file first. So that the drive does not fill up, CS2 is closed after 3 rounds, the video of them is made, the pictures are deleted, and CS2 starts again at the next round. At the end the pieces are joined to one video. You can choose the number of rounds.

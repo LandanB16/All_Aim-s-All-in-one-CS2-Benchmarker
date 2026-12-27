@@ -35,7 +35,7 @@ public static class Guide
         new("Demo.Part", Demo, "Part", "Which part of the demo is played. The hardest round has the most smokes, fires and grenades at once. For a video you can also take all kills of the player, all rounds until death, or the whole match."),
 
         new("Record.Page", Record, "Record", "Makes a video of a demo with your own crosshair, viewmodel, HUD and graphics. CS Demo Manager plays the demo in CS2 and records it. This is not a test, and your results do not change. Do not use the PC until CS2 has closed."),
-        new("Record.Size", Record, "Size and frames per second", "The size of the video and how many pictures each second has. 60 FPS is right for YouTube, more is for slow motion. The video is always smooth, however fast your PC is, because CS2 waits for every picture. Any other rate can be set in the recording options."),
+        new("Record.Size", Record, "Size and frames per second", "The size of the video and how many pictures each second has. 60 FPS is right for YouTube, more is for slow motion. The video is always smooth, however fast your PC is, because CS2 waits for every picture. A size that is not 16:9, such as 1280 x 960, is stretched to 16:9 in the finished video. The recording options can change that, and have any other rate."),
         new("Record.Sound", Record, "Game sound", "Records what the player heard: steps, shots and grenades."),
         new("Record.Voices", Record, "Player voices", "Adds what the players said to each other, when the demo has it. Not every demo does. Ask before you publish the voices of others."),
         new("Record.XRay", Record, "X-ray", "Shows the outlines of all players through walls, as spectators see them."),

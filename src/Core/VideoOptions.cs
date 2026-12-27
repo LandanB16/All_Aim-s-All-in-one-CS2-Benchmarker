@@ -38,14 +38,15 @@ public sealed record PlayerLook(string SteamId, string Original)
 public sealed class VideoOptions
 {
     public const string File = "Video file", Sound = "Sound", Made = "What is made", Seen = "What is seen", Length = "How much is recorded", Hlae = "HLAE", Program = "FFmpeg";
-    public const string Container = "videoContainer", Codec = "videoCodec", Rate = "rate", Quality = "constantRateFactor", Bitrate = "bitrate", Preset = "preset", Tune = "tune", Pixels = "pixelFormat", Keyframes = "keyframes", BFrames = "bFrames",
+    public const string Container = "videoContainer", Shape = "shape", Codec = "videoCodec", Rate = "rate", Quality = "constantRateFactor", Bitrate = "bitrate", Preset = "preset", Tune = "tune", Pixels = "pixelFormat", Keyframes = "keyframes", BFrames = "bFrames",
         AudioCodec = "audioCodec", AudioBitrate = "audioBitrate", Output = "recordingOutput", Encoder = "encoderSoftware", Join = "concatenateSequences", KeepRaw = "keepRawFilesOnGameError", TrueView = "trueView", Assists = "showAssists", NoticeSeconds = "deathNoticesDuration",
         Lead = "lead", BeforeKill = "beforeKill", AfterKill = "afterKill", RoundsPerPiece = "roundsPerPiece", HlaeFile = "hlaeFile", HlaeFolder = "hlaeFolder", HlaeParameters = "hlaeParameters", FfmpegFile = "customExecutableLocation", Input = "inputParameters", Extra = "outputParameters";
-    const string Yes = "true", No = "false", ByQuality = "quality", ByBitrate = "bitrate";
+    const string Stretched = "stretch", Bars = "bars", Recorded = "recorded", Yes = "true", No = "false", ByQuality = "quality", ByBitrate = "bitrate";
 
     public static readonly IReadOnlyList<VideoOption> All = new VideoOption[]
     {
         new(Container, File, "File type", OptionKind.Choice, "The kind of file. MP4 plays everywhere and every site takes it. MKV takes every codec, and a file that was cut off can still be played. MOV is for video editors, mostly with ProRes. AVI is old and large."),
+        new(Shape, File, "Shape of the picture", OptionKind.Choice, "Screens and video sites are 16:9. A narrower picture, such as 1280 x 960, is stretched to 16:9 at first, as CS2 looks on your screen with stretched scaling. Or it keeps its shape between black bars, or the file stays as it was recorded. A picture wider than 16:9 gets bars above and below instead of being stretched."),
         new(Codec, File, "Video codec", OptionKind.Choice, "What packs the pictures. H.264 plays everywhere. H.265 and AV1 need about a third less space for the same picture, but older programs cannot open them. The ones with NVIDIA, AMD or Intel in their name run on the graphics card: much faster, and a little larger for the same quality. They only work with such a card.") { Free = true },
         new(Rate, File, "Size follows", OptionKind.Choice, "Quality: every scene looks equally good, and the file gets as large as it needs to be. Bitrate: the file size is known before, but hectic scenes with many smokes can get blurry."),
         new(Quality, File, "Quality", OptionKind.Number, "A lower number looks better and makes a larger file. About 18 looks like the game, 23 is good for sending, above 28 you see blocks. 6 less doubles the file. For AV1 and VP9 the same picture has a higher number: about 30 instead of 23.") { Max = 63, Unit = "lower is better" },
@@ -145,6 +146,7 @@ public sealed class VideoOptions
             ("libx264", "H.264"), ("libx265", "H.265"), ("libsvtav1", "AV1"), ("libaom-av1", "AV1 (libaom, very slow)"), ("libvpx-vp9", "VP9"), ("h264_nvenc", "H.264 on NVIDIA"), ("hevc_nvenc", "H.265 on NVIDIA"), ("av1_nvenc", "AV1 on NVIDIA (RTX 40 or newer)"),
             ("h264_amf", "H.264 on AMD"), ("hevc_amf", "H.265 on AMD"), ("av1_amf", "AV1 on AMD (RX 7000 or newer)"), ("h264_qsv", "H.264 on Intel"), ("hevc_qsv", "H.265 on Intel"), ("av1_qsv", "AV1 on Intel (Arc)"), ("prores_ks", "ProRes (for editing)"), ("utvideo", "Ut Video (without loss)"), ("ffv1", "FFV1 (without loss)")
         },
+        Shape => new[] { (Stretched, "16:9, stretched"), (Bars, "16:9, with black bars"), (Recorded, "As recorded") },
         Rate => new[] { (ByQuality, "Quality"), (ByBitrate, "Bitrate") },
         Pixels => new[] { ("", "Standard"), ("yuv420p", "4:2:0, 8 bits (plays everywhere)"), ("yuv422p", "4:2:2, 8 bits"), ("yuv444p", "4:4:4, 8 bits"), ("yuv420p10le", "4:2:0, 10 bits"), ("p010le", "4:2:0, 10 bits (graphics cards)"), ("yuv422p10le", "4:2:2, 10 bits"), ("yuv444p10le", "4:4:4, 10 bits") },
         AudioCodec => new[] { ("aac", "AAC"), ("libmp3lame", "MP3"), ("libopus", "Opus"), ("ac3", "AC-3"), ("flac", "FLAC (without loss)"), ("alac", "ALAC (without loss)"), ("pcm_s16le", "PCM (not packed)") },
@@ -188,7 +190,7 @@ public sealed class VideoOptions
         Json.Map? video = manager?.Child("video"), hlae = video?.Child("hlae"); string Path(Json.Map? m, string on, string path) => m?.Flag(on) == true ? m.Text(path) ?? "" : "";
         switch (key)
         {
-            case Rate: return ByQuality; case Bitrate: return "20"; case Output: return "video"; case Encoder: return "FFmpeg"; case Join: case Assists: return Yes; case KeepRaw: return No; case NoticeSeconds: case BeforeKill: return "5"; case AfterKill: case Lead: case RoundsPerPiece: return "3";
+            case Shape: return Stretched; case Rate: return ByQuality; case Bitrate: return "20"; case Output: return "video"; case Encoder: return "FFmpeg"; case Join: case Assists: return Yes; case KeepRaw: return No; case NoticeSeconds: case BeforeKill: return "5"; case AfterKill: case Lead: case RoundsPerPiece: return "3";
             case TrueView: return video?.Flag(TrueView) == true ? Yes : No;
             case HlaeFile: return Path(hlae, "customLocationEnabled", "customExecutableLocation"); case HlaeFolder: return Path(hlae, "configFolderEnabled", "configFolderPath"); case HlaeParameters: return hlae?.Text("parameters") ?? "";
             case FfmpegFile: return Path(video?.Child("ffmpegSettings"), "customLocationEnabled", "customExecutableLocation");
@@ -206,7 +208,7 @@ public sealed class VideoOptions
         bool video = this[Output] != "images", packed = video && this[Encoder] == "FFmpeg", rated = Now is not (Family.ProRes or Family.Lossless);
         return key switch
         {
-            Container or Codec or AudioCodec or AudioBitrate or FfmpegFile or Extra => packed, Input => packed && recorder == VideoRecorder.Game, Encoder or Join => video,
+            Shape or Container or Codec or AudioCodec or AudioBitrate or FfmpegFile or Extra => packed, Input => packed && recorder == VideoRecorder.Game, Encoder or Join => video,
             Rate => packed && rated && Now != Family.Other, Quality => packed && rated && this[Rate] == ByQuality, Bitrate => packed && rated && this[Rate] == ByBitrate, Preset => packed && Choices(Preset).Count > 1, Tune => packed && Choices(Tune).Count > 1, Pixels => packed,
             Keyframes => packed && rated, BFrames => packed && Now is Family.X264 or Family.X265 or Family.Nvenc or Family.Amf or Family.Qsv, NoticeSeconds or HlaeFile or HlaeFolder or HlaeParameters => recorder == VideoRecorder.Hlae, RoundsPerPiece => recorder == VideoRecorder.Game, _ => true
         };
@@ -227,16 +229,46 @@ public sealed class VideoOptions
         }
     }
 
+    // ---------- the shape of the picture ----------
+
+    /// <summary>How large the finished video is. No line of the recording is lost: a narrow picture gets wider and a wide one gets higher. Both numbers are even, because most codecs need that.</summary>
+    public (int Width, int Height) FinalSize(int width, int height)
+    {
+        double shape = width / (double)Math.Max(1, height); if (width < 1 || height < 1 || this[Shape] == Recorded || !Counts(Shape, VideoRecorder.Hlae) || Math.Abs(shape * 9 / 16 - 1) < 0.01 /* such as 1366 x 768 */) return (width, height);
+        return shape < 16 / 9.0 ? (Even(height * 16 / 9.0), Even(height)) : (Even(width), Even(width * 9 / 16.0));
+    }
+    static int Even(double v) => 2 * (int)Math.Round(v / 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>What FFmpeg does with each picture for that, or nothing. The numbers are worked out here, because brackets have a meaning for HLAE and Windows.</summary>
+    string Rescale(int width, int height)
+    {
+        (int w, int h) = FinalSize(width, height); if ((w, h) == (width, height)) return ""; const string Square = "setsar=1"; bool wide = width / (double)height > 16 / 9.0;
+        if (this[Shape] == Stretched && !wide) return $"scale={w}:{h}:flags=lanczos,{Square}";
+        (int inW, int inH) = wide ? (w, Math.Min(h, Even(w * (double)height / width))) : (Math.Min(w, Even(h * (double)width / height)), h);
+        return $"{((inW, inH) == (width, height) ? "" : $"scale={inW}:{inH}:flags=lanczos,")}pad={w}:{h}:{(w - inW) / 2}:{(h - inH) / 2},{Square}";
+    }
+
+    /// <summary>FFmpeg only takes the last "-vf". One of the user's own is done first, and then this.</summary>
+    static string WithFilter(string parameters, string filter)
+    {
+        if (filter.Length == 0 || parameters.Contains("-filter_complex") || parameters.Contains("-lavfi")) return parameters; // these cannot be together with it
+        Match own = Regex.Matches(parameters, @"(?<!\S)(?:-vf|-filter:v)\s+(\S+)").Cast<Match>().LastOrDefault(); if (own == null) return $"{parameters} -vf {filter}".Trim();
+        return parameters.Insert(own.Index + own.Length, "," + filter);
+    }
+
     // ---------- for CS Demo Manager ----------
 
     static readonly string[] Packing = { Codec, Rate, Quality, Bitrate, Preset, Tune, Pixels, Keyframes, BFrames, Extra };
 
     /// <summary>The settings of the video file. CS Demo Manager only knows a quality for H.264 and similar codecs, so the parameters are written here as soon as something of it was changed.</summary>
-    public Json.Map FileSettings(int fps)
+    /// <param name="width">The size of the recording. Without it the picture is not rescaled.</param>
+    public Json.Map FileSettings(int fps, int width = 0, int height = 0)
     {
         Json.Map all = VideoRequest.FileSettingsOf(manager); foreach (string key in new[] { Container, Codec, AudioCodec, Input }) all[key] = this[key];
         all[Quality] = Number(Quality); all[AudioBitrate] = Number(AudioBitrate); string own = this[FfmpegFile]; if (IsChanged(FfmpegFile)) { all["customLocationEnabled"] = own.Length > 0; all["customExecutableLocation"] = own; }
-        if (Packing.Any(IsChanged)) all[Extra] = Parameters(fps); return all;
+        string filter = Rescale(width, height); if (Packing.Any(IsChanged)) all[Extra] = WithFilter(Parameters(fps), filter);
+        else if (filter.Length > 0) all[Extra] = WithFilter(all.Text(Extra) is { Length: > 0 } theirs ? theirs : $"-pix_fmt yuv420p -crf {this[Quality]}", filter); // CS Demo Manager only uses its own two when it is given no others
+        return all;
     }
 
     /// <summary>What FFmpeg is told about packing the pictures.</summary>

@@ -133,7 +133,7 @@ public static class DemoVideo
             report.Say("Adding the demo to CS Demo Manager ..."); tool.AddDemo(r.DemoFile, stop); CheckQueue(at, temp, stop);
             Json.Map? manager = ManagerSettings(at); VideoOptions options = r.Options.With(manager); if (options.ManagerSettings() is Json.Map changed) { told = true; tool.UseSettings(changed.ToText()); manager = changed; }
             string settings = SettingsFolder(at, r, manager); r = r with { ConfigLines = ConfigLines(at, r.ConfigFile) }; // before anything is changed
-            game.Keep(); recording.Keep(settings); r = r with { OwnSettings = UseOwnSettings(at, r, settings, report), Options = options, FileSettings = options.FileSettings(r.Fps) };
+            game.Keep(); recording.Keep(settings); r = r with { OwnSettings = UseOwnSettings(at, r, settings, report), Options = options, FileSettings = options.FileSettings(r.Fps, r.Width, r.Height) }; if (r.FinalSize is var (wide, high) && (wide, high) != (r.Width, r.Height)) report.Say($"The video is made 16:9: {r.Width}x{r.Height} becomes {wide}x{high}");
             work = WorkFolder(r); var state = new Json.Map { ["Work"] = work, ["Folder"] = r.Folder, ["Name"] = r.Name, ["Parts"] = r.Parts.Count, ["Pieces"] = pieces.Count, ["Pictures"] = r.Recorder == VideoRecorder.Game }; SafeFile.WriteNew(at.RecordingState, Encoding.UTF8.GetBytes(state.ToText()));
             Directory.CreateDirectory(Done("")); var films = new List<string>(); int number = 1;
             for (int i = 0; i < pieces.Count; i++)
