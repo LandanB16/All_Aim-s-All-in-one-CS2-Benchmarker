@@ -28,9 +28,10 @@
 
 Each one ends with green checks and a score from 1 to 10 by an agent that did not write it. Under 7 it is improved and scored again.
 
-- [ ] **1. Core.** `FrameLog`, `FrameStats`, `CsvTable`, `ResultFile`, `Comparison`, `Advice`, `HwLog`, `HwSummary`, `CoreSpeed`, `DpcReport`, `BenchPlan`, `DemoRound`, `ConsoleLog`, `InputCounter`, `Json`, `MeasuredPart`, `RunCatalog`, `GraphMath`, `AppSettings`. Tests: every calculation of `Test-Bench.ps1` with the same expected values, plus a comparison of both versions on Windows.
-- [ ] **2. Engine.** `Recorder`, `LatencyMon`, `HwInfo`, `GameWatch`, `Dust2Test`, `DemoTest`, `StopSignal`, `RawInput`, `AppFinder`, `AppCloser`, `AppRestorer`, `Efficiency`. Tests: settings come back after a normal end and after a crash, apps to close, stop events, a whole run against stand-in programs.
-- [ ] **3. Theme and window.** Colors, controls, `NightSky`, title bar, navigation, pages Test, Results, Compare, Sensors, Settings, dialogs. Tests: contrast, layouts load, eclipse, sky stops. Pictures at 100 % and 150 %.
-- [ ] **4. Graphs.** `GraphPage`, `GraphPanel`, the panels, tooltip, inspector, colors, limits, drag and drop, saved views.
-- [ ] **5. Background.** Efficiency mode, memory, no timers. Measured on Windows: CPU time and planned frames of the hidden window.
+- [ ] **1. Core.** (Scored 7. Open again: `ParityTests` fails on Windows because of one changed sentence in `DemoRound.Describe`.) `FrameLog`, `FrameStats`, `CsvTable`, `ResultFile`, `Comparison`, `Advice`, `HwLog`, `HwSummary`, `CoreSpeed`, `DpcReport`, `BenchPlan`, `DemoRound`, `ConsoleLog`, `InputCounter`, `Json`, `MeasuredPart`, `RunCatalog`, `GraphMath`, `AppSettings`. Tests: every calculation of `Test-Bench.ps1` with the same expected values, plus a comparison of both versions on Windows.
+- [x] **2. Engine.** `Recorder`, `LatencyMon`, `HwInfo`, `GameWatch`, `Dust2Test`, `DemoTest`, `StopSignal`, `RawInput`, `AppFinder`, `AppCloser`, `AppRestorer`, `Efficiency`. Tests: settings come back after a normal end and after a crash, apps to close, stop events, a whole run against stand-in programs.
+- [x] **3. Theme and window.** Colors, controls, `NightSky`, title bar, navigation, pages Test, Results, Compare, Sensors, Settings, dialogs. Tests: contrast, layouts load, eclipse, sky stops. Pictures at 100 % and 150 %.
+- [x] **4. Graphs.** `GraphPage`, `GraphPanel`, the panels, tooltip, inspector, colors, limits, drag and drop, saved views.
+- [x] **5. Background.** Efficiency mode, memory, no timers. Measured on Windows: CPU time and planned frames of the hidden window.
+- [ ] **Demos and recording** (added later, see `docs/superpowers/specs/2026-12-27-demo-utility-and-recording-design.md`). Written and tested with stand-ins. Open: a score by the reviewers, one real recording, one real Leetify key.
 - [ ] **6. Finish.** README, workflow that builds the download, whole-branch review.
