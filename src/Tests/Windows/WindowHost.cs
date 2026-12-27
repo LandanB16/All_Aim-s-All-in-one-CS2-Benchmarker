@@ -16,8 +16,10 @@ static class WindowHost
 {
     static readonly Lazy<Dispatcher> Thread1 = new(() =>
     {
-        Dispatcher? d = null; using var ready = new ManualResetEvent(false);
-        var t = new Thread(() =>
+        Dispatcher? d = null; Thread? t = null; using var ready = new ManualResetEvent(false);
+        // Without this the thread still waits for messages when the tests are over. .NET then tries for 10 seconds to abort it, and sometimes never comes back
+        AppDomain.CurrentDomain.DomainUnload += delegate { d?.InvokeShutdown(); t?.Join(10000); };
+        t = new Thread(() =>
         {
             App.FrameRate.Apply(); var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; App.App.LoadLook(app, true);
             d = Dispatcher.CurrentDispatcher; SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(d)); ready.Set(); Dispatcher.Run();
