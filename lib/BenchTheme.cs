@@ -204,10 +204,10 @@ public sealed class BenchNight : FrameworkElement
     sealed class Layer : DrawingVisual { public Layer(bool sharp) { VisualEdgeMode = EdgeMode.Aliased; VisualBitmapScalingMode = sharp ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.Linear; } }
     sealed class Drift { public TranslateTransform At = new TranslateTransform(); public double X, Y, Late; public int Wide, High; } // pixels per second, how many pixels it is late, and the size after which it repeats
 
-    public static readonly DependencyProperty SecondsProperty = DependencyProperty.Register("Seconds", typeof(double), typeof(BenchNight), new PropertyMetadata(0.0, delegate(DependencyObject o, DependencyPropertyChangedEventArgs e) { ((BenchNight)o).Place((double)e.NewValue); }));
+    public static readonly DependencyProperty SecondsProperty = DependencyProperty.Register("Seconds", typeof(double), typeof(BenchNight), new PropertyMetadata(0.0, delegate(DependencyObject o, DependencyPropertyChangedEventArgs e) { BenchNight n = (BenchNight)o; if (!n.stopping) n.Place((double)e.NewValue); }));
     public double Seconds { get { return (double)GetValue(SecondsProperty); } set { SetValue(SecondsProperty, value); } }
 
-    readonly Window window; readonly UIElement glow; readonly int width, height; AnimationClock clock; bool motion, testing, front = true;
+    readonly Window window; readonly UIElement glow; readonly int width, height; AnimationClock clock; bool motion, testing, stopping, front = true; double shown; // the second of the picture on the screen
     readonly VisualCollection sky; readonly DrawingVisual mist, haze; readonly ContainerVisual ground = new ContainerVisual(); readonly List<Drift> drifts = new List<Drift>();
 
     /// "glow" is what breathes. The sky is as large as the picture of the stars, and the window shows its lower left part.
@@ -226,8 +226,6 @@ public sealed class BenchNight : FrameworkElement
         GC.Collect(); // the numbers the pictures were made from are not needed any more
         window.IsVisibleChanged += delegate { Check(); }; window.StateChanged += delegate { Check(); };
         window.SourceInitialized += delegate { HwndSource.FromHwnd(new WindowInteropHelper(window).Handle).AddHook(Hook); };
-        // a window that opens behind another program gets no message about it
-        window.ContentRendered += delegate { if (window.ShowActivated && !IsInFront()) { front = false; Check(); } };
     }
     /// A picture. One that moves is repeated side by side, once more than it takes to fill the sky.
     DrawingVisual Paint(BitmapSource picture, bool sharp, Drift drift)
@@ -242,7 +240,7 @@ public sealed class BenchNight : FrameworkElement
 
     void Place(double seconds)
     {
-        haze.Opacity = 1; foreach (Drift d in drifts) { d.At.X = -(d.X * seconds + d.Late) % d.Wide; d.At.Y = -d.Y * seconds % d.High; }
+        shown = seconds; haze.Opacity = 1; foreach (Drift d in drifts) { d.At.X = -(d.X * seconds + d.Late) % d.Wide; d.At.Y = -d.Y * seconds % d.High; }
         glow.Opacity = 0.35 - 0.35 * Math.Cos(seconds * Math.PI / 3);
     }
     /// Whether anything should move at all.
@@ -252,22 +250,21 @@ public sealed class BenchNight : FrameworkElement
     public bool Moving { get { return clock != null; } }
     /// The frames a second the moving sky asks for.
     public int? Rate { get { return clock == null ? null : Timeline.GetDesiredFrameRate(clock.Timeline); } }
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int process);
-    [DllImport("kernel32.dll")] static extern int GetCurrentProcessId();
-    static bool IsInFront() { int id; GetWindowThreadProcessId(GetForegroundWindow(), out id); return id == GetCurrentProcessId(); }
     IntPtr Hook(IntPtr h, int message, IntPtr w, IntPtr l, ref bool handled) { if (message == 0x001C) { front = w != IntPtr.Zero; Check(); } return IntPtr.Zero; } // WM_ACTIVATEAPP: another program, such as CS2, came to the front, or this one did
     void Check()
     {
         bool move = motion && !testing && front && window.IsVisible && window.WindowState != WindowState.Minimized; if (move == Moving) return;
-        double now = Seconds;
         if (move)
         {
-            DoubleAnimation run = new DoubleAnimation(now, now + Long, TimeSpan.FromSeconds(Long));
+            DoubleAnimation run = new DoubleAnimation(shown, shown + Long, TimeSpan.FromSeconds(Long));
             Timeline.SetDesiredFrameRate(run, Math.Min(FrameRate, Timeline.GetDesiredFrameRate(run) ?? FrameRate)); // never more than the menus ask for
             clock = run.CreateClock(); ApplyAnimationClock(SecondsProperty, clock);
         }
-        else { Seconds = now; clock.Controller.Remove(); clock = null; }
+        else
+        {
+            // taking the clock away must not move anything: the sky goes on later from where it stands
+            stopping = true; ApplyAnimationClock(SecondsProperty, null); clock.Controller.Remove(); clock = null; Seconds = shown; stopping = false;
+        }
     }
 }
 
