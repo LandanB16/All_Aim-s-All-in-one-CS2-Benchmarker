@@ -100,7 +100,7 @@ sealed class WebPane : Border
     void Prepare(CoreWebView2 b)
     {
         CoreWebView2Settings s = b.Settings; s.AreDevToolsEnabled = s.AreHostObjectsAllowed = s.IsWebMessageEnabled = s.IsStatusBarEnabled = s.IsPasswordAutosaveEnabled = s.IsGeneralAutofillEnabled = s.AreDefaultContextMenusEnabled = s.AreDefaultScriptDialogsEnabled = s.AreBrowserAcceleratorKeysEnabled = false;
-        b.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny; b.LaunchingExternalUriScheme += (_, e) => e.Cancel = true; b.HistoryChanged += delegate { Back.IsEnabled = b.CanGoBack; Forward.IsEnabled = b.CanGoForward; };
+        b.PermissionRequested += (_, e) => e.State = e.PermissionKind == CoreWebView2PermissionKind.MultipleAutomaticDownloads ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny; /* a match can have several demos, and Start looks at each download */ b.LaunchingExternalUriScheme += (_, e) => e.Cancel = true; b.HistoryChanged += delegate { Back.IsEnabled = b.CanGoBack; Forward.IsEnabled = b.CanGoForward; };
         b.NavigationStarting += (_, e) => { if (Allowed(e.Uri)) return; e.Cancel = true; if (e.IsUserInitiated) Refused(e.Uri); }; b.FrameNavigationStarting += (_, e) => { if (IsSignIn(e.Uri)) e.Cancel = true; };
         b.NewWindowRequested += (_, e) => { e.Handled = true; if (!e.IsUserInitiated) return; if (Allowed(e.Uri)) b.Navigate(e.Uri); else Refused(e.Uri); }; // there is never a second window
         b.SourceChanged += delegate { if (place is not Place p || !At(b.Source, p.Site)) return; last[p.Id] = b.Source; Moved?.Invoke(p, b.Source); }; b.DocumentTitleChanged += delegate { where.Text = b.DocumentTitle; };
