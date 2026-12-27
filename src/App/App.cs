@@ -20,7 +20,7 @@ public sealed class App : Application
         FrameRate.Apply();
         LoadLook(this, Motion.WindowsAllowsIt);
         TitleBar.SetAppId("CS2Benchmark");
-        string root = ResultsHome.Of(home, out string? problem); var model = new AppModel(root) { Home = home }; if (problem != null) model.SayFirst(problem);
+        string root = ResultsHome.Of(home, out string? problem); var model = new AppModel(root) { Home = home }; model.OfferOwnTools(); if (problem != null) model.SayFirst(problem);
         var window = new MainWindow(model); model.RestartWanted += () => { window.Closed += delegate { StartAgain(); }; window.Close(); };
         DispatcherUnhandledException += (_, error) => { error.Handled = true; window.ReportProblem(error.Exception); };
         MainWindow = window;

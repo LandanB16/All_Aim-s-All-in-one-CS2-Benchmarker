@@ -17,11 +17,11 @@ You need Windows (tested on Windows 11), administrator rights, and these program
 | Steam and CS2 | everything | anywhere, the app finds both |
 | [CapFrameX](https://www.capframex.com/) | everything, it brings the frame recorder PresentMon 2.6.1 | `C:\Program Files\CapFrameX` |
 | [CS2 FPS BENCHMARK DUST2](https://steamcommunity.com/sharedfiles/filedetails/?id=3240880604) | the Dust2 test | subscribe to it in the Steam Workshop |
-| [CS Demo Manager](https://cs-demo-manager.com/) | the demo test and videos | its default folder, set up once |
-| [LatencyMon](https://www.resplendence.com/latencymon) | the LatencyMon run (optional) | `C:\Program Files\LatencyMon` |
+| [CS Demo Manager](https://cs-demo-manager.com/) | videos | its default folder, set up once |
+| [LatencyMon](https://www.resplendence.com/latencymon) | only when `cs2-latency` is off | `C:\Program Files\LatencyMon` |
 | [HWiNFO64](https://www.hwinfo.com/) | the sensor run (optional) | `C:\Program Files\HWiNFO64`, started once and closed |
 
-**The app also brings its own programs for these four.** Each one can be switched on under Settings, Tools, and then the outside program is not needed. They are off by default.
+**The app also brings its own programs for these four.** `cs2-demo` and `cs2-latency` are on from the first start, the other two are off. Settings, Tools changes that. With one that is on, the outside program is not needed.
 
 | Own program | Instead of | Needs |
 |---|---|---|

@@ -1,6 +1,6 @@
 namespace Cs2Benchmark.Core;
 
-/// <summary>Which of our own programs take the place of an outside one. All are off until the user wants them.</summary>
+/// <summary>Which of our own programs take the place of an outside one. The app turns the demo player and the latency monitor on at its first start.</summary>
 public sealed record OwnTools
 {
     /// <summary>cs2-latency instead of LatencyMon.</summary>

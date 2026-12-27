@@ -330,6 +330,18 @@ public sealed class DemoPageTests : IDisposable
         });
     }
 
+    /// <summary>It happens once. What the user turns off afterwards stays off.</summary>
+    [Fact]
+    public void Our_own_demo_player_and_latency_monitor_are_on_from_the_first_start()
+    {
+        var model = new AppModel(root); Assert.Equal(new OwnTools(), model.Settings.Tools); model.OfferOwnTools(); Assert.Equal(new OwnTools { Demos = true, Latency = true }, AppSettings.Load(root, out _).Tools); Assert.Equal(model.Sets(TestKind.Dust2).Count + model.Sets(TestKind.Demo).Count > 0, model.FirstProblem?.Contains("Do not compare their results") == true);
+        model.Use(new OwnTools { Latency = true }); model = new AppModel(root); model.OfferOwnTools(); Assert.Equal((new OwnTools { Latency = true }, null), (model.Settings.Tools, model.FirstProblem));
+        using var tmp = new TempFolder(); string away = pc.At.OwnLatency + ".away"; File.Move(pc.At.OwnLatency, away); try { model = new AppModel(tmp.Path); model.OfferOwnTools(); Assert.Equal((new OwnTools(), false), (model.Settings.Tools, model.Settings.OwnToolsOffered)); } finally { File.Move(away, pc.At.OwnLatency); } // half of the app was copied
+
+        // somebody with results is told
+        File.WriteAllLines(BenchPlan.ResultsFile(tmp.Path, TestKind.Dust2), new[] { "Label,Run,Date,AvgFps", "one,1,2030-01-01T10:00:00,300" }); model = new AppModel(tmp.Path); model.OfferOwnTools(); Assert.StartsWith("The app now uses its own demo player and latency monitor.", model.FirstProblem);
+    }
+
     [Fact]
     public void A_question_mark_explains_its_setting()
     {

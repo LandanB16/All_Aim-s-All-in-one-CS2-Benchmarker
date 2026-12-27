@@ -113,6 +113,16 @@ sealed class AppModel
         return false;
     }
 
+    /// <summary>
+    /// Our own demo player and latency monitor are on from the first start: they need no other program and measure better. It only happens once, so what the user turns off stays off.
+    /// Whoever has results already is told, because the old ones cannot be compared with the new ones.
+    /// </summary>
+    public void OfferOwnTools()
+    {
+        Installation at = Installation.For(Root); if (Settings.OwnToolsOffered || !File.Exists(at.OwnDemo) || !File.Exists(at.OwnLatency)) return; OwnTools before = Settings.Tools; Settings.Tools = before with { Demos = true, Latency = true }; Settings.OwnToolsOffered = true; SaveSettings();
+        if (before != Settings.Tools && sets.Values.Any(s => s.Count > 0)) SayFirst("The app now uses its own demo player and latency monitor. Do not compare their results with older ones from CS Demo Manager and LatencyMon. Settings, Tools turns them off again.");
+    }
+
     /// <summary>Another program measures from now on. Pages that name it have to say so.</summary>
     public event Action? ToolsChanged;
     public void Use(OwnTools tools) { Settings.Tools = tools; SaveSettings(); ToolsChanged?.Invoke(); }
