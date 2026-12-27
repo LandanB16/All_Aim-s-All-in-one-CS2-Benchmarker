@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Our own replacement for LatencyMon. It uses only the event tracing that is part of Windows, and no driver. -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>cs2-latency</AssemblyName>
+    <RootNamespace>Cs2Benchmark.Latency</RootNamespace>
+    <AssemblyTitle>CS2 Benchmark latency monitor</AssemblyTitle>
+    <PlatformTarget>x64</PlatformTarget>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <InternalsVisibleTo Include="Cs2Benchmark.Tests" />
+  </ItemGroup>
+</Project>

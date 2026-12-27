@@ -26,6 +26,7 @@ Work branch: `own-tools`. Reference build: release v3.0.1.
 - Both tools run on the same PC at the same time, over the same period. Where that is impossible, runs alternate and the line says so.
 - The allowed differences below were written before the first measurement. They are not changed afterwards; a missed one is a fail.
 - The original stays the default until every line that the app needs passes. A line that cannot be delivered is marked `cannot` with the reason. No number is estimated to fill a gap.
+- Own kernel drivers: allowed by the owner since 2026-12-27 (the first brief said never). One is only written for a line that nothing else can deliver, and it has to load without weakening the PC. On the reference PC Secure Boot and memory integrity are on, so Windows only loads drivers that Microsoft has signed; that needs an EV certificate and a Partner Center account. Nothing has needed one so far. Anti-cheat and CS2's memory stay untouched.
 - State of a line: `open`, `pass`, `fail`, `cannot`. Evidence goes to `docs/parity/`.
 
 Reference PC: Ryzen 7 9800X3D (8 cores, SMT off), RTX 5080 (driver 621.01), ASUS TUF GAMING B850M-PLUS WIFI, Windows 11 26300. Originals: LatencyMon 7.40, HWiNFO64 8.60, CX-PresentMon 2.6.1, CS Demo Manager 3.21.1.
