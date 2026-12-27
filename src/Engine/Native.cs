@@ -38,6 +38,11 @@ static class Native
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr w, string l, uint flags, uint milliseconds, out IntPtr result);
     [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
+    // ---------- power plans ----------
+    [DllImport("powrprof.dll")] public static extern int PowerGetActiveScheme(IntPtr root, out IntPtr plan);
+    [DllImport("powrprof.dll")] public static extern int PowerSetActiveScheme(IntPtr root, ref Guid plan);
+    [DllImport("kernel32.dll")] public static extern IntPtr LocalFree(IntPtr memory);
+
     // ---------- mouse and keyboard ----------
     [StructLayout(LayoutKind.Sequential)] public struct RawInputDevice { public ushort Page, Usage; public uint Flags; public IntPtr Target; }
     [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterRawInputDevices(RawInputDevice[] devices, uint count, uint size);

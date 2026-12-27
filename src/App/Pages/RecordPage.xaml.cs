@@ -21,24 +21,24 @@ namespace Cs2Benchmark.App.Pages;
 /// <summary>Makes a video of a demo with the settings of the user. Nothing is measured here and nothing is added to the results.</summary>
 partial class RecordPage : UserControl
 {
-    const string NoConfig = "No cfg file"; static readonly int[] Rates = { 30, 60, 120, 240 }; readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) }; DateTime begun; string length = "", doing = ""; static readonly GridLength LogHeight = new(0.6, GridUnitType.Star);
+    static readonly int[] RoundSteps = { 0, 1, 2, 3, 4, 5, 6, 8, 10, 12 }; readonly List<int> rates = new() { 30, 60, 120, 240 }; readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) }; DateTime begun; string length = "", doing = ""; static readonly GridLength LogHeight = new(0.6, GridUnitType.Star);
     bool pictured; // CS2 is done, and the video is put together
-    readonly AppModel model; readonly MainWindow window; StopSignal? stop; bool filling, starting; int parts; string film = ""; IReadOnlyList<UtilityScore>? shown; Task recording = Task.CompletedTask; string begin; // what was chosen when it was last saved
+    readonly AppModel model; readonly MainWindow window; StopSignal? stop; bool filling, starting; int parts; string film = ""; VideoOptions options; IReadOnlyList<PlayerLook> looks = Array.Empty<PlayerLook>(); DemoMatch? looksOf; int piece = 1, pieces = 1; IReadOnlyList<UtilityScore>? shown; Task recording = Task.CompletedTask; string begin; // what was chosen when it was last saved
 
     public RecordPage(AppModel model, MainWindow window)
     {
-        this.model = model; this.window = window; InitializeComponent(); RoundLine.Prepare(Rounds); filling = true; foreach (int r in Rates) Fps.Items.Add($"{r} FPS");
-        Json.Map saved = model.Settings.Recording ?? new Json.Map(); (int Width, int Height)? own = DemoVideo.OwnSize(model.Root);
-        Wide.Text = saved.Text("Width") is { Length: > 0 } wide ? wide : $"{own?.Width ?? 1920}"; High.Text = saved.Text("Height") is { Length: > 0 } high ? high : $"{own?.Height ?? 1080}"; Fps.SelectedIndex = Math.Max(0, Array.IndexOf(Rates, (int)(saved.Number("Fps") ?? 60)));
+        this.model = model; this.window = window; InitializeComponent(); Help.AddTo(this); RoundLine.Prepare(Rounds); filling = true; Json.Map saved = model.Settings.Recording ?? new Json.Map(); options = DemoVideo.Options(model.Root, saved.Child("Options")); ShowRate((int)(saved.Number("Fps") ?? 60)); ShowPieces();
+        (int Width, int Height)? own = DemoVideo.OwnSize(model.Root);
+        Wide.Text = saved.Text("Width") is { Length: > 0 } wide ? wide : $"{own?.Width ?? 1920}"; High.Text = saved.Text("Height") is { Length: > 0 } high ? high : $"{own?.Height ?? 1080}";
         if (own is { } size) { SizeNote.Text = $"You play at {size.Width} x {size.Height}."; SizeNote.Visibility = Visibility.Visible; }
         Sound.IsChecked = saved.Flag("Sound") ?? true; Voices.IsChecked = saved.Flag("Voices") ?? false; XRay.IsChecked = saved.Flag("XRay") ?? false; KillFeed.IsChecked = saved.Flag("OnlyKillFeed") ?? false; Commands.Text = saved.Text("Commands") ?? "";
         foreach (string s in new[] { "HLAE", "CS2 itself" }) Recorder.Items.Add(s); Recorder.SelectedIndex = saved.Text("Recorder") == nameof(VideoRecorder.Game) ? 1 : 0; clock.Tick += delegate { ShowTime(); };
-        OwnNote.Text = DemoVideo.OwnSettingsNote(model.Root); Folder.Text = saved.Text("Folder") ?? DemoVideo.UsualFolder; Config.Items.Add(NoConfig); foreach (string f in DemoVideo.ConfigFiles(model.Root)) Config.Items.Add(f);
+        OwnNote.Text = DemoVideo.OwnSettingsNote(model.Root); Folder.Text = saved.Text("Folder") ?? DemoVideo.UsualFolder; 
         // autoexec.cfg already ran when CS2 started, but another file can have changed the settings since then
-        string wanted = saved.Text("ConfigFile") ?? "autoexec.cfg"; Config.SelectedItem = Config.Items.Contains(wanted) ? wanted : NoConfig; filling = false;
+        string usual = DemoVideo.UsualConfig(model.Root), wanted = saved.Text("ConfigFile") ?? usual; Config.Text = wanted == "autoexec.cfg" ? usual : wanted; filling = false;
 
         Picker.Connect(model, true); Picker.File = EngineChecks.NewestDemo(); Picker.Changed += Update;
-        foreach (TextBox b in new[] { Wide, High, Folder, Commands }) b.TextChanged += delegate { Update(); }; Fps.SelectionChanged += delegate { Update(); }; Config.SelectionChanged += delegate { Update(); }; Recorder.SelectionChanged += delegate { Update(); };
+        foreach (TextBox b in new[] { Wide, High, Folder, Commands, Config }) b.TextChanged += delegate { Update(); }; Fps.SelectionChanged += delegate { Update(); }; Pieces.SelectionChanged += delegate { if (filling || Pieces.SelectedIndex < 0) return; options.Set(VideoOptions.RoundsPerPiece, $"{(Pieces.SelectedItem as ComboBoxItem)?.Tag ?? 0}"); Update(); }; BrowseConfig.Click += delegate { AskForConfig(); }; MoreOptions.Click += delegate { AskForOptions(); }; Recorder.SelectionChanged += delegate { Update(); };
         Rounds.SelectionChanged += delegate { if (!filling && Rounds.SelectedItem is RoundLine l) { Picker.ChooseRound(l.Number); if (Picker.Part.Round != l.Number) ShowRounds(); } }; // a round without this player cannot be chosen
         BrowseFolder.Click += delegate { try { if (FolderDialog.Ask(window, "Where should the videos be saved?", Folder.Text) is string chosen) Folder.Text = chosen; } catch (System.Runtime.InteropServices.COMException e) { ShowProblem($"Windows could not show its folder dialog: {e.Message}. Type the folder instead"); } };
         Start.Click += delegate { if (!starting && !model.Recording) recording = Record(); }; Stop.Click += delegate { AskToStop(); };
@@ -53,6 +53,35 @@ partial class RecordPage : UserControl
 
     // ---------- settings ----------
 
+    /// <summary>Another rate than the usual ones comes from the window with all options.</summary>
+    void ShowRate(int rate)
+    {
+        bool before = filling; filling = true; if (rate is < 1 or > 1000) rate = 60; if (!rates.Contains(rate)) { rates.Add(rate); rates.Sort(); } Fps.Items.Clear(); foreach (int r in rates) Fps.Items.Add($"{r} FPS"); Fps.SelectedIndex = rates.IndexOf(rate); filling = before;
+    }
+
+    void ShowPieces()
+    {
+        bool before = filling; filling = true; int now = (int)options.Number(VideoOptions.RoundsPerPiece); Pieces.Items.Clear();
+        foreach (int n in RoundSteps.Append(now).Distinct().OrderBy(n => n)) { var item = new ComboBoxItem { Content = n == 0 ? "Never" : n == 1 ? "1 round" : $"{n} rounds", Tag = n }; Pieces.Items.Add(item); if (n == now) Pieces.SelectedItem = item; } filling = before;
+    }
+
+    void AskForConfig()
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose a cfg file", Filter = "CS2 cfg file (*.cfg)|*.cfg|All files (*.*)|*.*" }; string? place = null; try { place = Path.IsPathRooted(Config.Text.Trim()) ? Path.GetDirectoryName(Config.Text.Trim()) : null; } catch (ArgumentException) { } // something that is no path
+        if ((place != null && Directory.Exists(place) ? place : DemoVideo.ConfigFolder(model.Root)) is string folder) d.InitialDirectory = folder; if (d.ShowDialog(window) == true) Config.Text = DemoVideo.ConfigName(model.Root, d.FileName);
+    }
+
+    /// <summary>The players of this demo, as the user wants them to be shown.</summary>
+    IReadOnlyList<PlayerLook> Looks { get { DemoMatch? m = Picker.Match; if (m == looksOf) return looks; looksOf = m; return looks = m == null ? Array.Empty<PlayerLook>() : m.Players.Select(p => new PlayerLook(p.Key, p.Value)).ToList(); } }
+
+    void AskForOptions()
+    {
+        options = DemoVideo.Options(model.Root, options.ToJson()); // CS Demo Manager can have other settings by now
+        var d = new RecordOptionsDialog(window, options, Chosen.Fps, Chosen.Recorder, Voices.IsChecked == true, Looks); if (d.ShowDialog() == true) Use(d); else Update();
+    }
+
+    internal void Use(RecordOptionsDialog d) { options = d.Options; if (d.Players.Count > 0) looks = d.Players; ShowRate(d.Rate); ShowPieces(); Update(); }
+
     VideoRequest Chosen
     {
         get
@@ -62,8 +91,8 @@ partial class RecordPage : UserControl
             return new VideoRequest
             {
                 Root = model.Root, DemoFile = Picker.File, Folder = Folder.Text.Trim(), Name = Regex.Replace($"{DemoMatch.MapName(m?.Map ?? "")} {what} {DateTime.Now:yyyy-MM-dd HHmmss}", @"[^\w\- ]", "").Trim(), Player = player, PlayerName = m?.NameOf(player) ?? "",
-                Views = m == null ? new List<int>() : VideoRequest.ViewsOf(m, player), Parts = m == null ? new List<(int, int)>() : VideoRequest.PartsOf(m, part.Video, part.Round > 0 ? part.Round : Picker.Chosen?.Round.Number ?? 0, player), Width = w, Height = h, Fps = Rates[Math.Max(0, Fps.SelectedIndex)],
-                OnlyKillFeed = KillFeed.IsChecked == true, XRay = XRay.IsChecked == true, Sound = Sound.IsChecked == true, Voices = Voices.IsChecked == true, ConfigFile = Config.SelectedItem is string c && c != NoConfig ? c : "", Commands = Commands.Text, Recorder = Recorder.SelectedIndex == 1 ? VideoRecorder.Game : VideoRecorder.Hlae
+                Views = m == null ? new List<int>() : VideoRequest.ViewsOf(m, player), Parts = m == null ? new List<(int, int)>() : VideoRequest.PartsOf(m, part.Video, part.Round > 0 ? part.Round : Picker.Chosen?.Round.Number ?? 0, player, options), Width = w, Height = h, Fps = rates[Math.Max(0, Fps.SelectedIndex)], Options = options.Copy(), Players = Looks, RoundStarts = m == null ? new List<int>() : VideoRequest.RoundStartsOf(m, options),
+                OnlyKillFeed = KillFeed.IsChecked == true, XRay = XRay.IsChecked == true, Sound = Sound.IsChecked == true, Voices = Voices.IsChecked == true, ConfigFile = Config.Text.Trim().Trim('"'), Commands = Commands.Text, Recorder = Recorder.SelectedIndex == 1 ? VideoRecorder.Game : VideoRecorder.Hlae
             };
         }
     }
@@ -73,8 +102,9 @@ partial class RecordPage : UserControl
         if (filling || starting || model.Recording) return;
         Status.Text = "Record your demo"; Hint.ToolTip = null; Play.Visibility = Retry.Visibility = Wrong.Visibility = Visibility.Collapsed; ShowDone("Show last video"); Start.Style = Look.Style("Primary"); LogRow.Height = new GridLength(0); // the rounds need the room for the next video
         ShowProblem(""); DemoMatch? m = Picker.Match; VideoRequest r = Chosen; double rate = m?.TickRate ?? 64, seconds = VideoRequest.Seconds(r.Parts, rate);
-        RecorderNote.Text = r.Recorder == VideoRecorder.Hlae ? "A tool that CS Demo Manager downloads the first time. It writes the video at once, so it needs little space. After an update of CS2 it often needs one too: CS Demo Manager updates it on the video page of a match." : $"Works without another tool in the game, but writes every picture as a file first{(seconds > 0 ? $": {DemoVideo.SpaceText(r.RawBytes(rate))} on the drive of CS2 for this video" : "")}. They are deleted afterwards.";
-        bool sized = r.Width > 0 && r.Height > 0; Look.Tell(Estimate, m == null ? Picker.State switch { DemoState.Reading => "Reading the demo ...", DemoState.Broken => "This demo cannot be recorded.", DemoState.WrongPlace => EngineChecks.DemoPathHelp(Picker.File) + ".", DemoState.NotThere => "This file does not exist.", DemoState.NoManager => "CS Demo Manager is missing.", _ => "Choose a demo first." } : r.Player.Length == 0 ? "Choose whose view is recorded." : r.Parts.Count == 0 ? "This player has nothing to record here." : !sized ? "Enter the width and the height of the video." : $"CS2 opens and plays the demo. Do not use the PC until it closes. {(r.Parts.Count == 1 ? "" : $"{r.Parts.Count} parts, together ")}{Minutes(seconds)} min of video, about {DemoVideo.SpaceText(r.VideoBytes(rate))}.");
+        RecorderNote.Text = r.Recorder == VideoRecorder.Hlae ? "A tool that CS Demo Manager downloads the first time. It writes the video at once, so it needs little space. After an update of CS2 it often needs one too: CS Demo Manager updates it on the video page of a match." : $"Works without another tool in the game, but writes every picture as a file first{(seconds > 0 ? $": {DemoVideo.SpaceText(r.RawBytes(rate))} on the drive of CS2 for {(r.Pieces().Count > 1 ? "each piece of" : "")} this video".Replace("  ", " ") : "")}. They are deleted afterwards.";
+        PiecesRow.Visibility = r.Recorder == VideoRecorder.Game ? Visibility.Visible : Visibility.Collapsed; Config.ToolTip = r.ConfigFile.Length > 0 ? r.ConfigFile : null; int renamed = r.Players.Count(p => p.Changed); OptionsNote.Text = options.Summary + (renamed > 0 ? $" {renamed} {(renamed == 1 ? "player" : "players")} changed." : "");
+        bool sized = r.Width > 0 && r.Height > 0; Look.Tell(Estimate, m == null ? Picker.State switch { DemoState.Reading => "Reading the demo ...", DemoState.Broken => "This demo cannot be recorded.", DemoState.WrongPlace => EngineChecks.DemoPathHelp(Picker.File) + ".", DemoState.NotThere => "This file does not exist.", DemoState.NoManager => "CS Demo Manager is missing.", _ => "Choose a demo first." } : r.Player.Length == 0 ? "Choose whose view is recorded." : r.Parts.Count == 0 ? "This player has nothing to record here." : !sized ? "Enter the width and the height of the video." : $"CS2 opens and plays the demo. Do not use the PC until it closes. {(r.Parts.Count == 1 ? "" : $"{r.Parts.Count} parts, together ")}{Minutes(seconds)} min of video, about {DemoVideo.SpaceText(r.VideoBytes(rate))}.{(r.Pieces().Count > 1 ? $" CS2 starts {r.Pieces().Count} times, and the pieces are joined." : "")}");
         Start.IsEnabled = m != null && r.Player.Length > 0 && r.Parts.Count > 0 && sized; ShowRounds();
     }
 
@@ -103,7 +133,7 @@ partial class RecordPage : UserControl
     void ShowDone(string text) { ShowFile.Content = text; ShowFile.ToolTip = film.Length > 0 ? film : null; Done.Visibility = film.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
 
     /// <summary>What the next start brings back.</summary>
-    Json.Map Choices { get { VideoRequest r = Chosen; return new Json.Map { ["Width"] = Wide.Text.Trim(), ["Height"] = High.Text.Trim(), ["Fps"] = r.Fps, ["Sound"] = r.Sound, ["Voices"] = r.Voices, ["XRay"] = r.XRay, ["OnlyKillFeed"] = r.OnlyKillFeed, ["ConfigFile"] = r.ConfigFile, ["Commands"] = r.Commands, ["Folder"] = r.Folder, ["Recorder"] = r.Recorder.ToString() }; } }
+    Json.Map Choices { get { VideoRequest r = Chosen; return new Json.Map { ["Width"] = Wide.Text.Trim(), ["Height"] = High.Text.Trim(), ["Fps"] = r.Fps, ["Sound"] = r.Sound, ["Voices"] = r.Voices, ["XRay"] = r.XRay, ["OnlyKillFeed"] = r.OnlyKillFeed, ["ConfigFile"] = r.ConfigFile, ["Commands"] = r.Commands, ["Folder"] = r.Folder, ["Recorder"] = r.Recorder.ToString(), ["Options"] = options.ToJson() }; } }
 
     void Keep() { model.Settings.Recording = Choices; begin = Choices.ToText(); model.SaveSettings(); }
 
@@ -121,7 +151,7 @@ partial class RecordPage : UserControl
         finally { starting = false; Options.IsEnabled = Start.IsEnabled = true; }
         ShowProblem(string.Join("\n", problems)); if (problems.Count > 0) { Start.Focus(); return; } // it was disabled while everything was checked
 
-        Keep(); Log.Clear(); string made = ""; begun = DateTime.UtcNow; double seconds = VideoRequest.Seconds(r.Parts, Picker.Match?.TickRate ?? 64); parts = r.Parts.Count; length = Minutes(seconds); SetRunning(true); string? problem = null; bool stopped = false, again = false; int left = 0; // what could not be put back or deleted
+        Keep(); Log.Clear(); string made = ""; begun = DateTime.UtcNow; double seconds = VideoRequest.Seconds(r.Parts, Picker.Match?.TickRate ?? 64); parts = r.Parts.Count; piece = 1; pieces = r.Pieces().Count; length = Minutes(seconds); SetRunning(true); string? problem = null; bool stopped = false, again = false; int left = 0; // what could not be put back or deleted
         using (stop = new StopSignal("CS2Benchmark-video-" + Guid.NewGuid().ToString("N")))
         {
             StopSignal signal = stop; void Heard(EngineMessage m) => Dispatcher.BeginInvoke(new Action(() => { if (m.Kind == MessageKind.Problem) left++; Say(m.Text); }));
@@ -132,7 +162,7 @@ partial class RecordPage : UserControl
         }
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background); stop = null; SetRunning(false); LogRow.Height = LogHeight; if (problem != null) Say(problem); // what was said last is in the log by now
         double real = made.Length > 0 ? FilmFile.Seconds(made) ?? seconds : seconds; bool cut = real < 0.9 * seconds - 1; // CS2 was closed too early, and CS Demo Manager did not see it
-        Hint.ToolTip = made.Length > 0 ? made : null; Wrong.Visibility = problem != null ? Visibility.Visible : Visibility.Collapsed; if (made.Length > 0) { film = made; Play.Visibility = Visibility.Visible; ShowDone("Show in folder"); Start.ClearValue(StyleProperty); } // Play is the next step
+        Hint.ToolTip = made.Length > 0 ? made : null; Wrong.Visibility = problem != null ? Visibility.Visible : Visibility.Collapsed; if (made.Length > 0) { film = made; Play.Content = Directory.Exists(made) ? "Open" : "Play"; Play.Visibility = Visibility.Visible; ShowDone("Show in folder"); Start.ClearValue(StyleProperty); } // Play is the next step
         Retry.Content = r.Recorder == VideoRecorder.Hlae ? "Try with CS2 itself" : "Try with HLAE"; Retry.Visibility = again ? Visibility.Visible : Visibility.Collapsed;
         Look.Tell(Hint, (stopped ? left == 0 ? "CS2 was closed and your settings were put back." : "CS2 was closed." : problem != null ? problem.TrimEnd('.') + "." : $"{(cut ? $"Only {Minutes(real)} of {length} min were recorded. Did CS2 close too early? " : "")}{Path.GetFileName(made)}, {Minutes(real)} min, {FileSize(made)}, in {Path.GetDirectoryName(made)}") + (left == 0 ? "" : " Not everything could be put back or deleted. The log says what."));
         Look.Tell(Status, stopped ? "Stopped" : problem != null ? "The video could not be made" : cut ? "Your video is not complete" : "Your video is ready"); if (made.Length > 0) Play.Focus(); else Start.Focus();
@@ -161,15 +191,18 @@ partial class RecordPage : UserControl
             Is("Recording") ? ("Recording", $"Step 1 of 2: CS2 records {(parts == 1 ? "" : $"{parts} parts, together ")}{length} min.") : Is("Moving files") || Is("Converting") ? ("Making the video file", "Step 2 of 2: the video is put together.") : Is("Concatenating") ? ("Making the video file", "Step 2 of 2: the parts are joined.") : null;
     }
 
-    static string FileSize(string file) { try { return DemoVideo.SpaceText(new FileInfo(file).Length); } catch (IOException) { return "size unknown"; } }
+    static string FileSize(string file) { try { return DemoVideo.SpaceText(Directory.Exists(file) ? new DirectoryInfo(file).GetFiles("*", SearchOption.AllDirectories).Sum(f => (double)f.Length) : new FileInfo(file).Length); } catch (IOException) { return "size unknown"; } }
 
     /// <summary>Adds a line to the log. The title says what happens now.</summary>
     void Say(string text)
     {
         Log.AppendText((Log.Text.Length > 0 ? "\r\n" : "") + text.Replace("\n", "\r\n")); Log.ScrollToEnd(); if (stop == null) return;
-        if (Step(text, parts, length) is var (title, what)) { Look.Tell(Status, title); doing = what; ShowTime(); if (what.StartsWith("Step 2")) { pictured = true; Look.Tell(Estimate, "CS2 is done. You can use the PC again, but do not start CS2 before the video is ready."); } }
+        Match next = Regex.Match(text, @"^Piece (\d+) of (\d+)\z"); if (next.Success) { piece = int.Parse(next.Groups[1].Value); pieces = int.Parse(next.Groups[2].Value); Bar.Value = (piece - 1.0) / pieces; Bar.IsIndeterminate = piece == 1; Look.Tell(Status, $"Starting CS2 for piece {piece} of {pieces}"); doing = "CS2 starts again for the next rounds."; ShowTime(); return; }
+        if (Step(text, parts, length) is var (title, what)) {
+            if (pieces > 1) { title += $" ({piece} of {pieces})"; if (what.StartsWith("Step 2") && !text.StartsWith("Concatenating the pieces", StringComparison.OrdinalIgnoreCase) && piece < pieces) what = "The video of this piece is made. CS2 starts again after it."; }
+            Look.Tell(Status, title); doing = what; ShowTime(); if (what.StartsWith("Step 2")) { pictured = true; Look.Tell(Estimate, "CS2 is done. You can use the PC again, but do not start CS2 before the video is ready."); } }
         // "Converting sequence #2 (2/5)..." is said when the second one begins, so one of five is done
-        Match m = Regex.Match(text, @"^Converting .*\((\d+)/(\d+)\)"); if (m.Success && double.Parse(m.Groups[2].Value) is > 0 and double all) { Bar.Value = (double.Parse(m.Groups[1].Value) - 1) / all; Bar.IsIndeterminate = all == 1; ShowTime(); }
+        Match m = Regex.Match(text, @"^Converting .*\((\d+)/(\d+)\)"); if (m.Success && double.Parse(m.Groups[2].Value) is > 0 and double all) { Bar.Value = (piece - 1 + (double.Parse(m.Groups[1].Value) - 1) / all) / pieces; Bar.IsIndeterminate = all * pieces == 1; ShowTime(); }
     }
 
     void AskToStop() { if (stop != null && QuestionDialog.Ask(window, "A video is being recorded", pictured ? "Stop it? There is no video then." : "Stop it? CS2 closes, and there is no video.", "Stop", "Keep recording") && stop != null) { Stop.IsEnabled = false; Look.Tell(Status, "Stopping"); doing = pictured ? "The files of this recording are deleted." : "CS2 closes and your settings are put back."; ShowTime(); stop?.Stop(false); } }

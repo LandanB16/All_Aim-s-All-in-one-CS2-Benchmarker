@@ -184,7 +184,7 @@ func TestAGameThatClosesOrStaysSilentWhileItStartsIsNotWaitedFor(t *testing.T) {
 func (g *gameConsole) ready(at int) (commands []string) {
 	g.accept()
 	g.print("ChangeGameUIState: CSGO_GAME_UI_STATE_LOADINGSCREEN -> CSGO_GAME_UI_STATE_MAINMENU\n")
-	for len(commands) < 4 {
+	for len(commands) < 5 {
 		commands = append(commands, g.command())
 	}
 	g.print("No such cvar\n")
@@ -198,7 +198,7 @@ func TestAPartIsPlayedFromTheViewOfThePlayer(t *testing.T) {
 	told := make(chan []string, 1)
 	go func() {
 		all := g.ready(1010)
-		for len(all) < 8 {
+		for len(all) < 9 {
 			all = append(all, g.command())
 		}
 		g.print("CL:  disconnect demo reached end tick\n")
@@ -211,7 +211,7 @@ func TestAPartIsPlayedFromTheViewOfThePlayer(t *testing.T) {
 	if err := direct(p, g.port(), gone); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"demo_ui_mode 0", "demo_pause_at_end 0", "demo_quitafterplayback 1", `playdemo "C:\Demos\my demo.dem" start=1100 end=1500`, "spec_mode 1", "spec_player 9", "spec_mode 1", "spec_player 9"} // the game counts players from 1 and begins 100 ticks early
+	want := []string{"fps_max -1", "demo_ui_mode 0", "demo_pause_at_end 0", "demo_quitafterplayback 1", `playdemo "C:\Demos\my demo.dem" start=1100 end=1500`, "spec_mode 1", "spec_player 9", "spec_mode 1", "spec_player 9"} // the game counts players from 1 and begins 100 ticks early
 	if got := <-told; strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the game was told %q", got)
 	}

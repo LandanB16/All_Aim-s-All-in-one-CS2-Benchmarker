@@ -130,6 +130,18 @@ public class GraphPageTests
         Mouse(System.Windows.Input.Mouse.PreviewMouseUpEvent); Assert.True(w.NavCompare.IsChecked); /* the click only closed an open list, which took the press for itself */ Mouse(System.Windows.Input.Mouse.PreviewMouseDownEvent); Mouse(System.Windows.Input.Mouse.PreviewMouseUpEvent); await g.Loading; Assert.True(w.NavGraphs.IsChecked); Assert.Equal(5, g.State.Runs.Count); // all runs behind the number
     });
 
+    [Fact]
+    public void Compare_names_what_changed_on_the_PC_and_a_run_that_stands_out() => OnPage(root =>
+    {
+        foreach ((string label, string plan) in new[] { ("baseline", "Balanced"), ("tuned", "High performance") }) { var s = new PcState(); s.Add("power plan", plan); s.Save(BenchPlan.Folder(root, TestKind.Dust2, label)); }
+        string file = BenchPlan.ResultsFile(root, TestKind.Dust2); CsvTable t = CsvTable.Read(file); CsvTable.Row row = t.Rows.First(r => r["Label"] == "baseline" && r["Run"] == "2"); row["AvgFps"] = Numbers.Write(row.Number("AvgFps")!.Value * 0.9); t.Write(file);
+    }, async (w, g, root) =>
+    {
+        w.NavCompare.IsChecked = true; var c = (ComparePage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(500);
+        Assert.Contains("The power plan (Balanced, then High performance) changed too.", c.Suggestions.Children.OfType<TextBlock>().Select(b => b.Text)); Assert.Contains("Run 2 of baseline stands out", c.Note.Text);
+        w.NavResults.IsChecked = true; await Task.Delay(300); var r = (ResultsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; Assert.StartsWith("Run 2 of baseline stands out", r.Odd.Text); Assert.True(r.Copy.IsEnabled);
+    });
+
     /// <summary>The views of HWiNFO64 and LatencyMon list the folders of the tests, whose names have no spaces.</summary>
     [Fact]
     public void Compare_keeps_the_chosen_sets_in_every_view() => OnPage(root =>
@@ -191,6 +203,50 @@ public class GraphPageTests
     {
         w.NavSensors.IsChecked = true; var p = (SensorsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; string Says() => ((StackPanel)((EmptyCard)p.EmptyHost.Child).Child).Children.OfType<TextBlock>().Last().Text;
         Assert.StartsWith("Tick the HWiNFO64 run on the Test page.", Says()); w.Model.Use(new OwnTools { Sensors = true }); Assert.StartsWith("Tick the cs2-sensors run on the Test page.", Says()); return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Results_can_be_searched_and_have_notes() => OnPage(null, async (w, g, root) =>
+    {
+        w.NavResults.IsChecked = true; var p = (ResultsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; p.Which.SelectedIndex = 0; await Task.Delay(300); List<string> Shown() => p.Table.Items.OfType<ResultsPage.Line>().Select(l => l.Label).Distinct().OrderBy(l => l).ToList();
+        Assert.False(p.Note.IsEnabled); Assert.Equal(new[] { "baseline", "tuned" }, Shown()); p.Table.SelectedItem = p.Table.Items.OfType<ResultsPage.Line>().First(l => l.Label == "tuned"); Assert.True(p.Note.IsEnabled); p.Note.Text = "new BIOS";
+        p.Table.SelectedItem = p.Table.Items.OfType<ResultsPage.Line>().First(l => l.Label == "baseline"); Assert.Equal("", p.Note.Text); Assert.Equal("new BIOS", SetNote.Read(root, TestKind.Dust2, "tuned")); // changing the choice saves it
+        p.Search.Text = "bios"; Assert.Equal(new[] { "tuned" }, Shown()); p.Search.Text = "nothing like it"; Assert.Empty(Shown()); Assert.Equal(System.Windows.Visibility.Visible, p.Odd.Visibility); Assert.Null(p.EmptyHost.Child); p.Search.Text = ""; Assert.Equal(2, Shown().Count);
+    });
+
+    [Fact]
+    public void A_set_is_renamed_on_every_page_and_a_comparison_is_text() => OnPage(root => SetNote.Write(root, TestKind.Dust2, "tuned", "new BIOS"), async (w, g, root) =>
+    {
+        T Page<T>() => (T)(object)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; w.NavResults.IsChecked = true; ResultsPage p = Page<ResultsPage>(); p.Which.SelectedIndex = 0; await Task.Delay(300); Assert.False(p.Rename.IsEnabled); string color = Saved(root).Colors["Dust2|tuned"];
+        p.Table.SelectedItem = p.Table.Items.OfType<ResultsPage.Line>().First(l => l.Label == "tuned"); Assert.True(p.Rename.IsEnabled); Assert.Contains("already used", p.RenameTo("baseline")); Assert.StartsWith("The name must", p.RenameTo("BIOS 1.2")); Assert.Null(p.RenameTo("BIOS 12"));
+        Assert.Contains(p.Table.Items.OfType<ResultsPage.Line>(), l => l.Label == "BIOS 12" && l.Run.HasRecording); Assert.DoesNotContain(p.Table.Items.OfType<ResultsPage.Line>(), l => l.Label == "tuned"); Assert.Equal(color, Saved(root).Colors["Dust2|BIOS 12"]);
+        w.NavCompare.IsChecked = true; ComparePage c = Page<ComparePage>(); await Task.Delay(800); Assert.Equal("BIOS 12: new BIOS", c.Written.Text); Assert.True(c.Copy.IsEnabled); foreach (string part in new[] { "Dust2, Overview: baseline, then BIOS 12", c.Headline.Text, "new BIOS", "Average FPS" }) Assert.Contains(part, c.AsText);
+    });
+
+    [Fact]
+    public void Settings_say_what_the_tests_need() => OnPage(root =>
+    {
+        File.WriteAllText(Path.Combine(root, "PresentMon.exe"), ""); Engine.Installation.InTests = new() { StateFolder = Path.Combine(root, "bin"), SteamFolder = Path.Combine(root, "no steam"), PresentMon = Path.Combine(root, "PresentMon.exe"), LatencyMon = Path.Combine(root, "no.exe") };
+    }, async (w, g, root) =>
+    {
+        w.NavSettings.IsChecked = true; var p = (SettingsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(300); string Lines() => string.Join("\n", p.Needed.Children.OfType<TextBlock>().Select(t => t.Text)); Assert.Contains("Missing: Steam, for every test", Lines()); Assert.Contains("Missing: LatencyMon", Lines()); Assert.Matches("Found: .*PresentMon", Lines()); Assert.EndsWith("are missing", p.NeededHead.Text);
+        p.OwnLatency.IsEnabled = true; p.OwnLatency.IsChecked = true; Assert.DoesNotContain("LatencyMon", Lines()); Assert.Contains("cs2-latency", Lines());
+    });
+
+    [Fact]
+    public void Apps_begin_as_they_were_chosen_the_last_time() => OnPage(null, (w, g, root) =>
+    {
+        Engine.RunningApp[] apps = { new() { Name = "Discord", Title = "Discord", Path = "a" }, new() { Name = "chrome", Title = "Chrome", Path = "b", HasWindow = true } };
+        var first = new App.Dialogs.CloseAppsDialog(w, apps); Assert.Equal("Discord", Assert.Single(first.Chosen).Name); Assert.False(first.HideOthers); first.Close();
+        var again = new App.Dialogs.CloseAppsDialog(w, apps, first.Choice.With(true, new Dictionary<string, bool> { ["Discord"] = false, ["chrome"] = true })); Assert.Equal("chrome", Assert.Single(again.Chosen).Name); Assert.True(again.HideOthers); again.Close(); return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Sensors_begin_with_what_most_people_look_for() => OnPage(root => Directory.Move(BenchPlan.Folder(root, TestKind.Dust2, "tuned"), Path.Combine(root, "gone")), async (w, g, root) =>
+    {
+        w.NavSensors.IsChecked = true; var p = (SensorsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(300);
+        Assert.Equal(new[] { "baseline (Dust2)", "gone" }, p.Tests.Items.Cast<object>().Select(i => i.ToString()).OrderBy(n => n)); List<string> names = p.Table.Items.OfType<SensorsPage.Line>().Select(l => l.Sensor).ToList();
+        Assert.True(names.Count > 20); int main = names.Count(Comparison.IsMainSensor); Assert.InRange(main, 5, 11); Assert.All(names.Take(main), n => Assert.True(Comparison.IsMainSensor(n))); Assert.Equal("Core 0 Clock", names[main]);
     });
 
     [Fact]

@@ -80,6 +80,14 @@ static class CommandMonitor
     }
 }
 
+/// <summary>The times of the lines of a sensor log, one every 40 ms. A busy PC wakes a program up too late. The real programs have 250 ms between two lines, so that is no hole in their log, but it would be one here: the late lines are written then too.</summary>
+sealed class LogClock
+{
+    public const int Every = 40; DateTime next = DateTime.Now;
+
+    public IEnumerable<DateTime> Due() { for (DateTime now = DateTime.Now; next <= now; next = next.AddMilliseconds(Every)) yield return next; }
+}
+
 /// <summary>Our own cs2-sensors: it says when its log runs, and ends after "stop" or at the end of its input. It writes down what it was told.</summary>
 static class CommandSensors
 {
@@ -89,9 +97,10 @@ static class CommandSensors
         if (Program.Behaves("no sensors at all")) { Console.Error.WriteLine("Access to the hardware was denied"); return 1; }
         Note("open"); if (Program.Behaves("sensors warn")) Console.Error.WriteLine("The driver PawnIO is not installed, so some values are missing."); System.Threading.Thread.Sleep(300); // it looks for the hardware
         using var log = new StreamWriter(Program.Value(args, "--output"), false, Encoding.GetEncoding(1252)) { AutoFlush = true }; log.WriteLine(Head);
-        using var clock = new System.Threading.Timer(_ => { lock (random) if (log.BaseStream != null) log.WriteLine(DateTime.Now.ToString("d.M.yyyy,H:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + $",{4000 + random.Next(900)},{random.Next(100)},,"); }, null, 0, 40);
+        var times = new LogClock(); void Write() { lock (random) if (log.BaseStream != null) foreach (DateTime t in times.Due()) log.WriteLine(t.ToString("d.M.yyyy,H:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + $",{4000 + random.Next(900)},{random.Next(100)},,"); }
+        using var clock = new System.Threading.Timer(_ => Write(), null, 0, LogClock.Every);
         using System.Threading.Timer? end = Program.Behaves("sensor log always dies") || Program.Once("sensor log dies") ? new System.Threading.Timer(_ => { Console.Error.WriteLine("The disk is full."); Environment.Exit(1); }, null, 1500, -1) : null;
-        Console.WriteLine("logging"); File.WriteAllText(Path.Combine(Program.Home, "logging.txt"), ""); string? told; while ((told = Console.ReadLine()) != null && told != "stop") { } Note(told ?? "end of input");
+        Console.WriteLine("logging"); File.WriteAllText(Path.Combine(Program.Home, "logging.txt"), ""); string? told; while ((told = Console.ReadLine()) != null && told != "stop") { } Note(told ?? "end of input"); Write();
         lock (random) { log.WriteLine(Head); log.WriteLine(",,CPU,GPU,CPU,"); log.Dispose(); } Console.WriteLine("stopped"); return 0;
     }
 }
@@ -99,7 +108,7 @@ static class CommandSensors
 /// <summary>HWiNFO64: the start window, the sensor window with its log button, and the window that asks for the name of the log. It writes its settings when it ends.</summary>
 sealed class SensorMonitor : ApplicationContext
 {
-    IntPtr first, sensors, save, name; StreamWriter? log; readonly System.Windows.Forms.Timer clock = new() { Interval = 40 }; readonly Random random = new(1);
+    IntPtr first, sensors, save, name; StreamWriter? log; LogClock times = new(); readonly System.Windows.Forms.Timer clock = new() { Interval = LogClock.Every }; readonly Random random = new(1);
     [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
     static string Settings => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "HWiNFO64.INI");
 
@@ -113,17 +122,19 @@ sealed class SensorMonitor : ApplicationContext
             return Controls.Default(h, m, w, l);
         });
         first = Controls.Window("Sensors", "HWiNFO64"); Controls.Add(first, "ComboBox", "", 2746, 10); Controls.Add(first, "Button", "Start", 1, 60);
-        clock.Tick += delegate { log?.WriteLine(DateTime.Now.ToString("d.M.yyyy,H:m:s.fff", System.Globalization.CultureInfo.InvariantCulture) + $",{4000 + random.Next(900)},{random.Next(100)},"); }; clock.Start();
+        clock.Tick += delegate { Write(); }; clock.Start();
     }
+
+    void Write() { if (log != null) foreach (DateTime t in times.Due()) log.WriteLine(t.ToString("d.M.yyyy,H:m:s.fff", System.Globalization.CultureInfo.InvariantCulture) + $",{4000 + random.Next(900)},{random.Next(100)},"); }
 
     void Command(IntPtr window, int id)
     {
         if (window == first && id == 1) { DestroyWindow(first); sensors = Controls.Window("Sensors", "Sensors"); Controls.Add(sensors, "Button", "Log", 1437, 10); }
         else if (window == sensors && id == 1437)
         {
-            if (log != null) { log.WriteLine(",,CPU,GPU,"); log.Dispose(); log = null; }
+            if (log != null) { Write(); log.WriteLine(",,CPU,GPU,"); log.Dispose(); log = null; }
             else { save = Controls.Window("Sensors", "Save"); name = Controls.Add(save, "Edit", "", 1001, 10); Controls.Add(save, "Button", "Save", 1, 60); }
         }
-        else if (window == save && id == 1) { log = new StreamWriter(Controls.Text(name), false, Encoding.GetEncoding(1252)) { AutoFlush = true }; log.WriteLine("Date,Time,\"Core Clocks (avg) [MHz]\",\"GPU Core Load [%]\","); DestroyWindow(save); if (Program.Once("sensors crash")) Environment.Exit(3); }
+        else if (window == save && id == 1) { log = new StreamWriter(Controls.Text(name), false, Encoding.GetEncoding(1252)) { AutoFlush = true }; log.WriteLine("Date,Time,\"Core Clocks (avg) [MHz]\",\"GPU Core Load [%]\","); times = new(); DestroyWindow(save); if (Program.Once("sensors crash")) Environment.Exit(3); }
     }
 }

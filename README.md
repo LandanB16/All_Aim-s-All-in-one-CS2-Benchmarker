@@ -51,7 +51,7 @@ Start Steam. Close CS2, LatencyMon and HWiNFO64. Then set up the left side of th
 2. **Scored runs.** Three or more, because two runs of the same setup are never exactly equal.
 3. **Name.** Call the first one `baseline`.
 4. **Resolution.** The one you play at.
-5. **Close background apps.** You choose what to close, and the same button brings it all back. Save your work first: with "Hide" ticked, an app whose window cannot be hidden is closed by force.
+5. **Close background apps.** You choose what to close, and the same button brings it all back. The app remembers your choice. "Hide" is off at first. Save your work before you tick it, because an app whose window cannot be hidden is then closed by force.
 6. **Start.**
 
 ### 4. Take your hands off
@@ -77,7 +77,7 @@ Change **one** setting, run the test again under a new name, and open Compare.
 
 <p><img src="docs/readme/step-compare.png" width="1000" alt="The Compare page with the change of every value in percent, colored by better, worse or too close to call, and suggestions in plain words."></p>
 
-Green is better, red is worse. **Too close to call** means the single runs of both sets overlap, so the difference may be chance. The box above the table says in plain words what stands out and what to try next.
+Green is better, red is worse. **Too close to call** means the single runs of both sets overlap, so the difference may be chance. With three runs each, about 1 in 10 values would still be called better or worse without any real change, so look at several of them together; five runs each make that 1 in 126. The box above the table says in plain words what stands out and what to try next.
 
 The example compares two real sets from the same day. The evening set averaged 6.3% fewer FPS than the morning baseline. The results do not say why, so record a new baseline right before you test a change.
 
@@ -109,11 +109,17 @@ Choose a demo of a match you played, and the app reads it in a few seconds. It f
 
 ### Record a video
 
-The Record page makes a video of a round, of all your kills, of all your rounds or of the whole match. CS2 opens, plays the demo and closes by itself, with your own graphics, crosshair, viewmodel and HUD. You can add a cfg file and console commands. This is no test: nothing is measured, and your results stay as they are.
+The Record page makes a video of a round, of all your kills, of all your rounds or of the whole match. CS2 opens, plays the demo and closes by itself, with your own graphics, crosshair, viewmodel and HUD. You can choose any cfg file and add console commands. This is no test: nothing is measured, and your results stay as they are.
 
 <p><img src="docs/readme/record.png" width="1000" alt="The Record page with the options for the video on the left and the rounds of the demo on the right."></p>
 
 CS Demo Manager does the recording. The first time, it downloads the tools HLAE and FFmpeg for that.
+
+**All recording options** opens a window with everything else that CS Demo Manager, HLAE and FFmpeg can be told: file type, codec (also on the graphics card), quality or bitrate, sound, single pictures, one video or one for each part, names and kills of each player, the seconds around a kill, and your own parameters for FFmpeg. What you do not change is as in CS Demo Manager. Only its fixed cameras are missing, because they are saved in its own database.
+
+**Recording with CS2 itself** writes every picture as a file first. So that the drive does not fill up, CS2 is closed after 3 rounds, the video of them is made, the pictures are deleted, and CS2 starts again at the next round. At the end the pieces are joined to one video. You can choose the number of rounds.
+
+**Not sure what something does?** The "?" beside it explains it, and so does the key F1. The whole guide is under Settings.
 
 ## What it can do
 
@@ -121,9 +127,15 @@ CS Demo Manager does the recording. The first time, it downloads the tools HLAE 
 - **Numbers you can trust.** If another window takes over or CS2 freezes, that run is thrown away and repeated once.
 - **Six comparisons.** Overview, Latency, CPU and frame pacing, Core stretching, DPC and cores, and all sensor values.
 - **Clock stretching.** It checks how much of its reported clock each core really reached, corrected for the time the core slept.
+- **It notices what else changed.** Each set also saves how the PC and CS2 were set up: CS2's video settings, the power plan, Windows, the processor, the memory and more. Compare names every difference. The file `pc.json` stays in the folder of the set, and has no name of you or your PC in it.
+- **A warm-up run when you want one.** Tick it on the Test page, and Dust2 plays once before anything counts.
+- **Notes and a search.** On the Results page, write what you changed before a set, and find it again later.
+- **It names a run that stands out.** One disturbed run can decide a comparison, so Results and Compare point at it.
 - **Extra runs that never count.** Latency and sensors cost FPS to measure, so they get runs of their own after the scored ones.
 - **It stays out of the way.** While a test runs, its window is hidden and draws nothing.
-- **It cleans up.** CS2's video settings, HWiNFO64 and CS Demo Manager are put back as they were, also after a run that was stopped, a crash or a power cut.
+- **No limit of the FPS.** Everything that the app starts in CS2 runs with `fps_max -1`, and your own value comes back afterwards. Demo tests from before version 3.1.0 had the limit of CS Demo Manager, 400 FPS, so do not compare them with new ones. Valve itself only names 0 for "no limit"; the log of a Dust2 test says what CS2 made of the -1.
+- **High performance only while it counts.** With the switch in Settings, Windows uses that power plan during tests, and yours again afterwards. It is off at first, because it does not help every PC.
+- **It cleans up.** CS2's video settings, your power plan, HWiNFO64 and CS Demo Manager are put back as they were, also after a run that was stopped, a crash or a power cut.
 
 <p><img src="docs/readme/features-compare.png" width="1000" alt="The Latency view of the Compare page."></p>
 
@@ -245,7 +257,7 @@ The 1% low is about frames of 2 to 3 ms that come in step with the game tick. CS
 - `cs2-sensors` was only tested with a Ryzen 7 9800X3D and a GeForce RTX 5080.
 - CS2 cannot play a demo from a folder with letters like ü or é in its path. The app tells you which demo to move.
 - A CS2 update can break demo playback and videos until CS Demo Manager is updated (made for 3.21.1). `cs2-demo` uses only what CS2 itself has for demos, and installs nothing into it.
-- CS Demo Manager starts CS2 with graphics settings of its own. A demo test uses your resolution, but probably not your other graphics settings, and there can be a limit of the FPS. `cs2-demo` uses the same settings, so that old and new results fit together. The Dust2 test uses all of yours.
+- CS Demo Manager starts CS2 with graphics settings of its own. A demo test uses your resolution, but probably not your other graphics settings. `cs2-demo` uses the same settings, so that old and new results fit together. The Dust2 test uses all of yours.
 - Which grenades are heavy is an estimate. The hardest round of a demo is not always the one with the lowest FPS.
 
 ## About me

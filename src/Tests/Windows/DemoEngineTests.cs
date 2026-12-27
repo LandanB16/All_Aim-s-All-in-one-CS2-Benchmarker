@@ -79,7 +79,7 @@ public sealed class DemoEngineTests : IDisposable
     [Fact]
     public void A_video_is_recorded_with_the_own_settings()
     {
-        using StandIns pc = WithConfig(); Assert.Equal(new[] { "autoexec.cfg", "zoom.cfg" }, DemoVideo.ConfigFiles(pc.At)); string cfg = Path.GetDirectoryName(pc.VideoFile)!; Assert.Contains("HUD were not found", DemoVideo.OwnSettingsNote(pc.At));
+        using StandIns pc = WithConfig(); Assert.Equal(@"below\a.cfg", DemoVideo.ConfigName(pc.At, Path.Combine(pc.At.Csgo, @"cfg\below\a.cfg"))); Assert.Equal(@"C:\a.cfg", DemoVideo.ConfigName(pc.At, @"C:\a.cfg")); string cfg = Path.GetDirectoryName(pc.VideoFile)!; Assert.Contains("HUD were not found", DemoVideo.OwnSettingsNote(pc.At));
         File.WriteAllText(Path.Combine(cfg, "cs2_user_convars_0_slot0.vcfg"), "\"cl_crosshairsize$0\"\t\"1.5\"\n\"sensitivity$0\"\t\"9\"\n"); File.WriteAllText(Path.Combine(cfg, "cs2_machine_convars.vcfg"), "\"hud_scaling$1\"\t\"0.9\"\n"); Assert.StartsWith("Your graphics, crosshair, viewmodel and HUD are always used.", DemoVideo.OwnSettingsNote(pc.At));
         Assert.Equal(pc.Folder[@"videos\clip.mp4"], Record(pc, Video(pc))); Assert.Equal("film", File.ReadAllText(pc.Folder[@"videos\clip.mp4"])); Assert.Single(Directory.GetFileSystemEntries(pc.Folder["videos"])); // nothing else is left there
         string config = File.ReadAllText(pc.Folder["video.json"]); Assert.Contains("cl_crosshairsize 1.5\\nhud_scaling 0.9\\nexec autoexec\\nvolume 1", config); Assert.DoesNotContain("sensitivity", config); Assert.Contains("\"recordingSystem\":\"HLAE\"", config.Replace(" ", ""));
@@ -95,6 +95,56 @@ public sealed class DemoEngineTests : IDisposable
         pc.Folder.Write("behavior.txt", "stuck"); Assert.Contains("Nothing happened for", Fails(pc, Video(pc) with { Name = "stuck" })); Assert.Empty(Directory.GetFileSystemEntries(pc.Folder["videos"])); pc.AssertCleanedUp();
         pc.Folder.Write("behavior.txt", ""); VideoRequest ok = Video(pc);
         foreach ((VideoRequest r, string says) in new[] { (ok with { ConfigFile = "gone.cfg" }, "is not in the cfg folder"), (ok with { Folder = @"Q:\clips" }, @"Q:\ is not there. Choose another folder"), (ok with { Width = 1921 }, "even numbers"), (ok with { Width = 100 }, "at least 800 x 600"), (ok with { Parts = Array.Empty<(int, int)>() }, "nothing to record"), (ok with { DemoFile = pc.Folder["gone.dem"] }, "Not found"), (ok with { DemoFile = "C:\\d\u00e9mos\\a.dem" }, "plain Latin letters"), (ok with { Parts = new[] { (1, 64 * 3_000_000) }, Recorder = VideoRecorder.Game }, "Record with HLAE") }) Assert.Contains(says, Fails(pc, r));
+    }
+
+    static Json.Map Config(StandIns pc, int run) => (Json.Map)Json.Parse(File.ReadAllText(pc.Folder[$"video-{run}.json"]))!;
+    /// <summary>Four rounds, and CS2 starts again after two.</summary>
+    static VideoRequest Long(StandIns pc) { var o = new VideoOptions(); Assert.Null(o.Set(VideoOptions.RoundsPerPiece, "2")); return Video(pc) with { Recorder = VideoRecorder.Game, Options = o, Parts = new[] { (100, 4000) }, RoundStarts = new[] { 100, 1100, 2100, 3100 } }; }
+
+    [Fact]
+    public void A_long_recording_of_CS2_itself_is_made_in_pieces_and_joined()
+    {
+        using StandIns pc = WithConfig(); Assert.Equal(pc.Folder[@"videos\clip.mp4"], Record(pc, Long(pc))); Assert.Equal("film + film 2", File.ReadAllText(pc.Folder[@"videos\clip.mp4"])); Assert.Single(Directory.GetFileSystemEntries(pc.Folder["videos"]));
+        (double?, double?)[] parts = new[] { 1, 2 }.Select(i => Config(pc, i).Items("sequences").Maps.Single()).Select(s => (s.Number("startTick"), s.Number("endTick"))).ToArray(); Assert.Equal(new (double?, double?)[] { (100, 2100), (2100, 4000) }, parts);
+        Assert.Contains("Text: Piece 2 of 2", pc.Log); Assert.Equal(2, pc.Said.Count(m => m.Text.StartsWith("Recording ", StringComparison.Ordinal))); Assert.DoesNotContain(pc.Said, m => m.Kind == MessageKind.Problem); pc.AssertCleanedUp();
+        // it cannot be joined, so the pieces are given as they are
+        pc.Folder.Write("behavior.txt", "cannot join"); string folder = Record(pc, Long(pc) with { Name = "other" }); Assert.Equal(pc.Folder[@"videos\other"], folder); Assert.Equal(new[] { "other 01.mp4", "other 02.mp4" }, Directory.GetFiles(folder).Select(Path.GetFileName).OrderBy(n => n)); Assert.Contains("Conversion failed!", pc.Log); pc.AssertCleanedUp(1);
+    }
+
+    [Fact]
+    public void The_finished_pieces_survive_an_error()
+    {
+        using StandIns pc = WithConfig(); pc.Folder.Write("behavior.txt", "second fails"); string kept = pc.Folder[@"videos\clip (not complete).mp4"], said = Fails(pc, Long(pc)); Assert.EndsWith($"What was finished before it is here: {kept}", said); Assert.Equal("film", File.ReadAllText(kept)); Assert.Single(Directory.GetFileSystemEntries(pc.Folder["videos"])); pc.AssertCleanedUp();
+        // the PC was switched off
+        string work = pc.Folder[@"videos\clip (recording)"]; SafeFile.WriteNew(Path.Combine(work, "result", "clip 01.mp4"), new byte[] { 1 }); SafeFile.WriteNew(Path.Combine(work, "piece 2", "x", "clip.mp4"), new byte[] { 2 });
+        SafeFile.WriteNew(pc.At.RecordingState, Encoding.UTF8.GetBytes(new Json.Map { ["Work"] = work, ["Folder"] = pc.Folder["videos"], ["Name"] = "clip", ["Parts"] = 1, ["Pieces"] = 3 }.ToText())); string now = pc.Folder[@"videos\clip (not complete) (2).mp4"];
+        Assert.Contains($"Its video is now here: {now}. Only its first rounds were recorded", DemoVideo.Repair(pc.At)); Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(now)); Assert.False(Directory.Exists(work)); pc.AssertCleanedUp();
+    }
+
+    [Fact]
+    public void Single_parts_and_pictures_come_in_a_folder()
+    {
+        using StandIns pc = WithConfig(); var o = new VideoOptions(); o.Set(VideoOptions.Join, "false"); VideoRequest r = Video(pc) with { Options = o, Parts = new[] { (100, 200), (300, 400) } }; string folder = Record(pc, r);
+        Assert.Equal(pc.Folder[@"videos\clip"], folder); Assert.Equal(new[] { "sequence-1-tick-100-to-200.mp4", "sequence-2-tick-300-to-400.mp4" }, Directory.GetFiles(folder).Select(Path.GetFileName).OrderBy(n => n)); Assert.Empty(Directory.GetDirectories(folder)); pc.AssertCleanedUp();
+        o = new VideoOptions(); o.Set(VideoOptions.Output, "images"); folder = Record(pc, r with { Options = o, Name = "pictures" }); Assert.Equal(new[] { "1-sequence", "2-sequence" }, Directory.GetDirectories(folder).Select(Path.GetFileName).OrderBy(n => n)); Assert.Empty(Directory.GetFiles(folder)); pc.AssertCleanedUp();
+    }
+
+    /// <summary>CS Demo Manager only takes these from its own settings, which are as before afterwards.</summary>
+    [Fact]
+    public void Another_HLAE_is_only_set_during_the_recording()
+    {
+        using StandIns pc = WithConfig(); string hlae = pc.Folder["HLAE.exe"]; var o = new VideoOptions(); o.Set(VideoOptions.HlaeFile, hlae); Assert.Contains("Own HLAE was not found", Fails(pc, Video(pc) with { Options = o })); File.WriteAllText(hlae, "x");
+        string? during = null; Environment.SetEnvironmentVariable("CS2BENCH_STANDIN", pc.Folder.Path); using var stop = new StopSignal("video" + Guid.NewGuid().ToString("N"));
+        Alone(() => DemoVideo.Record(pc.At, Video(pc) with { Options = o }, stop, new Reporter(m => { if (m.Text.StartsWith("Recording ", StringComparison.Ordinal)) during = File.ReadAllText(pc.At.DemoManagerSettings); })));
+        Json.Map set = ((Json.Map)Json.Parse(during!)!).Child("video")!.Child("hlae")!; Assert.Equal((true, hlae), (set.Flag("customLocationEnabled"), set.Text("customExecutableLocation"))); pc.AssertCleanedUp();
+    }
+
+    /// <summary>CS2 can only run the files in its own folder.</summary>
+    [Fact]
+    public void A_cfg_file_from_anywhere_can_be_used()
+    {
+        using StandIns pc = WithConfig(); string mine = pc.Folder["my settings.cfg"]; File.WriteAllText(mine, "// for videos\r\ncl_drawhud 0 // no HUD\r\nbind \"k\" \"say http://a.b\"\r\n"); Record(pc, Video(pc) with { ConfigFile = mine });
+        string cfg = Config(pc, 1).Items("sequences").Maps.Single().Text("cfg")!; Assert.Contains("cl_drawhud 0\nbind \"k\" \"say http://a.b\"\n", cfg); Assert.DoesNotContain("exec", cfg); Assert.Contains("The cfg file was not found", Fails(pc, Video(pc) with { ConfigFile = mine + "x" })); pc.AssertCleanedUp();
     }
 
     /// <summary>CS Demo Manager also calls a video done when CS2 was closed too early.</summary>
@@ -181,7 +231,7 @@ public sealed class DemoEngineTests : IDisposable
     public void A_playback_from_before_the_round_is_told_twice_whom_to_show()
     {
         var data = (Json.Map)Json.Parse("""{"players":{"7":{"name":"me","userId":4}}}""")!; var pick = new DemoRound { StartTick = 100, ViewTicks = new[] { 400, 500 }, Player = "7" };
-        Assert.Equal("watch \"a.dem\" --tick 100 --exec \"900:quit\" --focus-player 7 --exec \"400:spec_mode 1\" --exec \"400:spec_player 5\" --exec \"500:spec_mode 1\" --exec \"500:spec_player 5\"", DemoTest.Arguments("a.dem", pick, data, 900)); Assert.EndsWith("--focus-player 7", DemoTest.Arguments("a.dem", pick with { ViewTicks = Array.Empty<int>() }, data, 900));
+        Assert.Equal("watch \"a.dem\" --tick 100 --exec \"900:quit\" --exec \"132:fps_max -1\" --exec \"228:fps_max -1\" --focus-player 7 --exec \"400:spec_mode 1\" --exec \"400:spec_player 5\" --exec \"500:spec_mode 1\" --exec \"500:spec_player 5\"", DemoTest.Arguments("a.dem", pick, data, 900)); Assert.EndsWith("--focus-player 7", DemoTest.Arguments("a.dem", pick with { ViewTicks = Array.Empty<int>() }, data, 900));
         Assert.EndsWith("--focus-player 7", DemoTest.Arguments("a.dem", pick, (Json.Map)Json.Parse("""{"players":{"7":{"name":"me"}}}""")!, 900)); // an older analyzer does not know the number
     }
 
@@ -269,6 +319,17 @@ public sealed class DemoEngineTests : IDisposable
     }
 
     // ---------- Leetify ----------
+
+    [Theory]
+    [InlineData(200, "{\"tag_name\":\"v9.1.0\"}", "9.1.0")]
+    [InlineData(403, "", "GitHub answered with the error 403")]
+    [InlineData(200, "<html>", "could not be read")]
+    public async Task GitHub_is_asked_for_the_newest_release(int code, string text, string expected)
+    {
+        using var server = new HttpListener(); int port = 41000 + (Process.GetCurrentProcess().Id + code + text.Length) % 8000; server.Prefixes.Add($"http://127.0.0.1:{port}/"); server.Start();
+        Task answer = Task.Run(async () => { HttpListenerContext c = await server.GetContextAsync(); c.Response.StatusCode = code; byte[] bytes = Encoding.UTF8.GetBytes(text); c.Response.OutputStream.Write(bytes, 0, bytes.Length); c.Response.Close(); });
+        string said; try { said = (await Updates.Newest($"http://127.0.0.1:{port}/")).Version.ToString(); } catch (InvalidOperationException e) { said = e.Message; } await answer; Assert.Contains(expected, said);
+    }
 
     [Fact]
     public async Task Leetify_is_asked_with_the_key_and_every_refusal_is_explained()

@@ -19,7 +19,16 @@ public class WholeRunTests
         Assert.Equal(4, pc.Said.Count(m => m.Kind == MessageKind.Unit || m.Kind == MessageKind.Scored) - 1); Assert.Equal(2, pc.Said.Count(m => m.Text.Contains("CS2 had changed your video settings")) + 1);
         foreach (string file in new[] { "run1-console.txt", "run1-vprof.csv", "run1-part.json", "details-latencymon-report.txt", "details-latencymon-5-cpus.png" }) Assert.True(File.Exists(Path.Combine(request.Folder, file)), $"{file} is missing\n{pc.Log}");
         Assert.InRange(DpcReport.Read(Path.Combine(request.Folder, "details-latencymon-report.txt")).Seconds, 2, 5); Assert.DoesNotContain(pc.Said, m => m.Kind == MessageKind.Problem); Assert.Empty(Directory.GetFiles(request.Folder, "*.csv.*.txt"));
-        Assert.Contains("-applaunch 730 -condebug +map_workshop 3240880604 de_dust2", File.ReadAllText(pc.Folder["launches.txt"])); pc.AssertCleanedUp();
+        PcState state = PcState.Read(request.Folder)!; foreach (string known in new[] { "processor", "Windows build", "Game Mode" }) Assert.Contains(state.Values, v => v.Key == known); Assert.DoesNotContain(state.Values, v => v.Value.Contains(Environment.UserName) || v.Value.Contains(Environment.MachineName));
+        Assert.Contains("-applaunch 730 -condebug +exec cs2bench_start +map_workshop 3240880604 de_dust2", File.ReadAllText(pc.Folder["launches.txt"])); Assert.StartsWith("fps_max -1", File.ReadAllText(pc.Folder["start-commands.txt"])); Assert.Equal("-1", row["FpsMax"]); Assert.Contains("CS2 runs with fps_max -1", pc.Log); pc.AssertCleanedUp();
+    }
+
+    [Fact]
+    public void A_warm_up_run_of_Dust2_is_played_first_and_never_counts()
+    {
+        using var pc = new StandIns(); EngineRequest request = pc.Request(TestKind.Dust2) with { Runs = 1, WarmUp = true }; Assert.True(pc.Run(request) == EngineExit.Done, pc.Log);
+        Assert.Equal("1", Assert.Single(CsvTable.Read(pc.Result("dust2_results.csv")).Rows)["Run"]); Assert.Equal(new[] { "Warm-up run (not scored) ...", "Run 1 of 1 ..." }, pc.Said.Where(m => m.Kind == MessageKind.Unit).Select(m => m.Text));
+        Assert.Equal(2, File.ReadAllLines(pc.Folder["launches.txt"]).Length); Assert.True(File.Exists(Path.Combine(request.Folder, "warmup.csv"))); Assert.Single(RunCatalog.Load(request.Root, TestKind.Dust2)[0].Runs); pc.AssertCleanedUp();
     }
 
     static string Told(StandIns pc) => string.Join(" ", File.ReadAllLines(pc.Folder["monitor.txt"]));
@@ -72,6 +81,17 @@ public class WholeRunTests
         pc.Folder.Write("behavior.txt", ""); pc.Said.Clear(); request = request with { Width = 1280 };
         Assert.True(pc.Run(request) == EngineExit.Done, pc.Log); Assert.Contains("HWiNFO64 logged 2 values", pc.Log);
         CsvTable t = CsvTable.Read(Path.Combine(request.Folder, "hwinfo-summary.csv")); Assert.Equal(new[] { "Core Clocks (avg)", "GPU Core Load" }, t.Rows.Select(r => r["Sensor"])); Assert.Equal("HWiNFO64", t.Rows[0]["Program"]); Assert.False(File.Exists(request.Results)); pc.AssertCleanedUp();
+    }
+
+    [Theory]
+    [InlineData(TestKind.Dust2)]
+    [InlineData(TestKind.Demo)]
+    public void High_performance_is_used_only_during_the_test(TestKind test)
+    {
+        using var pc = new StandIns(); EngineRequest request = pc.Request(test); Assert.True(pc.Run(request) == EngineExit.Done, pc.Log); Assert.Empty(pc.Power.Used); // off until the user wants it
+        request = request with { HighPower = true, Label = "fast" }; Assert.True(pc.Run(request) == EngineExit.Done, pc.Log); Assert.Equal(new[] { PowerPlan.High, PretendPower.Balanced }, pc.Power.Used); Assert.Contains("Power plan: High performance until this test ends, then Balanced again", pc.Log); pc.AssertCleanedUp();
+        Assert.True(pc.Run(request with { Label = "stopped" }, 300) == EngineExit.Stopped, pc.Log); Assert.Equal(4, pc.Power.Used.Count); pc.AssertCleanedUp();
+        pc.Power.HasHigh = false; Assert.Contains(BenchTest.Problems(pc.At, request with { Label = "b" }), p => p.Contains("no power plan \"High performance\"")); Assert.DoesNotContain(BenchTest.Problems(pc.At, request with { Label = "b", HighPower = false }), p => p.Contains("power plan"));
     }
 
     static string ToldSensors(StandIns pc) => string.Join(" ", File.ReadAllLines(pc.Folder["sensors.txt"]));
@@ -198,7 +218,7 @@ public class WholeRunTests
         SafeFile.WriteNew(Path.Combine(pc.At.DemoSettings, "cfg", "old.txt"), new byte[] { 1 }); /* an earlier test has left it */ Assert.True(pc.Run(request) == EngineExit.Done, pc.Log); Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(cloud)); Assert.Equal("my keys", File.ReadAllText(keys));
         List<CsvTable.Row> rows = CsvTable.Read(pc.Result("results.csv")).Rows; Assert.Equal(2, rows.Count); CsvTable.Row row = rows[0]; Assert.Equal(("my demo.dem", "1280x720", "3", "2", "True", "me"), (row["Demo"], row["Resolution"], row["Round"], row["Seconds"], row["OwnResolution"], row["Player"]));
         string told = $"play --demo {request.DemoFile} --from {row["StartTick"]} --to {row.Number("StartTick") + 4 * 64} --rate 64 --game {pc.At.Game} --settings {pc.At.DemoSettings} --width 1280 --height 720 --player 4"; Assert.Equal(2, Watched(pc).Length); Assert.All(Watched(pc), l => Assert.StartsWith(told, l));
-        Assert.StartsWith($"cs2_user_keys_0_slot0.vcfg: my keys\ncs2_video.txt: {StandIns.Video}", File.ReadAllText(pc.Folder["settings-in-use.txt"])); Assert.Contains("Playback: 1280x720 fullscreen", pc.Log); Assert.DoesNotContain("CS Demo Manager", pc.Log); Assert.True(RunData.Load(RunCatalog.Load(request.Root, TestKind.Demo)[0].Runs[0]).Certain); pc.AssertCleanedUp();
+        Assert.Contains($"cs2_user_keys_0_slot0.vcfg: my keys\ncs2_video.txt: {StandIns.Video}", File.ReadAllText(pc.Folder["settings-in-use.txt"])); Assert.Contains("Playback: 1280x720 fullscreen", pc.Log); Assert.DoesNotContain("CS Demo Manager", pc.Log); Assert.True(RunData.Load(RunCatalog.Load(request.Root, TestKind.Demo)[0].Runs[0]).Certain); pc.AssertCleanedUp();
     }
 
     [Fact]

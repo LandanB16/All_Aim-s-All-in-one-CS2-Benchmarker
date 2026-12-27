@@ -54,7 +54,7 @@ public sealed class LatencyTests : IDisposable
         Kernel k = WithDrivers().Measure(); k.Dpc(100, 10, Ndis + 16); k.Dpc(200, 30, Nvidia, 1, 66); k.Dpc(300, 600, Nvidia + 8, 1, 69); k.Dpc(1000, 250, Nvidia, 3); k.Dpc(5000, 10, Ndis, 4); // there are only the CPUs 0 to 3
         Assert.Equal(("1 10 10", "3 600 880", "0 0 0"), (Show(Of(k, "ndis.sys").Dpc), Show(Of(k, "nvlddmkm.sys").Dpc), Show(Of(k, "nvlddmkm.sys").Isr))); Assert.Equal(new[] { "1 10 10", "2 600 630", "0 0 0", "1 250 250" }, k.Data.Cpus.Select(c => Show(c.Dpc)));
         Assert.Equal(new long[] { 1, 1, 1, 0, 0, 0 }, Of(k, "nvlddmkm.sys").Dpc.Groups); // a limit belongs to the group above it
-        Assert.Equal(new[] { "600 nvlddmkm.sys 1", "250 nvlddmkm.sys 3", "30 nvlddmkm.sys 1", "10 ndis.sys 0" }, k.Data.Longest.Select(l => FormattableString.Invariant($"{l.Us:0.#} {l.Driver} {l.Cpu}"))); Assert.Equal(k.At(300) * 1000.0 / Stopwatch.Frequency, k.Data.Longest[0].At, 3); // when it began
+        Assert.Equal(new[] { "600 nvlddmkm.sys 1", "250 nvlddmkm.sys 3", "30 nvlddmkm.sys 1", "10 ndis.sys 0" }, k.Data.Longest.Select(l => FormattableString.Invariant($"{l.Us:0.#} {l.Driver} {l.Cpu}"))); Assert.Equal(k.At(300) * 1000.0 / Stopwatch.Frequency, k.Data.Longest[0].At, tolerance: 0.001); // when it began. Rounding both to 3 digits failed when they were on two sides of a half
     }
 
     [Fact]

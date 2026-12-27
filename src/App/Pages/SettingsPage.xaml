@@ -1,4 +1,4 @@
-<UserControl x:Class="Cs2Benchmark.App.Pages.SettingsPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<UserControl x:Class="Cs2Benchmark.App.Pages.SettingsPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:theme="clr-namespace:Cs2Benchmark.App.Theme">
   <UserControl.Resources>
     <Style x:Key="Row" TargetType="Border" BasedOn="{StaticResource Card}"><Setter Property="Padding" Value="20,14"/><Setter Property="Margin" Value="0,0,0,6"/><Setter Property="MinHeight" Value="68"/></Style>
     <Style x:Key="Name" TargetType="TextBlock" BasedOn="{StaticResource Plain}"/>
@@ -10,42 +10,53 @@
       <TextBlock Text="Look" Style="{StaticResource Head}" Margin="0,0,0,8"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <CheckBox x:Name="Sky" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Moving sky"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Moving sky" Style="{StaticResource Name}"/><TextBlock x:Name="SkyNote" Style="{StaticResource Note}"/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Moving sky" Style="{StaticResource Name}" theme:Help.Topic="Settings.Sky"/><TextBlock x:Name="SkyNote" Style="{StaticResource Note}"/></StackPanel>
       </DockPanel></Border>
       <Border Style="{StaticResource Row}"><DockPanel>
         <Button x:Name="ResetColors" DockPanel.Dock="Right" Content="Reset" VerticalAlignment="Center" AutomationProperties.Name="Reset the colors of all sets"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Colors of the sets" Style="{StaticResource Name}"/><TextBlock Style="{StaticResource Note}" Text="Each set of runs keeps its color in all graphs. A click on the colored dot of a run changes it."/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Colors of the sets" Style="{StaticResource Name}" theme:Help.Topic="Settings.Colors"/><TextBlock Style="{StaticResource Note}" Text="Each set of runs keeps its color in all graphs. A click on the colored dot of a run changes it."/></StackPanel>
+      </DockPanel></Border>
+
+      <TextBlock Text="During tests" Style="{StaticResource Head}" Margin="0,18,0,8"/>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="HighPower" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="High performance during tests"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="High performance during tests" Style="{StaticResource Name}" theme:Help.Topic="Settings.Power"/><TextBlock Style="{StaticResource Note}" Text="Windows uses its power plan &quot;High performance&quot; while a test runs, and yours again afterwards, also after a crash. It is not faster on every PC. Compare a set with it and one without it to find out."/></StackPanel>
       </DockPanel></Border>
 
       <TextBlock Text="Tools" Style="{StaticResource Head}" Margin="0,18,0,8"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <CheckBox x:Name="OwnLatency" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own latency monitor"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own latency monitor" Style="{StaticResource Name}"/><TextBlock x:Name="OwnLatencyNote" Style="{StaticResource Note}" Text="It replaces LatencyMon in the run after the scored ones. The results of the two cannot be compared."/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own latency monitor" Style="{StaticResource Name}" theme:Help.Topic="Settings.Latency"/><TextBlock x:Name="OwnLatencyNote" Style="{StaticResource Note}" Text="It replaces LatencyMon in the run after the scored ones. The results of the two cannot be compared."/></StackPanel>
       </DockPanel></Border>
       <Border Style="{StaticResource Row}"><DockPanel>
         <CheckBox x:Name="OwnSensors" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own sensor log"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own sensor log" Style="{StaticResource Name}"/><TextBlock x:Name="OwnSensorsNote" Style="{StaticResource Note}" Text="It replaces HWiNFO64 in the run at the very end. It needs the driver PawnIO from https://pawnio.eu."/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own sensor log" Style="{StaticResource Name}" theme:Help.Topic="Settings.Sensors"/><TextBlock x:Name="OwnSensorsNote" Style="{StaticResource Note}" Text="It replaces HWiNFO64 in the run at the very end. It needs the driver PawnIO from https://pawnio.eu."/></StackPanel>
       </DockPanel></Border>
       <Border Style="{StaticResource Row}"><DockPanel>
         <CheckBox x:Name="OwnFrames" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own frame recorder"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own frame recorder" Style="{StaticResource Name}"/><TextBlock x:Name="OwnFramesNote" Style="{StaticResource Note}" Text="It replaces the PresentMon of CapFrameX in every run. Both are built from the same source, so their results can be compared."/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own frame recorder" Style="{StaticResource Name}" theme:Help.Topic="Settings.Frames"/><TextBlock x:Name="OwnFramesNote" Style="{StaticResource Note}" Text="It replaces the PresentMon of CapFrameX in every run. Both are built from the same source, so their results can be compared."/></StackPanel>
       </DockPanel></Border>
       <Border Style="{StaticResource Row}"><DockPanel>
         <CheckBox x:Name="OwnDemos" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own demo player"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own demo player" Style="{StaticResource Name}"/><TextBlock x:Name="OwnDemosNote" Style="{StaticResource Note}" Text="It replaces CS Demo Manager for reading and testing demos. Do not compare its scores with those from before. Videos still need CS Demo Manager."/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own demo player" Style="{StaticResource Name}" theme:Help.Topic="Settings.Demos"/><TextBlock x:Name="OwnDemosNote" Style="{StaticResource Note}" Text="It replaces CS Demo Manager for reading and testing demos. Do not compare its scores with those from before. Videos still need CS Demo Manager."/></StackPanel>
       </DockPanel></Border>
+
+      <Border Style="{StaticResource Row}"><StackPanel>
+        <TextBlock x:Name="NeededHead" theme:Help.Topic="Settings.Needed" Style="{StaticResource Name}" AutomationProperties.LiveSetting="Polite"/>
+        <StackPanel x:Name="Needed" Margin="0,4,0,0"/>
+      </StackPanel></Border>
 
       <TextBlock Text="Files" Style="{StaticResource Head}" Margin="0,18,0,8"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <Button x:Name="Open" DockPanel.Dock="Right" Content="Open folder" VerticalAlignment="Center"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Results and recordings" Style="{StaticResource Name}"/><TextBlock x:Name="Where" Style="{StaticResource Note}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Results and recordings" Style="{StaticResource Name}" theme:Help.Topic="Settings.Folder"/><TextBlock x:Name="Where" Style="{StaticResource Note}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/></StackPanel>
       </DockPanel></Border>
 
       <TextBlock Text="Leetify" Style="{StaticResource Head}" Margin="0,18,0,8"/>
       <Border Style="{StaticResource Row}"><StackPanel>
         <DockPanel>
           <Button x:Name="LeetifyGet" DockPanel.Dock="Right" Content="Get a key" VerticalAlignment="Center" ToolTip="Opens Leetify in your browser"/>
-          <StackPanel VerticalAlignment="Center" Margin="0,0,20,0"><TextBlock Text="Your Leetify key" Style="{StaticResource Name}"/><TextBlock Style="{StaticResource Note}" Text="Optional. With it, Leetify is asked about your last matches when you open &quot;Suggest a demo&quot;, so the demos with the most grenades are read first. Your Steam ID is sent for that. The key is encrypted on this PC, and what Leetify answers is not saved."/></StackPanel>
+          <StackPanel VerticalAlignment="Center" Margin="0,0,20,0"><TextBlock Text="Your Leetify key" Style="{StaticResource Name}" theme:Help.Topic="Settings.Leetify"/><TextBlock Style="{StaticResource Note}" Text="Optional. With it, Leetify is asked about your last matches when you open &quot;Suggest a demo&quot;, so the demos with the most grenades are read first. Your Steam ID is sent for that. The key is encrypted on this PC, and what Leetify answers is not saved."/></StackPanel>
         </DockPanel>
         <DockPanel Margin="0,12,0,0">
           <Button x:Name="LeetifyRemove" DockPanel.Dock="Right" Content="Remove" Margin="10,0,0,0" Height="32"/>
@@ -56,6 +67,14 @@
       </StackPanel></Border>
 
       <TextBlock Text="About" Style="{StaticResource Head}" Margin="0,18,0,8"/>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><Button x:Name="LookForUpdate" Content="Look for a new version"/><Button x:Name="GetUpdate" Content="Open download page" Margin="8,0,0,0" Visibility="Collapsed"/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Updates" Style="{StaticResource Name}" theme:Help.Topic="Settings.Updates"/><TextBlock x:Name="UpdateNote" Style="{StaticResource Note}" Text="Asks GitHub only when you press the button. Nothing about you or your PC is sent." AutomationProperties.LiveSetting="Polite"/></StackPanel>
+      </DockPanel></Border>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <Button x:Name="OpenGuide" DockPanel.Dock="Right" Content="Open the guide" VerticalAlignment="Center"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Guide" Style="{StaticResource Name}"/><TextBlock Style="{StaticResource Note}" Text="Explains every setting and number in plain words. Each &quot;?&quot; in the app shows its part of it, and so does the key F1."/></StackPanel>
+      </DockPanel></Border>
       <Border Style="{StaticResource Row}"><StackPanel>
         <TextBlock x:Name="Version" Style="{StaticResource Name}"/>
         <TextBlock Style="{StaticResource Note}" Text="By All_Aim, under the MIT License. Frames are recorded by PresentMon. Graphs by ScottPlot and SkiaSharp (MIT). Font: Geist (SIL Open Font License)."/>

@@ -18,7 +18,11 @@ public sealed record BenchOptions
     /// <summary>One more run after the scored ones, with LatencyMon or our own program for that.</summary>
     public bool Details { get; init; }
     public OwnTools Tools { get; init; } = new();
+    /// <summary>Windows uses its plan "High performance" during the tests, and that of the user again afterwards.</summary>
+    public bool HighPower { get; init; }
     public bool OwnResolution { get; init; }
+    /// <summary>One more run of Dust2 before the scored ones, so that the first one does not begin with a colder PC than the others.</summary>
+    public bool WarmUp { get; init; }
     public string Label { get; init; } = "";
     public int Runs { get; init; } = 3;
     public string Width { get; init; } = "";
@@ -39,6 +43,8 @@ public sealed record EngineRequest
     public bool HwInfoOnly { get; init; }
     public bool Details { get; init; }
     public OwnTools Tools { get; init; } = new();
+    public bool HighPower { get; init; }
+    public bool WarmUp { get; init; }
     public int Width { get; init; } = 1280;
     public int Height { get; init; } = 720;
     public string DemoFile { get; init; } = "";
@@ -50,7 +56,7 @@ public sealed record EngineRequest
 
     public string ToText() => new Json.Map
     {
-        [nameof(Root)] = Root, [nameof(Test)] = Test.ToString(), [nameof(Label)] = Label, [nameof(Runs)] = Runs, [nameof(HwInfoOnly)] = HwInfoOnly, [nameof(Details)] = Details, [nameof(Tools)] = Tools.ToMap(),
+        [nameof(Root)] = Root, [nameof(Test)] = Test.ToString(), [nameof(Label)] = Label, [nameof(Runs)] = Runs, [nameof(HwInfoOnly)] = HwInfoOnly, [nameof(Details)] = Details, [nameof(Tools)] = Tools.ToMap(), [nameof(HighPower)] = HighPower, [nameof(WarmUp)] = WarmUp,
         [nameof(Width)] = Width, [nameof(Height)] = Height, [nameof(DemoFile)] = DemoFile, [nameof(OwnResolution)] = OwnResolution,
         ["DemoPart"] = DemoChoice.Part.ToString(), ["DemoRound"] = DemoChoice.Round, ["DemoPlayer"] = DemoChoice.Player, ["DemoWhy"] = DemoChoice.Why, ["DemoDecided"] = DemoChoice.Decided
     }.ToText();
@@ -67,7 +73,7 @@ public sealed record EngineRequest
         return new EngineRequest
         {
             Root = Text(nameof(Root)), Test = test, Label = Text(nameof(Label)), Runs = Number(nameof(Runs)), HwInfoOnly = Flag(nameof(HwInfoOnly)),
-            Details = Flag(nameof(Details)), Tools = OwnTools.From(m.Child(nameof(Tools))), Width = Number(nameof(Width)), Height = Number(nameof(Height)), DemoFile = Text(nameof(DemoFile)), OwnResolution = Flag(nameof(OwnResolution)),
+            Details = Flag(nameof(Details)), Tools = OwnTools.From(m.Child(nameof(Tools))), HighPower = m.Flag(nameof(HighPower)) ?? false, WarmUp = m.Flag(nameof(WarmUp)) ?? false, Width = Number(nameof(Width)), Height = Number(nameof(Height)), DemoFile = Text(nameof(DemoFile)), OwnResolution = Flag(nameof(OwnResolution)),
             DemoChoice = new DemoChoice { Part = part, Round = Number("DemoRound"), Player = Text("DemoPlayer"), Why = Text("DemoWhy"), Decided = Flag("DemoDecided") }
         };
     }
@@ -101,11 +107,11 @@ public static class BenchPlan
             if (hwinfo ? !(o.HwInfoOnly || o.HwInfoAtEnd) : o.HwInfoOnly) continue;
             foreach (TestKind test in Tests.Where(o.Includes))
             {
-                int units = hwinfo ? 1 : o.Runs + (o.Details ? 1 : 0);
+                bool warm = o.WarmUp && test == TestKind.Dust2 && !hwinfo; int units = hwinfo ? 1 : o.Runs + (o.Details ? 1 : 0) + (warm ? 1 : 0);
                 int.TryParse(o.Width, out int width); int.TryParse(o.Height, out int height);
                 var request = new EngineRequest
                 {
-                    Root = root, Test = test, Label = o.Label, Runs = o.Runs, HwInfoOnly = hwinfo, Details = o.Details && !hwinfo, Tools = o.Tools,
+                    Root = root, Test = test, Label = o.Label, Runs = o.Runs, HwInfoOnly = hwinfo, Details = o.Details && !hwinfo, Tools = o.Tools, HighPower = o.HighPower, WarmUp = warm,
                     Width = width, Height = height, DemoFile = o.DemoFile, OwnResolution = o.OwnResolution, DemoChoice = o.DemoChoice
                 };
                 steps.Add(new PlanStep($"{test}, {(hwinfo ? $"{o.Tools.SensorProgram} run (not scored)" : "scored runs")}", request, units, units * UnitSeconds(test)));
@@ -119,8 +125,7 @@ public static class BenchPlan
     {
         var problems = new List<string>();
         if (!o.Dust2 && !o.Demo) problems.Add("Choose Dust2, the demo or both");
-        if (!Regex.IsMatch(o.Label, @"^\w[\w\- ]{0,59}\z")) problems.Add("The name must start with a letter or number and may only have letters, numbers, spaces, - and _");
-        else if (o.Demo && o.Label.StartsWith("dust2_", StringComparison.OrdinalIgnoreCase)) problems.Add("The name of a demo test must not start with dust2_, because the Dust2 results use that");
+        if (NameProblem(o.Label, o.Demo) is string name) problems.Add(name);
         else
             foreach (TestKind test in Tests.Where(o.Includes))
             {
@@ -143,6 +148,10 @@ public static class BenchPlan
         try { return CsvTable.ReadIfThere(ResultsFile(root, test)).Rows.Any(r => string.Equals(SafeLabel(r["Label"]), SafeLabel(label), StringComparison.OrdinalIgnoreCase)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } // open in another program, which is a problem of its own that the engine names
     }
+
+    /// <summary>What is wrong with a name, or null.</summary>
+    public static string? NameProblem(string label, bool demo) => !Regex.IsMatch(label, @"^\w[\w\- ]{0,59}\z") ? "The name must start with a letter or number and may only have letters, numbers, spaces, - and _"
+        : demo && label.StartsWith("dust2_", StringComparison.OrdinalIgnoreCase) ? "The name of a demo test must not start with dust2_, because the Dust2 results use that" : null;
 
     static bool InRange(string text, int low, int high) => Regex.IsMatch(text, @"^[0-9]{3,4}\z") && int.Parse(text, Numbers.Invariant) is int n && n >= low && n <= high;
 }

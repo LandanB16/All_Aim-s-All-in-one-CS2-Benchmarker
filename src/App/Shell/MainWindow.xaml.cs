@@ -66,7 +66,7 @@ partial class MainWindow : Window
     void Tell(string text)
     {
         if (NavTest.IsChecked == true) return;
-        bool saved = text.StartsWith("Saved", StringComparison.Ordinal); NoticeSign.Data = Look.Icon(saved ? "Info" : "Problem"); NoticeSign.Stroke = Look.Brush(saved ? "Muted" : "Alert"); NoticeText.Text = text; Notice.Visibility = Visibility.Visible; System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(NoticeText)?.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
+        bool saved = text.StartsWith("Saved", StringComparison.Ordinal) || text.StartsWith("Copied", StringComparison.Ordinal); NoticeSign.Data = Look.Icon(saved ? "Info" : "Problem"); NoticeSign.Stroke = Look.Brush(saved ? "Muted" : "Alert"); NoticeText.Text = text; Notice.Visibility = Visibility.Visible; System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(NoticeText)?.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
     }
 
     internal void ShowTest() => NavTest.IsChecked = true;

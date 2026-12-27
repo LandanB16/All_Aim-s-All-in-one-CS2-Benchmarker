@@ -62,8 +62,10 @@ public static class Comparison
     static readonly (string Column, string Name)[] Conditions =
     {
         ("Resolution", "resolution"), ("Game", "CS2 version"), ("Driver", "graphics driver"), ("Map", "map version"), ("Demo", "demo"), ("StartTick", "start of the demo part"),
-        ("Round", "demo round"), ("Pov", "point of view"), ("Player", "watched player"), (Playback, "demo player"), ("SteamWindows", "Steam windows"), ("Seconds", "length"), ("PresentMode", "present mode")
+        ("Round", "demo round"), ("Pov", "point of view"), ("Player", "watched player"), (Playback, "demo player"), ("SteamWindows", "Steam windows"), ("Seconds", "length"), ("PresentMode", "present mode"), (FpsMax, "fps_max")
     };
+    /// <summary>The values that most people look for first.</summary>
+    public static bool IsMainSensor(string name) => MainSensors.Contains(name, StringComparer.OrdinalIgnoreCase);
     static readonly string[] MainSensors =
     {
         "Core Clocks (avg)", "Total CPU Usage", "Max CPU/Thread Usage", "CPU (Tctl/Tdie)", "CPU Package Power", "GPU Clock", "GPU Core Load", "GPU Temperature", "GPU Hot Spot Temperature", "GPU Power", "Physical Memory Used"
@@ -97,7 +99,7 @@ public static class Comparison
     static List<double> Values(IEnumerable<CsvTable.Row> rows, string column) => rows.Select(r => ValueOf(r, column)).Where(v => v != null).Select(v => v!.Value).ToList();
 
     /// <summary>What else was different between the two sets, because that can explain a change too.</summary>
-    public const string Playback = "Playback";
+    public const string Playback = "Playback", FpsMax = "FpsMax";
     public static List<string> OtherChanges(CsvTable table, string before, string after)
     {
         List<CsvTable.Row> a = ResultFile.Runs(table, before), b = ResultFile.Runs(table, after);
@@ -118,10 +120,31 @@ public static class Comparison
         return column == "Seconds" && Numbers.Read(text) is double s ? Numbers.Write(Math.Round(s)) : text;
     }).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t => t, StringComparer.OrdinalIgnoreCase));
 
+    /// <summary>A comparison as text, to send to somebody. The table is aligned with spaces, because it is mostly pasted into a chat.</summary>
+    public static string ToText(string title, IEnumerable<string?> lines, IReadOnlyList<ComparedValue> values)
+    {
+        string Show(double? v, string unit) => v is double n ? Numbers.ShowValue(n, unit) : "-";
+        List<string[]> cells = values.Select(v => new[] { v.Unit.Length == 0 || v.Name.IndexOf(v.Unit, StringComparison.Ordinal) >= 0 ? v.Name : $"{v.Name} ({v.Unit})", Show(v.Before, v.Unit), Show(v.After, v.Unit), v.Percent is double p ? Numbers.ShowPercent(p) : "", v.Verdict }).Prepend(new[] { "Value", "Before", "After", "Change", "Result" }).ToList();
+        int[] wide = Enumerable.Range(0, 5).Select(i => cells.Max(c => c[i].Length)).ToArray();
+        IEnumerable<string> table = values.Count == 0 ? Array.Empty<string>() : cells.Select(c => string.Join("  ", c.Select((t, i) => i is 0 or 4 ? t.PadRight(wide[i]) : t.PadLeft(wide[i]))).TrimEnd()).Prepend("");
+        return string.Join("\r\n", lines.Where(l => !string.IsNullOrEmpty(l)).Select(l => l!.Replace("\n", "\r\n")).Prepend(title).Concat(table)) + "\r\n";
+    }
+
     public static string Note(CsvTable table, string before, string after)
     {
         int a = ResultFile.Runs(table, before).Count, b = ResultFile.Runs(table, after).Count;
-        return $"Average of {a} {(a == 1 ? "run" : "runs")} before and {b} after." + (Math.Min(a, b) < 3 ? " Use at least 3 runs each for a reliable answer." : "");
+        double one = Math.Min(a, b) < 2 ? 0 : OneInChance(a, b); // with a single run nearly every value looks different, and the result says it already
+        return $"Average of {a} {(a == 1 ? "run" : "runs")} before and {b} after." + (one is > 0 and < 100 ? $" Even without a real change, about 1 in {Numbers.Show(Math.Round(one), "0")} values would be called better or worse, so look at several together." : "") + (Math.Min(a, b) < 3 ? " Use at least 3 runs each for a reliable answer." : "");
+    }
+
+    /// <summary>
+    /// How rarely chance alone keeps the runs of two equal sets apart: once in so many values. Every order of the runs is equally likely then, and only two of them have all runs
+    /// of one set above all of the other.
+    /// </summary>
+    public static double OneInChance(int before, int after)
+    {
+        double orders = 1; for (int i = 1; i <= after; i++) orders = orders * (before + i) / i;
+        return orders / 2;
     }
 
     /// <summary>What went the other way than the answer says. Null when nothing did.</summary>

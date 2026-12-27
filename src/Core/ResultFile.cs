@@ -36,6 +36,31 @@ public static class ResultFile
         }
     }
 
+    /// <summary>
+    /// Gives a set another name, in the results and for its folder. Returns what is wrong, or null when it worked. The folder goes first, and comes back when the results
+    /// cannot be written, so the two always fit together.
+    /// </summary>
+    public static string? Rename(string root, TestKind test, string old, string name)
+    {
+        if (BenchPlan.NameProblem(name, test == TestKind.Demo) is string wrong) return wrong + ".";
+        string file = BenchPlan.ResultsFile(root, test), fresh = file + ".new", from = BenchPlan.Folder(root, test, old), to = BenchPlan.Folder(root, test, name); bool same = string.Equals(from, to, StringComparison.OrdinalIgnoreCase), moved = false;
+        try
+        {
+            CsvTable table = CsvTable.ReadIfThere(file); AddLeftBehind(table, fresh); string taken = $"The name '{name}' was already used for {test}. Choose another name.";
+            if (table.Rows.Any(r => !SameLabel(r["Label"], old) && string.Equals(BenchPlan.SafeLabel(r["Label"]), BenchPlan.SafeLabel(name), StringComparison.OrdinalIgnoreCase)) || !same && (Directory.Exists(to) || File.Exists(to))) return taken;
+            List<CsvTable.Row> rows = Runs(table, old); if (rows.Count == 0) return $"There are no results named '{old}' any more.";
+            if (!same && Directory.Exists(from)) { Directory.Move(from, to); moved = true; }
+            foreach (CsvTable.Row r in rows) r["Label"] = name;
+            table.Write(fresh); Replace(fresh, file); return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            string back = ""; if (moved) try { Directory.Move(to, from); } catch (Exception again) when (again is IOException or UnauthorizedAccessException) { back = $" The folder is now {to}, rename it back by hand."; }
+            try { File.Delete(fresh); } catch (Exception left) when (left is IOException or UnauthorizedAccessException) { }
+            return $"It could not be renamed. Close other programs that use its files. {e.Message}{back}";
+        }
+    }
+
     /// <summary>When a results file stayed open for too long, its new row is still in the file beside it.</summary>
     static void AddLeftBehind(CsvTable table, string fresh)
     {

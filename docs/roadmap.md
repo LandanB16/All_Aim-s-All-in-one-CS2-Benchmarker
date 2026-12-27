@@ -21,7 +21,7 @@ Work branch: `own-tools`. Reference build: release v3.0.1.
 **Failing:** the lines marked `fail`. No tool passes every line against its original, so by the rule the originals stay the default. Tests: 4 fail on the reference PC only, also in the unchanged code, because they read the real Steam login: `EngineTests.The_settings_belong_to_the_account_that_is_signed_in` and three of `DemoPageTests`.
 **Next:** decisions of the owner:
 1. Which of our programs become the default. `cs2-frames` has no line that matters open.
-2. Whether demo tests use the user's own settings instead of those of CS Demo Manager (`fps_max` 400, 4x MSAA). That changes what is measured.
+2. Whether demo tests use the user's own settings instead of those of CS Demo Manager (4x MSAA; its `fps_max` 400 is gone since version 3.1.0). That changes what is measured.
 3. A test of `cs2-sensors` on an Intel CPU and an AMD graphics card.
 
 ## Bugs fixed in the existing files
@@ -44,7 +44,7 @@ Each has a test that failed before the fix, unless noted.
 | Choice made while a demo is read is replaced | another part measured |
 | Click that closes a list on Compare opens Graphs; changing the view replaces the chosen sets | choice lost |
 | Settings of the Record page, window size and "maximized" not kept; frame details not updated | choice lost, old numbers |
-| Release 3.0.1 called itself 2.0.0 | now 3.0.2, has to match the next tag |
+| Release 3.0.1 called itself 2.0.0 | fixed in 3.0.2. The next one is 3.1.0, has to match its tag |
 | Two tests could start the real CS2 on a PC that has everything installed | fixed; this happened once on the reference PC during this work |
 | Results file not flushed to the drive before it replaces the old one | not proven, no test: only made safer |
 

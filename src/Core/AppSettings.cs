@@ -53,8 +53,9 @@ public sealed record LastTest
     public int Width { get; init; } = 1280;
     public int Height { get; init; } = 720;
     public int Runs { get; init; } = 3;
+    public bool WarmUp { get; init; }
 
-    public Json.Map ToMap() => new() { ["Dust2"] = Dust2, ["Demo"] = Demo, ["File"] = File, ["Part"] = Part.ToString(), ["Round"] = Round, ["Player"] = Player, ["PlayerName"] = PlayerName, ["OwnResolution"] = OwnResolution, ["Width"] = Width, ["Height"] = Height, ["Runs"] = Runs };
+    public Json.Map ToMap() => new() { ["Dust2"] = Dust2, ["Demo"] = Demo, ["File"] = File, ["Part"] = Part.ToString(), ["Round"] = Round, ["Player"] = Player, ["PlayerName"] = PlayerName, ["OwnResolution"] = OwnResolution, ["Width"] = Width, ["Height"] = Height, ["Runs"] = Runs, ["WarmUp"] = WarmUp };
 
     static int Whole(double? n, int least, int most, int usual) => n is double v && v >= least && v <= most ? (int)v : usual;
 
@@ -62,8 +63,32 @@ public sealed record LastTest
     {
         Width = Whole(m.Number("Width"), 1, 9999, 1280), Height = Whole(m.Number("Height"), 1, 9999, 720), Runs = Whole(m.Number("Runs"), 1, BenchPlan.MostRuns, 3),
         Dust2 = m.Flag("Dust2") ?? true, Demo = m.Flag("Demo") ?? false, File = m.Text("File") ?? "", Part = m.Text("Part") == nameof(DemoPart.FullBuy) ? DemoPart.FullBuy : DemoPart.Utility, Round = Whole(m.Number("Round"), 0, 999, 0),
-        Player = m.Text("Player") ?? "", PlayerName = m.Text("PlayerName") ?? "", OwnResolution = m.Flag("OwnResolution") ?? true
+        Player = m.Text("Player") ?? "", PlayerName = m.Text("PlayerName") ?? "", OwnResolution = m.Flag("OwnResolution") ?? true, WarmUp = m.Flag("WarmUp") ?? false
     };
+}
+
+/// <summary>What was chosen the last time apps were closed. Hiding is off at first, because it can end an app by force that has unsaved work.</summary>
+public sealed record AppChoice
+{
+    public bool Hide { get; init; }
+    /// <summary>Whether each app was ticked, by the name of its program.</summary>
+    public IReadOnlyDictionary<string, bool> Apps { get; init; } = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+    public Json.Map ToMap() { var apps = new Json.Map(); foreach (var a in Apps) apps[a.Key] = a.Value; return new() { ["Hide"] = Hide, ["Apps"] = apps }; }
+
+    public static AppChoice From(Json.Map? m)
+    {
+        var apps = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        if (m?.Child("Apps") is Json.Map saved) foreach (string name in saved.Keys) if (saved.Flag(name) is bool on) apps[name] = on;
+        return new() { Hide = m?.Flag("Hide") ?? false, Apps = apps };
+    }
+
+    /// <summary>The same choice with these apps added. An app that does not run today keeps what was chosen for it.</summary>
+    public AppChoice With(bool hide, IEnumerable<KeyValuePair<string, bool>> now)
+    {
+        var apps = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase); foreach (var a in Apps.Concat(now)) apps[a.Key] = a.Value;
+        return new() { Hide = hide, Apps = apps };
+    }
 }
 
 /// <summary>Everything the user has set up. It is a file next to the results.</summary>
@@ -87,10 +112,21 @@ public sealed class AppSettings
     public LastTest Testing { get; set; } = new();
     /// <summary>Our own programs that are used instead of the outside ones.</summary>
     public OwnTools Tools { get; set; } = new();
+    /// <summary>The power plan "High performance" is used during tests, and only then.</summary>
+    public bool HighPower { get; set; }
+    /// <summary>What was chosen the last time background apps were closed.</summary>
+    public AppChoice Background { get; set; } = new();
     /// <summary>The file could not be opened. It is left alone then, because saving would replace good settings with the normal ones.</summary>
     public bool Untouchable { get; private set; }
 
     public static string ColorKey(TestKind test, string label) => $"{test}|{label}";
+
+    /// <summary>A set has another name now. It keeps its color and its place in the saved views.</summary>
+    public void Renamed(TestKind test, string old, string name)
+    {
+        string from = ColorKey(test, old), to = ColorKey(test, name); if (Colors.TryGetValue(from, out string? color)) { Colors.Remove(from); Colors[to] = color; }
+        for (int i = 0; i < Views.Count; i++) Views[i] = Views[i] with { Runs = Views[i].Runs.Select(r => r.StartsWith(from + "|", StringComparison.OrdinalIgnoreCase) ? to + r.Substring(from.Length) : r).ToList() };
+    }
 
     // ---------- file ----------
 
@@ -137,7 +173,7 @@ public sealed class AppSettings
         var colors = new Json.Map(); foreach (var c in Colors) colors[c.Key] = c.Value;
         return new Json.Map
         {
-            ["AnimatedSky"] = AnimatedSky, ["WindowWidth"] = WindowWidth, ["WindowHeight"] = WindowHeight, ["Maximized"] = Maximized, ["LeetifyKey"] = LeetifyKey, ["Recording"] = Recording, ["Testing"] = Testing.ToMap(), ["Tools"] = Tools.ToMap(), ["Graphs"] = Write(Graphs), ["Colors"] = colors,
+            ["AnimatedSky"] = AnimatedSky, ["WindowWidth"] = WindowWidth, ["WindowHeight"] = WindowHeight, ["Maximized"] = Maximized, ["LeetifyKey"] = LeetifyKey, ["Recording"] = Recording, ["Testing"] = Testing.ToMap(), ["Tools"] = Tools.ToMap(), ["HighPower"] = HighPower, ["Background"] = Background.ToMap(), ["Graphs"] = Write(Graphs), ["Colors"] = colors,
             ["Views"] = new Json.List(Views.Select(v => (object?)new Json.Map { ["Name"] = v.Name, ["Test"] = v.Test.ToString(), ["Runs"] = new Json.List(v.Runs), ["Setup"] = Write(v.Setup) }))
         }.ToText();
     }
@@ -156,7 +192,7 @@ public sealed class AppSettings
         {
             AnimatedSky = m.Flag("AnimatedSky") ?? true, Maximized = m.Flag("Maximized") ?? false,
             WindowWidth = Between(m.Number("WindowWidth"), 200, 20000), WindowHeight = Between(m.Number("WindowHeight"), 200, 20000), Graphs = ReadSetup(m.Child("Graphs")),
-            LeetifyKey = m.Text("LeetifyKey") ?? "", Recording = m.Child("Recording"), Testing = LastTest.From(m.Child("Testing")), Tools = OwnTools.From(m.Child("Tools"))
+            LeetifyKey = m.Text("LeetifyKey") ?? "", Recording = m.Child("Recording"), Testing = LastTest.From(m.Child("Testing")), Tools = OwnTools.From(m.Child("Tools")), HighPower = m.Flag("HighPower") ?? false, Background = AppChoice.From(m.Child("Background"))
         };
         if (m.Child("Colors") is Json.Map colors) foreach (string key in colors.Keys) if (colors.Text(key) is string c && IsColor(c)) s.Colors[key] = c;
         foreach (Json.Map v in m.Items("Views").Maps)

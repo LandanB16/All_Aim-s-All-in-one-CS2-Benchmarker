@@ -23,19 +23,30 @@ public static class DemoVideo
     public static string UsualFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "CS2");
     static readonly string[] Films = { ".mp4", ".mkv", ".avi", ".mov" };
 
-    /// <summary>The cfg files of CS2 that the user can choose, autoexec.cfg first.</summary>
-    public static List<string> ConfigFiles(string root) => ConfigFiles(Installation.For(root));
+    // ---------- the cfg file ----------
 
-    internal static List<string> ConfigFiles(Installation at)
+    static string ConfigFolder(Installation at) => Path.Combine(at.DemoCsgo, "cfg");
+    /// <summary>Where CS2 has its cfg files. Null when CS2 was not found.</summary>
+    public static string? ConfigFolder(string root) { string folder = ConfigFolder(Installation.For(root)); return Directory.Exists(folder) ? folder : null; }
+    /// <summary>autoexec.cfg when the user has one, or nothing.</summary>
+    public static string UsualConfig(string root) => File.Exists(Path.Combine(ConfigFolder(Installation.For(root)), "autoexec.cfg")) ? "autoexec.cfg" : "";
+
+    /// <summary>A file in the cfg folder of CS2 is called by its name there, as in the console. Any other keeps its whole path.</summary>
+    public static string ConfigName(string root, string path) => ConfigName(Installation.For(root), path);
+    internal static string ConfigName(Installation at, string path) { string folder = ConfigFolder(at) + Path.DirectorySeparatorChar; return path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) ? path.Substring(folder.Length) : path; }
+
+    static string ConfigPath(Installation at, string name) => Path.IsPathRooted(name) ? name : Path.Combine(ConfigFolder(at), name);
+
+    /// <summary>The commands of a file that the console of CS2 cannot run: it only finds those in its own folder, with plain names. Null for these.</summary>
+    static IReadOnlyList<string>? ConfigLines(Installation at, string name)
     {
-        try
-        {
-            string folder = Path.Combine(at.DemoCsgo, "cfg"); if (!Directory.Exists(folder)) return new();
-            return Directory.GetFiles(folder, "*.cfg").Select(Path.GetFileName).Where(n => Regex.IsMatch(n, @"^[\w\-.]+\z")) // CS2 cannot run a file with other signs in its name from here
-                .OrderByDescending(n => n.Equals("autoexec.cfg", StringComparison.OrdinalIgnoreCase)).ThenBy(n => n, StringComparer.OrdinalIgnoreCase).ToList()!;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new(); } // then there is nothing to choose
+        string path = ConfigPath(at, name); if (name.Length == 0 || Regex.IsMatch(ConfigName(at, path), @"^[\w\-./\\]+\.cfg\z", RegexOptions.IgnoreCase | RegexOptions.ECMAScript)) return null;
+        return VideoRequest.CommandsIn(File.ReadAllText(path)).ToList();
     }
+
+    /// <summary>Everything that can be set for a recording, beginning with the settings of CS Demo Manager.</summary>
+    /// <param name="saved">What the user has changed here.</param>
+    public static VideoOptions Options(string root, Json.Map? saved) => VideoOptions.From(saved, ManagerSettings(Installation.For(root)));
 
     /// <summary>The resolution that the user plays with, or null.</summary>
     public static (int Width, int Height)? OwnSize(string root)
@@ -62,7 +73,12 @@ public static class DemoVideo
         else if (r.Width % 2 + r.Height % 2 > 0) yield return "The width and the height of a video must be even numbers";
         else if (Space(at, r) is string space) yield return space;
         if (r.Fps is < 1 or > 1000) yield return "The video must have 1 to 1000 frames per second";
-        if (r.ConfigFile.Length > 0 && !File.Exists(Path.Combine(at.DemoCsgo, "cfg", r.ConfigFile))) yield return $"{r.ConfigFile} is not in the cfg folder of CS2 any more";
+        if (r.ConfigFile.Length > 0 && (r.ConfigFile.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || !File.Exists(ConfigPath(at, r.ConfigFile)))) yield return r.ConfigFile.IndexOf(':') >= 0 ? $"The cfg file was not found: {r.ConfigFile}" : $"{r.ConfigFile} is not in the cfg folder of CS2";
+        if (r.Options.Problem is string unfit) yield return unfit;
+        foreach (string key in new[] { VideoOptions.HlaeFile, VideoOptions.FfmpegFile }) if (r.Options.IsChanged(key) && r.Options.Counts(key, r.Recorder) && r.Options[key] is { Length: > 0 } tool && !File.Exists(tool)) yield return $"{VideoOptions.Of(key).Name} was not found: {tool}";
+        if (r.Options.Counts(VideoOptions.HlaeFolder, r.Recorder) && r.Options.IsChanged(VideoOptions.HlaeFolder) && r.Options[VideoOptions.HlaeFolder] is { Length: > 0 } settings && !Directory.Exists(settings)) yield return $"The settings folder for HLAE was not found: {settings}";
+        if (r.Options.ManagerSettings() != null && !File.Exists(at.DemoManagerSettings)) yield return "CS Demo Manager has no settings yet. Open it once";
+        if (File.Exists(at.DemoManagerBackup)) yield return $"The settings of CS Demo Manager from before an earlier test or recording still have to be put back. Close this window and open it again. The copy is in {at.DemoManagerBackup}";
         if (Programs.IsRunning("cs2")) yield return "Close CS2 first";
         if (Directory.Exists(at.VideoBackup)) yield return VideoSettings.Pending(at);
         foreach (bool own in new[] { false, true }) if (new RecordingSettings(at, own) is { IsPending: true } earlier) yield return earlier.Pending;
@@ -87,9 +103,9 @@ public static class DemoVideo
             try { drive = Path.GetPathRoot(folder); free = new DriveInfo(drive!).AvailableFreeSpace; } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; } // a folder in the network does not tell
             return free >= needed ? null : $"{what} {SpaceText(needed)} on {drive}, and only {SpaceText(free)} are free there";
         }
-        if (r.Recorder == VideoRecorder.Game && Of(at.DemoCsgo, 1.05 * r.RawBytes(Rate), "CS2 writes every picture as a file for a while. That needs") is string raw) return raw + ". Record with HLAE, or choose a shorter part or a smaller video";
+        if (r.Recorder == VideoRecorder.Game && Of(at.DemoCsgo, 1.05 * r.RawBytes(Rate), "CS2 writes every picture as a file for a while. That needs") is string raw) return raw + $". Record with HLAE, {(r.Pieces().Count > 1 && r.Options.Number(VideoOptions.RoundsPerPiece) <= 1 ? "" : "let CS2 restart after fewer rounds, ")}or choose a shorter part or a smaller video";
         // the film of each part is there a second time when it gets its sound, and once more when the parts are joined
-        double needed = r.VideoBytes(Rate) * (r.Parts.Count > 1 ? 3 : 2); return Of(NearFolder(r), needed, "The recording needs about") ?? Of(r.Folder, r.VideoBytes(Rate), "The video needs about");
+        double needed = r.VideoBytes(Rate) * (r.Parts.Count > 1 || r.Pieces().Count > 1 ? 3 : 2); return Of(NearFolder(r), needed, "The recording needs about") ?? Of(r.Folder, r.VideoBytes(Rate), "The video needs about");
     }
 
     /// <summary>Records the video and returns its file. Everything that happens is said meanwhile.</summary>
@@ -100,7 +116,8 @@ public static class DemoVideo
         using TestMark? mark = TestMark.Take(5); if (mark == null) throw new InvalidOperationException("A test still runs or is being ended");
         if (Repair(at) is string earlier) { if (File.Exists(at.RecordingState)) throw new InvalidOperationException(earlier); report.Say(earlier); }
         List<string> problems = Problems(at, r).ToList(); if (problems.Count > 0) throw new InvalidOperationException(string.Join("\n", problems));
-        var game = new VideoSettings(at); var recording = new RecordingSettings(at); var own = new RecordingSettings(at, true); bool filmStays = false, first = true; string temp = Path.Combine(Path.GetTempPath(), "cs2bench_video_" + Guid.NewGuid().ToString("N")), work = "";
+        var game = new VideoSettings(at); var recording = new RecordingSettings(at); var own = new RecordingSettings(at, true); bool filmStays = false, first = true; string temp = Path.Combine(Path.GetTempPath(), "cs2bench_video_" + Guid.NewGuid().ToString("N")), work = "", place = "";
+        IReadOnlyList<IReadOnlyList<(int From, int To)>> pieces = r.Pieces(); var tool = new DemoManager(at); bool told = false; string Done(string end) => Path.Combine(work, Result, end);
         void PutBack()
         {
             // it is done twice: when CS2 has closed, and at the end. Only what did not work until then is a problem
@@ -113,23 +130,82 @@ public static class DemoVideo
         try
         {
             Native.SetThreadExecutionState(Stays | Awake); // nobody touches the PC meanwhile, and putting a long video together takes longer than Windows waits before it sleeps
-            report.Say("Adding the demo to CS Demo Manager ..."); new DemoManager(at).AddDemo(r.DemoFile, stop); CheckQueue(at, temp, stop);
-            Json.Map? manager = ManagerSettings(at); string settings = SettingsFolder(at, r, manager);
-            game.Keep(); recording.Keep(settings); r = r with { OwnSettings = UseOwnSettings(at, r, settings, report), FileSettings = VideoRequest.FileSettingsOf(manager) };
-            work = WorkFolder(r); var state = new Json.Map { ["Work"] = work, ["Folder"] = r.Folder, ["Name"] = r.Name, ["Parts"] = r.Parts.Count, ["Pictures"] = r.Recorder == VideoRecorder.Game }; SafeFile.WriteNew(at.RecordingState, Encoding.UTF8.GetBytes(state.ToText()));
-            Directory.CreateDirectory(work); string config = Path.Combine(temp, "video.json"); File.WriteAllText(config, r.ToConfig(work), new UTF8Encoding(false));
-            Run(at, r, config, temp, work, state, stop, report, () => own.KeepOwn(report), PutBack);
-            string made = Film(work, r.Name) ?? throw new VideoFailedException($"CS Demo Manager said that it made the video, but there is no file. {OtherWay(r)}"), film;
+            report.Say("Adding the demo to CS Demo Manager ..."); tool.AddDemo(r.DemoFile, stop); CheckQueue(at, temp, stop);
+            Json.Map? manager = ManagerSettings(at); VideoOptions options = r.Options.With(manager); if (options.ManagerSettings() is Json.Map changed) { told = true; tool.UseSettings(changed.ToText()); manager = changed; }
+            string settings = SettingsFolder(at, r, manager); r = r with { ConfigLines = ConfigLines(at, r.ConfigFile) }; // before anything is changed
+            game.Keep(); recording.Keep(settings); r = r with { OwnSettings = UseOwnSettings(at, r, settings, report), Options = options, FileSettings = options.FileSettings(r.Fps) };
+            work = WorkFolder(r); var state = new Json.Map { ["Work"] = work, ["Folder"] = r.Folder, ["Name"] = r.Name, ["Parts"] = r.Parts.Count, ["Pieces"] = pieces.Count, ["Pictures"] = r.Recorder == VideoRecorder.Game }; SafeFile.WriteNew(at.RecordingState, Encoding.UTF8.GetBytes(state.ToText()));
+            Directory.CreateDirectory(Done("")); var films = new List<string>(); int number = 1;
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                if (pieces.Count > 1) report.Say($"Piece {i + 1} of {pieces.Count}"); if (i > 0) { stop.Wait((int)(1000 * at.Times.BetweenRuns)); UseOwnSettings(at, r, settings, new Reporter(_ => { })); } // CS2 has saved other ones when it closed
+                string here = Path.Combine(temp, $"{i}"), config = Path.Combine(here, "video.json"); place = pieces.Count == 1 ? work : Path.Combine(work, $"piece {i + 1}"); Directory.CreateDirectory(here); Directory.CreateDirectory(place);
+                File.WriteAllText(config, r.ToConfig(place, pieces[i], number), new UTF8Encoding(false)); number += pieces[i].Count;
+                Run(at, r, config, here, place, state, stop, report, () => own.KeepOwn(report), i == pieces.Count - 1 ? PutBack : () => { });
+                Collect(r, place, Done(""), pieces.Count == 1 ? r.Name : $"{r.Name} {i + 1:00}", films); if (pieces.Count > 1) report.Safely($"deleting {place}", () => Delete(place, 10));
+            }
+            place = ""; if (films.Count > 1) report.Safely("joining the pieces, so they stay single videos", () => Join(at, options, films, Done(r.Name + Path.GetExtension(films[0])), temp, stop, report));
+            stop.Check(); state["Done"] = true; SafeFile.Write(at.RecordingState, Encoding.UTF8.GetBytes(state.ToText())); string made = Whole(Done("")), film; // from here on it is never deleted
             try { film = Take(made, r.Folder, r.Name, at.Times.FilmHeld); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { filmStays = true; throw new IOException($"The video is finished, but it could not be moved to {r.Folder}: {e.Message.TrimEnd('.')}. It is still here: {made}"); }
             report.Say($"Saved as {film}"); return film;
         }
+        catch (Exception e) when (!filmStays && e is not StoppedException)
+        {
+            if (Rescue(at, r, work, place) is not { Length: > 0 } saved) throw; string all = $"{e.Message.TrimEnd('.')}. {saved}"; if (e is VideoFailedException) throw new VideoFailedException(all); throw new InvalidOperationException(all, e);
+        }
         finally
         {
             Native.SetThreadExecutionState(Stays); first = false; PutBack(); // if it was not done when CS2 closed
+            if (told) report.Safely($"putting back the CS Demo Manager settings (copy: {at.DemoManagerBackup})", tool.RestoreSettings);
             if (work.Length > 0 && !filmStays) report.Safely($"deleting the unfinished files in {work}", () => { if (!Directory.Exists(Path.GetPathRoot(work))) throw new DirectoryNotFoundException("this drive is not there any more"); Delete(work, 10); SafeFile.Delete(at.RecordingState); });
             try { Delete(temp, 1); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // only temporary files stay
         }
+    }
+
+    const string Result = "result";
+
+    /// <summary>Moves what CS Demo Manager has made in one start of CS2 to the rest of the result.</summary>
+    /// <param name="name">For the video of everything that was recorded in this start.</param>
+    /// <param name="films">Gets this video, when there is one.</param>
+    static void Collect(VideoRequest r, string place, string result, string name, List<string> films)
+    {
+        string output = r.Options[VideoOptions.Output]; VideoFailedException Nothing(string what) => new($"CS Demo Manager said that it made the video, but there is no {what}. {OtherWay(r)}");
+        if (output != "images")
+        {
+            string film = Film(place, r.Name) ?? throw Nothing("file");
+            if (r.Options.On(VideoOptions.Join) || r.Parts.Count == 1) { string to = Path.Combine(result, name + Path.GetExtension(film).ToLowerInvariant()); File.Move(film, to); films.Add(to); }
+            else foreach (string f in Directory.GetFiles(Path.GetDirectoryName(film)!).Where(IsFilm)) File.Move(f, Path.Combine(result, Path.GetFileName(f)));
+        }
+        if (output == "video") return; List<string> pictures = Directory.GetDirectories(place, "*-sequence", SearchOption.AllDirectories).ToList(); if (pictures.Count == 0) throw Nothing("picture");
+        foreach (string f in pictures) Directory.Move(f, Path.Combine(result, Path.GetFileName(f)));
+    }
+
+    /// <summary>Only a single video is delivered as a file.</summary>
+    static string Whole(string result) { string[] all = Directory.GetFileSystemEntries(result); return all.Length == 1 && File.Exists(all[0]) ? all[0] : result.TrimEnd('\\', '/'); }
+
+    /// <summary>Joins the videos of all pieces without packing them again, and deletes them. This is how CS Demo Manager joins the parts too.</summary>
+    static void Join(Installation at, VideoOptions options, List<string> films, string to, string temp, StopSignal stop, Reporter report)
+    {
+        report.Say("Concatenating the pieces ..."); string ffmpeg = options[VideoOptions.FfmpegFile] is { Length: > 0 } own ? own : Path.Combine(Path.GetDirectoryName(at.DemoManagerSettings)!, "ffmpeg", "bin", "ffmpeg.exe"); if (!File.Exists(ffmpeg)) throw new FileNotFoundException($"FFmpeg was not found: {ffmpeg}");
+        string list = Path.Combine(temp, "pieces.txt"), errors = Path.Combine(temp, "join-errors.txt"); File.WriteAllText(list, string.Join("\n", films.Select(f => $"file '{f.Replace("'", @"'\''")}'")), new UTF8Encoding(false));
+        using Process p = Programs.StartHidden(ffmpeg, $"-nostdin -y -v error -f concat -safe 0 -i \"{list}\" -c copy \"{to}\"", Path.Combine(temp, "join.txt"), errors);
+        try { while (!p.WaitForExit(0)) { stop.Wait(300); Touch(at.RecordingState); } } finally { if (!p.HasExited) { Programs.Kill(p); p.WaitForExit(5000); } }
+        if (p.ExitCode != 0 || !File.Exists(to)) { if (File.Exists(to)) File.Delete(to); throw new InvalidOperationException($"FFmpeg says: {DemoManager.ReadText(errors).Trim()}"); }
+        foreach (string f in films) File.Delete(f);
+    }
+
+    /// <summary>After an error, the finished pieces of a long recording are kept, and the raw files when the user wants them. Says where they are.</summary>
+    static string Rescue(Installation at, VideoRequest r, string work, string place)
+    {
+        var said = new List<string>();
+        try
+        {
+            string result = Path.Combine(work, Result); if (work.Length > 0 && Directory.Exists(result) && Directory.EnumerateFileSystemEntries(result).Any()) said.Add($"What was finished before it is here: {Take(Whole(result), r.Folder, $"{r.Name} (not complete)", at.Times.FilmHeld)}");
+            if (place.Length > 0 && r.Options.On(VideoOptions.KeepRaw)) foreach (string raw in Directory.Exists(place) ? Directory.GetDirectories(place, "*-sequence", SearchOption.AllDirectories).Take(1) : Array.Empty<string>()) said.Add($"The raw files are here: {Take(Path.GetDirectoryName(raw)!, r.Folder, $"{r.Name} (raw files)", at.Times.FilmHeld)}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // the error itself counts more
+        return string.Join(". ", said);
     }
 
     static void Delete(string folder, int seconds)
@@ -189,17 +265,27 @@ public static class DemoVideo
 
     static string NearFolder(VideoRequest r) => r.Folder.All(c => c is >= ' ' and < (char)127 and not '\'' and not '%') ? r.Folder : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "CS2 Benchmark");
 
+    static bool IsFilm(string file) => Films.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The finished film, or null. CS Demo Manager puts it into a folder with a random name, and a single part gets a name of its own.</summary>
-    static string? Film(string work, string name) => Directory.GetFiles(work, "*", SearchOption.AllDirectories).Where(f => Films.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase) && !Path.GetFileName(Path.GetDirectoryName(f)!).EndsWith("-sequence", StringComparison.OrdinalIgnoreCase)) // these hold the raw pictures of a part
+    static string? Film(string work, string name) => Directory.GetFiles(work, "*", SearchOption.AllDirectories).Where(f => IsFilm(f) && !Path.GetFileName(Path.GetDirectoryName(f)!).EndsWith("-sequence", StringComparison.OrdinalIgnoreCase)) // these hold the raw pictures of a part
             .OrderByDescending(f => Path.GetFileNameWithoutExtension(f) == name).ThenByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
 
-    /// <summary>Moves the finished film to its place, under a name that is free.</summary>
+    /// <summary>Moves the finished film, or a folder with several, to its place, under a name that is free.</summary>
     static string Take(string film, string folder, string name, double seconds)
     {
-        string end = Path.GetExtension(film).ToLowerInvariant(), to = Path.Combine(folder, name + end); for (int i = 2; File.Exists(to); i++) to = Path.Combine(folder, $"{name} ({i}){end}");
+        bool several = Directory.Exists(film); string end = several ? "" : Path.GetExtension(film).ToLowerInvariant(), to = Path.Combine(folder, name + end); for (int i = 2; File.Exists(to) || Directory.Exists(to); i++) to = Path.Combine(folder, $"{name} ({i}){end}");
         for (var held = Stopwatch.StartNew(); ;)
-            try { Directory.CreateDirectory(folder); File.Move(film, to); return to; }
+            try { Directory.CreateDirectory(folder); if (several) MoveFolder(film, to); else File.Move(film, to); return to; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException && held.Elapsed.TotalSeconds < seconds) { Thread.Sleep(200); }
+    }
+
+    /// <summary>Windows can only move a folder on the same drive.</summary>
+    static void MoveFolder(string from, string to)
+    {
+        if (string.Equals(Path.GetPathRoot(Path.GetFullPath(from)), Path.GetPathRoot(Path.GetFullPath(to)), StringComparison.OrdinalIgnoreCase)) { Directory.Move(from, to); return; }
+        foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) { string there = Path.Combine(to, f.Substring(from.Length).TrimStart('\\', '/')); Directory.CreateDirectory(Path.GetDirectoryName(there)!); File.Copy(f, there, true); }
+        Delete(from, 5);
     }
 
     /// <summary>Says so when the recording of a window that is gone still goes on, or null.</summary>
@@ -222,14 +308,15 @@ public static class DemoVideo
         var said = new List<string>(); if (!Directory.Exists(work) && !Directory.Exists(Path.GetPathRoot(work))) said.Add($"Its files are in {work}, and this drive is not there now");
         if (Directory.Exists(work))
         {
-            string? film = Film(work, name); if (film != null && m.Number("Parts") > 1 && Path.GetFileNameWithoutExtension(film) != name) film = null; // the parts are not joined yet
-            if (film != null && m.Number("Parts") > 1 && Directory.GetFiles(Path.GetDirectoryName(film)!, "sequence-*").Length > 0) film = null; // they are only deleted when the film is complete
+            string result = Path.Combine(work, Result); bool any = Directory.Exists(result) && Directory.EnumerateFileSystemEntries(result).Any(), done = any && m.Flag("Done") == true, some = any && !done && m.Number("Pieces") > 1;
+            string? film = done || some ? Whole(result) : m.Number("Pieces") > 1 ? null : Film(work, name); if (some) name += " (not complete)"; if (!done && !some && film != null && m.Number("Parts") > 1 && Path.GetFileNameWithoutExtension(film) != name) film = null; // the parts are not joined yet
+            if (!done && !some && film != null && m.Number("Parts") > 1 && Directory.GetFiles(Path.GetDirectoryName(film)!, "sequence-*").Length > 0) film = null; // they are only deleted when the film is complete
             if (film == null) said.Add(Directory.Exists(folder) && Directory.GetFiles(folder, name + ".*").FirstOrDefault(f => Films.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) is string ready ? $"Its video was already finished: {ready}" : "Its unfinished files were deleted");
             else
             {
                 string now, why = ""; try { now = Take(film, folder, name, at.Times.FilmHeld); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { now = Take(film, UsualFolder, name, 1); why = $", because it could not be moved to {folder}"; } // a drive that was taken out must not keep the next video from being made
-                said.Add($"Its video is now here: {now}{why}. Look whether it is complete");
+                said.Add($"Its video is now here: {now}{why}. {(some ? "Only its first rounds were recorded" : "Look whether it is complete")}");
             }
             Delete(work, 2);
         }

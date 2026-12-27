@@ -102,6 +102,14 @@ public sealed class CsvTable
         return b.ToString();
     }
 
+    /// <summary>Some of the rows for the clipboard. A spreadsheet puts text with tabs into its cells. Numbers get the decimal sign of Windows, or it would take 1.5 for a date.</summary>
+    public string ToTabs(IEnumerable<Row> rows)
+    {
+        string sign = System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
+        string Cell(Row r, string column) { string text = r[column]; return System.Text.RegularExpressions.Regex.IsMatch(text, @"^-?\d+\.\d+\z") && column is not "Driver" and not "Game" ? text.Replace(".", sign) : text.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
+        return string.Concat(new[] { string.Join("\t", Columns) }.Concat(rows.Select(r => string.Join("\t", Columns.Select(c => Cell(r, c))))).Select(l => l + "\r\n"));
+    }
+
     /// <summary>The file is on the drive when this returns. The results replace their old file right after it, and a PC that is being overclocked can crash in the next moment.</summary>
     public void Write(string path)
     {

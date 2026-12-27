@@ -31,7 +31,7 @@ sealed class OwnSensors : ISensorLog
     }
 
     /// <summary>Its setup can write into the part of the registry for programs with 32 bits too.</summary>
-    static bool HasDriver(Installation at) => new[] { RegistryView.Registry64, RegistryView.Registry32 }.Any(view =>
+    internal static bool HasDriver(Installation at) => new[] { RegistryView.Registry64, RegistryView.Registry32 }.Any(view =>
     {
         using RegistryKey all = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view); using RegistryKey? k = all.OpenSubKey(at.SensorDriver); return k != null;
     });

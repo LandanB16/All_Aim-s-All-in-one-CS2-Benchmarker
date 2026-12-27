@@ -45,6 +45,7 @@ public sealed record Installation
     /// <summary>What has to be put back after a test or a crash is kept here.</summary>
     public string StateFolder { get; init; } = "";
     public Timing Times { get; init; } = new();
+    internal PowerPlans Power { get; init; } = new();
 
     static string FindSteam()
     {
@@ -97,10 +98,14 @@ public sealed record Installation
             return Csgo;
         }
     }
+    /// <summary>What CS2 runs when it starts in a Dust2 test. It is only there during the test.</summary>
+    public string StartCommands => Path.Combine(Csgo, "cfg", "cs2bench_start.cfg");
     public string ConsoleLog => Path.Combine(Csgo, "console.log");
     public string MapData => Path.Combine(Library, "steamapps", "workshop", "content", "730", MapId, "publish_data.txt");
     public string HwInfoBackup => Path.Combine(StateFolder, "hwinfo-backup");
     public string VideoBackup => Path.Combine(StateFolder, "video-backup");
+    /// <summary>Names the power plan of the user while a test uses another one.</summary>
+    public string PowerState => Path.Combine(StateFolder, "power-plan.json");
     public string RecordingBackup => Path.Combine(StateFolder, "recording-backup");
     /// <summary>The settings of the user themselves, during a recording.</summary>
     public string OwnBackup => Path.Combine(StateFolder, "settings-backup");

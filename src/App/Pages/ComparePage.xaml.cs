@@ -9,6 +9,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using Cs2Benchmark.App.Graphs;
 using Cs2Benchmark.App.Shell;
+using Cs2Benchmark.App.Theme;
 using Cs2Benchmark.Core;
 using LookOf = Cs2Benchmark.App.Theme.Look;
 
@@ -39,7 +40,7 @@ partial class ComparePage : UserControl
 
     public ComparePage(AppModel model)
     {
-        this.model = model; InitializeComponent(); foreach (string v in Comparison.AllViews) Look.Items.Add(v);
+        this.model = model; InitializeComponent(); Help.AddTo(this); foreach (string v in Comparison.AllViews) Look.Items.Add(v);
         DataGridColumn Add(DataGridColumn c) { Table.Columns.Add(c); return c; } string Of(string property) => $"{nameof(Line.Value)}.{property}";
         Add(Tables.Column("Value", nameof(Line.Name), 240, first: true, tip: true)); Add(Tables.Column("Before", nameof(Line.Before), 88, true, Of(nameof(ComparedValue.Before)))); Add(Tables.Column("After", nameof(Line.After), 88, true, Of(nameof(ComparedValue.After))));
         difference = Add(Tables.Column("Difference", nameof(Line.Difference), 106, true, Of(nameof(ComparedValue.Difference)))); Add(Tables.Column("Change", nameof(Line.Change), 86, true, Of(nameof(ComparedValue.Percent))));
@@ -47,7 +48,7 @@ partial class ComparePage : UserControl
         result = Add(Tables.Column("Result", nameof(Line.Result), 150)); var head = new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader), (Style)FindResource(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader))); head.Setters.Add(new Setter(ToolTipProperty, $"{Comparison.TooClose}: the single runs of both sets overlap.")); result.HeaderStyle = head; device = Add(Tables.Column("Device", nameof(Line.Device), 220));
         Which.SelectionChanged += delegate { test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; FillLists(); }; Look.SelectionChanged += delegate { FillLists(); }; Before.SelectionChanged += delegate { Compare(); }; After.SelectionChanged += delegate { Compare(); }; Search.TextChanged += delegate { ShowRows(); };
         Tables.OnWidth(Table, wide => difference.Visibility = wide < 900 ? Visibility.Collapsed : Visibility.Visible); // the change in percent says the same
-        OpenGraphs.Click += delegate { OpenRuns(1); }; model.ResultsChanged += FillLists; model.ToolsChanged += Compare;
+        OpenGraphs.Click += delegate { OpenRuns(1); }; Copy.Click += delegate { CopyAnswer(); }; Loaded += delegate { ShowNotes(); }; model.ResultsChanged += FillLists; model.ToolsChanged += Compare;
         // a click on a row shows all the runs behind it, up to three of each set. It has to begin there too: a list that is open takes the press for itself and closes, and only the release comes here
         DataGridRow? pressed = null; Table.PreviewMouseLeftButtonDown += (_, e) => pressed = Tables.RowOf(e.OriginalSource);
         Table.PreviewMouseLeftButtonUp += (_, e) => { DataGridRow? began = pressed; pressed = null; if (began != null && began == Tables.RowOf(e.OriginalSource) && OpenGraphs.IsEnabled) OpenRuns(RunsOfEach); }; Table.PreviewKeyDown += (_, e) => { if (e.Key != Key.Enter || Table.SelectedItem == null || !OpenGraphs.IsEnabled) return; e.Handled = true; OpenRuns(RunsOfEach); };
@@ -107,10 +108,10 @@ partial class ComparePage : UserControl
         string? a = Before.SelectedItem as string, b = After.SelectedItem as string; string view = View; int turn = ++reading; Outcome o;
         OpenGraphs.IsEnabled = new[] { a, b }.Any(l => SetOf(l)?.Runs.Any(r => r.HasRecording) == true);
         CsvTable table = model.Table(test); string? x = a != null ? Folder(a) : null, y = b != null ? Folder(b) : null; bool one = a == null || b == null || a == b;
-        try { o = one ? await Task.Run(() => Alone(view, x)) : Scores ? OfScores(table, a!, b!, view) : await Task.Run(() => OfFiles(view, x!, y!)); } // reading a sensor log takes a moment
+        try { o = one ? await Task.Run(() => Alone(view, x)) : Scores ? await Task.Run(() => OfScores(table, a!, b!, view, x!, y!)) : await Task.Run(() => OfFiles(view, x!, y!)); } // reading a sensor log takes a moment
         catch (Exception e) when (Errors.OfFile(e)) { o = new(new(), new(), $"These sets could not be compared: {e.Message}"); }
         if (turn != reading) return;
-        rows = o.Rows; Headline.Text = o.Headline ?? ""; Headline.Visibility = o.Headline != null ? Visibility.Visible : Visibility.Collapsed; Other.Text = o.Other ?? ""; Other.Visibility = o.Other != null ? Visibility.Visible : Visibility.Collapsed; Note.Text = o.Note; ShowAdvice(o.Advice);
+        rows = o.Rows; Headline.Text = o.Headline ?? ""; Headline.Visibility = o.Headline != null ? Visibility.Visible : Visibility.Collapsed; Other.Text = o.Other ?? ""; Other.Visibility = o.Other != null ? Visibility.Visible : Visibility.Collapsed; Note.Text = o.Note; ShowAdvice(o.Advice); ShowNotes(); Copy.IsEnabled = !one && rows.Count > 0;
         SearchBox.Visibility = Sensors ? Visibility.Visible : Visibility.Collapsed; result.Visibility = Judged ? Visibility.Visible : Visibility.Collapsed; device.Visibility = Sensors ? Visibility.Visible : Visibility.Collapsed; TableCard.Visibility = one ? Visibility.Collapsed : Visibility.Visible;
         bool empty = Before.Items.Count == 0; Pair.Visibility = empty ? Visibility.Collapsed : Visibility.Visible; Answer.Visibility = empty ? Visibility.Collapsed : Visibility.Visible; EmptyHost.Child = empty ? new EmptyCard("Compare", "There is nothing to compare yet", $"Run {TestFor(view)} once as it is now and call it baseline. Then change one thing on your PC, and run it again under a new name.", model.GoToTest) : null; ShowRows();
     }
@@ -140,10 +141,11 @@ partial class ComparePage : UserControl
         return new(new(), new(), note);
     }
 
-    static Outcome OfScores(CsvTable table, string a, string b, string view)
+    static Outcome OfScores(CsvTable table, string a, string b, string view, string x, string y)
     {
-        List<ComparedValue> rows = Comparison.OfScores(table, a, b, view);
-        return new(rows, Advice.ForScores(rows, Comparison.OtherChanges(table, a, b)), rows.Count > 0 ? Comparison.Note(table, a, b) : "One of these sets was recorded before this tool saved these values. Run it again to compare them.", Comparison.Headline(rows, b), Comparison.Exceptions(rows));
+        List<ComparedValue> rows = Comparison.OfScores(table, a, b, view); List<string> changes = Comparison.OtherChanges(table, a, b); changes.AddRange(PcState.Changes(PcState.Read(x), PcState.Read(y)));
+        string odd = string.Join(" ", new[] { a, b }.Select(l => RunCheck.Odd(ResultFile.Runs(table, l))).Where(o => o != null));
+        return new(rows, Advice.ForScores(rows, changes), rows.Count > 0 ? $"{Comparison.Note(table, a, b)} {odd}".TrimEnd() : "One of these sets was recorded before this tool saved these values. Run it again to compare them.", Comparison.Headline(rows, b), Comparison.Exceptions(rows));
     }
 
     Outcome OfFiles(string view, string x, string y)
@@ -169,6 +171,21 @@ partial class ComparePage : UserControl
             Suggestions.Children.Add(new TextBlock { Text = s.Problem, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, FontSize = 13.5, Margin = new Thickness(0, 12, 0, 2) });
             Suggestions.Children.Add(new TextBlock { Text = s.Todo, TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = LookOf.Brush("Muted") });
         }
+    }
+
+    /// <summary>What the user wrote about the two sets on the Results page.</summary>
+    void ShowNotes()
+    {
+        IEnumerable<string> notes = new[] { Before.SelectedItem as string, After.SelectedItem as string }.OfType<string>().Distinct().Select(l => (Label: l, Text: SetNote.Read(model.Root, test, l))).Where(n => n.Text.Length > 0).Select(n => $"{n.Label}: {n.Text}");
+        Written.Text = string.Join("\n", notes); Written.Visibility = Written.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    internal string AsText => Comparison.ToText($"CS2 Benchmark, {test}, {View}: {Before.SelectedItem}, then {After.SelectedItem}", new[] { Headline.Text, Other.Text, Written.Text, Note.Text }.Concat(Suggestions.Children.OfType<TextBlock>().Select(t => t.Text)), Table.Items.OfType<Line>().Select(l => l.Value).ToList());
+
+    void CopyAnswer()
+    {
+        try { Clipboard.SetDataObject(AsText, true); model.Say("Copied the comparison as text."); }
+        catch (System.Runtime.InteropServices.ExternalException e) { model.Say($"Windows could not copy the comparison, because another program uses the clipboard: {e.Message}"); }
     }
 
     void ShowRows()

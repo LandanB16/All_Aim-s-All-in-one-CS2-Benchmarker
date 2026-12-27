@@ -17,8 +17,15 @@ sealed class Game : Form
         Text = "Counter-Strike 2"; Size = new Size(640, 400); StartPosition = FormStartPosition.CenterScreen; BackColor = Color.DarkOliveGreen;
         if (dust2) File.WriteAllText(log, ""); // CS2 begins its log again in every run
         using (var self = System.Diagnostics.Process.GetCurrentProcess()) File.WriteAllText(Path.Combine(Program.Home, "priority.txt"), self.PriorityClass.ToString());
+        string start = Path.Combine(Path.GetDirectoryName(log), @"cfg\cs2bench_start.cfg"); if (dust2 && File.Exists(start)) File.WriteAllText(Path.Combine(Program.Home, "start-commands.txt"), File.ReadAllText(start));
         clock.Tick += delegate { Tick((DateTime.Now - began).TotalSeconds); }; clock.Start();
         Shown += delegate { Activate(); };
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        if (dust2) File.WriteAllText(Path.Combine(Program.Home, @"userdata\1\730\local\cfg\cs2_machine_convars.vcfg"), "\"fps_max\" \"-1\""); // CS2 saves it when it closes
+        base.OnFormClosed(e);
     }
 
     void Say(string line) => File.AppendAllText(log, $"12/25 07:34:20 {line}\r\n");
@@ -34,7 +41,7 @@ sealed class Game : Form
         if (!dust2) { if (seconds > 4.2 && WindowState != FormWindowState.Minimized && (Program.Once("hides in a demo") || Program.Behaves("hides in the second demo") && File.ReadAllLines(Path.Combine(Program.Home, "watched.txt")).Length == 2 && Program.Once("hides in the second demo"))) WindowState = FormWindowState.Minimized; return; }
         switch (step)
         {
-            case 0 when seconds > 0.3: Say($"[RenderPipelineCsgo] RT {(Program.Behaves("wrong size") ? "1920x1080" : "1280x720")} RGBA8888  : 1 Bytes"); Say("DISALLOWED WORKSHOP CONVAR: cl_disable_postprocessing"); step++; break;
+            case 0 when seconds > 0.3: Say("fps_max = " + (Program.Behaves("other limit") ? "0" : "-1")); Say($"[RenderPipelineCsgo] RT {(Program.Behaves("wrong size") ? "1920x1080" : "1280x720")} RGBA8888  : 1 Bytes"); Say("DISALLOWED WORKSHOP CONVAR: cl_disable_postprocessing"); step++; break;
             case 1 when seconds > 0.8: Say("[VProf] VProfLite started."); step++; break;
             case 2 when seconds > 1.5:
                 File.WriteAllText(Path.Combine(Program.Home, "flight.txt"), Program.Counter.ToString("R", System.Globalization.CultureInfo.InvariantCulture));

@@ -42,6 +42,62 @@ public sealed class PlanTests : IDisposable
     }
 
     [Fact]
+    public void The_power_plan_of_the_tests_is_off_until_the_user_wants_it()
+    {
+        Assert.False(AppSettings.Parse("{}").HighPower); Assert.True(AppSettings.Parse(new AppSettings { HighPower = true }.ToText()).HighPower);
+        foreach (bool on in new[] { false, true }) Assert.All(BenchPlan.Make(Options with { HighPower = on }, tmp.Path), s => Assert.Equal(on, EngineRequest.Parse(s.Request.ToText()).HighPower));
+    }
+
+    [Fact]
+    public void A_warm_up_run_is_one_more_start_of_Dust2_only()
+    {
+        using var tmp = new TempFolder(); BenchOptions both = Options with { Dust2 = true, Demo = true, Runs = 3, Details = false, HwInfoAtEnd = true, HwInfoOnly = false };
+        int[] Units(BenchOptions o) => BenchPlan.Make(o, tmp.Path).Select(s => s.Units).ToArray(); Assert.Equal(new[] { 3, 3, 1, 1 }, Units(both)); Assert.Equal(new[] { 4, 3, 1, 1 }, Units(both with { WarmUp = true }));
+        Assert.Equal(new[] { true, false, false, false }, BenchPlan.Make(both with { WarmUp = true }, tmp.Path).Select(s => EngineRequest.Parse(s.Request.ToText()).WarmUp)); Assert.False(AppSettings.Parse("{}").Testing.WarmUp); Assert.True(AppSettings.Parse(new AppSettings { Testing = new LastTest { WarmUp = true } }.ToText()).Testing.WarmUp);
+    }
+
+    [Fact]
+    public void The_apps_that_were_closed_last_are_remembered_and_hiding_is_off_at_first()
+    {
+        Assert.False(AppSettings.Parse("{}").Background.Hide); AppChoice first = new AppChoice().With(true, new Dictionary<string, bool> { ["Discord"] = false, ["chrome"] = true });
+        AppChoice read = AppSettings.Parse(new AppSettings { Background = first }.ToText()).Background; Assert.True(read.Hide); Assert.False(read.Apps["discord"]); Assert.True(read.Apps["Chrome"]);
+        AppChoice next = read.With(false, new Dictionary<string, bool> { ["Discord"] = true }); Assert.True(next.Apps["Discord"]); Assert.True(next.Apps["chrome"]); Assert.False(next.Hide); // chrome does not run today
+    }
+
+    [Fact]
+    public void A_note_belongs_to_a_set_and_can_be_found()
+    {
+        using var tmp = new TempFolder(); Assert.Equal("", SetNote.Read(tmp.Path, TestKind.Dust2, "a b")); SetNote.Write(tmp.Path, TestKind.Dust2, "a b", " new driver\r\n591.86 "); Assert.Equal("new driver  591.86", SetNote.Read(tmp.Path, TestKind.Dust2, "a b")); Assert.Equal("", SetNote.Read(tmp.Path, TestKind.Demo, "a b"));
+        SetNote.Write(tmp.Path, TestKind.Dust2, "a b", new string('x', 500)); Assert.Equal(SetNote.Longest, SetNote.Read(tmp.Path, TestKind.Dust2, "a b").Length); SetNote.Write(tmp.Path, TestKind.Dust2, "a b", "  "); Assert.Empty(System.IO.Directory.GetFiles(BenchPlan.Folder(tmp.Path, TestKind.Dust2, "a b")));
+        Assert.True(SetNote.Fits("", "x", "")); Assert.True(SetNote.Fits("DRIVER base", "baseline", "new driver")); Assert.False(SetNote.Fits("driver bios", "baseline", "new driver"));
+    }
+
+    [Fact]
+    public void A_set_can_get_another_name()
+    {
+        using var tmp = new TempFolder(); string file = BenchPlan.ResultsFile(tmp.Path, TestKind.Dust2); System.IO.File.WriteAllLines(file, new[] { "Label,Run,Date,AvgFps", "old one,1,2026-12-27T10:00:00,300", "other,1,2026-12-27T11:00:00,310", "old one,2,2026-12-27T10:03:00,301" });
+        SetNote.Write(tmp.Path, TestKind.Dust2, "old one", "stock"); SetNote.Write(tmp.Path, TestKind.Dust2, "left", "a folder without results"); string? To(string name) => ResultFile.Rename(tmp.Path, TestKind.Dust2, "old one", name);
+        Assert.StartsWith("The name must start", To("a/b")); Assert.Contains("already used", To("OTHER")); Assert.Contains("already used", To("left")); Assert.Equal("stock", SetNote.Read(tmp.Path, TestKind.Dust2, "old one")); Assert.Contains("no results named", ResultFile.Rename(tmp.Path, TestKind.Dust2, "nobody", "x"));
+        Assert.Null(To("new one")); Assert.Equal(new[] { "new one", "other", "new one" }, CsvTable.Read(file).Rows.Select(r => r["Label"])); Assert.Equal("stock", SetNote.Read(tmp.Path, TestKind.Dust2, "new one")); Assert.False(System.IO.Directory.Exists(BenchPlan.Folder(tmp.Path, TestKind.Dust2, "old one"))); Assert.False(System.IO.File.Exists(file + ".new"));
+        Assert.Null(ResultFile.Rename(tmp.Path, TestKind.Dust2, "new one", "new_one")); Assert.Equal("stock", SetNote.Read(tmp.Path, TestKind.Dust2, "new_one")); // the folder is the same
+        var s = new AppSettings(); s.Colors["Dust2|old one"] = "#112233"; s.Views.Add(new SavedView("v", new GraphSetup(), TestKind.Dust2, new[] { "Dust2|old one|1", "Dust2|old one more|1" })); s.Renamed(TestKind.Dust2, "old one", "new"); Assert.Equal("#112233", s.Colors["Dust2|new"]); Assert.Single(s.Colors); Assert.Equal(new[] { "Dust2|new|1", "Dust2|old one more|1" }, s.Views[0].Runs);
+    }
+
+    [Fact]
+    public void A_comparison_can_be_copied_as_text()
+    {
+        string text = Comparison.ToText("baseline, then tuned", new[] { "tuned is faster", "", null, "two\nlines" }, new[] { new ComparedValue("Average FPS", "", 300, 330, "Better"), new ComparedValue("Latency", "ms", 2.5, null, "") }); string[] lines = text.Split(new[] { "\r\n" }, StringSplitOptions.None);
+        Assert.Equal(new[] { "baseline, then tuned", "tuned is faster", "two", "lines", "" }, lines.Take(5)); Assert.Matches(@"^Average FPS +300\S* +330\S* +\+10\.0% +Better$", lines[6]); Assert.Matches(@"^Latency \(ms\) +2\.5\d* +-$", lines[7]); Assert.Equal(lines[5].IndexOf("Result"), lines[6].IndexOf("Better"));
+    }
+
+    [Fact]
+    public void A_newer_release_is_known()
+    {
+        Release r = Release.Read("{\"tag_name\":\"v3.0.10\",\"name\":\"x\"}"); Assert.True(r.IsAbove(new Version(3, 0, 2, 0))); Assert.False(r.IsAbove(new Version(3, 0, 10, 0))); Assert.Equal("Version 3.0.10 is there. You have 3.0.2.", r.Compare(new Version(3, 0, 2, 0)));
+        Assert.Equal("You have the newest version.", r.Compare(new Version(3, 0, 10, 0))); Assert.StartsWith("You have a newer version", r.Compare(new Version(3, 1, 0, 0))); foreach (string bad in new[] { "{}", "[]", "{\"tag_name\":\"latest\"}", "x" }) Assert.Throws<FormatException>(() => Release.Read(bad));
+    }
+
+    [Fact]
     public void Requests_and_settings_from_before_our_own_tools_use_none()
     {
         static string Without(string text) { var m = (Json.Map)Json.Parse(text)!; Assert.True(m.Has("Tools")); m.Remove("Tools"); return m.ToText(); }
