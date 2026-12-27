@@ -333,6 +333,14 @@ public sealed class EngineTests : IDisposable
         Assert.False(LatencyMon.CheckTime(prefix, 60, report)); Assert.Equal("Windows dropped 5000 events while cs2-latency measured, so its results are too low and are not used.", Assert.Single(said)); Assert.Empty(Directory.GetFiles(tmp.Path, "*latencymon-report.txt")); Assert.True(File.Exists(prefix + "-report-incomplete.txt"));
     }
 
+    /// <summary>Otherwise the same demo test would give other FPS with the other program, because the graphics are different.</summary>
+    [Fact]
+    public void Our_own_player_uses_the_settings_that_demo_tests_always_had()
+    {
+        string user = tmp[@"steam\userdata\5\730\local\cfg\cs2_video.txt"], manager = tmp[@"csdm\cfg\cfg\cs2_video.txt"]; SafeFile.WriteNew(user, new byte[] { 1 }); var at = new Installation { SteamFolder = tmp["steam"], DemoManagerSettings = tmp[@"csdm\settings.json"] };
+        Assert.Equal((Path.GetDirectoryName(user), "your own graphics settings"), DemoTest.SettingsForDemos(at)); SafeFile.WriteNew(manager, new byte[] { 2 }); Assert.Equal((Path.GetDirectoryName(manager), "the graphics settings that CS Demo Manager uses"), DemoTest.SettingsForDemos(at));
+    }
+
     /// <summary>The PC went off while our own program played a demo. Only a copy is left, so there is nothing to say about it.</summary>
     [Fact]
     public void The_settings_of_an_interrupted_playback_are_deleted()

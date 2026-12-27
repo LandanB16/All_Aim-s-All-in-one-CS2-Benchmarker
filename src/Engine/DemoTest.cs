@@ -73,16 +73,16 @@ sealed class DemoTest : BenchTest
     }
 
     /// <summary>
-    /// Our own program installs nothing into CS2, and nothing of CS Demo Manager is touched. CS2 gets a copy of the user's settings in a folder of its own, so
-    /// what it saves there goes away with it.
+    /// Our own program installs nothing into CS2, and nothing of CS Demo Manager is touched. CS2 gets a copy of the settings in a folder of its own, so what it
+    /// saves there goes away with it.
     /// </summary>
     bool RunWithOwnPlayer()
     {
-        string size = $"{ownSize.Width}x{ownSize.Height}", from = Path.GetDirectoryName(at.VideoSettings()!)!; bool profile = File.Exists(at.DemoProfile);
+        string size = $"{ownSize.Width}x{ownSize.Height}"; (string from, string whose) = SettingsForDemos(at); bool profile = File.Exists(at.DemoProfile);
         try
         {
             DeleteSettings(at); foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) SafeFile.WriteNew(Path.Combine(at.DemoSettings, "cfg", f.Substring(from.Length).TrimStart('\\', '/')), SafeFile.Read(f));
-            report.Say($"Playback: {size} fullscreen"); return RunDemo(size);
+            report.Say($"Playback: {size} fullscreen, with {whose}"); return RunDemo(size);
         }
         finally
         {
@@ -91,6 +91,12 @@ sealed class DemoTest : BenchTest
             report.Safely($"putting back your own CS2 settings (copy: {at.OwnBackup})", own.Restore);
         }
     }
+
+    /// <summary>
+    /// CS Demo Manager's CS2 has settings of its own, with other graphics and a limit of the FPS. All demo tests so far were measured with them, so our own program uses them too. Without them
+    /// it takes those of the user.
+    /// </summary>
+    internal static (string Folder, string Whose) SettingsForDemos(Installation at) => File.Exists(Path.Combine(at.RecordingFolder, "cs2_video.txt")) ? (at.RecordingFolder, "the graphics settings that CS Demo Manager uses") : (Path.GetDirectoryName(at.VideoSettings()!)!, "your own graphics settings");
 
     /// <summary>The settings that our own program gives to CS2 are only a copy. It is also deleted at the next start of the window, when a test was interrupted.</summary>
     internal static void DeleteSettings(Installation at) { if (Directory.Exists(at.DemoSettings)) SafeFile.Discard(at.DemoSettings); }
