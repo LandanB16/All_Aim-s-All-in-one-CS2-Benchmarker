@@ -43,6 +43,12 @@ public sealed record DemoMatch
     public IReadOnlyDictionary<string, string> Players { get; init; } = new Dictionary<string, string>();
     public IReadOnlyList<MatchRound> Rounds { get; init; } = Array.Empty<MatchRound>();
 
+    /// <summary>"de_dust2" as people say it: "Dust2".</summary>
+    public static string MapName(string map)
+    {
+        string name = map.Substring(map.IndexOf('_') + 1).Replace('_', ' '); return name.Length > 0 ? char.ToUpperInvariant(name[0]) + name.Substring(1) : map;
+    }
+
     public string NameOf(string player) => Players.TryGetValue(player, out string? name) ? name : "";
 
     /// <summary>Reads the result of CS Demo Manager's analyzer.</summary>

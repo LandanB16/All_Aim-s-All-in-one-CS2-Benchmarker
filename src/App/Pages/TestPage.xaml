@@ -1,4 +1,4 @@
-<UserControl x:Class="Cs2Benchmark.App.Pages.TestPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<UserControl x:Class="Cs2Benchmark.App.Pages.TestPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:pages="clr-namespace:Cs2Benchmark.App.Pages">
   <Grid Margin="0,0,0,18">
     <Grid.ColumnDefinitions><ColumnDefinition Width="348"/><ColumnDefinition Width="28"/><ColumnDefinition/></Grid.ColumnDefinitions>
 
@@ -34,7 +34,7 @@
               <CheckBox x:Name="HwEnd" Content="HWiNFO64 run at the very end" IsChecked="True"/>
             </StackPanel>
             <RadioButton x:Name="HwOnly" Content="Only the HWiNFO64 tests"/>
-            <TextBlock Style="{StaticResource Note}" Margin="28,0,0,0" Text="HWiNFO64 logs every sensor four times a second. That costs some FPS, so its runs never count."/>
+            <TextBlock Style="{StaticResource Note}" Margin="28,0,0,0" Text="HWiNFO64 costs some FPS, so its runs never count."/>
 
             <TextBlock Text="Name" Style="{StaticResource Head}"/>
             <TextBox x:Name="Label" MaxLength="60" AutomationProperties.Name="Name"/>
@@ -49,12 +49,8 @@
             </StackPanel>
 
             <StackPanel x:Name="DemoOptions">
-              <TextBlock Text="Demo" Style="{StaticResource Head}"/>
-              <DockPanel Margin="0,0,0,4">
-                <Button x:Name="Browse" DockPanel.Dock="Right" Content="Browse" Height="32" Margin="8,0,0,0" Padding="12,0"/>
-                <TextBox x:Name="DemoFile" AutomationProperties.Name="Demo file"/>
-              </DockPanel>
-              <CheckBox x:Name="OwnRes" Content="Play at my own CS2 resolution" IsChecked="True"/>
+              <pages:DemoPicker x:Name="Picker"/>
+              <CheckBox x:Name="OwnRes" Content="Play at my own CS2 resolution" IsChecked="True" Margin="0,10,0,0"/>
             </StackPanel>
           </StackPanel>
         </ScrollViewer>
@@ -82,7 +78,7 @@
                 <UniformGrid x:Name="LastStats" Rows="1"/>
                 <TextBlock x:Name="LastTitle" Style="{StaticResource Note}" Margin="0,10,0,0"/>
               </StackPanel>
-              <TextBlock x:Name="Hint" Style="{StaticResource Note}" Text="This window hides itself when a test starts and comes back when all tests are done. Leave the mouse and keyboard alone meanwhile: input stops the tests. To stop early, press any key."/>
+              <TextBlock x:Name="Hint" Style="{StaticResource Note}" Text="The window hides during a test. Any input stops it."/>
             </StackPanel>
           </Border>
         </StackPanel>

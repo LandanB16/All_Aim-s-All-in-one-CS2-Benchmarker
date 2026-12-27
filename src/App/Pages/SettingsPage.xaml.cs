@@ -1,5 +1,11 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Controls;
+using Cs2Benchmark.App.Dialogs;
 using Cs2Benchmark.App.Shell;
+using Cs2Benchmark.Engine;
 
 namespace Cs2Benchmark.App.Pages;
 
@@ -12,5 +18,24 @@ partial class SettingsPage : UserControl
         void Change() { model.Settings.AnimatedSky = Sky.IsChecked == true; window.UpdateMotion(); model.SaveSettings(); }
         Sky.Checked += delegate { Change(); }; Sky.Unchecked += delegate { Change(); }; Open.Click += delegate { Folders.Open(model.Root, model); };
         Loaded += delegate { ResetColors.IsEnabled = model.Settings.Colors.Count > 0; }; ResetColors.Click += delegate { model.Settings.Colors.Clear(); model.SaveSettings(); ResetColors.IsEnabled = false; model.Reload(); };
+        UpdateLeetify(model); LeetifyKey.PasswordChanged += delegate { UpdateLeetify(model); }; LeetifyGet.Click += delegate { Links.Open(Leetify.KeyPage, model); }; LeetifySave.Click += async delegate { await SaveLeetify(model); };
+        LeetifyRemove.Click += delegate { model.Settings.LeetifyKey = ""; model.SaveSettings(); LeetifyKey.Clear(); UpdateLeetify(model); SayLeetify("The key was removed. Leetify is not asked any more."); };
+    }
+
+    void UpdateLeetify(AppModel model) { LeetifySave.IsEnabled = LeetifyKey.Password.Trim().Length > 0; LeetifyRemove.IsEnabled = model.Settings.LeetifyKey.Length > 0; if (LeetifyKey.Password.Length == 0) SayLeetify(model.Settings.LeetifyKey.Length > 0 ? "A key is saved." : ""); }
+
+    void SayLeetify(string text) { LeetifyNote.Text = text; LeetifyNote.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
+
+    /// <summary>Asks Leetify once, so a wrong key is noticed here and not later.</summary>
+    async Task SaveLeetify(AppModel model)
+    {
+        string key = LeetifyKey.Password.Trim(); LeetifySave.IsEnabled = false; SayLeetify("Asking Leetify ...");
+        try
+        {
+            string id = await Task.Run(() => model.Demos.OwnSteamId), says = "The key was saved. It will be tested when somebody is signed in to Steam on this PC.";
+            if (id.Length > 0) { int n = (await model.Leetify.Matches(key, id, CancellationToken.None)).Count; says = $"The key works and was saved. Leetify knows {n} of your matches."; }
+            model.Settings.LeetifyKey = Leetify.Hide(key); model.SaveSettings(); LeetifyKey.Clear(); UpdateLeetify(model); SayLeetify(says);
+        }
+        catch (InvalidOperationException e) { SayLeetify($"{e.Message}. The key was not saved."); LeetifySave.IsEnabled = true; }
     }
 }

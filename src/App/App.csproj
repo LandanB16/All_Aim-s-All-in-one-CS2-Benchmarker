@@ -26,6 +26,7 @@
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Resource Include="Fonts/*.ttf" />
     <Resource Include="Icon.ico" />
+    <Resource Include="Pictures/*.png" />
     <InternalsVisibleTo Include="Cs2Benchmark.Tests" />
   </ItemGroup>
   <Import Project="Layout.targets" />

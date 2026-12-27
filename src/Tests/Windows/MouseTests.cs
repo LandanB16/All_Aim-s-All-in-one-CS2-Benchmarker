@@ -59,13 +59,13 @@ public class MouseTests
     public void The_values_at_a_peak_are_those_of_the_peak() => WithMouse(async (g, chart, hand) =>
     {
         (ShownRun run, int index, double second, double ms) = Longest(g.State); Assert.True(ms > g.State.StutterMs); await hand.Move(chart.PointOf(second, ms / 2)); Assert.Contains(Units.Ms(ms), hand.Told); Assert.Contains("average", hand.Told); // far away: the longest frame here, not any
-        await hand.Move(chart.PointOf(second, ms)); Assert.Contains("Stutter at", hand.Told); Assert.Contains(Units.Ms(ms), hand.Told); await hand.Click(chart.PointOf(second, ms)); Assert.Equal(new PickedFrame(run, index), g.State.Picked);
+        await hand.Move(chart.PointOf(second, ms)); Assert.Contains("Stutter at", hand.Told); Assert.Contains(Units.Ms(ms), hand.Told); await hand.Click(chart.PointOf(second, ms)); Assert.True(chart.ShowsRing); await Task.Delay(700); Assert.Equal(new PickedFrame(run, index), g.State.Picked); Assert.True(chart.ShowsRing); // the ring at once, the details when it is no double-click
     });
 
     [WindowsFact]
     public void A_double_click_shows_everything_and_nothing_else() => WithMouse(async (g, chart, hand) =>
     {
-        foreach (double at in new[] { 3, 3.95 }) { g.State.SetView(2, 4); await Task.Delay(100); await hand.DoubleClick(chart.PointOf(at, 1)); Assert.True(g.State.ShowsAll); await Task.Delay(700); Assert.Null(g.State.Picked); } // also where the details would have pushed the graph away
+        foreach (double at in new[] { 3, 3.95 }) { g.State.SetView(2, 4); await Task.Delay(100); await hand.DoubleClick(chart.PointOf(at, 1)); Assert.True(g.State.ShowsAll); Assert.False(chart.ShowsRing); await Task.Delay(700); Assert.Null(g.State.Picked); } // also where the details would have pushed the graph away
         g.State.SetView(2, 4); await Task.Delay(100); await hand.Click(chart.PointOf(3.95, 1)); await Task.Delay(700); Assert.NotNull(g.State.Picked); Assert.Equal((2, 4), (g.State.From, g.State.To)); // one click still opens them
     });
 
@@ -79,7 +79,7 @@ public class MouseTests
     [WindowsFact]
     public void A_stutter_just_above_the_limit_can_be_clicked() => WithMouse(async (g, chart, hand) =>
     {
-        (ShownRun run, int index, double second, double ms) = Longest(g.State); g.State.SetLimits(Math.Round(ms - 0.1, 1), null, true); await Task.Delay(100); double limit = g.State.StutterMs; await hand.Click(chart.PointOf(second, ms)); Assert.Equal(new PickedFrame(run, index), g.State.Picked); Assert.Equal(limit, g.State.StutterMs);
+        (ShownRun run, int index, double second, double ms) = Longest(g.State); g.State.SetLimits(Math.Round(ms - 0.1, 1), null, true); await Task.Delay(100); double limit = g.State.StutterMs; await hand.Click(chart.PointOf(second, ms)); await Task.Delay(700); Assert.Equal(new PickedFrame(run, index), g.State.Picked); Assert.Equal(limit, g.State.StutterMs);
     });
 
     [WindowsFact]

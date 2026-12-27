@@ -21,6 +21,7 @@
         <Border x:Name="AdviceBox" DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,14" Padding="20,16,20,16">
           <StackPanel>
             <TextBlock x:Name="Headline" Style="{StaticResource Title}" FontSize="21" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock x:Name="Other" Style="{StaticResource Plain}" TextWrapping="Wrap" Margin="0,6,0,0"/>
             <TextBlock x:Name="Note" Style="{StaticResource Note}" Margin="0,4,0,0"/>
             <StackPanel x:Name="Suggestions"/>
           </StackPanel>

@@ -29,7 +29,11 @@ sealed class GraphState
     /// <summary>The moment under the mouse.</summary>
     public double? Cursor { get; private set; }
     public PickedFrame? Picked { get; private set; }
-    public double StutterMs { get; private set; } = 5;
+    /// <summary>The limit that the user has set, or nothing.</summary>
+    public double? ChosenStutterMs { get; private set; }
+    double automatic = 5;
+    /// <summary>A frame that takes longer than this is a stutter. Without a choice it is 5 ms, or more when all frames take that long: a slow PC does not stutter all the time.</summary>
+    public double StutterMs => ChosenStutterMs ?? automatic;
     public double? FpsTarget { get; private set; }
 
     public event Action? RunsChanged, ViewChanged, CursorChanged, PickedChanged, LimitsChanged;
@@ -38,7 +42,8 @@ sealed class GraphState
 
     public void Show(IReadOnlyList<ShownRun> runs)
     {
-        bool all = From <= 0 && To >= Length; Runs = runs; Length = 0.001; foreach (ShownRun r in runs) Length = Math.Max(Length, r.Data.Length);
+        bool all = From <= 0 && To >= Length; Runs = runs; Length = 0.001; automatic = 5; foreach (ShownRun r in runs) if (r.Data.Count > 0) automatic = Math.Max(automatic, Math.Round(5 * r.Data.Median) / 2); // 2.5 times, in steps of half a millisecond
+        foreach (ShownRun r in runs) Length = Math.Max(Length, r.Data.Length);
         if (all || From >= Length) { From = 0; To = Length; } else To = Math.Min(To, Length);
         if (Picked != null && !Contains(Picked.Run)) Pick(null);
         RunsChanged?.Invoke();
@@ -98,9 +103,10 @@ sealed class GraphState
         GoTo(all[next]);
     }
 
-    public void SetLimits(double stutterMs, double? fpsTarget, bool chosen)
+    /// <param name="stutterMs">Nothing for the automatic limit.</param>
+    public void SetLimits(double? stutterMs, double? fpsTarget, bool chosen)
     {
-        StutterMs = Math.Max(MinStutter, Math.Min(MaxStutter, stutterMs)); FpsTarget = fpsTarget is double t ? Math.Max(MinTarget, Math.Min(MaxTarget, t)) : null; LimitsChanged?.Invoke();
+        ChosenStutterMs = stutterMs is double s ? Math.Max(MinStutter, Math.Min(MaxStutter, s)) : null; FpsTarget = fpsTarget is double t ? Math.Max(MinTarget, Math.Min(MaxTarget, t)) : null; LimitsChanged?.Invoke();
         if (chosen) LimitsChosen?.Invoke();
     }
 }

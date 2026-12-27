@@ -23,6 +23,29 @@ public class GraphPageTests
         s.SetView(2, 4); s.Show(new[] { Run(1), Run(2) }); Assert.Equal((2, 4), (s.From, s.To)); s.Show(Array.Empty<ShownRun>()); Assert.True(s.To > s.From); // other runs keep the part that is shown
     }
 
+    /// <summary>At 100 FPS every frame takes 10 ms, and that is no stutter.</summary>
+    [Fact]
+    public void The_stutter_limit_follows_a_slow_PC_until_the_user_sets_one()
+    {
+        var slow = new ShownRun(new RunData(new SavedRun(TestKind.Dust2, "slow", 1, new CsvTable.Row(), ""), Recordings.Dust2(1, speed: 0.08, seconds: 10, loading: 0.1).Skip(20).ToArray(), true), System.Windows.Media.Colors.Red);
+        var s = new GraphState(); Assert.Equal(5, s.StutterMs); s.Show(new[] { Run(1) }); Assert.Equal(5, s.StutterMs); Assert.Null(s.ChosenStutterMs); s.Show(new[] { Run(1), slow }); Assert.True(slow.Data.Median > 8); Assert.Equal(2.5 * slow.Data.Median, s.StutterMs, 0.26);
+       
+        s.SetLimits(3, null, true); Assert.Equal(3, s.StutterMs); s.Show(new[] { Run(1) }); s.SetLimits(null, 200, true); Assert.Equal(5, s.StutterMs);
+    }
+
+    [Fact]
+    public void A_run_keeps_its_shade_and_the_keyboard_its_place()
+    {
+        using var tmp = new TempFolder(); Samples.Make(tmp.Path);
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(tmp.Path); w.NavGraphs.IsChecked = true; var g = (GraphsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await g.Loading; RunSet set = w.Model.Sets(TestKind.Dust2).First(s => s.Runs.Count(r => r.HasRecording) > 1); SavedRun[] runs = set.Runs.Where(r => r.HasRecording).Take(2).ToArray();
+            g.Show(TestKind.Dust2, runs); await g.Loading; System.Windows.Media.Color second = g.State.Runs[1].Color; Assert.NotEqual(g.State.Runs[0].Color, second);
+            Button Of(int chip, int part) => (Button)((StackPanel)((Border)g.Chips.Children[chip]).Child).Children[part]; Of(0, 2).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(400);
+            Assert.Equal(second, Assert.Single(g.State.Runs).Color); Assert.Same(g.Chips.Children.OfType<Button>().Last(), System.Windows.Input.FocusManager.GetFocusedElement(w)); w.Close();
+        });
+    }
+
     [Fact]
     public void One_can_walk_from_stutter_to_stutter()
     {

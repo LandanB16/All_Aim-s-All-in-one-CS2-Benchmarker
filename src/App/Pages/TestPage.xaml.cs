@@ -31,11 +31,11 @@ partial class TestPage : UserControl
     {
         this.model = model; this.window = window; background = new BackgroundApps(model.Root); InitializeComponent();
         for (int i = 1; i <= BenchPlan.MostRuns; i++) Runs.Items.Add(i);
-        Runs.SelectedIndex = 2; Label.Text = NewName(); DemoFile.Text = EngineChecks.NewestDemo();
+        Runs.SelectedIndex = 2; Label.Text = NewName(); Picker.Connect(model, false); Picker.File = EngineChecks.NewestDemo();
         foreach (CheckBox b in new[] { Dust2, Demo, Details, HwEnd }) { b.Checked += delegate { UpdateOptions(); }; b.Unchecked += delegate { UpdateOptions(); }; }
         foreach (RadioButton b in new[] { Full, HwOnly }) b.Checked += delegate { UpdateOptions(); };
         Runs.SelectionChanged += delegate { UpdateOptions(); };
-        Start.Click += async delegate { await StartTests(); }; Stop.Click += delegate { Session?.Stop(); }; Browse.Click += delegate { ChooseDemo(); }; Apps.Click += async delegate { await CloseOrBringBack(); };
+        Start.Click += async delegate { await StartTests(); }; Stop.Click += delegate { Session?.Stop(); }; Apps.Click += async delegate { await CloseOrBringBack(); };
         Stage.SizeChanged += delegate { ShowMoon(); }; window.IsVisibleChanged += delegate { ShowUnseen(); }; window.StateChanged += delegate { ShowMoon(); };
         model.Said += Say; if (model.FirstProblem is string problem) Say(problem);
         Arrange(Log.Text.Length > 0); UpdateOptions(); UpdateAppButton(); ShowNewest(); Loaded += async delegate { if (!broughtBack) { broughtBack = true; await Repair(); } };
@@ -48,7 +48,7 @@ partial class TestPage : UserControl
     BenchOptions Chosen => new()
     {
         Dust2 = Dust2.IsChecked == true, Demo = Demo.IsChecked == true, HwInfoOnly = HwOnly.IsChecked == true, HwInfoAtEnd = HwEnd.IsChecked == true, Details = Details.IsChecked == true, OwnResolution = OwnRes.IsChecked == true,
-        Label = Label.Text.Trim(), Runs = (int)Runs.SelectedItem, Width = Wide.Text.Trim(), Height = High.Text.Trim(), DemoFile = DemoFile.Text.Trim()
+        Label = Label.Text.Trim(), Runs = (int)Runs.SelectedItem, Width = Wide.Text.Trim(), Height = High.Text.Trim(), DemoFile = Picker.File, DemoChoice = Picker.Choice
     };
 
     void UpdateOptions()
@@ -60,12 +60,6 @@ partial class TestPage : UserControl
     }
 
     void ShowProblem(string text) { Problem.Text = text; Problem.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
-
-    void ChooseDemo()
-    {
-        var d = new Microsoft.Win32.OpenFileDialog { Filter = "CS2 demo (*.dem)|*.dem" };
-        if (d.ShowDialog(window) == true) DemoFile.Text = d.FileName;
-    }
 
     // ---------- the eclipse ----------
 
@@ -101,7 +95,7 @@ partial class TestPage : UserControl
         ShowMoon();
     }
 
-    void SetProgress(double value) { progress = value; Bar.Value = value; Percent.Text = $"{Math.Floor(value * 100):0} %"; ShowMoon(); }
+    void SetProgress(double value) { progress = value; Bar.Value = value; Percent.Text = $"{Math.Floor(value * 100):0}%"; ShowMoon(); }
 
     /// <summary>The newest result as large numbers, like the statistics of a profile.</summary>
     void ShowNewest()
@@ -136,6 +130,7 @@ partial class TestPage : UserControl
     async Task StartTests()
     {
         if (busy || Session != null) return;
+        if (model.Recording) { ShowProblem("A video is being recorded on the Record page. Wait until it is done"); return; }
         BenchOptions options = Chosen; List<PlanStep> plan = BenchPlan.Make(options, model.Root); List<string> problems = BenchPlan.Problems(options, model.Root);
         if (problems.Count == 0)
         {
@@ -164,7 +159,7 @@ partial class TestPage : UserControl
             notice = new NoticeWindow("The mouse was moved. One more movement, or any key or click, ends the test."); notice.Show();
             await Task.Delay(3000); notice?.Close(); notice = null; // gone before CS2 starts again
         };
-        SetRunning(true); SetProgress(0); model.Forget();
+        SetRunning(true); SetProgress(0); model.Forget(); Picker.Pause();
         window.Night.Testing = true; window.Hide(); // from here on nothing in this window moves or is drawn
         try { result = await Session.Run(); }
         catch (Exception e) { problem = e.Message; }
@@ -172,7 +167,7 @@ partial class TestPage : UserControl
 
         SetRunning(false); SetProgress(result is { Stopped: false } ? 1 : 0); Status.Text = Summary(result, problem);
         window.Night.Testing = false; window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate();
-        model.Reload(); ShowNewest(); Label.Text = NewName();
+        model.Reload(); ShowNewest(); Label.Text = NewName(); Picker.Resume();
         if (result?.StoppedByInput != null) QuestionDialog.Tell(window, "The tests were stopped", $"Input was detected: {result.StoppedByInput}. {(result.Problems.Count > 0 ? $"Look at this:\n\n{string.Join("\n", result.Problems)}\n\n" : "Your settings were put back. ")}Runs that were already finished are saved.");
         else if (result?.Moved == true) QuestionDialog.Tell(window, "The mouse was moved once", "The tests were finished, but the log shows during which run it happened. Repeat it if its numbers look odd.");
     }

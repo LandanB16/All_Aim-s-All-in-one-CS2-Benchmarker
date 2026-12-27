@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Windows.Media;
 using Cs2Benchmark.App.Theme;
 using Cs2Benchmark.Core;
+using Cs2Benchmark.Engine;
 
 namespace Cs2Benchmark.App.Shell;
 
@@ -34,8 +35,15 @@ sealed class AppModel
     /// <summary>Another page wants to show these runs in the graphs.</summary>
     public event Action<TestKind, IReadOnlyList<SavedRun>>? GraphsWanted;
 
-    public AppModel(string root)
+    /// <summary>The demos on this PC.</summary>
+    public DemoLibrary Demos { get; }
+    public Leetify Leetify { get; }
+    /// <summary>CS2 plays a demo for a video, so no test can start.</summary>
+    public bool Recording { get; set; }
+
+    public AppModel(string root, DemoLibrary? demos = null, Leetify? leetify = null)
     {
+        Demos = demos ?? new DemoLibrary(root); Leetify = leetify ?? new Leetify();
         Root = root; Settings = AppSettings.Load(root, out string? problem); FirstProblem = problem;
         foreach (TestKind test in new[] { TestKind.Dust2, TestKind.Demo }) Load(test);
     }

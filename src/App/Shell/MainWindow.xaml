@@ -45,20 +45,27 @@
           <RadioButton x:Name="NavGraphs" Style="{StaticResource NavItem}" Content="Graphs" Tag="{StaticResource IconGraphs}" ToolTip="Ctrl+3" AutomationProperties.Name="Graphs"/>
           <RadioButton x:Name="NavCompare" Style="{StaticResource NavItem}" Content="Compare" Tag="{StaticResource IconCompare}" ToolTip="Ctrl+4" AutomationProperties.Name="Compare"/>
           <RadioButton x:Name="NavSensors" Style="{StaticResource NavItem}" Content="Sensors" Tag="{StaticResource IconSensors}" ToolTip="Ctrl+5" AutomationProperties.Name="Sensors"/>
+          <!-- no part of the benchmark -->
+          <Border Height="1" Background="{StaticResource Line}" Margin="10,10"/>
+          <RadioButton x:Name="NavRecord" Style="{StaticResource NavItem}" Content="Record" Tag="{StaticResource IconRecord}" ToolTip="Ctrl+6" AutomationProperties.Name="Record"/>
         </StackPanel>
-        <RadioButton x:Name="NavSettings" Style="{StaticResource NavItem}" Content="Settings" Tag="{StaticResource IconSettings}" ToolTip="Ctrl+6" VerticalAlignment="Bottom" AutomationProperties.Name="Settings"/>
+        <RadioButton x:Name="NavSettings" Style="{StaticResource NavItem}" Content="Settings" Tag="{StaticResource IconSettings}" ToolTip="Ctrl+7" VerticalAlignment="Bottom" AutomationProperties.Name="Settings"/>
         <!-- slides to the chosen page -->
         <Border x:Name="Pill" Width="3" Height="18" CornerRadius="1.5" Background="{StaticResource Fire}" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"><Border.RenderTransform><TranslateTransform x:Name="PillAt"/></Border.RenderTransform></Border>
       </Grid>
 
-      <Border x:Name="PageHost" Grid.Row="1" Grid.Column="1" Margin="4,0,18,0"/>
-      <!-- what the log would say, for the pages without one -->
-      <Border x:Name="Notice" Grid.Row="1" Grid.Column="1" Style="{StaticResource Flyout}" Padding="16,6,6,6" Margin="24" MaxWidth="760" HorizontalAlignment="Center" VerticalAlignment="Bottom" Visibility="Collapsed">
-        <DockPanel>
-          <Button x:Name="CloseNotice" DockPanel.Dock="Right" Style="{StaticResource IconButton}" VerticalAlignment="Top" ToolTip="Close" AutomationProperties.Name="Close the message"><Path Style="{StaticResource Icon}" Data="{StaticResource IconClose}"/></Button>
-          <TextBlock x:Name="NoticeText" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,5,12,6" AutomationProperties.LiveSetting="Assertive"/>
-        </DockPanel>
-      </Border>
+      <Grid Grid.Row="1" Grid.Column="1" Margin="4,0,18,0">
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Border x:Name="PageHost"/>
+        <!-- What the log would say, for the pages without one. It has its own row, so it covers nothing. -->
+        <Border x:Name="Notice" Grid.Row="1" Style="{StaticResource Flyout}" Padding="14,6,6,6" Margin="0,0,0,18" Visibility="Collapsed">
+          <DockPanel>
+            <Path x:Name="NoticeSign" DockPanel.Dock="Left" Style="{StaticResource Icon}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Top" Margin="0,7,10,0"/>
+            <Button x:Name="CloseNotice" DockPanel.Dock="Right" Style="{StaticResource IconButton}" VerticalAlignment="Top" ToolTip="Close" AutomationProperties.Name="Close the message"><Path Style="{StaticResource Icon}" Data="{StaticResource IconClose}"/></Button>
+            <TextBlock x:Name="NoticeText" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,5,12,6" AutomationProperties.LiveSetting="Assertive"/>
+          </DockPanel>
+        </Border>
+      </Grid>
     </Grid>
   </Grid>
 </Window>

@@ -18,7 +18,8 @@ public sealed record GraphSetup
     /// <summary>Columns of the results file that are shown above the graphs.</summary>
     public IReadOnlyList<string> Numbers { get; init; } = DefaultNumbers;
     public double? FpsTarget { get; init; }
-    public double StutterMs { get; init; } = 5;
+    /// <summary>Null means that it follows the usual frame time of the runs that are shown.</summary>
+    public double? StutterMs { get; init; }
 
     public static readonly IReadOnlyList<PanelSetting> DefaultPanels = new[]
     {
@@ -137,7 +138,7 @@ public sealed class AppSettings
         return new GraphSetup
         {
             Panels = m.Has("Panels") ? panels : GraphSetup.DefaultPanels, Numbers = m.Has("Numbers") ? numbers : GraphSetup.DefaultNumbers,
-            FpsTarget = Between(m.Number("FpsTarget"), 1, 10000), StutterMs = Between(m.Number("StutterMs"), 0.1, 1000) ?? 5
+            FpsTarget = Between(m.Number("FpsTarget"), 1, 10000), StutterMs = Between(m.Number("StutterMs"), 0.1, 1000)
         };
     }
 

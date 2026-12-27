@@ -30,7 +30,7 @@ partial class MainWindow : Window
         Test = new TestPage(model, this); Night = new NightSky(this, Test.MoonGlow); Sky.Child = Night;
         pages = new()
         {
-            (NavTest, () => Test), (NavResults, () => new ResultsPage(model)), (NavGraphs, () => new GraphsPage(model)), (NavCompare, () => new ComparePage(model)), (NavSensors, () => new SensorsPage(model)), (NavSettings, () => new SettingsPage(model, this))
+            (NavTest, () => Test), (NavResults, () => new ResultsPage(model)), (NavGraphs, () => new GraphsPage(model)), (NavCompare, () => new ComparePage(model)), (NavSensors, () => new SensorsPage(model)), (NavRecord, () => new RecordPage(model, this)), (NavSettings, () => new SettingsPage(model, this))
         };
         foreach ((RadioButton button, _) in pages) button.Checked += delegate { Show(button); };
         for (int i = 0; i < pages.Count; i++) { RadioButton b = pages[i].Button; InputBindings.Add(new KeyBinding(new Command(() => b.IsChecked = true), Key.D1 + i, ModifierKeys.Control)); }
@@ -66,7 +66,7 @@ partial class MainWindow : Window
     void Tell(string text)
     {
         if (NavTest.IsChecked == true) return;
-        NoticeText.Text = text; Notice.Visibility = Visibility.Visible; System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(NoticeText)?.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
+        bool saved = text.StartsWith("Saved", StringComparison.Ordinal); NoticeSign.Data = Look.Icon(saved ? "Info" : "Problem"); NoticeSign.Stroke = Look.Brush(saved ? "Muted" : "Alert"); NoticeText.Text = text; Notice.Visibility = Visibility.Visible; System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(NoticeText)?.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
     }
 
     internal void ShowTest() => NavTest.IsChecked = true;
@@ -110,7 +110,7 @@ partial class MainWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e); if (e.Cancel) return;
-        if (!Test.MayClose()) { e.Cancel = true; return; }
+        if (made.TryGetValue(NavRecord, out AdornerDecorator? record) && !((RecordPage)record.Child).MayClose() || !Test.MayClose()) { e.Cancel = true; return; }
         model.Settings.Maximized = WindowState == WindowState.Maximized;
         if (WindowState == WindowState.Normal) { model.Settings.WindowWidth = Width; model.Settings.WindowHeight = Height; }
         model.SaveSettings();

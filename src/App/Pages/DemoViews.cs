@@ -1,0 +1,110 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+using Cs2Benchmark.App.Graphs;
+using Cs2Benchmark.App.Theme;
+using Cs2Benchmark.Core;
+
+namespace Cs2Benchmark.App.Pages;
+
+/// <summary>A value as a bar in a table. The number stands beside it.</summary>
+sealed class ShareBar : FrameworkElement
+{
+    public static readonly DependencyProperty ShareProperty = DependencyProperty.Register(nameof(Share), typeof(double), typeof(ShareBar), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
+    /// <summary>Between 0 and 1.</summary>
+    public double Share { get => (double)GetValue(ShareProperty); set => SetValue(ShareProperty, value); }
+
+    protected override void OnRender(DrawingContext d)
+    {
+        double y = Math.Round((ActualHeight - 6) / 2); d.DrawRoundedRectangle(Look.Brush("Edge"), null, new Rect(0, y, ActualWidth, 6), 3, 3);
+        if (Share > 0) d.DrawRoundedRectangle(Look.Brush("Fire"), null, new Rect(0, y, Math.Max(6, Math.Min(1, Share) * ActualWidth), 6), 3, 3);
+    }
+
+    public static DataGridTemplateColumn Column(string head, string property, double width, string sort)
+    {
+        var bar = new FrameworkElementFactory(typeof(ShareBar)); bar.SetBinding(ShareProperty, new Binding(property)); bar.SetValue(MarginProperty, new Thickness(12, 0, 12, 0)); bar.SetValue(HeightProperty, 20.0);
+        return new DataGridTemplateColumn { Header = head, CellTemplate = new DataTemplate { VisualTree = bar }, Width = width, MinWidth = width, SortMemberPath = sort, IsReadOnly = true };
+    }
+}
+
+/// <summary>A round in the table of rounds.</summary>
+sealed class RoundLine
+{
+    readonly UtilityScore score; readonly double rate; readonly bool someone;
+    public RoundLine(UtilityScore score, double rate, bool someone) { this.score = score; this.rate = rate; this.someone = someone; }
+
+    public UtilityScore Rated => score;
+    public int Number => score.Round.Number;
+    public int Score => score.Score;
+    public double Share => score.Score / 100.0;
+    public double Peak => score.Peak;
+    public string AtOnce => score.Grenades();
+    public double PeakAt => score.PeakSeconds(rate);
+    public string When => score.Peak > 0 ? $"{Numbers.Show(PeakAt, "0")} s" : "-";
+    public int BuyT => score.Round.BuyT;
+    public int BuyCt => score.Round.BuyCt;
+    public string T => Buy(BuyT, score.Round.EconomyT);
+    public string Ct => Buy(BuyCt, score.Round.EconomyCt);
+    public double Lives => (score.ViewEnds - score.Round.From) / rate;
+    public string Dies => !someone ? "-" : score.Survives ? "no" : $"{Numbers.Show(Lives, "0")} s";
+    static string Buy(int money, string kind) => $"${Numbers.Show(money, "#,0")} {UtilityScore.Economy(kind).Split(' ')[0]}"; // such as "$27,950 full"
+
+    /// <summary>Fills a table with the columns of the rounds.</summary>
+    public static void Prepare(DataGrid table)
+    {
+        AutomationProperties.SetName(table, "Rounds of the demo"); DataGridColumn bar = ShareBar.Column("", nameof(Share), 84, nameof(Score)), when = Tables.Column("When", nameof(When), 60, true, nameof(PeakAt)), t = Tables.Column("T buy", nameof(T), 118, sort: nameof(BuyT)), ct = Tables.Column("CT buy", nameof(Ct), 118, sort: nameof(BuyCt)), grenades = Tables.Column("Most grenades at once", nameof(AtOnce), 0, sort: nameof(Peak), tip: true);
+        grenades.MinWidth = 150; foreach (DataGridColumn c in new[] { Tables.Column("Round", nameof(Number), 74, first: true), Tables.Column("Score", nameof(Score), 62, true), bar, grenades, when, t, ct, Tables.Column("You die", nameof(Dies), 74, sort: nameof(Lives)) }) table.Columns.Add(c);
+        // in a narrow window the score and what was thrown matter most, and the buys of the chosen round are written beside the table anyway
+        table.SizeChanged += delegate { bar.Visibility = table.ActualWidth > 800 ? Visibility.Visible : Visibility.Collapsed; when.Visibility = table.ActualWidth > 680 ? Visibility.Visible : Visibility.Collapsed; t.Visibility = ct.Visibility = table.ActualWidth > 610 ? Visibility.Visible : Visibility.Collapsed; };
+    }
+}
+
+/// <summary>
+/// How many grenades had to be drawn in each second of a round, weighted as in the score. The line is the moment with
+/// the most.
+/// </summary>
+sealed class LoadStrip : FrameworkElement
+{
+    UtilityScore? score; double rate = 64;
+    public LoadStrip() { Height = 92; SnapsToDevicePixels = true; }
+
+    public void Show(UtilityScore? of, double ticks)
+    {
+        score = of; rate = ticks; InvalidateVisual();
+        AutomationProperties.SetName(this, of == null ? "" : $"Load by grenades in round {of.Round.Number}. The most is {of.Grenades()}, {Numbers.Show(of.PeakSeconds(ticks), "0")} seconds after the freeze time");
+    }
+
+    static FormattedText Text(string text, string brush) => new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface((FontFamily)Application.Current.FindResource("Text"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), 12, Look.Brush(brush), 1);
+
+    protected override void OnRender(DrawingContext d)
+    {
+        if (score == null || ActualWidth < 60) return;
+        MatchRound r = score.Round; double length = Math.Max(1, r.To - r.From), low = ActualHeight - 20, top = 20;
+        double At(double tick) => Math.Max(0, Math.Min(1, (tick - r.From) / length)) * ActualWidth;
+        double[] times = r.Effects.SelectMany(e => new[] { e.From, e.To }).Where(t => t > r.From && t < r.To).Append(r.From).Append(r.To).Distinct().OrderBy(t => t).ToArray();
+        double Load(double tick) => r.Effects.Where(e => e.From <= tick && tick < e.To).Sum(e => UtilityScore.Weight(e.Kind));
+        double most = Math.Max(1, times.Max(Load));
+        var area = new StreamGeometry();
+        using (StreamGeometryContext g = area.Open())
+        {
+            g.BeginFigure(new Point(0, low), true, true);
+            for (int i = 0; i + 1 < times.Length; i++) { double y = low - Load(times[i]) / most * (low - top); g.LineTo(new Point(At(times[i]), y), false, false); g.LineTo(new Point(At(times[i + 1]), y), false, false); }
+            g.LineTo(new Point(ActualWidth, low), false, false);
+        }
+        area.Freeze(); d.DrawGeometry(Look.Brush("Coal"), null, area); d.DrawRectangle(Look.Brush("Strong"), null, new Rect(0, low, ActualWidth, 1));
+        void Mark(double tick, string text, string brush, double y)
+        {
+            double x = Math.Round(At(tick)); d.DrawRectangle(Look.Brush(brush), null, new Rect(Math.Min(ActualWidth - 1, x), top - 4, 1, low - top + 4)); FormattedText t = Text(text, brush);
+            d.DrawText(t, new Point(Math.Max(0, Math.Min(ActualWidth - t.Width, x - t.Width / 2)), y));
+        }
+        if (score.Peak > 0) Mark(score.PeakTick, $"{Numbers.Show(score.PeakSeconds(rate), "0")} s", "Ink", 0);
+        if (!score.Survives && Math.Abs(At(score.ViewEnds) - At(score.PeakTick)) > 70) Mark(score.ViewEnds, "you die", "Muted", 0);
+        d.DrawText(Text("0 s", "Muted"), new Point(0, low + 3)); FormattedText end = Text($"{Numbers.Show(length / rate, "0")} s", "Muted"); d.DrawText(end, new Point(ActualWidth - end.Width, low + 3));
+    }
+}

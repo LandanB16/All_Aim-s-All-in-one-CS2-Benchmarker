@@ -120,7 +120,7 @@ sealed class TimeChart : Chart
     const int MostDots = 60;
     readonly GraphState state; readonly PanelKind kind; readonly Series[] series; readonly Rectangle selection; readonly Ellipse picked; readonly LimitLine? limit; readonly bool band;
     readonly Dictionary<RunData, Curve> fps = new();
-    /// <summary>A click beside a dot waits until it cannot become a double-click any more. It opens the details, and then the graph would not be under the mouse for the second click.</summary>
+    /// <summary>A click waits until it cannot become a double-click any more. Only its ring is there at once. It opens the details, and then the graph would not be under the mouse for the second click.</summary>
     readonly DispatcherTimer click = new() { Interval = TimeSpan.FromMilliseconds(GetDoubleClickTime()) };
     [DllImport("user32.dll")] static extern int GetDoubleClickTime();
     readonly List<RunLine> lines = new(); readonly List<(double X, double Y, ShownRun Run, int Index)> dots = new();
@@ -146,7 +146,7 @@ sealed class TimeChart : Chart
         Cursor = Cursors.Cross; Plot.Axes.Bottom.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "#,0.###") + " s", MinimumTickSpacing = 60 };
         Plot.Axes.Left.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, kind == PanelKind.Fps ? "#,0" : "#,0.##"), MinimumTickSpacing = 26 };
         MouseWheel += Wheel; MouseLeftButtonDown += Down; MouseMove += Moved; MouseLeftButtonUp += Up; MouseLeave += delegate { if (pressed == null && !byKey) state.Point(null); }; LostKeyboardFocus += delegate { if (!IsMouseOver) state.Point(null); }; LostMouseCapture += delegate { Release(); }; KeyDown += Pressed; SizeChanged += delegate { Follow(); };
-        click.Tick += delegate { click.Stop(); if (clicked is PickedFrame f && state.Runs.Contains(f.Run)) state.Pick(f); clicked = null; };
+        click.Tick += delegate { click.Stop(); PickedFrame? chosen = clicked; clicked = null; if (chosen != null && state.Runs.Contains(chosen.Run)) state.Pick(chosen); };
         Loaded += delegate { state.RunsChanged += Rebuild; state.ViewChanged += OnView; state.CursorChanged += Follow; state.PickedChanged += PlaceMarks; state.LimitsChanged += Relimit; state.WholeShown += Unshrink; Rebuild(); };
         Unloaded += delegate { state.RunsChanged -= Rebuild; state.ViewChanged -= OnView; state.CursorChanged -= Follow; state.PickedChanged -= PlaceMarks; state.LimitsChanged -= Relimit; state.WholeShown -= Unshrink; click.Stop(); clicked = pickedBefore = null; Plot.Clear(); lines.Clear(); dots.Clear(); fps.Clear(); }; // a page that is not shown keeps no recordings
     }
@@ -222,14 +222,16 @@ sealed class TimeChart : Chart
 
     // ---------- marks ----------
 
+    internal bool ShowsRing => picked.Visibility == Visibility.Visible;
+
     void PlaceMarks()
     {
         if (kind == PanelKind.FrameTime) limit!.Show(PixelY(state.StutterMs), Area, $"Stutter over {Numbers.Write(state.StutterMs)} ms");
         if (kind == PanelKind.Fps) { if (state.FpsTarget is double t) limit!.Show(PixelY(t), Area, $"Target {Numbers.Show(t, "N0")} FPS"); else limit!.Hide(); }
-        bool there = kind is PanelKind.FrameTime or PanelKind.Latency && state.Picked is PickedFrame p && p.Run.Data.Seconds[p.Index] >= state.From && p.Run.Data.Seconds[p.Index] <= state.To; picked.Visibility = there ? Visibility.Visible : Visibility.Collapsed;
+        PickedFrame? ring = clicked ?? state.Picked; bool there = kind is PanelKind.FrameTime or PanelKind.Latency && ring is PickedFrame p && p.Run.Data.Seconds[p.Index] >= state.From && p.Run.Data.Seconds[p.Index] <= state.To; picked.Visibility = there ? Visibility.Visible : Visibility.Collapsed;
         if (!there) return;
-        RunData d = state.Picked!.Run.Data; double v = series[0].Values(d)[state.Picked.Index]; if (double.IsNaN(v)) { picked.Visibility = Visibility.Collapsed; return; }
-        Canvas.SetLeft(picked, PixelX(d.Seconds[state.Picked.Index]) - 8.5); Canvas.SetTop(picked, PixelY(v) - 8.5);
+        RunData d = ring!.Run.Data; double v = series[0].Values(d)[ring.Index]; if (double.IsNaN(v)) { picked.Visibility = Visibility.Collapsed; return; }
+        Canvas.SetLeft(picked, PixelX(d.Seconds[ring.Index]) - 8.5); Canvas.SetTop(picked, PixelY(v) - 8.5);
     }
 
     /// <summary>The stutter whose dot is close to the mouse.</summary>
@@ -268,7 +270,7 @@ sealed class TimeChart : Chart
     void Down(object sender, MouseButtonEventArgs e)
     {
         Focus(); e.Handled = true; Point p = e.GetPosition(this);
-        byKey = false; click.Stop(); clicked = null; if (e.ClickCount == 2) { Release(); state.Pick(pickedBefore); state.ShowAll(); return; } // the first click of the two may have chosen a dot, which nobody wanted
+        byKey = false; click.Stop(); clicked = null; if (e.ClickCount == 2) { Release(); state.Pick(pickedBefore); PlaceMarks(); state.ShowAll(); return; } // the first click of the two may have chosen a dot, which nobody wanted
         pressed = p; pressedFrom = state.From; pressedTo = state.To; moved = false; pickedBefore = state.Picked; bool shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift); selecting = shift; if (limit != null) limit.Dragging = !shift && OnLimit(p) && DotNear(p) == null; CaptureMouse();
     }
 
@@ -287,7 +289,7 @@ sealed class TimeChart : Chart
         moved = true; HideGuide();
         if (IsDraggingLimit)
         {
-            double v = ValueY(Math.Max(Area.Top, Math.Min(Area.Bottom, p.Y))); if (kind == PanelKind.Fps) state.SetLimits(state.StutterMs, Math.Round(v / 5) * 5, false); else state.SetLimits(Math.Round(v, 1), state.FpsTarget, false);
+            double v = ValueY(Math.Max(Area.Top, Math.Min(Area.Bottom, p.Y))); if (kind == PanelKind.Fps) state.SetLimits(state.ChosenStutterMs, Math.Round(v / 5) * 5, false); else state.SetLimits(Math.Round(v, 1), state.FpsTarget, false);
         }
         else if (selecting)
         {
@@ -300,9 +302,9 @@ sealed class TimeChart : Chart
     {
         if (pressed is not Point from) return;
         Point p = e.GetPosition(this); bool limitWasMoved = IsDraggingLimit && moved, zoom = selecting && Math.Abs(p.X - from.X) >= 6, single = !moved && !selecting; Release(); // a limit that was only clicked is a click like every other
-        if (limitWasMoved) { state.SetLimits(state.StutterMs, state.FpsTarget, true); Redraw(); }
+        if (limitWasMoved) { state.SetLimits(state.ChosenStutterMs, state.FpsTarget, true); Redraw(); }
         else if (zoom) { double a = ValueX(Math.Min(from.X, p.X)), b = ValueX(Math.Max(from.X, p.X)); state.SetView(Math.Max(state.From, a), Math.Min(state.To, b)); }
-        else if (single) { if (DotNear(p) != null) state.Pick(Nearest(p)); else { clicked = Nearest(p); click.Start(); } }
+        else if (single) { clicked = Nearest(p); PlaceMarks(); click.Start(); } // the ring is there at once
     }
 
     void Release()

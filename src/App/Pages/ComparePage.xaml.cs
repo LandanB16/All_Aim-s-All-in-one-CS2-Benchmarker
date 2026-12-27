@@ -45,7 +45,7 @@ partial class ComparePage : UserControl
         Add(Tables.Column("Value", nameof(Line.Name), 240, first: true, tip: true)); Add(Tables.Column("Before", nameof(Line.Before), 88, true, Of(nameof(ComparedValue.Before)))); Add(Tables.Column("After", nameof(Line.After), 88, true, Of(nameof(ComparedValue.After))));
         difference = Add(Tables.Column("Difference", nameof(Line.Difference), 106, true, Of(nameof(ComparedValue.Difference)))); Add(Tables.Column("Change", nameof(Line.Change), 86, true, Of(nameof(ComparedValue.Percent))));
         var bar = new FrameworkElementFactory(typeof(ChangeBar)); bar.SetBinding(ChangeBar.ValueProperty, new Binding(nameof(Line.Value))); bar.SetValue(MarginProperty, new Thickness(6, 0, 6, 0)); bar.SetValue(VerticalAlignmentProperty, VerticalAlignment.Stretch); bar.SetValue(HeightProperty, 32.0); bars = Add(new DataGridTemplateColumn { CellTemplate = new DataTemplate { VisualTree = bar }, Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 116, CanUserSort = false });
-        result = Add(Tables.Column("Result", nameof(Line.Result), 150)); device = Add(Tables.Column("Device", nameof(Line.Device), 220));
+        result = Add(Tables.Column("Result", nameof(Line.Result), 150)); var head = new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader), (Style)FindResource(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader))); head.Setters.Add(new Setter(ToolTipProperty, $"{Comparison.TooClose}: the single runs of both sets overlap.")); result.HeaderStyle = head; device = Add(Tables.Column("Device", nameof(Line.Device), 220));
         Which.SelectionChanged += delegate { test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; FillLists(); }; Look.SelectionChanged += delegate { FillLists(); }; Before.SelectionChanged += delegate { Compare(); }; After.SelectionChanged += delegate { Compare(); }; Search.TextChanged += delegate { ShowRows(); };
         Table.SizeChanged += delegate { difference.Visibility = Table.ActualWidth < 900 ? Visibility.Collapsed : Visibility.Visible; }; // the change in percent says the same
         OpenGraphs.Click += delegate { OpenRuns(1); }; model.ResultsChanged += FillLists;
@@ -98,7 +98,7 @@ partial class ComparePage : UserControl
 
     // ---------- comparing ----------
 
-    sealed record Outcome(List<ComparedValue> Rows, List<Suggestion> Advice, string Note, string? Headline = null);
+    sealed record Outcome(List<ComparedValue> Rows, List<Suggestion> Advice, string Note, string? Headline = null, string? Other = null);
 
     async void Compare()
     {
@@ -109,7 +109,7 @@ partial class ComparePage : UserControl
         try { o = one ? await Task.Run(() => Alone(view, x)) : Scores ? OfScores(table, a!, b!, view) : await Task.Run(() => OfFiles(view, x!, y!)); } // reading a sensor log takes a moment
         catch (Exception e) when (Errors.OfFile(e)) { o = new(new(), new(), $"These sets could not be compared: {e.Message}"); }
         if (turn != reading) return;
-        rows = o.Rows; Headline.Text = o.Headline ?? ""; Headline.Visibility = o.Headline != null ? Visibility.Visible : Visibility.Collapsed; Note.Text = o.Note; ShowAdvice(o.Advice);
+        rows = o.Rows; Headline.Text = o.Headline ?? ""; Headline.Visibility = o.Headline != null ? Visibility.Visible : Visibility.Collapsed; Other.Text = o.Other ?? ""; Other.Visibility = o.Other != null ? Visibility.Visible : Visibility.Collapsed; Note.Text = o.Note; ShowAdvice(o.Advice);
         SearchBox.Visibility = Sensors ? Visibility.Visible : Visibility.Collapsed; result.Visibility = Judged ? Visibility.Visible : Visibility.Collapsed; device.Visibility = Sensors ? Visibility.Visible : Visibility.Collapsed; TableCard.Visibility = one ? Visibility.Collapsed : Visibility.Visible;
         bool empty = Before.Items.Count == 0; Pair.Visibility = empty ? Visibility.Collapsed : Visibility.Visible; Answer.Visibility = empty ? Visibility.Collapsed : Visibility.Visible; EmptyHost.Child = empty ? new EmptyCard("Compare", "There is nothing to compare yet", $"Run {TestFor(view)} once as it is now and call it baseline. Then change one thing on your PC, and run it again under a new name.", model.GoToTest) : null; ShowRows();
     }
@@ -139,7 +139,7 @@ partial class ComparePage : UserControl
     static Outcome OfScores(CsvTable table, string a, string b, string view)
     {
         List<ComparedValue> rows = Comparison.OfScores(table, a, b, view);
-        return new(rows, Advice.ForScores(rows, Comparison.OtherChanges(table, a, b)), rows.Count > 0 ? $"{(Comparison.Exceptions(rows) is string other ? other + " " : "")}{Comparison.Note(table, a, b)}{(rows.Any(r => r.Verdict == Comparison.TooClose) ? " Too close to call means that the single runs of both sets overlap." : "")}" : "One of these sets was recorded before this tool saved these values. Run it again to compare them.", Comparison.Headline(rows, b));
+        return new(rows, Advice.ForScores(rows, Comparison.OtherChanges(table, a, b)), rows.Count > 0 ? Comparison.Note(table, a, b) : "One of these sets was recorded before this tool saved these values. Run it again to compare them.", Comparison.Headline(rows, b), Comparison.Exceptions(rows));
     }
 
     Outcome OfFiles(string view, string x, string y)

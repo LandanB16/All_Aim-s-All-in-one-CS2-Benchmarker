@@ -75,7 +75,7 @@ partial class GraphsPage : UserControl
 
     async Task Load()
     {
-        int turn = ++loading; ShowChips(); var data = new List<(SavedRun Run, RunData Data)>(); var problems = new List<string>(); if (chosen.Count > 0) board.Opacity = 0.55; // the last graphs stay until the new ones are there
+        int turn = ++loading; GiveShades(); ShowChips(); var data = new List<(SavedRun Run, RunData Data)>(); var problems = new List<string>(); if (chosen.Count > 0) board.Opacity = 0.55; // the last graphs stay until the new ones are there
         foreach (SavedRun run in chosen.ToList())
             try { data.Add((run, await model.Data(run))); }
             catch (Exception e) when (Errors.OfFile(e)) { problems.Add($"{run.Name} could not be read: {e.Message}"); }
@@ -97,7 +97,15 @@ partial class GraphsPage : UserControl
 
     Color SetColor(string label) => model.ColorOf(test, label);
 
-    Color ColorOf(SavedRun run) => chosen.Count(r => r.Label == run.Label) == 1 ? SetColor(run.Label) : Look.Shade(SetColor(run.Label), Shades[Math.Max(0, run.Number - 1) % Shades.Length]);
+    /// <summary>A run keeps its shade for as long as it is shown, also when others of its set come and go. A new one gets the first shade that is free.</summary>
+    readonly Dictionary<string, int> shades = new();
+    void GiveShades()
+    {
+        foreach (string gone in shades.Keys.Where(k => chosen.All(r => r.Key != k)).ToList()) shades.Remove(gone);
+        foreach (SavedRun run in chosen) if (!shades.ContainsKey(run.Key)) shades[run.Key] = Enumerable.Range(0, MostRuns + 1).First(i => chosen.All(r => r.Label != run.Label || !shades.TryGetValue(r.Key, out int taken) || taken != i));
+    }
+
+    Color ColorOf(SavedRun run) => Look.Shade(SetColor(run.Label), Shades[shades[run.Key] % Shades.Length]);
 
     Button? add;
     Button AddButton()
@@ -111,7 +119,7 @@ partial class GraphsPage : UserControl
         foreach (SavedRun run in chosen)
         {
             var dot = new Button { Style = Look.Style("IconButton"), Width = 26, Height = 26, Content = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = Look.Frozen(ColorOf(run)) }, ToolTip = "Choose a color for this set" }; AutomationProperties.SetName(dot, $"Color of {run.Label}"); dot.Click += delegate { OpenColors(dot, run.Label); };
-            var away = new Button { Style = Look.Style("IconButton"), Width = 26, Height = 26, Content = new Path { Style = Look.Style("Icon"), Data = Look.Icon("Close"), LayoutTransform = new ScaleTransform(0.7, 0.7) }, ToolTip = "Remove" }; AutomationProperties.SetName(away, $"Remove {run.Name}"); away.Click += async delegate { chosen.Remove(run); await Load(); };
+            var away = new Button { Style = Look.Style("IconButton"), Width = 26, Height = 26, Content = new Path { Style = Look.Style("Icon"), Data = Look.Icon("Close"), LayoutTransform = new ScaleTransform(0.7, 0.7) }, ToolTip = "Remove" }; AutomationProperties.SetName(away, $"Remove {run.Name}"); away.Click += async delegate { chosen.Remove(run); Task load = Load(); add!.Focus(); await load; }; // the button is gone, and the focus with it
             var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(dot); line.Children.Add(new TextBlock { Text = run.Name, VerticalAlignment = VerticalAlignment.Center, FontSize = 13, Margin = new Thickness(3, 0, 3, 0) }); line.Children.Add(away);
             Chips.Children.Add(new Border { Style = Look.Style("Card"), CornerRadius = new CornerRadius(16), Padding = new Thickness(3, 2, 3, 2), Margin = new Thickness(0, 0, 8, 8), Child = line });
         }
@@ -125,7 +133,7 @@ partial class GraphsPage : UserControl
     {
         Tiles.Children.Clear(); changes.Clear(); TilesNote.Text = "";
         List<string> labels = chosen.Select(r => r.Label).Distinct().ToList(); List<List<CsvTable.Row>> rows = labels.Select(l => model.Sets(test).First(s => s.Label == l).Runs.Select(r => r.Row).ToList()).ToList();
-        if (labels.Count > 0) TilesNote.Text = $"Average of {string.Join(", ", labels.Select((l, i) => $"all {rows[i].Count} {(rows[i].Count == 1 ? "run" : "runs")} of {l}"))}{(labels.Count > 1 ? $". Compared with {labels[0]}" : "")}".Replace("all 1 run", "the only run");
+        if (labels.Count > 0) TilesNote.Text = $"Averages: {string.Join(", ", labels.Select((l, i) => $"{l} ({rows[i].Count} {(rows[i].Count == 1 ? "run" : "runs")})"))}.{(labels.Count > 1 ? $" Change against {labels[0]}." : "")}";
         foreach (string column in model.Settings.Graphs.Numbers)
         {
             Stat stat = Comparison.Stats.First(s => s.Column == column); var part = new StackPanel(); part.Children.Add(new TextBlock { Text = stat.Name + (stat.Unit is "" or "FPS" ? "" : $" ({stat.Unit})"), Style = Look.Style("Caption"), Margin = new Thickness(0, 0, 0, 4) }); double? first = null;
@@ -172,7 +180,7 @@ partial class GraphsPage : UserControl
 
     void ShowAverages() { foreach (AveragesView a in board.Panels.Select(p => p.Graph).OfType<AveragesView>()) a.Show(model.Sets(test).Take(12).ToList(), s => SetColor(s.Label)); }
 
-    GraphSetup Current => new() { Panels = board.Panels.Select(p => p.Setting).ToList(), Numbers = model.Settings.Graphs.Numbers, FpsTarget = state.FpsTarget, StutterMs = state.StutterMs };
+    GraphSetup Current => new() { Panels = board.Panels.Select(p => p.Setting).ToList(), Numbers = model.Settings.Graphs.Numbers, FpsTarget = state.FpsTarget, StutterMs = state.ChosenStutterMs };
     void SaveSetup() { model.Settings.Graphs = Current; model.SaveSettings(); }
 
     void Use(GraphSetup setup) { model.Settings.Graphs = setup; state.SetLimits(setup.StutterMs, setup.FpsTarget, false); BuildBoard(); ShowTiles(); ShowAverages(); model.SaveSettings(); }
@@ -210,10 +218,10 @@ partial class GraphsPage : UserControl
     void OpenColors(UIElement below, string label)
     {
         StackPanel list = Open(below, 236); list.Children.Add(Heading($"Color of {label}")); var row = new WrapPanel { Margin = new Thickness(4, 0, 4, 4) }; string key = AppSettings.ColorKey(test, label);
-        async void Set(string hex) { popup.IsOpen = false; model.Settings.Colors[key] = hex; model.SaveSettings(); await Load(); }
+        async void Set(string hex) { popup.IsOpen = false; model.Settings.Colors[key] = hex; model.SaveSettings(); Task load = Load(); Chips.Children.OfType<Border>().Select(b => ((StackPanel)b.Child).Children[0]).FirstOrDefault(d => AutomationProperties.GetName(d) == $"Color of {label}")?.Focus(); await load; }
         for (int i = 1; i <= AppModel.SetColors; i++) { string hex = Look.ToHex(Look.Color($"Set{i}")); var b = new Button { Style = Look.Style("IconButton"), Width = 34, Height = 34, Content = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = Look.Frozen(Look.FromHex(hex)), BorderBrush = Look.Brush("Ink"), BorderThickness = new Thickness(Look.ToHex(SetColor(label)) == hex ? 2 : 0) } }; AutomationProperties.SetName(b, $"Color {i}"); b.Click += delegate { Set(hex); }; row.Children.Add(b); }
         list.Children.Add(row); var own = new TextBox { Text = Look.ToHex(SetColor(label)), MaxLength = 7, Margin = new Thickness(8, 0, 8, 4) }; AutomationProperties.SetName(own, "Own color"); var hint = new TextBlock { Style = Look.Style("Note"), Text = "Or type an own color, such as #ffcc00", Margin = new Thickness(8, 0, 8, 6) };
-        own.TextChanged += delegate { bool valid = AppSettings.IsColor(own.Text), seen = valid && Look.Contrast(Look.FromHex(own.Text), Look.Color("Card")) >= 2; hint.Text = !valid ? "Six digits after #, such as #ffcc00" : seen ? "Press Enter to use it" : "Too dark to be seen on these cards"; own.Tag = seen; };
+        own.TextChanged += delegate { bool valid = AppSettings.IsColor(own.Text), seen = valid && Look.Contrast(Look.Shade(Look.FromHex(own.Text), Shades.Min()), Look.Color("Card")) >= 3; hint.Text = !valid ? "Six digits after #, such as #ffcc00" : seen ? "Press Enter to use it" : "Too dark to be seen on these cards"; own.Tag = seen; };
         own.KeyDown += (_, e) => { if (e.Key == Key.Enter && own.Tag is true) Set(own.Text.ToLowerInvariant()); }; list.Children.Add(own); list.Children.Add(hint);
     }
 
@@ -225,7 +233,7 @@ partial class GraphsPage : UserControl
             var box = new CheckBox { Content = PanelText.Title(kind), IsChecked = board.Panels.Any(p => p.Setting.Kind == kind), Margin = new Thickness(8, 4, 8, 4), ToolTip = new TextBlock { Text = PanelText.About(kind), TextWrapping = TextWrapping.Wrap, MaxWidth = 320 } };
             box.Checked += delegate { AddPanel(new PanelSetting(kind, kind is PanelKind.FrameTime or PanelKind.Fps)); ShowAverages(); SaveSetup(); }; box.Unchecked += delegate { foreach (GraphPanel p in board.Panels.Where(p => p.Setting.Kind == kind).ToList()) board.Children.Remove(p); SaveSetup(); }; list.Children.Add(box);
         }
-        list.Children.Add(Divider()); list.Children.Add(Heading("Limits")); list.Children.Add(Field("Stutter over (ms)", Numbers.Write(state.StutterMs), false, v => state.SetLimits(v!.Value, state.FpsTarget, true), 0.1, 1000)); list.Children.Add(Field("FPS target (empty for none)", state.FpsTarget is double t ? Numbers.Write(t) : "", true, v => state.SetLimits(state.StutterMs, v, true), 1, 10000));
+        list.Children.Add(Divider()); list.Children.Add(Heading("Limits")); list.Children.Add(Field("Stutter over (ms)", state.ChosenStutterMs is double own ? Numbers.Write(own) : "", true, v => state.SetLimits(v, state.FpsTarget, true), 0.1, 1000)); list.Children.Add(new TextBlock { Style = Look.Style("Note"), Text = "Empty: 5 ms, or 2.5 times the usual frame time when that is longer.", Margin = new Thickness(8, 0, 8, 6) }); list.Children.Add(Field("FPS target (empty for none)", state.FpsTarget is double t ? Numbers.Write(t) : "", true, v => state.SetLimits(state.ChosenStutterMs, v, true), 1, 10000));
         list.Children.Add(Divider()); list.Children.Add(Heading($"Numbers (up to {GraphSetup.MostNumbers})")); var boxes = new List<CheckBox>();
         void Limit() { int n = boxes.Count(b => b.IsChecked == true); foreach (CheckBox b in boxes) b.IsEnabled = b.IsChecked == true || n < GraphSetup.MostNumbers; }
         foreach (Stat s in Comparison.Stats)
@@ -253,7 +261,7 @@ partial class GraphsPage : UserControl
         StackPanel list = Open(Views, 300); List<SavedView> views = model.Settings.Views; list.Children.Add(Heading(views.Count > 0 ? "Saved views" : "There are no saved views yet"));
         foreach (SavedView view in views.ToList())
         {
-            var open = new Button { Style = Look.Style("RowButton"), Content = new TextBlock { Text = view.Name, TextTrimming = TextTrimming.CharacterEllipsis } }; open.Click += delegate { popup.IsOpen = false; UseView(view); };
+            var open = new Button { Style = Look.Style("RowButton"), Content = new TextBlock { Text = view.Name, TextTrimming = TextTrimming.CharacterEllipsis } }; open.Click += delegate { popup.IsOpen = false; UseView(view); Views.Focus(); };
             var away = new Button { Style = Look.Style("IconButton"), Content = new Path { Style = Look.Style("Icon"), Data = Look.Icon("Close"), LayoutTransform = new ScaleTransform(0.75, 0.75) }, ToolTip = "Delete" }; AutomationProperties.SetName(away, $"Delete {view.Name}"); var line = new DockPanel(); DockPanel.SetDock(away, Dock.Right); line.Children.Add(away); line.Children.Add(open); away.Click += delegate { views.Remove(view); model.SaveSettings(); list.Children.Remove(line); }; list.Children.Add(line);
         }
         list.Children.Add(Divider()); list.Children.Add(Heading("Save what you see now as")); var name = new TextBox { MaxLength = 40, Margin = new Thickness(0, 0, 8, 0) }; AutomationProperties.SetName(name, "Name of the view"); var save = new Button { Content = "Save", Height = 32, IsEnabled = false }; DockPanel.SetDock(save, Dock.Right); var row = new DockPanel { Margin = new Thickness(8, 0, 8, 8) }; row.Children.Add(save); row.Children.Add(name); list.Children.Add(row);

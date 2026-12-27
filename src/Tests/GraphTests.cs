@@ -142,7 +142,7 @@ public class GraphTests
     public void Settings_that_make_no_sense_are_replaced()
     {
         AppSettings s = AppSettings.Parse("{\"Graphs\":{\"Panels\":[{\"Kind\":\"Hologram\"},{\"Kind\":\"7\"},{\"Kind\":\"99\"},{\"Kind\":\"Fps\",\"Height\":5}],\"Numbers\":[\"Low1\",\"Nope\",\"Low1\"],\"StutterMs\":-1,\"FpsTarget\":\"x\"},\"Colors\":{\"a\":\"red\"},\"WindowWidth\":-9}");
-        Assert.Equal(new[] { PanelKind.Slowest, PanelKind.Fps }, s.Graphs.Panels.Select(p => p.Kind)); Assert.Equal(new[] { "Low1" }, s.Graphs.Numbers); Assert.Equal((5, null, null), (s.Graphs.StutterMs, s.Graphs.FpsTarget, s.WindowWidth)); Assert.Empty(s.Colors);
+        Assert.Equal(new[] { PanelKind.Slowest, PanelKind.Fps }, s.Graphs.Panels.Select(p => p.Kind)); Assert.Equal(new[] { "Low1" }, s.Graphs.Numbers); Assert.Equal((null, null, null), (s.Graphs.StutterMs, s.Graphs.FpsTarget, s.WindowWidth)); Assert.Empty(s.Colors);
         Assert.Empty(AppSettings.Parse("{\"Graphs\":{\"Panels\":[]}}").Graphs.Panels); // somebody may want none
     }
 

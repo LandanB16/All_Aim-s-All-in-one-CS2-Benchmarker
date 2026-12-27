@@ -23,6 +23,20 @@
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Results and recordings" Style="{StaticResource Name}"/><TextBlock x:Name="Where" Style="{StaticResource Note}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/></StackPanel>
       </DockPanel></Border>
 
+      <TextBlock Text="Leetify" Style="{StaticResource Head}" Margin="0,18,0,8"/>
+      <Border Style="{StaticResource Row}"><StackPanel>
+        <DockPanel>
+          <Button x:Name="LeetifyGet" DockPanel.Dock="Right" Content="Get a key" VerticalAlignment="Center" ToolTip="Opens Leetify in your browser"/>
+          <StackPanel VerticalAlignment="Center" Margin="0,0,20,0"><TextBlock Text="Your Leetify key" Style="{StaticResource Name}"/><TextBlock Style="{StaticResource Note}" Text="Optional. With it, Leetify is asked about your last matches when you open &quot;Suggest a demo&quot;, so the demos with the most grenades are read first. Your Steam ID is sent for that. The key is encrypted on this PC, and what Leetify answers is not saved."/></StackPanel>
+        </DockPanel>
+        <DockPanel Margin="0,12,0,0">
+          <Button x:Name="LeetifyRemove" DockPanel.Dock="Right" Content="Remove" Margin="10,0,0,0" Height="32"/>
+          <Button x:Name="LeetifySave" DockPanel.Dock="Right" Content="Save and test" Margin="10,0,0,0" Height="32"/>
+          <PasswordBox x:Name="LeetifyKey" MaxLength="400" AutomationProperties.Name="Leetify key"/>
+        </DockPanel>
+        <TextBlock x:Name="LeetifyNote" Style="{StaticResource Note}" Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+      </StackPanel></Border>
+
       <TextBlock Text="About" Style="{StaticResource Head}" Margin="0,18,0,8"/>
       <Border Style="{StaticResource Row}"><StackPanel>
         <TextBlock x:Name="Version" Style="{StaticResource Name}"/>

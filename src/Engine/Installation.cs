@@ -35,7 +35,10 @@ public sealed record Installation
     /// The PowerShell version keeps its copies in the folder "lib". When it is there, the same folder is used, so that each version can put back
     /// what the other one left behind.
     /// </summary>
-    public static Installation For(string root) => new() { StateFolder = Path.Combine(root, Directory.Exists(Path.Combine(root, "lib")) ? "lib" : "bin") };
+    public static Installation For(string root) => InTests ?? new() { StateFolder = Path.Combine(root, Directory.Exists(Path.Combine(root, "lib")) ? "lib" : "bin") };
+
+    /// <summary>A PC with stand-ins, for the tests of the window.</summary>
+    internal static Installation? InTests { get; set; }
 
     public string Steam => Path.Combine(SteamFolder, "steam.exe");
     public string Csgo => Path.Combine(SteamFolder, "steamapps", "common", "Counter-Strike Global Offensive", "game", "csgo");
