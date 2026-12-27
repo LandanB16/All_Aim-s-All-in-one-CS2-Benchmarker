@@ -15,7 +15,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout cannot read this repository, because its commits have SHA-256 names
+      - name: Get the code
+        shell: pwsh
+        run: |
+          git clone --quiet https://github.com/${{ github.repository }} .
+          git checkout --quiet ${{ github.sha }}
       - name: Test-Bench.ps1
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File lib\Test-Bench.ps1
