@@ -193,7 +193,7 @@ sealed class DemosDialog : Dialog
     {
         var l = (DemoLine?)demos.SelectedItem; use.IsEnabled = NoDemos || l is { Problem.Length: 0 }; showFile.Visibility = l is { Misplaced: true } ? Visibility.Visible : Visibility.Collapsed; use.Content = NoDemos ? "Look again" : round > 0 ? $"Use round {round}" : "Use this demo";
         string why = l is { Match: DemoMatch m, Best: UtilityScore b } ? UtilityScore.WhyNotHighest(shownScores, b, m.TickRate, "") : "";
-        roundHead.Text = l == null ? "Choose a demo to see its rounds" : l.Problem.Length > 0 ? l.Problem : l.Match == null ? $"The rounds of {l.Name} show here once it has been read" : round > 0 ? $"Rounds of {l.Name}. Round {round} is chosen." : why.Length > 0 ? $"Rounds of {l.Name}. Round {l.Best!.Round.Number} is chosen. {why}." : $"Rounds of {l.Name}. The hardest one is chosen, and you can choose another.";
+        roundHead.ToolTip = l?.Problem.Contains(DemoPicker.Details) == true ? l.Problem : null; roundHead.Text = l == null ? "Choose a demo to see its rounds" : l.Problem.Length > 0 ? l.Problem.Split(new[] { DemoPicker.Details }, StringSplitOptions.None)[0] : l.Match == null ? $"The rounds of {l.Name} show here once it has been read" : round > 0 ? $"Rounds of {l.Name}. Round {round} is chosen." : why.Length > 0 ? $"Rounds of {l.Name}. Round {l.Best!.Round.Number} is chosen. {why}." : $"Rounds of {l.Name}. The hardest one is chosen, and you can choose another.";
     }
 
     /// <summary>The hardest round is chosen until the user chooses another. A round without the user cannot be chosen.</summary>

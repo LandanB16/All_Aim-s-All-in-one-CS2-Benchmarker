@@ -127,7 +127,7 @@ public static class DemoVideo
         finally
         {
             Native.SetThreadExecutionState(Stays); first = false; PutBack(); // if it was not done when CS2 closed
-            if (work.Length > 0 && !filmStays) report.Safely($"deleting the unfinished files in {work}", () => { Delete(work, 10); SafeFile.Delete(at.RecordingState); });
+            if (work.Length > 0 && !filmStays) report.Safely($"deleting the unfinished files in {work}", () => { if (!Directory.Exists(Path.GetPathRoot(work))) throw new DirectoryNotFoundException("this drive is not there any more"); Delete(work, 10); SafeFile.Delete(at.RecordingState); });
             try { Delete(temp, 1); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // only temporary files stay
         }
     }
@@ -223,6 +223,7 @@ public static class DemoVideo
         if (Directory.Exists(work))
         {
             string? film = Film(work, name); if (film != null && m.Number("Parts") > 1 && Path.GetFileNameWithoutExtension(film) != name) film = null; // the parts are not joined yet
+            if (film != null && m.Number("Parts") > 1 && Directory.GetFiles(Path.GetDirectoryName(film)!, "sequence-*").Length > 0) film = null; // they are only deleted when the film is complete
             if (film == null) said.Add(Directory.Exists(folder) && Directory.GetFiles(folder, name + ".*").FirstOrDefault(f => Films.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) is string ready ? $"Its video was already finished: {ready}" : "Its unfinished files were deleted");
             else
             {
@@ -287,7 +288,7 @@ public static class DemoVideo
             ended = true; foreach (string line in lines.New()) Tell(line);
             if ((lines.Failure ?? (p.ExitCode != 0 ? lines.Last : null)) is string why)
             {
-                failed = true; if (why.StartsWith("Raw files not found", StringComparison.OrdinalIgnoreCase)) throw new VideoFailedException($"CS2 closed before everything was recorded. If you did not close it yourself, this can help: {OtherWay(r)}");
+                failed = true; if (why.StartsWith("Raw files not found", StringComparison.OrdinalIgnoreCase)) throw !Directory.Exists(work) ? new DirectoryNotFoundException($"The folder of the recording is not there any more: {work}") : new VideoFailedException($"CS2 closed before everything was recorded. If you did not close it yourself, this can help: {OtherWay(r)}");
                 string said = $"CS Demo Manager says: {(why.Length > 0 ? why.TrimEnd('.') : "it did not say why")}";
                 throw why.IndexOf("Steam", StringComparison.OrdinalIgnoreCase) >= 0 ? new InvalidOperationException(said) : new VideoFailedException($"{said}. {OtherWay(r)}"); // without Steam, no recorder works
             }

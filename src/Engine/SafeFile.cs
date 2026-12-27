@@ -29,11 +29,22 @@ static class SafeFile
     {
         string fresh = file + ".new"; Write(fresh, content); FileAttributes before = File.GetAttributes(file); bool locked = before.HasFlag(FileAttributes.ReadOnly); if (locked) File.SetAttributes(file, before & ~FileAttributes.ReadOnly);
         try { Again(() => File.Replace(fresh, file, null, true)); }
-        finally { if (File.Exists(fresh)) Delete(fresh); if (locked) File.SetAttributes(file, before); }
+        finally { if (File.Exists(file)) { if (File.Exists(fresh)) Delete(fresh); if (locked) File.SetAttributes(file, before); } else if (File.Exists(fresh)) File.Move(fresh, file); } // Windows can stop halfway, and then the new one is the only one
     }
 
     /// <summary>Gives a folder another name. Windows refuses that while somebody looks at a file in it, such as a virus scanner at one that was just written.</summary>
     public static void MoveFolder(string from, string to) => Again(() => Directory.Move(from, to));
+
+    public static void Move(string from, string to) => Again(() => File.Move(from, to));
+
+    /// <summary>Reads a file that another program can be writing at this moment.</summary>
+    public static byte[] Read(string file) { byte[] all = Array.Empty<byte>(); Again(() => all = File.ReadAllBytes(file)); return all; }
+
+    /// <summary>
+    /// Whether somebody has changed a file long after its copy was made. No test and no recording takes six hours, so it was the user, and nobody wants the
+    /// settings of last week back.
+    /// </summary>
+    public static bool IsNewer(string file, string copy) => File.Exists(file) && File.GetLastWriteTimeUtc(file) > File.GetLastWriteTimeUtc(copy).AddHours(6);
 
     static void Again(Action step) { for (int i = 1; ; i++) try { step(); return; } catch (Exception e) when (e is IOException or UnauthorizedAccessException && i < 20) { Thread.Sleep(100); } }
 

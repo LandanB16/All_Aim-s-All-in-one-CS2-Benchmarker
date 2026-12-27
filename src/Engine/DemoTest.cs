@@ -15,7 +15,7 @@ namespace Cs2Benchmark.Engine;
 /// </summary>
 sealed class DemoTest : BenchTest
 {
-    readonly DemoManager manager; readonly RecordingSettings own; DemoRound pick = new(); string arguments = "";
+    readonly DemoManager manager; readonly RecordingSettings own; DemoRound pick = new(); string arguments = ""; bool copied;
 
     public DemoTest(Installation at, EngineRequest request, Reporter report, StopSignal stop) : base(at, request, report, stop) { manager = new DemoManager(at); own = new RecordingSettings(at, true); }
 
@@ -152,7 +152,7 @@ sealed class DemoTest : BenchTest
             while (!player.HasExited)
             {
                 stop.Wait(200); double now = clock.Elapsed.TotalSeconds;
-                if (game == null) { if (search.ElapsedMilliseconds >= 400) { game = GameWatch.Find(t); gameAt = now; search.Restart(); if (game != null) own.KeepOwn(report); } }
+                if (game == null) { if (search.ElapsedMilliseconds >= 400) { game = GameWatch.Find(t); gameAt = now; search.Restart(); if (game != null && !copied) { copied = true; own.KeepOwn(report); } } }
                 else if (!game.HasEnded)
                 {
                     game.CheckAlive(); game.CloseSteamWindows();

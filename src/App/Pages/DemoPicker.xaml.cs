@@ -127,8 +127,9 @@ partial class DemoPicker : UserControl
         catch (Exception) { } // nobody waits for this demo any more
     }
 
+    internal const string Details = " Details: ";
     /// <summary>What the user can do comes first, and what the analyzer said after it.</summary>
-    internal static string Why(Exception e) => e is NotSupportedException ? $"{e.Message}." : e is InvalidDataException or FormatException ? $"This demo could not be read. Download it again, or update CS Demo Manager. It says: {Regex.Replace(e.Message, "^The demo could not be analyzed: ", "")}" : e.Message.StartsWith("The demo could not", StringComparison.Ordinal) ? $"{e.Message}." : $"This demo could not be read: {e.Message}";
+    internal static string Why(Exception e) => e is NotSupportedException ? $"{e.Message}." : e is InvalidDataException or FormatException ? $"This demo could not be read. Download it again, or update CS Demo Manager.{Details}{Regex.Replace(e.Message, "^The demo could not be analyzed: ", "")}" : e.Message.StartsWith("The demo could not", StringComparison.Ordinal) ? $"{e.Message}." : $"This demo could not be read: {e.Message}";
 
     // ---------- the lists ----------
 

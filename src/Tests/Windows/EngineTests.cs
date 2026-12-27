@@ -114,6 +114,7 @@ public sealed class EngineTests : IDisposable
         string changed = DemoManager.WithSize(Own, "1280", "960")!; Assert.Contains("\"width\": 1280, \"height\": 960, \"displayMode\": \"fullscreen\", \"x\":2", changed); Assert.Null(DemoManager.WithSize("{}", "1", "1")); Assert.Null(DemoManager.WithSize(Own + "}", "1", "1"));
         m.UseSettings(changed); m.RestoreSettings(); Assert.Equal(before, File.ReadAllBytes(tmp["settings.json"])); Assert.Null(m.Repair());
         m.UseSettings(changed); Assert.Contains("were put back", m.Repair()); Assert.Equal(before, File.ReadAllBytes(tmp["settings.json"])); Assert.False(File.Exists(At.DemoManagerBackup)); Assert.Single(Directory.GetDirectories(tmp.Path, "bench-replaced-*"));
+        m.UseSettings(changed); File.SetLastWriteTimeUtc(tmp["settings.json"], DateTime.UtcNow.AddDays(7)); Assert.Contains("so they stay as they are", m.Repair()); Assert.Equal(changed, File.ReadAllText(tmp["settings.json"])); Assert.False(File.Exists(At.DemoManagerBackup)); Assert.Equal(before, File.ReadAllBytes(Assert.Single(Directory.GetFiles(Path.GetDirectoryName(At.DemoManagerBackup)!, Path.GetFileName(At.DemoManagerBackup) + "-*"))));
     }
 
     [Fact]
@@ -223,6 +224,8 @@ public sealed class EngineTests : IDisposable
 
         v.Keep(); File.WriteAllText(file, "test"); Assert.Throws<InvalidOperationException>(v.Keep); // the power went out; the next test must not take the changed file for the own one
         Assert.Contains("video settings from before it were put back", Assert.Single(EngineChecks.Repair(At, 1), m => m.Contains("video"))); Assert.Equal("own", File.ReadAllText(file)); Assert.Equal("test", File.ReadAllText(Assert.Single(Directory.GetFiles(tmp["state"], "video-replaced-*"))));
+        v.Keep(); File.WriteAllText(file, "next week"); File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(7)); Assert.Contains("were changed long after it, so they stay as they are", Assert.Single(EngineChecks.Repair(At, 1), m => m.Contains("video"))); Assert.Equal("next week", File.ReadAllText(file)); // the user has played since then
+        Assert.Equal("own", File.ReadAllText(Path.Combine(Assert.Single(Directory.GetDirectories(tmp["state"], "video-backup-2*")), "cs2_video.txt"))); File.WriteAllText(file, "own");
         v.Keep(); Assert.DoesNotContain(EngineChecks.Repair(At, 1), m => m.Contains("video")); Assert.False(Directory.Exists(At.VideoBackup)); // it had not changed anything yet
         foreach (string part in new[] { "cs2_video.txt", "about.json" })
         {

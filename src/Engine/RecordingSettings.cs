@@ -22,8 +22,6 @@ sealed class RecordingSettings
     string Earlier => own ? "An earlier test or recording" : "An earlier recording";
     string Name => own ? "your own CS2 settings" : "the settings of CS Demo Manager's CS2";
     string Start => own ? "Your own CS2 settings" : "The settings of CS Demo Manager's CS2";
-    /// <summary>No recording takes longer than this.</summary>
-    const int MostHours = 6;
     static readonly string[] OwnParts = { Path.Combine("local", "cfg"), "remote" };
     string About => Path.Combine(Backup, "about.json");
 
@@ -31,7 +29,7 @@ sealed class RecordingSettings
     {
         if (!Directory.Exists(folder)) return null; var all = new SortedDictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         foreach (string part in own ? OwnParts.Select(p => Path.Combine(folder, p)).Where(Directory.Exists) : new[] { folder })
-            foreach (string f in Directory.GetFiles(part, "*", SearchOption.AllDirectories)) if (!own || Path.GetFileName(f) != "cs2_video.txt") /* that one has a copy of its own */ all[f.Substring(folder.Length).TrimStart('\\', '/')] = File.ReadAllBytes(f);
+            foreach (string f in Directory.GetFiles(part, "*", SearchOption.AllDirectories)) if (!own || Path.GetFileName(f) != "cs2_video.txt") /* that one has a copy of its own */ all[f.Substring(folder.Length).TrimStart('\\', '/')] = SafeFile.Read(f);
         return all;
     }
 
@@ -95,9 +93,8 @@ sealed class RecordingSettings
         }
         if (Programs.IsRunning("cs2")) return $"{Earlier} was interrupted, and {Name} still have to be put back. Close CS2, then open this window again"; // it writes them when it closes
         SortedDictionary<string, byte[]>? now = Files(folder); if (own ? Changed(files, now).Count == 0 : Print(now) == Print(files)) { SafeFile.Discard(Backup); return null; }
-        DateTime late = File.GetLastWriteTimeUtc(About).AddHours(MostHours); // the user has played since then, and nobody wants the settings of last week
         IEnumerable<string> different = own ? Changed(files, now).Select(f => f.Key) : now?.Keys.Where(f => files == null || !files.TryGetValue(f, out byte[]? was) || !was.SequenceEqual(now[f])) ?? Array.Empty<string>();
-        if (different.Any(f => File.GetLastWriteTimeUtc(Path.Combine(folder, f)) > late)) { string copy = $"{Backup}-{time}"; SafeFile.MoveFolder(Backup, copy); return $"{Earlier} was interrupted. {Start} were changed long after it, so they stay as they are. The ones from before it are in {copy}"; }
+        if (different.Any(f => SafeFile.IsNewer(Path.Combine(folder, f), About))) { string copy = $"{Backup}-{time}"; SafeFile.MoveFolder(Backup, copy); return $"{Earlier} was interrupted. {Start} were changed long after it, so they stay as they are. The ones from before it are in {copy}"; }
         string kept = Path.Combine(at.StateFolder, $"{(own ? "settings" : "recording")}-replaced-{time}"); if (now?.Count > 0) Save(now, kept); // the user may have changed them since then
         Restore();
         return $"{Earlier} was interrupted. {Start} from before it were put back." + (now?.Count > 0 ? $" The ones they replaced are in {kept}" : "");

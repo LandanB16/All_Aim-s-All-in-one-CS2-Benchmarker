@@ -62,6 +62,7 @@ sealed class VideoSettings
         }
         if (Programs.IsRunning("cs2")) return "An earlier test was interrupted, and your own CS2 video settings still have to be put back. Close CS2, then open this window again"; // it writes them when it closes
         if (IsSame(file, content)) { SafeFile.Discard(at.VideoBackup); return null; }
+        if (SafeFile.IsNewer(file, Copy)) { string aside = $"{at.VideoBackup}-{DateTime.Now:yyyy-MM-dd_HHmmss}"; SafeFile.MoveFolder(at.VideoBackup, aside); return $"An earlier test was interrupted. Your CS2 video settings were changed long after it, so they stay as they are. The ones from before it are in {aside}"; }
         string kept = Path.Combine(at.StateFolder, $"video-replaced-{DateTime.Now:yyyy-MM-dd_HHmmss}.txt"); bool any = File.Exists(file); if (any) SafeFile.Copy(file, kept); // the user may have changed them since then
         Restore();
         return "An earlier test was interrupted. Your CS2 video settings from before it were put back." + (any ? $" The ones they replaced are in {kept}" : "");

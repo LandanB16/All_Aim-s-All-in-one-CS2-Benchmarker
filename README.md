@@ -2,48 +2,46 @@
   <img src="docs/readme/hero.png" width="1000" alt="CS2 Benchmark. Measure your PC in Counter-Strike 2, change one thing, and see if it helped.">
 </p>
 
-CS2 Benchmark starts Counter-Strike 2 for you, plays the same scene several times, records every frame, and compares two setups: a driver, a Windows setting, an undervolt. You press START once and take your hands off the mouse.
+CS2 Benchmark starts Counter-Strike 2 for you, plays the same scene several times, records every frame, and compares two setups: a driver, a Windows setting, an undervolt. You press Start once and take your hands off the mouse. It also finds the heaviest moment in your own demos, and can record them as a video.
 
-**[Download](https://github.com/LandanB16/All_Aim-s-All-in-one-CS2-Benchmarker/releases)** · [Step by step](#step-by-step) · [What it can do](#what-it-can-do) · [The Dust2 benchmark](#the-dust2-benchmark) · [Known limits](#known-limits) · [About me](#about-me)
+**[Download](https://github.com/LandanB16/All_Aim-s-All-in-one-CS2-Benchmarker/releases)** · [Step by step](#step-by-step) · [Graphs](#graphs) · [Your demos](#your-demos) · [What it can do](#what-it-can-do) · [The Dust2 benchmark](#the-dust2-benchmark) · [Known limits](#known-limits) · [About me](#about-me)
 
 ## Step by step
 
 ### 1. Install what it needs
 
-You need Windows with Windows PowerShell 5.1 (tested on Windows 11), administrator rights, and these programs in their default folders:
+You need Windows (tested on Windows 11), administrator rights, and these programs. .NET Framework 4.8, which the app is made with, is part of Windows 11.
 
 | Program | Needed for | Where it must be |
 |---|---|---|
-| Steam and CS2 | everything | `C:\Program Files (x86)\Steam` |
+| Steam and CS2 | everything | anywhere, the app finds both |
 | [CapFrameX](https://www.capframex.com/) | everything, it brings the frame recorder PresentMon 2.6.1 | `C:\Program Files\CapFrameX` |
 | [CS2 FPS BENCHMARK DUST2](https://steamcommunity.com/sharedfiles/filedetails/?id=3240880604) | the Dust2 test | subscribe to it in the Steam Workshop |
-| [CS Demo Manager](https://cs-demo-manager.com/) | the demo test | its default folder, set up once |
+| [CS Demo Manager](https://cs-demo-manager.com/) | the demo test and videos | its default folder, set up once |
 | [LatencyMon](https://www.resplendence.com/latencymon) | the LatencyMon run (optional) | `C:\Program Files\LatencyMon` |
 | [HWiNFO64](https://www.hwinfo.com/) | the sensor run (optional) | `C:\Program Files\HWiNFO64`, started once and closed |
 
 ### 2. Open it
 
-1. Extract the whole zip to a folder you can write to. Your results are saved there.
-2. Double-click `CS2 Benchmark.cmd` and accept the administrator prompt.
+1. Extract the whole zip to a folder you can write to. Your results are saved there. Keep `CS2 Benchmark.exe` and the folder `bin` together.
+2. Double-click `CS2 Benchmark.exe` and accept the administrator prompt.
 
-If Windows blocks the files, run this in PowerShell inside the extracted folder:
+The app is not signed, so Windows can warn you about an unknown publisher the first time. Click "More info", then "Run anyway".
 
-```powershell
-Get-ChildItem -Recurse | Unblock-File
-```
+**You had the older version?** Put `CS2 Benchmark.exe` and `bin` into its folder. The app finds your results there.
 
 ### 3. Choose the test and name it
 
 Start Steam. Close CS2, LatencyMon and HWiNFO64. Then set up the left side of the window:
 
-<p><img src="docs/readme/step-setup.png" width="1000" alt="The left side of the window with six numbered settings: the tests, the number of scored runs, the name, the Dust2 resolution, close background apps, and START."></p>
+<p><img src="docs/readme/step-setup.png" width="1000" alt="The Test page with six numbered settings: the tests, the number of scored runs, the name, the resolution, close background apps, and Start."></p>
 
 1. **Tests.** The Dust2 benchmark map, the same part of one of your demos, or both.
 2. **Scored runs.** Three or more, because two runs of the same setup are never exactly equal.
 3. **Name.** Call the first one `baseline`.
 4. **Resolution.** The one you play at.
 5. **Close background apps.** You choose what to close, and the same button brings it all back. Save your work first: with "Hide" ticked, an app whose window cannot be hidden is closed by force.
-6. **START.**
+6. **Start.**
 
 ### 4. Take your hands off
 
@@ -53,7 +51,7 @@ The window hides itself while CS2 runs. One small mouse movement is forgiven. A 
 
 ### 5. Read the result
 
-<p><img src="docs/readme/step-results.png" width="1000" alt="The Results tab with every run in a table and the average of each set in a graph."></p>
+<p><img src="docs/readme/step-results.png" width="1000" alt="The Results page with every run in a table and the average of each set in a graph."></p>
 
 | Number | What it means |
 |---|---|
@@ -64,31 +62,66 @@ The window hides itself while CS2 runs. One small mouse movement is forgiven. A 
 
 ### 6. Change one thing and compare
 
-Change **one** setting, run the test again under a new name, and open COMPARE.
+Change **one** setting, run the test again under a new name, and open Compare.
 
-<p><img src="docs/readme/step-compare.png" width="1000" alt="The Compare tab with the change of every value in percent, colored by better, worse or too close to call, and suggestions in plain words."></p>
+<p><img src="docs/readme/step-compare.png" width="1000" alt="The Compare page with the change of every value in percent, colored by better, worse or too close to call, and suggestions in plain words."></p>
 
 Green is better, red is worse. **Too close to call** means the single runs of both sets overlap, so the difference may be chance. The box above the table says in plain words what stands out and what to try next.
 
 The example compares two real sets from the same day. The evening set averaged 6.3% fewer FPS than the morning baseline. The results do not say why, so record a new baseline right before you test a change.
 
+## Graphs
+
+Every run keeps all of its frames, so you can look at any moment of it: frame time, FPS, latency, CPU and GPU time, how the frames are spread, and more. Drag to zoom in, choose which graphs you see and where they are, and lay several runs over each other.
+
+<p><img src="docs/readme/graphs.png" width="1000" alt="The Graphs page with the averages, frame times and spread of two runs."></p>
+
+Rings mark the stutters. A click on one, or on a row of the slowest frames, goes there in every graph and says what took so long: the CPU, the GPU or something else.
+
+<p><img src="docs/readme/graphs-stutter.png" width="1000" alt="The Graphs page zoomed in on one stutter, with its details."></p>
+
+## Your demos
+
+Choose a demo of a match you played, and the app reads it in a few seconds. It finds out which player is you, from the Steam accounts on this PC, and shows your view.
+
+<p><img src="docs/readme/demo-test.png" width="1000" alt="The demo options on the Test page: the demo, whose view, and the round with the most grenades at once."></p>
+
+**The hardest round.** CS2 has the most to draw when many smokes, fires and explosions are there at once. The app looks for that moment in every round and measures the part of the demo around it. Each round gets a score up to 100: three quarters of it is the heaviest moment, compared with the heaviest one of the match, and one quarter is what both teams spent on weapons and grenades. How much each grenade counts is an estimate of mine, not a measurement. You can also pick any other round or player yourself. When you die early in the hardest round, or when it is over quickly, another one that is nearly as hard can be taken instead, because CS2 shows somebody else after a death. The app then says why.
+
+**Which demo to test?** "Suggest a demo" looks at all demos on your PC and puts the heaviest one first. For a demo that you have tested before, it also shows how far the 1% low was below the average.
+
+**Before and after.** Only the same part of the same demo can be compared. So the app remembers what your last demo test measured, also after a restart, and tells you when something else is chosen.
+
+<p><img src="docs/readme/demo-suggest.png" width="1000" alt="The dialog Suggest a demo, with all demos sorted by their hardest round, and the rounds of the chosen demo with their scores."></p>
+
+**Leetify (optional).** With your own Leetify key in Settings, the app also names your recent match with the most grenades per round, even when its demo is not on your PC. Without a key, nothing is sent to Leetify. The key is encrypted on your PC.
+
+### Record a video
+
+The Record page makes a video of a round, of all your kills, of all your rounds or of the whole match. CS2 opens, plays the demo and closes by itself, with your own graphics, crosshair, viewmodel and HUD. You can add a cfg file and console commands. This is no test: nothing is measured, and your results stay as they are.
+
+<p><img src="docs/readme/record.png" width="1000" alt="The Record page with the options for the video on the left and the rounds of the demo on the right."></p>
+
+CS Demo Manager does the recording. The first time, it downloads the tools HLAE and FFmpeg for that.
+
 ## What it can do
 
-- **Two tests.** A fixed camera flight over Dust2, or a round from your own demo. In a demo it looks for a full-buy round and uses your own view.
+- **Two tests.** A fixed camera flight over Dust2, or the hardest part of your own demo, seen by you.
 - **Numbers you can trust.** If another window takes over or CS2 freezes, that run is thrown away and repeated once.
 - **Six comparisons.** Overview, Latency, CPU and frame pacing, Core stretching, DPC and cores, and all HWiNFO64 values.
 - **Clock stretching.** It checks how much of its reported clock each core really reached, corrected for the time the core slept.
 - **Extra runs that never count.** LatencyMon and HWiNFO64 cost FPS, so they get runs of their own after the scored ones.
-- **It cleans up.** CS2's video settings, HWiNFO64 and CS Demo Manager are put back as they were, also after a run that was stopped.
+- **It stays out of the way.** While a test runs, its window is hidden and draws nothing.
+- **It cleans up.** CS2's video settings, HWiNFO64 and CS Demo Manager are put back as they were, also after a run that was stopped, a crash or a power cut.
 
-<p><img src="docs/readme/features-compare.png" width="1000" alt="The Latency view and the CPU and frame pacing view of the Compare tab."></p>
+<p><img src="docs/readme/features-compare.png" width="1000" alt="The Latency view of the Compare page."></p>
 
 <details>
 <summary><b>Run it without the window</b></summary>
 
 <br>
 
-Open PowerShell as administrator in the folder of the tool, with Steam open and CS2 closed.
+The first version of this tool, written in PowerShell, is still here and calculates the same numbers. Open PowerShell as administrator in the folder of the tool, with Steam open and CS2 closed.
 
 ```powershell
 .\Run-Dust2-Benchmark.ps1 -Label "baseline" -Runs 3 -Width 1280 -Height 720
@@ -98,7 +131,28 @@ Open PowerShell as administrator in the folder of the tool, with Steam open and 
 .\Run-CS2-Benchmark.ps1 -Label "baseline" -Demo "C:\path\to\match.dem" -UseGameResolution
 ```
 
-`-DryRun` checks everything without starting CS2. `-HwInfoOnly` adds a sensor run to a set you already have. All options are explained at the top of both scripts.
+`-DryRun` checks everything without starting CS2. `-HwInfoOnly` adds a sensor run to a set you already have. All options are explained at the top of both scripts. In a demo, the scripts use the longest full-buy round, not the hardest one.
+
+If Windows blocks the scripts, run this in the same folder:
+
+```powershell
+Get-ChildItem -Recurse | Unblock-File
+```
+
+</details>
+
+<details>
+<summary><b>Build it yourself</b></summary>
+
+<br>
+
+You need the [.NET SDK](https://dotnet.microsoft.com/download) 8 or newer.
+
+```powershell
+dotnet build src/App -c Release
+```
+
+The finished app is then in `src/App/bin/Release/layout`. `dotnet test src/Tests` runs the checks, with small stand-ins for CS2 and the other programs. The same checks run on GitHub for every change.
 
 </details>
 
@@ -177,7 +231,10 @@ The 1% low is about frames of 2 to 3 ms that come in step with the game tick. CS
 - With "Hide" ticked, apps whose windows cannot be hidden are closed by force. Unsaved work in them is lost.
 - LatencyMon and HWiNFO64 are controlled by clicking their buttons, so other versions may not work. Tested with LatencyMon 7.40 and HWiNFO64 8.60.
 - LatencyMon's report names only the worst driver, not all of them.
-- A CS2 update can break demo playback until CS Demo Manager is updated (tested with 3.21.1).
+- CS2 cannot play a demo from a folder with letters like ü or é in its path. The app tells you which demo to move.
+- A CS2 update can break demo playback and videos until CS Demo Manager is updated (made for 3.21.1).
+- CS Demo Manager starts CS2 with graphics settings of its own. A demo test uses your resolution, but probably not your other graphics settings. The Dust2 test uses all of them.
+- Which grenades are heavy is an estimate. The hardest round of a demo is not always the one with the lowest FPS.
 
 ## About me
 
@@ -199,6 +256,6 @@ Some of my clips:
 
 ## About the pictures and numbers
 
-The windows are the real app with my own results loaded, run in Wine and drawn at four times the normal resolution. The benchmark numbers come from `dust2_results.csv` and a frame time report from December 25, 2026. Some curves were read off that report's graphs, and their cards say so. Player stats are from December 26, 2026 and will change.
+The windows are the real app, run in Wine. Results and Compare show my own results. The recordings on the Graphs page and the demos are made up for the pictures. The benchmark numbers come from `dust2_results.csv` and a frame time report from December 25, 2026. Some curves were read off that report's graphs, and their cards say so. Player stats are from December 26, 2026 and will change.
 
-Free to use under the [MIT License](LICENSE).
+Free to use under the [MIT License](LICENSE). The graphs are drawn with [ScottPlot](https://scottplot.net/) and [SkiaSharp](https://github.com/mono/SkiaSharp) (MIT License), and the font is [Geist](https://github.com/vercel/geist-font) (SIL Open Font License). Match data comes from [Leetify](https://leetify.com/), if you use a key.
