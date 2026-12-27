@@ -87,6 +87,8 @@ public sealed class AppSettings
     public LastTest Testing { get; set; } = new();
     /// <summary>Our own programs that are used instead of the outside ones.</summary>
     public OwnTools Tools { get; set; } = new();
+    /// <summary>The power plan "High performance" is used during tests, and only then.</summary>
+    public bool HighPower { get; set; }
     /// <summary>The file could not be opened. It is left alone then, because saving would replace good settings with the normal ones.</summary>
     public bool Untouchable { get; private set; }
 
@@ -137,7 +139,7 @@ public sealed class AppSettings
         var colors = new Json.Map(); foreach (var c in Colors) colors[c.Key] = c.Value;
         return new Json.Map
         {
-            ["AnimatedSky"] = AnimatedSky, ["WindowWidth"] = WindowWidth, ["WindowHeight"] = WindowHeight, ["Maximized"] = Maximized, ["LeetifyKey"] = LeetifyKey, ["Recording"] = Recording, ["Testing"] = Testing.ToMap(), ["Tools"] = Tools.ToMap(), ["Graphs"] = Write(Graphs), ["Colors"] = colors,
+            ["AnimatedSky"] = AnimatedSky, ["WindowWidth"] = WindowWidth, ["WindowHeight"] = WindowHeight, ["Maximized"] = Maximized, ["LeetifyKey"] = LeetifyKey, ["Recording"] = Recording, ["Testing"] = Testing.ToMap(), ["Tools"] = Tools.ToMap(), ["HighPower"] = HighPower, ["Graphs"] = Write(Graphs), ["Colors"] = colors,
             ["Views"] = new Json.List(Views.Select(v => (object?)new Json.Map { ["Name"] = v.Name, ["Test"] = v.Test.ToString(), ["Runs"] = new Json.List(v.Runs), ["Setup"] = Write(v.Setup) }))
         }.ToText();
     }
@@ -156,7 +158,7 @@ public sealed class AppSettings
         {
             AnimatedSky = m.Flag("AnimatedSky") ?? true, Maximized = m.Flag("Maximized") ?? false,
             WindowWidth = Between(m.Number("WindowWidth"), 200, 20000), WindowHeight = Between(m.Number("WindowHeight"), 200, 20000), Graphs = ReadSetup(m.Child("Graphs")),
-            LeetifyKey = m.Text("LeetifyKey") ?? "", Recording = m.Child("Recording"), Testing = LastTest.From(m.Child("Testing")), Tools = OwnTools.From(m.Child("Tools"))
+            LeetifyKey = m.Text("LeetifyKey") ?? "", Recording = m.Child("Recording"), Testing = LastTest.From(m.Child("Testing")), Tools = OwnTools.From(m.Child("Tools")), HighPower = m.Flag("HighPower") ?? false
         };
         if (m.Child("Colors") is Json.Map colors) foreach (string key in colors.Keys) if (colors.Text(key) is string c && IsColor(c)) s.Colors[key] = c;
         foreach (Json.Map v in m.Items("Views").Maps)

@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Cs2Benchmark.App.Dialogs;
 using Cs2Benchmark.App.Shell;
+using Cs2Benchmark.App.Theme;
 using Cs2Benchmark.Core;
 using Cs2Benchmark.Engine;
 
@@ -19,6 +20,8 @@ partial class SettingsPage : UserControl
         SkyNote.Text = Motion.WindowsAllowsIt ? "Clouds drift and stars twinkle while this window is in front. It always stands still while a test runs or another program is in front." : "Animations are switched off in Windows: Settings, Accessibility, Visual effects.";
         void Change() { model.Settings.AnimatedSky = Sky.IsChecked == true; window.UpdateMotion(); model.SaveSettings(); }
         Sky.Checked += delegate { Change(); }; Sky.Unchecked += delegate { Change(); }; Open.Click += delegate { Folders.Open(model.Root, model); };
+        HighPower.IsChecked = model.Settings.HighPower; void Power() { model.Settings.HighPower = HighPower.IsChecked == true; model.SaveSettings(); } HighPower.Checked += delegate { Power(); }; HighPower.Unchecked += delegate { Power(); };
+        LookForUpdate.Click += async delegate { await FindUpdate(); }; GetUpdate.Click += delegate { Links.Open(Release.Page, model); };
         Loaded += delegate { ResetColors.IsEnabled = model.Settings.Colors.Count > 0; }; ResetColors.Click += delegate { model.Settings.Colors.Clear(); model.SaveSettings(); ResetColors.IsEnabled = false; model.Reload(); };
         Installation at = Installation.For(model.Root); OwnTools now = model.Settings.Tools;
         Tool(model, OwnLatency, OwnLatencyNote, at.OwnLatency, now.Latency, (t, on) => t with { Latency = on }); Tool(model, OwnSensors, OwnSensorsNote, at.OwnSensors, now.Sensors, (t, on) => t with { Sensors = on });
@@ -33,6 +36,14 @@ partial class SettingsPage : UserControl
         string usual = note.Text; box.IsChecked = on; void Change() { model.Use(with(model.Settings.Tools, box.IsChecked == true)); Check(); }
         void Check() { bool there = File.Exists(program); box.IsEnabled = there || box.IsChecked == true; note.Text = there ? usual : $"{Path.GetFileName(program)} is missing in the folder bin\\tools, so this cannot be used. Download CS2 Benchmark again."; } // one that is still on can be switched off
         Check(); Loaded += delegate { Check(); }; box.Checked += delegate { Change(); }; box.Unchecked += delegate { Change(); };
+    }
+
+    async Task FindUpdate()
+    {
+        LookForUpdate.IsEnabled = false; Look.Tell(UpdateNote, "Asking GitHub ..."); GetUpdate.Visibility = Visibility.Collapsed; Version own = typeof(SettingsPage).Assembly.GetName().Version!;
+        try { Release newest = await Task.Run(() => Updates.Newest()); Look.Tell(UpdateNote, newest.Compare(own)); GetUpdate.Visibility = newest.IsAbove(own) ? Visibility.Visible : Visibility.Collapsed; }
+        catch (InvalidOperationException e) { Look.Tell(UpdateNote, $"{e.Message}."); }
+        finally { LookForUpdate.IsEnabled = true; }
     }
 
     void UpdateLeetify(AppModel model) { LeetifySave.IsEnabled = LeetifyKey.Password.Trim().Length > 0; LeetifyRemove.IsEnabled = model.Settings.LeetifyKey.Length > 0; if (LeetifyKey.Password.Length == 0) SayLeetify(model.Settings.LeetifyKey.Length == 0 ? "" : Leetify.Show(model.Settings.LeetifyKey).Length > 0 ? "A key is saved." : "The saved key cannot be read, because it was saved by another Windows user or on another PC. Enter it again."); }

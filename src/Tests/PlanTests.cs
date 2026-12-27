@@ -42,6 +42,20 @@ public sealed class PlanTests : IDisposable
     }
 
     [Fact]
+    public void The_power_plan_of_the_tests_is_off_until_the_user_wants_it()
+    {
+        Assert.False(AppSettings.Parse("{}").HighPower); Assert.True(AppSettings.Parse(new AppSettings { HighPower = true }.ToText()).HighPower);
+        foreach (bool on in new[] { false, true }) Assert.All(BenchPlan.Make(Options with { HighPower = on }, tmp.Path), s => Assert.Equal(on, EngineRequest.Parse(s.Request.ToText()).HighPower));
+    }
+
+    [Fact]
+    public void A_newer_release_is_known()
+    {
+        Release r = Release.Read("{\"tag_name\":\"v3.0.10\",\"name\":\"x\"}"); Assert.True(r.IsAbove(new Version(3, 0, 2, 0))); Assert.False(r.IsAbove(new Version(3, 0, 10, 0))); Assert.Equal("Version 3.0.10 is there. You have 3.0.2.", r.Compare(new Version(3, 0, 2, 0)));
+        Assert.Equal("You have the newest version.", r.Compare(new Version(3, 0, 10, 0))); Assert.StartsWith("You have a newer version", r.Compare(new Version(3, 1, 0, 0))); foreach (string bad in new[] { "{}", "[]", "{\"tag_name\":\"latest\"}", "x" }) Assert.Throws<FormatException>(() => Release.Read(bad));
+    }
+
+    [Fact]
     public void Requests_and_settings_from_before_our_own_tools_use_none()
     {
         static string Without(string text) { var m = (Json.Map)Json.Parse(text)!; Assert.True(m.Has("Tools")); m.Remove("Tools"); return m.ToText(); }

@@ -145,6 +145,22 @@ public sealed class EngineTests : IDisposable
     }
 
     /// <summary>A PC with a graphics card can have a second chip in its processor.</summary>
+    /// <summary>Windows keeps the plan of the test after a crash, so the note about the own one is all there is.</summary>
+    [Fact]
+    public void The_own_power_plan_comes_back_after_a_crash()
+    {
+        var pc = new PretendPower(); Installation at = At with { Power = pc }; var plan = new PowerPlan(at); Guid other = Guid.NewGuid(); Assert.Null(plan.Repair());
+        plan.Use(); Assert.Equal(PowerPlan.High, pc.Now); Assert.Equal("An earlier test was interrupted. Your power plan Balanced was put back", Assert.Single(EngineChecks.Repair(at, 1), m => m.Contains("power"))); Assert.Equal(PretendPower.Balanced, pc.Now); Assert.False(File.Exists(at.PowerState)); Assert.Null(plan.Restore());
+        plan.Use(); plan.Use(); plan.Restore(); Assert.Equal(PretendPower.Balanced, pc.Now); // the second test did not take the plan of the first for the own one
+        plan.Use(); pc.Now = other; Assert.Null(plan.Repair()); Assert.Equal(other, pc.Now); Assert.False(File.Exists(at.PowerState)); // the user has chosen another one since then
+        pc.Now = PowerPlan.High; pc.Used.Clear(); Assert.Contains("as always", plan.Use()); Assert.Empty(pc.Used); Assert.False(File.Exists(at.PowerState));
+        SafeFile.WriteNew(at.PowerState, new byte[40]); Assert.Contains("Power Options", Assert.Single(EngineChecks.Repair(at, 1), m => m.Contains("power"))); Assert.False(File.Exists(at.PowerState)); // it does not keep the next test from starting
+    }
+
+    /// <summary>Only reads. The real plans of the PC of the tests stay as they are.</summary>
+    [WindowsFact(NeedsWindows = true)]
+    public void The_plan_of_Windows_can_be_read() { var real = new PowerPlans(); Guid now = real.Active(); Assert.NotEqual(Guid.Empty, now); Assert.True(real.Has(now)); Assert.False(real.Has(Guid.NewGuid())); Assert.NotEqual("", real.Name(now)); }
+
     [Fact]
     public void The_power_settings_of_Windows_have_names()
     {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="3.0.2.0" name="CS2Benchmark.app"/>
+  <assemblyIdentity version="3.1.0.0" name="CS2Benchmark.app"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2"><security><requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
     <!-- PresentMon can only record frames with administrator rights -->
     <requestedExecutionLevel level="requireAdministrator" uiAccess="false"/>

@@ -46,6 +46,8 @@ static class PcInfo
     static object? User(string key, string name) { using RegistryKey? k = Registry.CurrentUser.OpenSubKey(key); return k?.GetValue(name); }
 
     static string? PowerPlan() => Machine(Schemes, "ActivePowerScheme") is string id ? PlanName(Machine($@"{Schemes}\{id}", "FriendlyName") as string) ?? id : null;
+    internal static bool HasPlan(Guid plan) { using RegistryKey all = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64); using RegistryKey? k = all.OpenSubKey($@"{Schemes}\{plan}"); return k != null; }
+    internal static string? PlanName(Guid plan) => PlanName(Machine($@"{Schemes}\{plan}", "FriendlyName") as string);
 
     /// <summary>Windows saves the names of its own plans as "@file,-number,Balanced", and those of the user as they are.</summary>
     internal static string? PlanName(string? saved) => string.IsNullOrWhiteSpace(saved) ? null : saved![0] != '@' ? saved : saved.Split(new[] { ',' }, 3) is { Length: 3 } parts ? parts[2] : null;

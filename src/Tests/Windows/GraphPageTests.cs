@@ -206,6 +206,14 @@ public class GraphPageTests
     });
 
     [Fact]
+    public void Sensors_begin_with_what_most_people_look_for() => OnPage(root => Directory.Move(BenchPlan.Folder(root, TestKind.Dust2, "tuned"), Path.Combine(root, "gone")), async (w, g, root) =>
+    {
+        w.NavSensors.IsChecked = true; var p = (SensorsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(300);
+        Assert.Equal(new[] { "baseline (Dust2)", "gone" }, p.Tests.Items.Cast<object>().Select(i => i.ToString()).OrderBy(n => n)); List<string> names = p.Table.Items.OfType<SensorsPage.Line>().Select(l => l.Sensor).ToList();
+        Assert.True(names.Count > 20); int main = names.Count(Comparison.IsMainSensor); Assert.InRange(main, 5, 11); Assert.All(names.Take(main), n => Assert.True(Comparison.IsMainSensor(n))); Assert.Equal("Core 0 Clock", names[main]);
+    });
+
+    [Fact]
     public void Compare_begins_with_a_test_that_has_two_sets() => OnPage(root => File.WriteAllLines(BenchPlan.ResultsFile(root, TestKind.Demo), new[] { "Label,Run,Date,AvgFps", "one,1,2030-01-01T10:00:00,300" }), async (w, g, root) =>
     {
         Assert.Equal("Demo", w.Model.Newest!.Test); w.NavCompare.IsChecked = true; await Task.Delay(300); var c = (ComparePage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; Assert.Equal(0, c.Which.SelectedIndex); Assert.True(c.Table.Items.Count > 5);

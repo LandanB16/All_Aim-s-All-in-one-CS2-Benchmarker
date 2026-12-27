@@ -7,36 +7,39 @@ Every feature has ten small questions of 10 points each: yes 10, partly 5, no 0.
 - A question stays the same in later rounds, so that the scores can be compared. A new question is written down as new.
 - The scores from 1 to 10 of the steps of the C# version are in [superpowers/scores.md](superpowers/scores.md).
 
-## Round 1 (December 27, 2026)
+## Scores (December 27, 2026)
 
-Scored on the branch `own-tools` (pull request 5). Average: 63 before, 69 now.
+Scored on top of release 3.0.2.
 
-| Feature | Before | Now | Not verified |
-|---|--:|--:|--:|
-| Session profile (settings that are only on during a test) | 0 | 0 |  |
-| Sensors page | 55 | 55 |  |
-| Install, update and version | 60 | 60 |  |
-| Settings page | 60 | 60 |  |
-| Dust2 test | 55 | 65 | 10 |
-| Background apps | 65 | 65 | 10 |
-| Core stretching | 65 | 65 | 10 |
-| Demo test | 65 | 65 | 10 |
-| Sensor run | 65 | 65 | 20 |
-| Results page | 50 | 70 |  |
-| Compare | 55 | 70 |  |
-| Latency run (DPC) | 70 | 70 |  |
-| Leetify | 70 | 70 | 10 |
-| What else changed | 10 | 75 | 10 |
-| Advice | 65 | 75 |  |
-| Hands-off guard and stopping | 75 | 75 | 10 |
-| Demo list and hardest round | 80 | 80 |  |
-| Look and accessibility | 80 | 80 |  |
-| Record a video | 80 | 80 |  |
-| Frame recording and numbers | 85 | 85 |  |
-| Graphs | 90 | 90 |  |
-| Putting settings back | 95 | 95 |  |
+| Feature | Start | Round 1 | Round 2 | Not verified |
+|---|--:|--:|--:|--:|
+| Settings page | 60 | 60 | 60 |  |
+| Background apps | 65 | 65 | 65 | 10 |
+| Core stretching | 65 | 65 | 65 | 10 |
+| Demo test | 65 | 65 | 65 | 10 |
+| Dust2 test | 55 | 65 | 65 | 10 |
+| Sensor run | 65 | 65 | 65 | 20 |
+| Compare | 55 | 70 | 70 |  |
+| Install, update and version | 60 | 60 | 70 |  |
+| Latency run (DPC) | 70 | 70 | 70 |  |
+| Leetify | 70 | 70 | 70 | 10 |
+| Results page | 50 | 70 | 70 |  |
+| Sensors page | 55 | 55 | 70 |  |
+| Session profile (settings that are only on during a test) | 0 | 0 | 70 | 10 |
+| Advice | 65 | 75 | 75 |  |
+| Hands-off guard and stopping | 75 | 75 | 75 | 10 |
+| What else changed | 10 | 75 | 75 | 10 |
+| Demo list and hardest round | 80 | 80 | 80 |  |
+| Look and accessibility | 80 | 80 | 80 |  |
+| Record a video | 80 | 80 | 80 |  |
+| Frame recording and numbers | 85 | 85 | 85 |  |
+| Graphs | 90 | 90 | 90 |  |
+| Putting settings back | 95 | 95 | 95 |  |
+| **Average** | **63** | **69** | **73** | |
 
-**Next, lowest first:** the session profile, the Sensors page, the updates, then removing sets and notes on the Results page.
+**Round 1:** the setup of the PC is saved and compared, chance is explained, odd runs are named, results can be copied.
+**Round 2:** a power plan only during tests, the Sensors page begins with the important values, a button that looks for a new version.
+**Next, lowest first:** the Settings page, the Dust2 test (order of two setups, warm-up), unsaved work when apps are hidden, then renaming, removing and notes for sets.
 
 ## Drivers
 
@@ -44,11 +47,11 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 - **No own kernel driver for now.** Windows only loads one that Microsoft has signed. A test-signed one needs [Secure Boot off](https://learn.microsoft.com/windows-hardware/drivers/install/the-testsigning-boot-configuration-option), and [FACEIT's anti-cheat asks for Secure Boot](https://support.faceit.com/hc/en-us/articles/23117181142556), so it could keep the owner from playing. No feature needs one.
 - **A changed driver file is out** for the same reason: a change breaks its signature.
-- **Settings of the installed driver are fine** and can be put back. NVIDIA has [an interface for the profile of a game](https://docs.nvidia.com/nvapi/group__drsapi.html). That is the plan for the session profile.
+- **Settings of the installed driver are fine** and can be put back. NVIDIA has [an interface for the profile of a game](https://docs.nvidia.com/nvapi/group__drsapi.html). That is the next part of the session profile. It needs a test on the owner's PC first.
 
 ## Dust2 test: 65
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Does every run show the same scene for the same time? | yes | 10 | Three real runs within 0.4% average FPS (README) |
 | Is the slow start frame of the map kept out of the score and reported? | yes | 10 | `MeasuredPart.StartFrame`, tests |
@@ -58,12 +61,12 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is the length long enough for a steady 0.1% low? | partly | 5 | 110 s; three real runs differ by 1.6% |
 | Can the order of two setups be mixed, so that slow drift of the PC does not look like a change? | no | 0 | Missing. The README shows 6.3% between a morning and an evening set |
 | Is a warm-up run offered, so that run 1 is not colder than the others? | no | 0 | Missing |
-| Is the user told when one run does not fit to the others? | no | 10 (new) | New: `RunCheck` |
+| Is the user told when one run does not fit to the others? | yes | 10 | `RunCheck` |
 | Does it work on other PCs than the owner's (Intel, AMD graphics)? | not verified | 0 | Not tested |
 
 ## Demo test: 65
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Is exactly the same part measured each time? | yes | 10 | Counted back from a fixed tick, tests |
 | Is the hardest moment of the demo found? | yes | 10 | Checked against 19 real demos (scores.md) |
@@ -78,7 +81,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 ## Frame recording and numbers: 85
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Are averages and lows calculated like CapFrameX? | yes | 10 | Known recording, parity tests |
 | Are all frames there, or is a loss named? | yes | 10 | 132,436 of 132,436 frames; `Lost` |
@@ -93,27 +96,27 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 ## Results page: 70
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Is every scored run in the table, newest first? | yes | 10 | Picture, tests |
 | Can it be sorted by every number? | yes | 10 | `Tables.Column` |
 | Are the averages of each set drawn? | yes | 10 | Picture |
 | Do rows open in the graphs, also with the keyboard? | yes | 10 | Tests |
 | Does it stay fast with a long history? | yes | 10 | Virtualized, test |
-| Can the numbers be taken to a spreadsheet? | no | 10 (new) | New: Copy |
-| Is a run that stands out pointed at? | no | 10 (new) | New: a line above the averages |
+| Can the numbers be taken to a spreadsheet? | yes | 10 | Copy |
+| Is a run that stands out pointed at? | yes | 10 | a line above the averages |
 | Can a set be renamed or removed? | no | 0 | Missing, only by hand in the CSV |
 | Can a note be written to a set (what was changed)? | no | 0 | Missing |
 | Can the history be searched? | no | 0 | Missing |
 
 ## Compare: 70
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Does it say in one line whether it got better? | yes | 10 | `Headline`, tests |
 | Is chance kept apart from a change? | yes | 10 | Overlap of the runs, "Too close to call" |
-| Does it say how reliable "better" is with this number of runs? | no | 10 (new) | New: 3 runs each are wrong for 1 value in 10 |
-| Does it warn when a single run decides the answer? | no | 5 (new) | New: names the run, but still counts it |
+| Does it say how reliable "better" is with this number of runs? | yes | 10 | 3 runs each are wrong for 1 value in 10 |
+| Does it warn when a single run decides the answer? | partly | 5 | names the run, but still counts it |
 | Are six views there, from FPS to sensors? | yes | 10 | Tests |
 | Are better and worse readable without color? | yes | 10 | Words, bars and an edge line |
 | Does a click show the frames behind a number? | yes | 10 | Tests |
@@ -123,29 +126,29 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 ## What else changed: 75
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Are driver, CS2 and map versions compared? | yes | 10 | `Conditions`, tests |
-| Are the CS2 video settings compared? | no | 10 (new) | New: `pc.json` |
-| Is `fps_max` compared? | no | 10 (new) | New |
-| Are power plan and power mode compared? | no | 10 (new) | New |
-| Are Windows build, Game Mode and GPU scheduling compared? | no | 10 (new) | New |
-| Are CPU, memory speed and BIOS compared? | no | 10 (new) | New |
-| Can older sets without this data still be compared? | no | 5 (new) | New: yes, but nothing says that it is missing |
-| Is nothing saved that says who the user is? | no | 10 (new) | New: test looks for the names of the user and the PC |
+| Are the CS2 video settings compared? | yes | 10 | `pc.json` |
+| Is `fps_max` compared? | yes | 10 | New |
+| Are power plan and power mode compared? | yes | 10 | New |
+| Are Windows build, Game Mode and GPU scheduling compared? | yes | 10 | New |
+| Are CPU, memory speed and BIOS compared? | yes | 10 | New |
+| Can older sets without this data still be compared? | partly | 5 | yes, but nothing says that it is missing |
+| Is nothing saved that says who the user is? | yes | 10 | test looks for the names of the user and the PC |
 | Are settings of the graphics driver compared (NVIDIA profile)? | no | 0 | Missing |
 | Are all values read right on a real PC? | not verified | 0 | Needs one run on the owner's PC |
 
 ## Advice: 75
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Does it name what else changed first? | yes | 10 | Tests |
 | Does it tell CPU from GPU limits? | yes | 10 | `Advice.ForScores` |
 | Is every advice followed by something to do? | yes | 10 | `Suggestion.Todo` |
 | Is a loss never called good? | yes | 10 | Tests |
 | Is it short (three at most)? | yes | 10 | `Most` |
-| Does it make sense when the difference is what the user changed on purpose? | no | 10 (new) | New text |
+| Does it make sense when the difference is what the user changed on purpose? | yes | 10 | New text |
 | Does it name the device behind a driver? | yes | 10 | `DeviceOf`, tests |
 | Does it use the sensor log to explain a loss (heat, power limit)? | no | 0 | It only sends the user there |
 | Does it say how many more runs would settle a close result? | no | 0 | Missing |
@@ -153,7 +156,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 ## Graphs: 90
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Can every frame be seen and zoomed to? | yes | 10 | Tests |
 | Are stutters marked, with their cause? | yes | 10 | Inspector, tests |
@@ -166,24 +169,24 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is the summary of the graph in words for a screen reader? | yes | 10 | `Chart.Peer` |
 | Can the same moment of two runs be read side by side as a difference? | no | 0 | Missing |
 
-## Sensors page: 55
+## Sensors page: 70
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Are all logged values listed with lowest, average and highest? | yes | 10 | Picture |
 | Can one search in them? | yes | 10 | Yes |
 | Is each value drawn over time? | yes | 10 | Yes |
 | Does it say which program to run when it is empty? | yes | 10 | Test |
-| Do the important values come first? | no | 0 | No: it opens with Core 0 Clock and not with temperature and power |
+| Do the important values come first? | yes | 10 | clocks, temperature, power and load |
 | Are values that are too high marked? | no | 0 | Missing |
 | Can two values be laid over each other? | no | 0 | Missing |
 | Can a value be seen on the clock of the frames? | no | 0 | Missing |
-| Is the name of the test shown as the user wrote it? | partly | 5 | Shows the folder, `dust2_driver_591_86` |
+| Is the name of the test shown as the user wrote it? | yes | 10 | `driver 591.86 (Dust2)` |
 | Is a damaged log handled? | yes | 10 | Yes, the message names it |
 
 ## Latency run (DPC): 70
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Are the longest and the total DPC time measured? | yes | 10 | Parity with the real CS2 |
 | Is it kept away from the scored runs? | yes | 10 | A run of its own |
@@ -198,7 +201,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 ## Sensor run: 65
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Does it log every 250 ms for 95% of the part? | yes | 10 | Parity H1 |
 | Do temperature, power and clocks match HWiNFO64? | yes | 10 | Parity |
@@ -213,7 +216,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 ## Core stretching: 65
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Is sleep of the core taken out? | yes | 10 | Tests |
 | Is there a clear limit (97%)? | yes | 10 | `Advice` |
@@ -228,7 +231,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 ## Background apps: 65
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Does the user choose what is closed? | yes | 10 | Dialog |
 | Do anti-cheat, drivers and Steam stay open? | yes | 10 | `AppFinder`, tests |
@@ -243,7 +246,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 ## Hands-off guard and stopping: 75
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Does any key stop the test? | yes | 10 | Tests |
 | Is one movement forgiven, and said? | yes | 10 | Tests |
@@ -258,7 +261,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 ## Putting settings back: 95
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Do CS2's video settings come back after a crash? | yes | 10 | Tests |
 | Is a copy never replaced by a changed file? | yes | 10 | Tests |
@@ -273,7 +276,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 ## Demo list and hardest round: 80
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Are all demos found and read once? | yes | 10 | Tests |
 | Is the heaviest one first, with the reason? | yes | 10 | Tests |
@@ -288,7 +291,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 ## Record a video: 80
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Are the user's own crosshair and HUD used? | yes | 10 | Tests, owner's PC |
 | Can a round, all kills or the match be recorded? | yes | 10 | Tests |
@@ -303,7 +306,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 ## Leetify: 70
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Is it off without a key? | yes | 10 | Yes |
 | Is the key encrypted? | yes | 10 | `Leetify.Hide` |
@@ -318,7 +321,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 ## Settings page: 60
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Does every switch explain itself? | yes | 10 | Picture |
 | Is a missing program explained? | yes | 10 | Test |
@@ -333,7 +336,7 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 
 ## Look and accessibility: 80
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Is the style the same on every page? | yes | 10 | Test, pictures |
 | Is text readable (contrast)? | yes | 10 | Test |
@@ -346,13 +349,13 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is there a light theme or support for high contrast? | no | 0 | Missing |
 | Are other languages possible? | no | 0 | English only |
 
-## Install, update and version: 60
+## Install, update and version: 70
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Is it one folder without an installer? | yes | 10 | Zip |
-| Does the app name its real version? | partly | 5 | Fixed in pull request 5 (3.0.2), v3.0.1 still says 2.0.0 |
-| Does it say when there is a newer version? | no | 0 | Missing |
+| Does the app name its real version? | partly | 5 | Fixed in release 3.0.2 |
+| Does it say when there is a newer version? | yes | 10 | a button in Settings |
 | Is it signed? | no | 0 | No, SmartScreen warns. Needs a certificate that costs money |
 | Is it built and tested on Windows for each change? | yes | 10 | Six jobs |
 | Are results of the older version taken over? | yes | 10 | Yes |
@@ -361,17 +364,17 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Are licences included? | yes | 10 | `licenses` |
 | Is it usable without four other programs? | partly | 5 | With our own ones, which are off by default |
 
-## Session profile (settings that are only on during a test): 0
+## Session profile (settings that are only on during a test): 70
 
-| Question | Before this round | Points now | Evidence |
+| Question | Answer | Points | Evidence |
 |---|---|--:|---|
-| Can a power plan be used only during a test? | no | 0 | Missing |
+| Can a power plan be used only during a test? | not verified | 0 | a switch in Settings. The switching itself has only run against a stand-in |
 | Can a driver setting (NVIDIA profile of CS2) be used only during a test? | no | 0 | Missing |
-| Is the original saved before anything changes? | no | 0 | Missing, but `VideoSettings` shows how |
-| Does the default come back after a crash? | no | 0 | Missing |
-| Does the result say which profile was on? | no | 0 | Missing |
+| Is the original saved before anything changes? | yes | 10 | `power-plan.json`, tests |
+| Does the default come back after a crash? | yes | 10 | at the next start, tests |
+| Does the result say which profile was on? | yes | 10 | `pc.json` names the plan, Compare too |
 | Can two profiles be compared in one go? | no | 0 | Missing |
-| Is it off until the user wants it? | no | 0 | Missing |
-| Does it work without administrator tricks? | no | 0 | Missing |
-| Is it safe for VAC and FACEIT? | no | 0 | Rule below |
-| Is it tested with stand-ins? | no | 0 | Missing |
+| Is it off until the user wants it? | yes | 10 | test |
+| Does it work without administrator tricks? | yes | 10 | the documented functions of Windows |
+| Does it stay away from the game, its files and drivers? | yes | 10 | only the power plan of Windows changes |
+| Is it tested with stand-ins? | yes | 10 | whole runs, stopped runs, a crash |

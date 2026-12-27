@@ -270,6 +270,17 @@ public sealed class DemoEngineTests : IDisposable
 
     // ---------- Leetify ----------
 
+    [Theory]
+    [InlineData(200, "{\"tag_name\":\"v9.1.0\"}", "9.1.0")]
+    [InlineData(403, "", "GitHub answered with the error 403")]
+    [InlineData(200, "<html>", "could not be read")]
+    public async Task GitHub_is_asked_for_the_newest_release(int code, string text, string expected)
+    {
+        using var server = new HttpListener(); int port = 41000 + (Process.GetCurrentProcess().Id + code + text.Length) % 8000; server.Prefixes.Add($"http://127.0.0.1:{port}/"); server.Start();
+        Task answer = Task.Run(async () => { HttpListenerContext c = await server.GetContextAsync(); c.Response.StatusCode = code; byte[] bytes = Encoding.UTF8.GetBytes(text); c.Response.OutputStream.Write(bytes, 0, bytes.Length); c.Response.Close(); });
+        string said; try { said = (await Updates.Newest($"http://127.0.0.1:{port}/")).Version.ToString(); } catch (InvalidOperationException e) { said = e.Message; } await answer; Assert.Contains(expected, said);
+    }
+
     [Fact]
     public async Task Leetify_is_asked_with_the_key_and_every_refusal_is_explained()
     {

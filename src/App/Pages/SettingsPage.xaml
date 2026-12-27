@@ -17,6 +17,12 @@
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Colors of the sets" Style="{StaticResource Name}"/><TextBlock Style="{StaticResource Note}" Text="Each set of runs keeps its color in all graphs. A click on the colored dot of a run changes it."/></StackPanel>
       </DockPanel></Border>
 
+      <TextBlock Text="During tests" Style="{StaticResource Head}" Margin="0,18,0,8"/>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="HighPower" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="High performance during tests"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="High performance during tests" Style="{StaticResource Name}"/><TextBlock Style="{StaticResource Note}" Text="Windows uses its power plan &quot;High performance&quot; while a test runs, and yours again afterwards, also after a crash. It is not faster on every PC. Compare a set with it and one without it to find out."/></StackPanel>
+      </DockPanel></Border>
+
       <TextBlock Text="Tools" Style="{StaticResource Head}" Margin="0,18,0,8"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <CheckBox x:Name="OwnLatency" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own latency monitor"/>
@@ -56,6 +62,10 @@
       </StackPanel></Border>
 
       <TextBlock Text="About" Style="{StaticResource Head}" Margin="0,18,0,8"/>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><Button x:Name="LookForUpdate" Content="Look for a new version"/><Button x:Name="GetUpdate" Content="Open download page" Margin="8,0,0,0" Visibility="Collapsed"/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Updates" Style="{StaticResource Name}"/><TextBlock x:Name="UpdateNote" Style="{StaticResource Note}" Text="Asks GitHub only when you press the button. Nothing about you or your PC is sent." AutomationProperties.LiveSetting="Polite"/></StackPanel>
+      </DockPanel></Border>
       <Border Style="{StaticResource Row}"><StackPanel>
         <TextBlock x:Name="Version" Style="{StaticResource Name}"/>
         <TextBlock Style="{StaticResource Note}" Text="By All_Aim, under the MIT License. Frames are recorded by PresentMon. Graphs by ScottPlot and SkiaSharp (MIT). Font: Geist (SIL Open Font License)."/>

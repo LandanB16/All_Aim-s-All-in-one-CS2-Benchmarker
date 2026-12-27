@@ -6,11 +6,21 @@ using Cs2Benchmark.Engine;
 
 namespace Cs2Benchmark.Tests.Windows;
 
+/// <summary>Power plans that are only remembered. The PC of the tests keeps its own.</summary>
+sealed class PretendPower : PowerPlans
+{
+    public static readonly Guid Balanced = new("381b4222-f694-41f0-9685-ff5bb260df2e"); public Guid Now = Balanced; public bool HasHigh = true; public List<Guid> Used { get; } = new();
+    public override Guid Active() => Now;
+    public override void Use(Guid plan) { Now = plan; Used.Add(plan); }
+    public override bool Has(Guid plan) => plan != PowerPlan.High || HasHigh;
+    public override string Name(Guid plan) => plan == Balanced ? "Balanced" : plan == PowerPlan.High ? "High performance" : "other";
+}
+
 /// <summary>A PC with stand-ins for all programs, in a folder of its own.</summary>
 sealed class StandIns : IDisposable
 {
     public static string Program => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "StandIn.exe");
-    public TempFolder Folder { get; } = new(); public Installation At { get; } public List<EngineMessage> Said { get; } = new(); readonly Process steam; readonly string stopName = "standin" + Guid.NewGuid().ToString("N");
+    public TempFolder Folder { get; } = new(); public PretendPower Power { get; } = new(); public Installation At { get; } public List<EngineMessage> Said { get; } = new(); readonly Process steam; readonly string stopName = "standin" + Guid.NewGuid().ToString("N");
     public const string Info = "SearchPaths\n\t\t{\n\t\t\tGame_LowViolence\tcsgo_lv\n\t\t\tGame\tcsgo\n\t\t\tGame\tcsgo_core\n\t\t}\n"; public const string Video = "\"setting.defaultres\" \"1280\"\n\"setting.defaultresheight\" \"720\"\n", HwSettings = "[Settings]\r\nTheme=1\r\n", ManagerSettings = "{ \"playback\": { \"width\": 800, \"height\": 600, \"displayMode\": \"windowed\" } }";
     public string VideoFile => Folder[@"userdata\1\730\local\cfg\cs2_video.txt"]; public string HwKey { get; } = @"SOFTWARE\CS2BenchStandIn" + Guid.NewGuid().ToString("N");
 
@@ -25,7 +35,7 @@ sealed class StandIns : IDisposable
         At = new Installation
         {
             SteamFolder = Folder.Path, PresentMon = Folder["PresentMon.exe"], OwnFrames = Folder["cs2-frames.exe"], LatencyMon = Folder["LatMon.exe"], OwnLatency = Folder["cs2-latency.exe"], HwInfo = Folder["HWiNFO64.exe"], HwInfoSettings = Folder["HWiNFO64.INI"], HwInfoKey = HwKey, OwnSensors = Folder["cs2-sensors.exe"], SensorDriver = @"SOFTWARE\Microsoft\Windows" /* is on every PC */, DemoManager = Folder["csdm.cmd"], DemoAnalyzer = Folder["csda.exe"], OwnDemo = Folder["cs2-demo.exe"],
-            DemoManagerSettings = Folder["settings.json"], StateFolder = Folder["state"], Session = stopName,
+            DemoManagerSettings = Folder["settings.json"], StateFolder = Folder["state"], Session = stopName, Power = Power,
             Times = new Timing { Dust2Measured = 2.5, Dust2Load = 20, Dust2Finish = 12, DemoWarmUp = 1, DemoMeasured = 2, DemoTail = 1, DemoLoad = 20, FocusGrace = 1.5, BetweenRuns = 0.1, ShowGame = 0.5, Frozen = 4, CloseGame = 5, VideoStuck = 2, FilmHeld = 0.5 }
         };
         using (Process self = Process.GetCurrentProcess()) self.PriorityClass = ProcessPriorityClass.Normal; // a test program can run below normal, and its children would inherit that. What counts is that the engine does not lower it
@@ -62,6 +72,7 @@ sealed class StandIns : IDisposable
     public void AssertCleanedUp(int problems = 0)
     {
         foreach (string name in new[] { "cs2", "PresentMon", "cs2-frames", "LatMon", "cs2-latency", "HWiNFO64", "cs2-sensors", "cs2-demo" }) Assert.False(Programs.IsRunning(name), $"{name} still runs\n{Log}");
+        Assert.Equal(PretendPower.Balanced, Power.Now); Assert.False(File.Exists(At.PowerState));
         Assert.Equal(Video, File.ReadAllText(VideoFile)); Assert.Equal(HwSettings, File.ReadAllText(Folder["HWiNFO64.INI"])); if (ManagerFiles.Any(File.Exists)) Assert.Equal(ManagerSettings, File.ReadAllText(Folder["settings.json"])); Assert.Empty(Directory.Exists(At.StateFolder) ? Directory.GetFileSystemEntries(At.StateFolder, "demo-cs2*") : Array.Empty<string>()); Assert.False(File.Exists(At.DemoProfile));
         Assert.False(File.Exists(At.DemoManagerBackup)); Assert.False(Directory.Exists(At.HwInfoBackup)); Assert.False(Directory.Exists(At.VideoBackup)); Assert.False(Directory.Exists(At.RecordingBackup)); Assert.False(Directory.Exists(At.OwnBackup)); Assert.False(File.Exists(At.RecordingState)); Assert.Empty(Directory.Exists(At.RecordingFolder) ? Directory.GetFileSystemEntries(At.RecordingFolder) : Array.Empty<string>()); Assert.False(Directory.Exists(Path.Combine(At.Csgo, "movie"))); Assert.False(Directory.Exists(Path.Combine(At.Csgo, "csdm", "movie"))); Assert.False(File.Exists(At.ConsoleLog)); Assert.Equal(Info, File.ReadAllText(Path.Combine(At.Csgo, "gameinfo.gi"))); Assert.False(Directory.Exists(Path.Combine(At.Csgo, "csdm", "bin"))); Assert.False(File.Exists(Path.Combine(At.Csgo, "gameinfo.gi.backup"))); Assert.Equal(problems, Said.Count(m => m.Kind == MessageKind.Problem));
     }

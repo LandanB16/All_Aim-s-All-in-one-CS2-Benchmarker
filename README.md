@@ -125,7 +125,8 @@ CS Demo Manager does the recording. The first time, it downloads the tools HLAE 
 - **It names a run that stands out.** One disturbed run can decide a comparison, so Results and Compare point at it.
 - **Extra runs that never count.** Latency and sensors cost FPS to measure, so they get runs of their own after the scored ones.
 - **It stays out of the way.** While a test runs, its window is hidden and draws nothing.
-- **It cleans up.** CS2's video settings, HWiNFO64 and CS Demo Manager are put back as they were, also after a run that was stopped, a crash or a power cut.
+- **High performance only while it counts.** With the switch in Settings, Windows uses that power plan during tests, and yours again afterwards. It is off at first, because it does not help every PC.
+- **It cleans up.** CS2's video settings, your power plan, HWiNFO64 and CS Demo Manager are put back as they were, also after a run that was stopped, a crash or a power cut.
 
 <p><img src="docs/readme/features-compare.png" width="1000" alt="The Latency view of the Compare page."></p>
 

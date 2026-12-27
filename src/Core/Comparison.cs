@@ -64,6 +64,8 @@ public static class Comparison
         ("Resolution", "resolution"), ("Game", "CS2 version"), ("Driver", "graphics driver"), ("Map", "map version"), ("Demo", "demo"), ("StartTick", "start of the demo part"),
         ("Round", "demo round"), ("Pov", "point of view"), ("Player", "watched player"), (Playback, "demo player"), ("SteamWindows", "Steam windows"), ("Seconds", "length"), ("PresentMode", "present mode")
     };
+    /// <summary>The values that most people look for first.</summary>
+    public static bool IsMainSensor(string name) => MainSensors.Contains(name, StringComparer.OrdinalIgnoreCase);
     static readonly string[] MainSensors =
     {
         "Core Clocks (avg)", "Total CPU Usage", "Max CPU/Thread Usage", "CPU (Tctl/Tdie)", "CPU Package Power", "GPU Clock", "GPU Core Load", "GPU Temperature", "GPU Hot Spot Temperature", "GPU Power", "Physical Memory Used"

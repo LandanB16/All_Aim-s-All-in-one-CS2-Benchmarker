@@ -44,7 +44,7 @@ Each has a test that failed before the fix, unless noted.
 | Choice made while a demo is read is replaced | another part measured |
 | Click that closes a list on Compare opens Graphs; changing the view replaces the chosen sets | choice lost |
 | Settings of the Record page, window size and "maximized" not kept; frame details not updated | choice lost, old numbers |
-| Release 3.0.1 called itself 2.0.0 | now 3.0.2, has to match the next tag |
+| Release 3.0.1 called itself 2.0.0 | fixed in 3.0.2. The next one is 3.1.0, has to match its tag |
 | Two tests could start the real CS2 on a PC that has everything installed | fixed; this happened once on the reference PC during this work |
 | Results file not flushed to the drive before it replaces the old one | not proven, no test: only made safer |
 

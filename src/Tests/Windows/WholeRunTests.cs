@@ -75,6 +75,17 @@ public class WholeRunTests
         CsvTable t = CsvTable.Read(Path.Combine(request.Folder, "hwinfo-summary.csv")); Assert.Equal(new[] { "Core Clocks (avg)", "GPU Core Load" }, t.Rows.Select(r => r["Sensor"])); Assert.Equal("HWiNFO64", t.Rows[0]["Program"]); Assert.False(File.Exists(request.Results)); pc.AssertCleanedUp();
     }
 
+    [Theory]
+    [InlineData(TestKind.Dust2)]
+    [InlineData(TestKind.Demo)]
+    public void High_performance_is_used_only_during_the_test(TestKind test)
+    {
+        using var pc = new StandIns(); EngineRequest request = pc.Request(test); Assert.True(pc.Run(request) == EngineExit.Done, pc.Log); Assert.Empty(pc.Power.Used); // off until the user wants it
+        request = request with { HighPower = true, Label = "fast" }; Assert.True(pc.Run(request) == EngineExit.Done, pc.Log); Assert.Equal(new[] { PowerPlan.High, PretendPower.Balanced }, pc.Power.Used); Assert.Contains("Power plan: High performance until this test ends, then Balanced again", pc.Log); pc.AssertCleanedUp();
+        Assert.True(pc.Run(request with { Label = "stopped" }, 300) == EngineExit.Stopped, pc.Log); Assert.Equal(4, pc.Power.Used.Count); pc.AssertCleanedUp();
+        pc.Power.HasHigh = false; Assert.Contains(BenchTest.Problems(pc.At, request with { Label = "b" }), p => p.Contains("no power plan \"High performance\"")); Assert.DoesNotContain(BenchTest.Problems(pc.At, request with { Label = "b", HighPower = false }), p => p.Contains("power plan"));
+    }
+
     static string ToldSensors(StandIns pc) => string.Join(" ", File.ReadAllLines(pc.Folder["sensors.txt"]));
     /// <summary>CapFrameX is not installed, so only our own recorder can have made the recording.</summary>
     [Theory]
