@@ -11,6 +11,8 @@
       <LayoutLicense Include="$(MSBuildThisFileDirectory)Licenses/*.txt" />
       <!-- with the libraries of these programs. They stay beside them, because some have the name of one in "bin" and another version -->
       <LayoutTool Include="@(OwnTool);@(OwnTool->'%(FullPath).config');%(OwnTool.RootDir)%(OwnTool.Directory)*.dll" />
+      <!-- the recorder of frames is C++ and is built by src/Frames/build.cmd. Without it the app only knows the PresentMon of CapFrameX -->
+      <LayoutTool Include="$(MSBuildThisFileDirectory)../Frames/bin/cs2-frames.exe" />
     </ItemGroup>
     <!-- only what a build puts there: whoever tries the program from this folder has results and settings in it -->
     <ItemGroup><OldLayout Include="$(LayoutDir)bin/*.dll;$(LayoutDir)bin/x64/*.dll;$(LayoutDir)bin/licenses/*.txt;$(LayoutDir)bin/tools/*.exe;$(LayoutDir)bin/tools/*.config;$(LayoutDir)bin/tools/*.dll" /></ItemGroup>

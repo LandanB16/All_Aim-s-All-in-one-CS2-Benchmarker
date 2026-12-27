@@ -87,7 +87,7 @@ sealed class Report
         if (lost > 0) Say($"Windows dropped {lost} events, so the numbers are too low.");
         Head("SYSTEM"); foreach (var (name, value) in PcFacts()) Row(name + ":", value);
 
-        Head("FROM AN INTERRUPT TO A PROGRAM"); Say("A thread of the highest priority sleeps on a timer. Measured is the time from the interrupt of the clock that ends its sleep until it runs."); Say();
+        Head("FROM AN INTERRUPT TO A PROGRAM"); Say("A thread with the priority of programs for sound sleeps on a timer. Measured is the time from the interrupt of the clock that ends its sleep until it runs."); Say();
         if (m.ToProgram.Count > 0)
         {
             Row("Highest measured interrupt to process latency (µs):", N(m.ToProgram.Highest, "0.00")); Row("Average measured interrupt to process latency (µs):", N(m.ToProgram.Average)); Say();

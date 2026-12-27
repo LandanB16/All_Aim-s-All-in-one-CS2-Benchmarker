@@ -27,6 +27,11 @@
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own sensor log" Style="{StaticResource Name}"/><TextBlock Style="{StaticResource Note}" Text="It replaces HWiNFO64 in the run at the very end. It needs the driver PawnIO from https://pawnio.eu."/></StackPanel>
       </DockPanel></Border>
 
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="OwnFrames" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own frame recorder"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own frame recorder" Style="{StaticResource Name}"/><TextBlock Style="{StaticResource Note}" Text="It replaces the PresentMon of CapFrameX in every run. Both are built from the same source, so their results can be compared."/></StackPanel>
+      </DockPanel></Border>
+
       <TextBlock Text="Files" Style="{StaticResource Head}" Margin="0,18,0,8"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <Button x:Name="Open" DockPanel.Dock="Right" Content="Open folder" VerticalAlignment="Center"/>

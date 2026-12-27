@@ -6,7 +6,7 @@ using static Cs2Benchmark.Latency.Native;
 namespace Cs2Benchmark.Latency;
 
 /// <summary>
-/// A thread of the highest priority that sleeps on a precise timer again and again. The trace says when the kernel routine that wakes it began and when the thread ran, so no driver is
+/// A thread that sleeps on a precise timer again and again, with the priority that Windows gives to programs for sound. Below it, the threads of a game would keep it waiting. The trace says when the kernel routine that wakes it began and when the thread ran, so no driver is
 /// needed to know how long a program waits.
 /// </summary>
 sealed class Probe : IDisposable
@@ -27,10 +27,10 @@ sealed class Probe : IDisposable
 
     void Run()
     {
-        Thread.BeginThreadAffinity(); id = GetCurrentThreadId(); known.Set();
+        const int Critical = 2; Thread.BeginThreadAffinity(); id = GetCurrentThreadId(); uint task = 0; IntPtr sound = AvSetMmThreadCharacteristicsW("Pro Audio", ref task); if (sound != IntPtr.Zero) AvSetMmThreadPriority(sound, Critical); known.Set();
         IntPtr timer = CreateWaitableTimerExW(IntPtr.Zero, IntPtr.Zero, HighResolution, AllAccess); if (timer == IntPtr.Zero) return;
         try { while (!stop) { long due = -10000 * PauseMs; /* in steps of 100 ns */ set[count % Kept] = Stopwatch.GetTimestamp(); count++; if (!SetWaitableTimer(timer, ref due, 0, IntPtr.Zero, IntPtr.Zero, false)) return; WaitForSingleObject(timer, 1000); } }
-        finally { CloseHandle(timer); }
+        finally { CloseHandle(timer); if (sound != IntPtr.Zero) AvRevertMmThreadCharacteristics(sound); }
     }
 
     public void Dispose() { stop = true; thread.Join(2000); known.Dispose(); }

@@ -1,13 +1,13 @@
 namespace Cs2Benchmark.Core;
 
-/// <summary>Which of our own programs take the place of an outside one. All are off until the user wants them. Only the first two exist so far.</summary>
+/// <summary>Which of our own programs take the place of an outside one. All are off until the user wants them. The last one does not exist so far.</summary>
 public sealed record OwnTools
 {
     /// <summary>cs2-latency instead of LatencyMon.</summary>
     public bool Latency { get; init; }
     /// <summary>cs2-sensors instead of HWiNFO64.</summary>
     public bool Sensors { get; init; }
-    /// <summary>Instead of PresentMon.</summary>
+    /// <summary>cs2-frames instead of the PresentMon of CapFrameX.</summary>
     public bool Frames { get; init; }
     /// <summary>Instead of CS Demo Manager.</summary>
     public bool Demos { get; init; }
@@ -16,6 +16,9 @@ public sealed record OwnTools
     public string LatencyProgram => Latency ? DpcReport.Own : DpcReport.LatencyMon;
     /// <summary>The program that logs the sensors in the run at the very end.</summary>
     public string SensorProgram => Sensors ? HwSummary.Own : HwSummary.HwInfo;
+
+    /// <summary>The program that records the frames.</summary>
+    public string FrameProgram => Frames ? "cs2-frames" : "PresentMon";
 
     public Json.Map ToMap() => new() { [nameof(Latency)] = Latency, [nameof(Sensors)] = Sensors, [nameof(Frames)] = Frames, [nameof(Demos)] = Demos };
 

@@ -77,7 +77,7 @@ sealed class Dust2Test : BenchTest
         using (var run = new Parts())
             try
             {
-                run.Recorder = Recorder.Start(at, csv);
+                run.Recorder = Recorder.Start(at, request.Tools, csv);
                 if (details) run.Monitor = OpenMonitor($"{name}-latencymon");
                 stop.Check();
                 using (Process.Start(new ProcessStartInfo(at.Steam, launch) { UseShellExecute = false })) run.Launched = true;

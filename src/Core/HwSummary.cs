@@ -22,7 +22,7 @@ public sealed record HwSummary(int Sensors, int Readings, double IntervalMs, Csv
         int n = HwLog.Cut(prefix + "-full.csv", cut, from, to);
         if (n < 10) { File.Delete(cut); throw new InvalidDataException($"{by} logged only {n} lines in the measured part"); }
         HwLog log = HwLog.Read(cut);
-        double covered = (log.Times[log.Times.Length - 1] - log.Times[0]).TotalSeconds;
+        double usual = log.Interval() / 1000, covered = 0; for (int i = 1; i < log.Times.Length; i++) { double gap = (log.Times[i] - log.Times[i - 1]).TotalSeconds; covered += gap > 4 * usual ? usual : gap; } // a hole in the middle is not covered either
         if (covered < 0.95 * seconds) { File.Delete(cut); throw new InvalidDataException($"{by} only logged {Numbers.Write(Math.Round(covered))} of {Numbers.Write(Math.Round(seconds))} s of the measured part"); }
 
         var table = new CsvTable();

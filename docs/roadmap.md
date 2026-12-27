@@ -11,15 +11,15 @@ Work branch: `own-tools`. Reference build: release v3.0.1.
 | 0. Inventory and parity checklist | done |
 | 1. Bugs in the existing files | done: 20 found, 19 confirmed and fixed, 1 unproven and made safer |
 | 2. LatencyMon | connected, off by default (Settings, Tools). 9 of 18 lines pass, 8 fail because LatencyMon misses events, 1 open. Reviewed: 6 findings, all fixed |
-| 3. HWiNFO64 | program `cs2-sensors` built, parity runs going on |
-| 4. PresentMon | source chosen (Intel `main`, commit 9f01bdf), not started |
+| 3. HWiNFO64 | connected, off by default. Reviewed: 12 findings, all fixed. Last parity run with CS2 open |
+| 4. PresentMon | `cs2-frames` built from Intel's source and connected, off by default. Same output for the same trace. Review open |
 | 5. CS Demo Manager | not started |
 | 6. Pull request | not started |
 
 **Done:** inventory, licences, allowed differences, bug fixes, first version of `cs2-latency`.
 **Passing:** net8.0 104 of 104, net48 without window 176 of 177.
 **Failing:** `EngineTests.The_settings_belong_to_the_account_that_is_signed_in` fails on the reference PC, also in the unchanged code: it reads the real Steam login.
-**Next:** tool 2: parity runs, connect it to the app, review.
+**Next:** playback of demos without a plugin, a second CS2 run for the last sensor and latency lines, review of tools 3 and 4.
 
 ## Bugs fixed in the existing files
 
@@ -138,22 +138,22 @@ Used by `Engine/Recorder.cs`, `Core/FrameLog.cs`, `Core/FrameStats.cs`, `Core/Ru
 
 | # | Item | Allowed difference | State |
 |---|---|---|---|
-| P1 | All presented frames of `cs2.exe` | 99.9 % of the frames in both files | open |
-| P2 | `CPUStartQPCTimeInMs` | 0.001 ms, matched frame by frame | open |
-| P3 | `MsBetweenPresents` | 0.001 ms for 99.9 % of the frames | open |
-| P4 | `MsCPUBusy`, `MsGPUBusy` | 0.01 ms for 99.9 % of the frames | open |
-| P5 | `MsPCLatency` | 0.01 ms for 99.9 % of the frames | open |
-| P6 | `SwapChainAddress`, `PresentMode` | same text for 99.9 % of the frames | open |
-| P7 | All 20 numbers of `FrameStats` | same after rounding, 0.1 % at most | open |
-| P8 | Switches the app uses: `--process_name`, `--output_file`, `--session_name`, `--stop_existing_session`, `--terminate_existing_session`, `--terminate_on_proc_exit`, `--no_console_stats`, `--track_pc_latency`, `--qpc_time_ms` | same behaviour | open |
-| P9 | Complete file after a stop, and a message about lost events | present | open |
+| P1 | All presented frames of `cs2.exe` | 99.9 % of the frames in both files | pass (132,436 of 132,436) |
+| P2 | `CPUStartQPCTimeInMs` | 0.001 ms, matched frame by frame | pass on the same trace; live 99.84 % |
+| P3 | `MsBetweenPresents` | 0.001 ms for 99.9 % of the frames | pass on the same trace; live 99.61 % |
+| P4 | `MsCPUBusy`, `MsGPUBusy` | 0.01 ms for 99.9 % of the frames | pass on the same trace; live 99.85 % |
+| P5 | `MsPCLatency` | 0.01 ms for 99.9 % of the frames | pass |
+| P6 | `SwapChainAddress`, `PresentMode` | same text for 99.9 % of the frames | pass |
+| P7 | All 20 numbers of `FrameStats` | same after rounding, 0.1 % at most | 19 of 20 pass; GPU-bound share 35.0 and 34.9 % |
+| P8 | Switches the app uses: `--process_name`, `--output_file`, `--session_name`, `--stop_existing_session`, `--terminate_existing_session`, `--terminate_on_proc_exit`, `--no_console_stats`, `--track_pc_latency`, `--qpc_time_ms` | same behaviour | pass |
+| P9 | Complete file after a stop, and a message about lost events | present | pass |
 
 ### What a user of the original would also miss
 
 | # | Item | Allowed difference | State |
 |---|---|---|---|
-| P10 | The other columns and switches of PresentMon 2.6.1 | same list | open |
-| P11 | Reading an `.etl` file | same rows | open |
+| P10 | The other columns and switches of PresentMon 2.6.1 | same list | pass |
+| P11 | Reading an `.etl` file | same rows | pass, identical files |
 
 ## 4. CS Demo Manager
 
@@ -191,10 +191,13 @@ Used by `Engine/DemoManager.cs`, `DemoLibrary.cs`, `DemoTest.cs`, `DemoVideo.cs`
 | HWiNFO64 8.60 | proprietary, free for personal use | only run beside ours to compare |
 | LibreHardwareMonitorLib | MPL-2.0 | library of tool 2, unchanged; notice and source link kept |
 | PawnIO driver 2.2.0 | GPL-2.0 with exceptions, signed | used by LibreHardwareMonitor, installed by the user, not shipped |
-| PresentMon 2.6.1 (Intel) | MIT | source of tool 3 |
+| PresentMon (Intel, `main` at 9f01bdf, the base of CapFrameX's build) | MIT, with NVIDIA headers (MIT) | source of tool 3 in `src/Frames`, unchanged except for a stand-in for its log library |
+| HidSharp | Apache-2.0 | comes with LibreHardwareMonitor |
+| DiskInfoToolkit, RAMSPDToolkit-NDD, BlackSharp.Core | MPL-2.0 | come with LibreHardwareMonitor |
+| PawnIO modules inside LibreHardwareMonitorLib | LGPL-2.1 | unchanged, source linked in the notice |
 | cs-demo-manager, cs-demo-analyzer, demoinfocs-golang | MIT | source of tool 4 |
 
-Build tools added on the PC: .NET SDK 10 (MIT).
+Build tools added on the PC: .NET SDK 10 (MIT), Go 1.27 (BSD-3-Clause). Visual C++ could not be installed: a policy on the PC blocks WebView2, which its installer needs. The recorder is built by GitHub instead.
 
 ## Choices made on the way (all can be undone)
 

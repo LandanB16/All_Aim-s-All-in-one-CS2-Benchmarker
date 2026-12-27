@@ -31,7 +31,7 @@ abstract class BenchTest
         if (!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) problems.Add("The benchmark needs administrator rights to record frames. Close it and start it as administrator");
         if (Directory.Exists(at.VideoBackup)) problems.Add(VideoSettings.Pending(at)); if (DemoVideo.StillRuns(at) is string video) problems.Add(video); // making the video file would cost FPS
         void Need(string file, string more = "") { if (!File.Exists(file)) problems.Add($"Not found: {file}{more}"); }
-        Need(at.PresentMon, " (it comes with CapFrameX)");
+        Need(at.Recorder(request.Tools), request.Tools.Frames ? "" : " (it comes with CapFrameX)");
         if (request.Details) Need(request.Tools.Latency ? at.OwnLatency : at.LatencyMon);
         if (Programs.IsRunning("cs2")) problems.Add("CS2 is already running. Close it first");
         if (Programs.IsRunning("LatMon")) problems.Add("LatencyMon is already open. Close it first");
@@ -78,7 +78,7 @@ abstract class BenchTest
     protected T WithRetry<T>(Func<T> test, params string[] leftovers) => WithRetry(test, stop, report, at.Times.BetweenRuns, leftovers.Select(InFolder).ToArray());
 
     /// <summary>A run that counts needs all of its frames. The runs that are repeated anyway, or are not scored, do not.</summary>
-    protected void CheckLost(int run, string lost) { if (lost.Length > 0) report.Problem($"PresentMon missed some frames in run {run}, so do not trust its numbers: {lost}"); }
+    protected void CheckLost(int run, string lost) { if (lost.Length > 0) report.Problem($"{request.Tools.FrameProgram} missed some frames in run {run}, so do not trust its numbers: {lost}"); }
 
     /// <summary>LatencyMon or our own program, whichever the user chose. Ours has to know where its files go before it starts.</summary>
     protected ILatencyMonitor OpenMonitor(string prefix) => request.Tools.Latency ? OwnLatency.Open(at, InFolder(prefix), stop) : LatencyMon.Open(at, stop);

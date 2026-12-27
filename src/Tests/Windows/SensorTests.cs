@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -35,6 +36,24 @@ public sealed class SensorTests : IDisposable
         Assert.Equal(new[] { "P-core 0 Clock", "E-core 8 Clock" }, new[] { "P-Core #1", "E-Core #9" }.Select(n => Of(SensorType.Clock, n))); Assert.Equal(new[] { "P-core 0 T0 Usage", "P-core 0 T1 Usage", "E-core 8 Usage" }, new[] { "P-Core #1 Thread #1", "P-Core #1 Thread #2", "E-Core #9" }.Select(n => Of(SensorType.Load, n)));
         Assert.Equal(("P-core 0 Temperature", "P-core 0 Distance to TjMax", "CPU Package", "CPU Package Power"), (Of(SensorType.Temperature, "P-Core #1"), Of(SensorType.Temperature, "P-Core #1 Distance to TjMax"), Of(SensorType.Temperature, "CPU Package"), Of(SensorType.Power, "CPU Package")));
     }
+
+    /// <summary>LibreHardwareMonitor counts each kind from 1 and gives the usage only the number of the core. HWiNFO64 goes on counting after the P-cores.</summary>
+    [Fact]
+    public void Cores_of_two_kinds_are_counted_like_in_HWiNFO64()
+    {
+        List<string>? kinds = Names.Kinds(new[] { "Bus Speed", "P-Core #1", "P-Core #2", "E-Core #1", "E-Core #2", "E-Core #3" }); Assert.Equal(new[] { "P-core 0", "P-core 1", "E-core 2", "E-core 3", "E-core 4" }, kinds);
+        string Of(SensorType type, string name, bool twice = true) => Names.WithKind(Names.Of(HardwareType.Cpu, type, name), kinds, twice);
+        Assert.Equal(new[] { "P-core 1 Clock", "E-core 2 Clock", "E-core 4 Temperature", "Bus Clock", "Core Clocks (avg)" }, new[] { Of(SensorType.Clock, "P-Core #2"), Of(SensorType.Clock, "E-Core #1"), Of(SensorType.Temperature, "E-Core #3"), Of(SensorType.Clock, "Bus Speed"), Of(SensorType.Clock, "Cores (Average)") });
+        Assert.Equal(new[] { "P-core 0 T0 Usage", "P-core 1 T1 Usage", "E-core 2 T0 Usage", "Total CPU Usage" }, new[] { "CPU Core #1 Thread #1", "CPU Core #2 Thread #2", "CPU Core #3", "CPU Total" }.Select(n => Of(SensorType.Load, n))); Assert.Equal("E-core 2 Usage", Of(SensorType.Load, "CPU Core #3", false));
+        Assert.Null(Names.Kinds(new[] { "CPU Core #1", "CPU Core #2" })); Assert.Equal("Core 1 Usage", Names.WithKind("Core 1 Usage", null, false));
+    }
+
+    [Theory]
+    [InlineData("AMD64 Family 26 Model 68 Stepping 0", true, true)] // Zen 5
+    [InlineData("AMD64 Family 25 Model 97 Stepping 2", true, false)] // Zen 4
+    [InlineData("AMD64 Family 25 Model 33 Stepping 2", false, false)] // Zen 3, where it is right
+    [InlineData("Intel64 Family 6 Model 183 Stepping 1", false, false)]
+    public void What_LibreHardwareMonitor_reads_wrongly_is_left_out(string cpu, bool voltage, bool ratio) => Assert.Equal((voltage, ratio), Logger.Wrong(cpu));
 
     [Fact]
     public void An_NVIDIA_card_has_the_names_of_HWiNFO64()

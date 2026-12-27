@@ -4,12 +4,13 @@ using System.Runtime.InteropServices;
 
 namespace Cs2Benchmark.Sensors;
 
-/// <summary>What NVIDIA's own library (NVML, a part of its driver) says about the first card and LibreHardwareMonitor does not show: more clocks, the power limit, what holds the card back, and its PCIe link.</summary>
+/// <summary>What NVIDIA's own library (NVML, a part of its driver) says about the card, when there is only one, and LibreHardwareMonitor does not show: more clocks, the power limit, what holds the card back, and its PCIe link.</summary>
 sealed class NvidiaExtra : IDisposable
 {
     const uint Shader = 1, Video = 3; const ulong PowerCap = 0x4, Sync = 0x10, PowerBrake = 0x80, Hot = 0x20 | 0x40;
     [DllImport("nvml.dll")] static extern int nvmlInit_v2();
     [DllImport("nvml.dll")] static extern int nvmlShutdown();
+    [DllImport("nvml.dll")] static extern int nvmlDeviceGetCount_v2(out uint count);
     [DllImport("nvml.dll")] static extern int nvmlDeviceGetHandleByIndex_v2(uint index, out IntPtr device);
     [DllImport("nvml.dll")] static extern int nvmlDeviceGetClockInfo(IntPtr device, uint type, out uint mhz);
     [DllImport("nvml.dll")] static extern int nvmlDeviceGetEnforcedPowerLimit(IntPtr device, out uint milliwatts);
@@ -22,7 +23,7 @@ sealed class NvidiaExtra : IDisposable
 
     public NvidiaExtra()
     {
-        try { started = nvmlInit_v2() == 0; if (started && nvmlDeviceGetHandleByIndex_v2(0, out IntPtr first) == 0) card = first; }
+        try { started = nvmlInit_v2() == 0; if (started && nvmlDeviceGetCount_v2(out uint count) == 0 && count == 1 /* with more, nothing says which one is meant */ && nvmlDeviceGetHandleByIndex_v2(0, out IntPtr first) == 0) card = first; }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { } // no NVIDIA card
     }
 

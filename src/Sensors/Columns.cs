@@ -76,6 +76,26 @@ static class Names
     }
 
     /// <summary>"CPU Core #3 Thread #2" is "Core 2" and " T1". Intel's cores of two kinds are "P-core" and "E-core".</summary>
+    /// <summary>
+    /// The names of all cores in the order in which LibreHardwareMonitor counts them, when a CPU has two kinds. It counts each kind from 1, HWiNFO64 goes on counting after the P-cores. Null
+    /// for a CPU with one kind.
+    /// </summary>
+    internal static List<string>? Kinds(IEnumerable<string> clocks)
+    {
+        List<string> all = clocks.Select(n => Core(n)).Where(c => c.Core.Length > 0 && c.More == "").Select(c => c.Core).ToList(); int fast = all.Count(c => c[0] == 'P'); if (fast == 0 || fast == all.Count) return null;
+        return all.Select(c => c[0] == 'E' ? AfterFast(c, fast) : c).ToList();
+    }
+
+    static string AfterFast(string core, int fast) => $"E-core {(int.Parse(core.Substring(7), CultureInfo.InvariantCulture) + fast).ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>The usage of each core has only its number, and the other values of an E-core the number within its kind.</summary>
+    internal static string WithKind(string name, List<string>? kinds, bool twice)
+    {
+        if (kinds == null) return name; Match m = Regex.Match(name, @"^(Core|E-core) (\d+)( T\d+)?( Usage)?"); if (!m.Success) return name; int n = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+        string core = m.Groups[1].Value == "E-core" ? AfterFast($"E-core {n}", kinds.Count(k => k[0] == 'P')) : m.Groups[4].Success && n < kinds.Count ? kinds[n] : $"Core {n}";
+        return core + (m.Groups[3].Success ? m.Groups[3].Value : m.Groups[4].Success && twice ? " T0" : "") + name.Substring(m.Groups[1].Length + 1 + m.Groups[2].Length + m.Groups[3].Length);
+    }
+
     internal static (string Core, string Thread, string More) Core(string name)
     {
         Match m = Regex.Match(name, @"^(?:CPU )?(?:(Core)|([PE])-Core) #(\d+)(?: Thread #(\d+))?(?: \((?:SMU|Effective)\)| (.+))?\z"); if (!m.Success) return ("", "", "");

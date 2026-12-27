@@ -67,6 +67,7 @@ public static class Advice
     public static List<Suggestion> ForDpcs(DpcReport before, DpcReport after, IReadOnlyDictionary<int, double>? usage)
     {
         if (after.LongestDpc == null) return new() { new Suggestion($"The report of {after.Program} has no DPC times, so it says nothing about them.", $"Run the test with {after.Program} again.") };
+        if (usage != null && !after.Cpus.All(c => usage.ContainsKey(c.Cpu))) usage = null; // then the numbers are not those of the CPUs, or some are not known
         var list = new List<Suggestion>(); string device = DeviceOf(after.TotalDriver);
         if (after.LongestDpc >= 500)
         {

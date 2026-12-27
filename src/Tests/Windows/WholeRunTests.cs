@@ -75,6 +75,17 @@ public class WholeRunTests
     }
 
     static string ToldSensors(StandIns pc) => string.Join(" ", File.ReadAllLines(pc.Folder["sensors.txt"]));
+    /// <summary>CapFrameX is not installed, so only our own recorder can have made the recording.</summary>
+    [Theory]
+    [InlineData(TestKind.Dust2)]
+    [InlineData(TestKind.Demo)]
+    public void Our_own_recorder_takes_the_place_of_PresentMon(TestKind test)
+    {
+        using var pc = new StandIns("loses frames"); File.Delete(pc.At.PresentMon); EngineRequest request = pc.Request(test) with { Tools = new OwnTools { Frames = true } };
+        Assert.Contains(BenchTest.Problems(pc.At, request with { Tools = new() }), p => p.Contains("PresentMon.exe (it comes with CapFrameX)")); Assert.True(pc.Run(request) == EngineExit.Done, pc.Log); pc.AssertCleanedUp(1);
+        Assert.Contains(pc.Said, m => m.Kind == MessageKind.Problem && m.Text.StartsWith("cs2-frames missed some frames in run 1")); Assert.Single(CsvTable.Read(pc.Result(test == TestKind.Dust2 ? "dust2_results.csv" : "results.csv")).Rows); File.Delete(pc.At.OwnFrames); Assert.Contains(BenchTest.Problems(pc.At, request with { Label = "b" }), p => p == $"Not found: {pc.At.OwnFrames}");
+    }
+
     static EngineRequest OwnSensorRun(StandIns pc, TestKind test) => pc.Request(test) with { HwInfoOnly = true, Tools = new OwnTools { Sensors = true } };
 
     /// <summary>The files have the same names, so the pages find old and new results in the same way.</summary>
