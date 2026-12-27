@@ -122,6 +122,46 @@ public sealed class ResultTests : IDisposable
         Assert.Equal("x is better: start frame \u221210.0%", Comparison.Headline(new[] { Of("Average FPS", "FPS", 1095, 1093, Comparison.TooClose), Of("Start frame", "ms", 20, 18, "Better") }, "x")); // only a clear FPS value makes a set faster
     }
 
+    /// <summary>Two sets of three equal runs have 20 possible orders, and in two of them the sets do not overlap.</summary>
+    [Fact]
+    public void How_often_chance_decides_is_said()
+    {
+        Assert.Equal((10, 5, 3, 126), (Comparison.OneInChance(3, 3), Comparison.OneInChance(3, 2), Comparison.OneInChance(2, 2), Comparison.OneInChance(5, 5))); Assert.Equal(Comparison.OneInChance(2, 7), Comparison.OneInChance(7, 2));
+        static string Note(int a, int b) { var t = new CsvTable(); for (int i = 0; i < a + b; i++) t.Add(Cells(("Label", i < a ? "a" : "b"), ("AvgFps", "1"))); return Comparison.Note(t, "a", "b"); }
+        Assert.Equal("Average of 3 runs before and 3 after. Even without a real change, about 1 in 10 values would be called better or worse, so look at several together.", Note(3, 3));
+        Assert.EndsWith("so look at several together. Use at least 3 runs each for a reliable answer.", Note(3, 2)); Assert.Equal("Average of 5 runs before and 5 after.", Note(5, 5));
+    }
+
+    static string? Odd(params double[] fps) => RunCheck.Odd(fps.Select((f, i) => { var t = new CsvTable(); return t.Add(Cells(("Label", "a"), ("Run", $"{i + 1}"), ("AvgFps", Numbers.Write(f)), ("Low1", "300"))); }).ToList());
+
+    [Fact]
+    public void A_run_that_stands_out_is_named()
+    {
+        Assert.StartsWith("Run 2 of a stands out: its average FPS is 10.0% below the others.", Odd(1000, 900, 1000)); Assert.Contains("Run 3 of a stands out: its average FPS is 5.0% above", Odd(1000, 1002, 1051));
+        Assert.Null(Odd(1090.3, 1090.1, 1086.1)); // three real runs with nothing changed
+        Assert.Null(Odd(1000, 980, 950)); Assert.Null(Odd(1000, 900)); Assert.Null(Odd(1000, 0, 1000)); // all of them differ, nobody knows which one is wrong, and a missing number
+        var low = new CsvTable(); foreach (string x in new[] { "300", "301", "250" }) low.Add(Cells(("Label", "a"), ("Run", x), ("AvgFps", "1000"), ("Low1", x))); Assert.StartsWith("Run 250 of a stands out: its 1% low is 16.8% below", RunCheck.Odd(low.Rows));
+    }
+
+    [Fact]
+    public void Runs_can_be_pasted_into_a_spreadsheet_of_every_country()
+    {
+        CultureInfo before = CultureInfo.CurrentCulture; CsvTable t = CsvTable.Parse("\"Label\",\"AvgFps\",\"Driver\",\"Date\"\n\"a\tb\",\"-1.5\",\"591.86\",\"2026-01-01T10:00:00\"\n\"c\",\"2\",,");
+        try { CultureInfo.CurrentCulture = new CultureInfo("de-DE"); Assert.Equal("Label\tAvgFps\tDriver\tDate\r\na b\t-1,5\t591.86\t2026-01-01T10:00:00\r\n", t.ToTabs(t.Rows.Take(1))); CultureInfo.CurrentCulture = new CultureInfo("en-US"); Assert.Contains("\t-1.5\t", t.ToTabs(t.Rows)); }
+        finally { CultureInfo.CurrentCulture = before; }
+    }
+
+    [Fact]
+    public void What_changed_on_the_PC_is_named()
+    {
+        PcState Of(string plan, string video) { var s = new PcState(); s.Add("power plan", plan); s.Add("BIOS", " "); s.AddVideoSettings(video); s.AddFpsLimit("\"fps_max\"\t\t\"400\""); return s; }
+        PcState old = Of("Balanced", "\"setting.msaa_samples\" \"4\"\n\"setting.defaultres\" \"1280\"\n\"setting.something_new\" \"1\""), now = Of("High performance", "\"setting.msaa_samples\"\t\t\"8\"\n\"setting.defaultres\" \"1920\"\n\"setting.mat_vsync\" \"1\"");
+        Directory.CreateDirectory(tmp["a"]); Directory.CreateDirectory(tmp["b"]); old.Save(tmp["a"]); now.Save(tmp["b"]); now.Save(tmp["b"]);
+        Assert.Equal(new[] { "power plan", "MSAA", "CS2 setting something_new", "fps_max" }, PcState.Read(tmp["a"])!.Values.Select(v => v.Key));
+        Assert.Equal(new[] { "power plan (Balanced, then High performance)", "MSAA (4, then 8)" }, PcState.Changes(PcState.Read(tmp["a"]), PcState.Read(tmp["b"]))); // what is known of only one set says nothing
+        Assert.Empty(PcState.Changes(old, null)); Assert.Empty(PcState.Changes(old, old)); tmp.Write(@"a/pc.json", "{ \"power"); Assert.Null(PcState.Read(tmp["a"])); Assert.Null(PcState.Read(tmp["none"]));
+    }
+
     [Fact]
     public void Values_have_as_many_digits_as_somebody_can_use() =>
         Assert.Equal("1,211.7|0.769|2.470|71.27|5,180|0.000|\u221259.1|+0.037|0", string.Join("|", Numbers.ShowValue(1211.733, "FPS"), Numbers.ShowValue(0.7694, "ms"), Numbers.ShowValue(2.47, "ms"), Numbers.ShowValue(71.271, "W"), Numbers.ShowValue(5180.4, "MHz"), Numbers.ShowValue(0, "ms"), Numbers.ShowDifference(-59.133, 1200, "FPS"), Numbers.ShowDifference(0.0371, 0.8, "ms"), Numbers.ShowDifference(0, 5, "ms")));
@@ -167,6 +207,7 @@ public sealed class ResultTests : IDisposable
         Assert.Equal("Latency, Longest frame, Frames over 5 ms", string.Join(", ", view.Select(v => v.Name)));
         List<Suggestion> tip = Advice.ForScores(view, new[] { "driver (1, then 2)" });
         Assert.Equal(new[] { "The driver (1, then 2) changed too.", "More stutter. Frames over 5 ms: 0 to 2." }, tip.Select(t => t.Problem));
+        Assert.StartsWith("If this is what you changed on purpose", tip[0].Todo); Assert.StartsWith("Repeat the older set", Advice.ForScores(view, new[] { "a", "b" })[0].Todo);
         Assert.Equal("No clear difference between the two sets.", Advice.ForScores(new[] { new ComparedValue("Latency", "ms", 2, 2.1, Comparison.TooClose) }, new[] { "x" })[0].Problem);
         Assert.Empty(Advice.ForScores(Array.Empty<ComparedValue>(), new[] { "x" }));
     }

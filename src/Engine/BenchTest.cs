@@ -51,9 +51,25 @@ abstract class BenchTest
     {
         Prepare();
         Directory.CreateDirectory(folder);
-        var video = new VideoSettings(at); video.Keep();
+        var video = new VideoSettings(at); video.Keep(); SavePc();
         try { return RunAll(); }
         finally { report.Safely($"putting back your CS2 video settings (copy: {at.VideoBackup})", () => { if (video.Restore(MayStillOpen)) report.Say("CS2 had changed your video settings file. It was put back."); }); }
+    }
+
+    /// <summary>The folder with the settings that CS2 gets in this test. Null when it is not known.</summary>
+    protected virtual string? SettingsFolder => at.VideoSettings() is string file ? Path.GetDirectoryName(file) : null;
+
+    /// <summary>How the PC is set up, for the comparisons. A sensor run that was added later does not change what is known about the scored runs.</summary>
+    void SavePc()
+    {
+        if (File.Exists(InFolder(PcState.FileName))) return;
+        try { PcInfo.Read(SettingsFolder).Save(folder); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report.Say($"How this PC is set up could not be saved, so Compare cannot name it: {e.Message}"); } // the results are right without it
+    }
+
+    /// <summary>Says which of the scored runs does not fit to the others. It still counts, because only the user knows what happened.</summary>
+    protected void SayOdd()
+    {
+        if (RunCheck.Odd(ResultFile.Runs(CsvTable.ReadIfThere(request.Results), request.Label)) is string odd) report.Say($"  {odd}");
     }
 
     /// <summary>What can fail before anything is changed. The folder with the name of the test does not exist yet, so the name can be used again.</summary>

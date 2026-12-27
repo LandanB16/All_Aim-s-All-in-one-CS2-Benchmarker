@@ -55,6 +55,7 @@ sealed class Dust2Test : BenchTest
             report.Scored($"{Summary(r.Stats)}, start frame {startFrame} ms");
             stop.Wait((int)(1000 * at.Times.BetweenRuns));
         }
+        SayOdd();
 
         bool good = true;
         if (request.Details)

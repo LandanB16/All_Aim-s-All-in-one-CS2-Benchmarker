@@ -98,6 +98,8 @@ sealed class DemoTest : BenchTest
     /// </summary>
     internal static (string Folder, string Whose) SettingsForDemos(Installation at) => File.Exists(Path.Combine(at.RecordingFolder, "cs2_video.txt")) ? (at.RecordingFolder, "the graphics settings that CS Demo Manager uses") : (Path.GetDirectoryName(at.VideoSettings()!)!, "your own graphics settings");
 
+    protected override string? SettingsFolder => at.VideoSettings() == null && !File.Exists(Path.Combine(at.RecordingFolder, "cs2_video.txt")) ? null : SettingsForDemos(at).Folder;
+
     /// <summary>The settings that our own program gives to CS2 are only a copy. It is also deleted at the next start of the window, when a test was interrupted.</summary>
     internal static void DeleteSettings(Installation at) { if (Directory.Exists(at.DemoSettings)) SafeFile.Discard(at.DemoSettings); }
 
@@ -155,7 +157,7 @@ sealed class DemoTest : BenchTest
             stop.Wait((int)(1000 * t.BetweenRuns));
         }
         double spread = lengths.Max() - lengths.Min();
-        if (spread > 15) report.Say($"  The runs differ by {Numbers.Show(spread, "0")} s in length. If CS2 was closed early, that run scored another part of the demo");
+        SayOdd(); if (spread > 15) report.Say($"  The runs differ by {Numbers.Show(spread, "0")} s in length. If CS2 was closed early, that run scored another part of the demo");
 
         bool good = true;
         if (request.Details)

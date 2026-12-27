@@ -146,6 +146,20 @@ public sealed class EngineTests : IDisposable
 
     /// <summary>A PC with a graphics card can have a second chip in its processor.</summary>
     [Fact]
+    public void The_power_settings_of_Windows_have_names()
+    {
+        Assert.Equal(("Balanced", "My plan, fast", null, null), (PcInfo.PlanName(@"@%SystemRoot%\system32\powrprof.dll,-15,Balanced"), PcInfo.PlanName("My plan, fast"), PcInfo.PlanName("@broken"), PcInfo.PlanName(null)));
+        Assert.Equal(("best performance", "balanced", "other", null), (PcInfo.PowerMode("{DED574B5-45A0-4F42-8737-46345C09C238}"), PcInfo.PowerMode("00000000-0000-0000-0000-000000000000"), PcInfo.PowerMode("other"), PcInfo.PowerMode("")));
+    }
+
+    [Fact]
+    public void The_settings_that_CS2_gets_are_saved_with_the_PC()
+    {
+        using var tmp = new TempFolder(); tmp.Write("cs2_video.txt", "\"setting.r_low_latency\" \"2\""); tmp.Write("cs2_machine_convars.vcfg", "\"fps_max\" \"0\"");
+        Dictionary<string, string> all = PcInfo.Read(tmp.Path).Values.ToDictionary(v => v.Key, v => v.Value); Assert.Equal(("2", "0"), (all["NVIDIA Reflex"], all["fps_max"])); Assert.DoesNotContain("fps_max", PcInfo.Read(null).Values.Select(v => v.Key));
+    }
+
+    [Fact]
     public void The_driver_is_the_one_of_the_large_graphics_card()
     {
         (string, string, double) chip = ("Intel(R) UHD Graphics", "31", 1e9), card = ("NVIDIA GeForce RTX 5080", "32", 4e9), screen = ("Virtual Display", "1", 9e9);

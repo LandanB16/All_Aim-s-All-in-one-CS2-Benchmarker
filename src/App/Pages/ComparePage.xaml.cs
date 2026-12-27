@@ -107,7 +107,7 @@ partial class ComparePage : UserControl
         string? a = Before.SelectedItem as string, b = After.SelectedItem as string; string view = View; int turn = ++reading; Outcome o;
         OpenGraphs.IsEnabled = new[] { a, b }.Any(l => SetOf(l)?.Runs.Any(r => r.HasRecording) == true);
         CsvTable table = model.Table(test); string? x = a != null ? Folder(a) : null, y = b != null ? Folder(b) : null; bool one = a == null || b == null || a == b;
-        try { o = one ? await Task.Run(() => Alone(view, x)) : Scores ? OfScores(table, a!, b!, view) : await Task.Run(() => OfFiles(view, x!, y!)); } // reading a sensor log takes a moment
+        try { o = one ? await Task.Run(() => Alone(view, x)) : Scores ? await Task.Run(() => OfScores(table, a!, b!, view, x!, y!)) : await Task.Run(() => OfFiles(view, x!, y!)); } // reading a sensor log takes a moment
         catch (Exception e) when (Errors.OfFile(e)) { o = new(new(), new(), $"These sets could not be compared: {e.Message}"); }
         if (turn != reading) return;
         rows = o.Rows; Headline.Text = o.Headline ?? ""; Headline.Visibility = o.Headline != null ? Visibility.Visible : Visibility.Collapsed; Other.Text = o.Other ?? ""; Other.Visibility = o.Other != null ? Visibility.Visible : Visibility.Collapsed; Note.Text = o.Note; ShowAdvice(o.Advice);
@@ -140,10 +140,11 @@ partial class ComparePage : UserControl
         return new(new(), new(), note);
     }
 
-    static Outcome OfScores(CsvTable table, string a, string b, string view)
+    static Outcome OfScores(CsvTable table, string a, string b, string view, string x, string y)
     {
-        List<ComparedValue> rows = Comparison.OfScores(table, a, b, view);
-        return new(rows, Advice.ForScores(rows, Comparison.OtherChanges(table, a, b)), rows.Count > 0 ? Comparison.Note(table, a, b) : "One of these sets was recorded before this tool saved these values. Run it again to compare them.", Comparison.Headline(rows, b), Comparison.Exceptions(rows));
+        List<ComparedValue> rows = Comparison.OfScores(table, a, b, view); List<string> changes = Comparison.OtherChanges(table, a, b); changes.AddRange(PcState.Changes(PcState.Read(x), PcState.Read(y)));
+        string odd = string.Join(" ", new[] { a, b }.Select(l => RunCheck.Odd(ResultFile.Runs(table, l))).Where(o => o != null));
+        return new(rows, Advice.ForScores(rows, changes), rows.Count > 0 ? $"{Comparison.Note(table, a, b)} {odd}".TrimEnd() : "One of these sets was recorded before this tool saved these values. Run it again to compare them.", Comparison.Headline(rows, b), Comparison.Exceptions(rows));
     }
 
     Outcome OfFiles(string view, string x, string y)

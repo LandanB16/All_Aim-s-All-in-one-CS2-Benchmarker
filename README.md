@@ -77,7 +77,7 @@ Change **one** setting, run the test again under a new name, and open Compare.
 
 <p><img src="docs/readme/step-compare.png" width="1000" alt="The Compare page with the change of every value in percent, colored by better, worse or too close to call, and suggestions in plain words."></p>
 
-Green is better, red is worse. **Too close to call** means the single runs of both sets overlap, so the difference may be chance. The box above the table says in plain words what stands out and what to try next.
+Green is better, red is worse. **Too close to call** means the single runs of both sets overlap, so the difference may be chance. With three runs each, about 1 in 10 values would still be called better or worse without any real change, so look at several of them together; five runs each make that 1 in 126. The box above the table says in plain words what stands out and what to try next.
 
 The example compares two real sets from the same day. The evening set averaged 6.3% fewer FPS than the morning baseline. The results do not say why, so record a new baseline right before you test a change.
 
@@ -121,6 +121,8 @@ CS Demo Manager does the recording. The first time, it downloads the tools HLAE 
 - **Numbers you can trust.** If another window takes over or CS2 freezes, that run is thrown away and repeated once.
 - **Six comparisons.** Overview, Latency, CPU and frame pacing, Core stretching, DPC and cores, and all sensor values.
 - **Clock stretching.** It checks how much of its reported clock each core really reached, corrected for the time the core slept.
+- **It notices what else changed.** Each set also saves how the PC and CS2 were set up: CS2's video settings and `fps_max`, the power plan, Windows, the processor, the memory and more. Compare names every difference. The file `pc.json` stays in the folder of the set, and has no name of you or your PC in it.
+- **It names a run that stands out.** One disturbed run can decide a comparison, so Results and Compare point at it.
 - **Extra runs that never count.** Latency and sensors cost FPS to measure, so they get runs of their own after the scored ones.
 - **It stays out of the way.** While a test runs, its window is hidden and draws nothing.
 - **It cleans up.** CS2's video settings, HWiNFO64 and CS Demo Manager are put back as they were, also after a run that was stopped, a crash or a power cut.

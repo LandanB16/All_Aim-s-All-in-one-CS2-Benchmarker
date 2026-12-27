@@ -130,6 +130,18 @@ public class GraphPageTests
         Mouse(System.Windows.Input.Mouse.PreviewMouseUpEvent); Assert.True(w.NavCompare.IsChecked); /* the click only closed an open list, which took the press for itself */ Mouse(System.Windows.Input.Mouse.PreviewMouseDownEvent); Mouse(System.Windows.Input.Mouse.PreviewMouseUpEvent); await g.Loading; Assert.True(w.NavGraphs.IsChecked); Assert.Equal(5, g.State.Runs.Count); // all runs behind the number
     });
 
+    [Fact]
+    public void Compare_names_what_changed_on_the_PC_and_a_run_that_stands_out() => OnPage(root =>
+    {
+        foreach ((string label, string plan) in new[] { ("baseline", "Balanced"), ("tuned", "High performance") }) { var s = new PcState(); s.Add("power plan", plan); s.Save(BenchPlan.Folder(root, TestKind.Dust2, label)); }
+        string file = BenchPlan.ResultsFile(root, TestKind.Dust2); CsvTable t = CsvTable.Read(file); CsvTable.Row row = t.Rows.First(r => r["Label"] == "baseline" && r["Run"] == "2"); row["AvgFps"] = Numbers.Write(row.Number("AvgFps")!.Value * 0.9); t.Write(file);
+    }, async (w, g, root) =>
+    {
+        w.NavCompare.IsChecked = true; var c = (ComparePage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(500);
+        Assert.Contains("The power plan (Balanced, then High performance) changed too.", c.Suggestions.Children.OfType<TextBlock>().Select(b => b.Text)); Assert.Contains("Run 2 of baseline stands out", c.Note.Text);
+        w.NavResults.IsChecked = true; await Task.Delay(300); var r = (ResultsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; Assert.StartsWith("Run 2 of baseline stands out", r.Odd.Text); Assert.True(r.Copy.IsEnabled);
+    });
+
     /// <summary>The views of HWiNFO64 and LatencyMon list the folders of the tests, whose names have no spaces.</summary>
     [Fact]
     public void Compare_keeps_the_chosen_sets_in_every_view() => OnPage(root =>

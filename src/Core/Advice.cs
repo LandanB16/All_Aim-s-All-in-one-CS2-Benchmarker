@@ -24,7 +24,7 @@ public static class Advice
         string Say(string name) { ComparedValue r = Row(name)!; double a = r.Before ?? 0, b = r.After ?? 0; bool Whole(double v) => Numbers.Show(v, "0.##").IndexOf('.') < 0; string digits = Whole(a) && Whole(b) ? "0" : "0.00"; /* rounded only once, by the format: Math.Round would make 2.245 to 2.24 */ return $"{name}: {Numbers.Show(a, digits)} to {Numbers.Show(b, digits)} {r.Unit}".Trim(); }
 
         if (changes.Count > 0 && rows.Any(r => r.Tone != Tone.None))
-            list.Add(new Suggestion(changes.Count == 1 ? $"The {changes[0]} changed too." : $"More than your own change was different: {string.Join("; ", changes)}.", "Repeat the older set under the same conditions. Until then you cannot tell which change caused the difference."));
+            list.Add(new Suggestion(changes.Count == 1 ? $"The {changes[0]} changed too." : $"More than your own change was different: {string.Join("; ", changes)}.", changes.Count == 1 ? "If this is what you changed on purpose, you see its result here. If not, repeat the older set under the same conditions." : "Repeat the older set under the same conditions. Until then you cannot tell which change caused the difference."));
 
         if (Bad("Latency"))
             list.Add(new Suggestion($"{Say("Latency")}.", Bad("GPU time per frame")

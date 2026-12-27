@@ -121,7 +121,18 @@ public static class Comparison
     public static string Note(CsvTable table, string before, string after)
     {
         int a = ResultFile.Runs(table, before).Count, b = ResultFile.Runs(table, after).Count;
-        return $"Average of {a} {(a == 1 ? "run" : "runs")} before and {b} after." + (Math.Min(a, b) < 3 ? " Use at least 3 runs each for a reliable answer." : "");
+        double one = Math.Min(a, b) < 2 ? 0 : OneInChance(a, b); // with a single run nearly every value looks different, and the result says it already
+        return $"Average of {a} {(a == 1 ? "run" : "runs")} before and {b} after." + (one is > 0 and < 100 ? $" Even without a real change, about 1 in {Numbers.Show(Math.Round(one), "0")} values would be called better or worse, so look at several together." : "") + (Math.Min(a, b) < 3 ? " Use at least 3 runs each for a reliable answer." : "");
+    }
+
+    /// <summary>
+    /// How rarely chance alone keeps the runs of two equal sets apart: once in so many values. Every order of the runs is equally likely then, and only two of them have all runs
+    /// of one set above all of the other.
+    /// </summary>
+    public static double OneInChance(int before, int after)
+    {
+        double orders = 1; for (int i = 1; i <= after; i++) orders = orders * (before + i) / i;
+        return orders / 2;
     }
 
     /// <summary>What went the other way than the answer says. Null when nothing did.</summary>
