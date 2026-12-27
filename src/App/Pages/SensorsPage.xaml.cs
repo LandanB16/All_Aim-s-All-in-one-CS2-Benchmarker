@@ -20,7 +20,7 @@ partial class SensorsPage : UserControl
     public SensorsPage(AppModel model)
     {
         this.model = model; InitializeComponent(); PlotHost.Child = chart;
-        foreach (DataGridColumn c in new[] { Tables.Column("Value", nameof(Line.Sensor), 290), Tables.Column("Lowest", nameof(Line.Min), 110, true, compact: true), Tables.Column("Average", nameof(Line.Average), 110, true, compact: true), Tables.Column("Highest", nameof(Line.Max), 110, true, compact: true), Tables.Column("Unit", nameof(Line.Unit), 120), Tables.Column("Device", nameof(Line.Device)) }) Table.Columns.Add(c);
+        foreach (DataGridColumn c in new[] { Tables.Column("Value", nameof(Line.Sensor), 300, first: true), Tables.Column("Lowest", nameof(Line.Min), 110, true, compact: true), Tables.Column("Average", nameof(Line.Average), 110, true, compact: true), Tables.Column("Highest", nameof(Line.Max), 110, true, compact: true), Tables.Column("Unit", nameof(Line.Unit), 120), Tables.Column("Device", nameof(Line.Device)) }) Table.Columns.Add(c);
         Tests.SelectionChanged += delegate { if (!filling) Read(); }; Search.TextChanged += delegate { Filter(); }; Table.SelectionChanged += delegate { ShowLine(); }; OpenFolder.Click += delegate { Folders.Open(Folder ?? model.Root, model); }; model.ResultsChanged += Fill; Fill();
     }
 
@@ -30,7 +30,7 @@ partial class SensorsPage : UserControl
     {
         List<string> names; try { names = Directory.GetDirectories(model.Root).Select(d => (Name: Path.GetFileName(d), File: Path.Combine(d, "hwinfo-summary.csv"))).Where(d => File.Exists(d.File)).OrderByDescending(d => File.GetLastWriteTimeUtc(d.File)).Select(d => d.Name).ToList(); }
         catch (Exception e) when (Errors.OfFile(e)) { names = new(); model.Say($"The folders with the tests could not be read: {e.Message}"); }
-        filling = true; Tests.ItemsSource = names; if (names.Count > 0) Tests.SelectedIndex = 0; filling = false; Empty.Visibility = names.Count == 0 ? Visibility.Visible : Visibility.Collapsed; Tests.IsEnabled = Search.IsEnabled = names.Count > 0; Read();
+        filling = true; Tests.ItemsSource = names; if (names.Count > 0) Tests.SelectedIndex = 0; filling = false; EmptyHost.Child = names.Count > 0 ? null : new EmptyCard("Sensors", "No sensors were recorded yet", "Tick the HWiNFO64 run on the Test page. It logs the temperature, clock, power and load of every part of your PC during one run.", model.GoToTest); Tests.IsEnabled = Search.IsEnabled = names.Count > 0; Read();
     }
 
     void Read()

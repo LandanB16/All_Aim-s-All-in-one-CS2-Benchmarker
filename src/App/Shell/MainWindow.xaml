@@ -4,6 +4,9 @@
   <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0,1,0,0" CornerRadius="0" UseAeroCaptionButtons="False" NonClientFrameEdges="None"/></shell:WindowChrome.WindowChrome>
   <Grid x:Name="Everything" Background="{StaticResource Void}">
     <Border x:Name="Sky"/>
+    <!-- The sky is darker behind the navigation and the titles, so no star runs through a word -->
+    <Rectangle Width="204" HorizontalAlignment="Left" Fill="{StaticResource Void}" Opacity="0.6" IsHitTestVisible="False"/>
+    <Rectangle Height="190" Margin="204,0,0,0" VerticalAlignment="Top" IsHitTestVisible="False" Fill="{StaticResource Void}"><Rectangle.OpacityMask><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#B0000000"/><GradientStop Color="#90000000" Offset="0.6"/><GradientStop Color="#00000000" Offset="1"/></LinearGradientBrush></Rectangle.OpacityMask></Rectangle>
     <Grid Style="{StaticResource Fade}">
       <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition/></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition x:Name="Rail" Width="204"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -16,7 +19,7 @@
       <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" shell:WindowChrome.IsHitTestVisibleInChrome="True">
         <StackPanel.Resources>
           <Style TargetType="Button">
-            <Setter Property="Width" Value="46"/><Setter Property="Height" Value="34"/><Setter Property="Focusable" Value="False"/><Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Width" Value="46"/><Setter Property="Height" Value="44"/><Setter Property="Focusable" Value="False"/><Setter Property="Foreground" Value="{StaticResource Ink}"/>
             <Setter Property="Template"><Setter.Value>
               <ControlTemplate TargetType="Button">
                 <Border x:Name="B" Background="Transparent"><Path x:Name="I" Data="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" Stroke="{TemplateBinding Foreground}" StrokeThickness="1" Width="10" Height="10" SnapsToDevicePixels="True"/></Border>
@@ -48,7 +51,7 @@
         <Border x:Name="Pill" Width="3" Height="18" CornerRadius="1.5" Background="{StaticResource Fire}" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"><Border.RenderTransform><TranslateTransform x:Name="PillAt"/></Border.RenderTransform></Border>
       </Grid>
 
-      <Border x:Name="PageHost" Grid.Row="1" Grid.Column="1" Margin="4,0,18,18"/>
+      <Border x:Name="PageHost" Grid.Row="1" Grid.Column="1" Margin="4,0,18,0"/>
     </Grid>
   </Grid>
 </Window>

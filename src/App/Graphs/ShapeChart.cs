@@ -37,7 +37,7 @@ sealed class Steps : IPlottable
 /// <summary>The spread and the percentiles. They always show the whole measured part.</summary>
 sealed class ShapeChart : Chart
 {
-    readonly GraphState state; readonly bool percentiles; readonly List<(ShownRun Run, Curve Curve)> curves = new(); double step = 0.1, right = 1, high = 1;
+    readonly GraphState state; readonly bool percentiles; readonly List<(ShownRun Run, Curve Curve)> curves = new(); double step = 0.1, right = 1, high = 1, keyAt;
 
     public ShapeChart(GraphState state, bool percentiles)
     {
@@ -45,7 +45,8 @@ sealed class ShapeChart : Chart
         Plot.Axes.Left.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "0.##") + (percentiles ? "" : " %"), MinimumTickSpacing = 26 };
         Plot.Axes.Bottom.TickGenerator = percentiles ? new ScottPlot.TickGenerators.NumericManual(GraphMath.NinesTicks.Select(t => t.Position).ToArray(), GraphMath.NinesTicks.Select(t => t.Label + " %").ToArray())
             : new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "0.##") + " ms", MinimumTickSpacing = 60 };
-        MouseMove += delegate { At(Mouse.GetPosition(this)); }; MouseLeave += delegate { HideGuide(); };
+        MouseMove += delegate { At(Mouse.GetPosition(this)); }; MouseLeave += delegate { HideGuide(); }; LostKeyboardFocus += delegate { HideGuide(); }; MouseLeftButtonDown += delegate { Focus(); };
+        KeyDown += (_, e) => { if (e.Key is not (Key.Left or Key.Right)) return; e.Handled = true; keyAt = Math.Max(0, Math.Min(right, keyAt + (e.Key == Key.Left ? -1 : 1) * (percentiles ? right / 60 : step))); At(new Point(PixelX(keyAt) + 0.5, Area.Top + Area.Height / 2)); };
         Loaded += delegate { state.RunsChanged += Rebuild; Rebuild(); }; Unloaded += delegate { state.RunsChanged -= Rebuild; };
     }
 
@@ -64,7 +65,7 @@ sealed class ShapeChart : Chart
             foreach (ShownRun r in state.Runs) curves.Add((r, GraphMath.Spread(r.Data.Sorted, step, right)));
             high = curves.Count > 0 ? Math.Max(0.1, curves.Max(c => c.Curve.Y.Max())) : 1; foreach (var c in curves) Plot.PlottableList.Add(new Steps(c.Curve, step, c.Run.Color));
         }
-        Describe(PanelText.Title(percentiles ? PanelKind.Percentiles : PanelKind.Spread), string.Join(". ", state.Runs.Select(r => $"{r.Name}: half of all frames take up to {Units.Ms(r.Data.Median)}, 99 percent up to {Units.Ms(FrameStats.Percentile(r.Data.Sorted, 0.99))}")));
+        Describe(PanelText.Title(percentiles ? PanelKind.Percentiles : PanelKind.Spread), string.Join(". ", state.Runs.Select(r => $"{r.Name}: half of all frames take up to {Units.Ms(r.Data.Median)}, 99 percent up to {Units.Ms(FrameStats.Percentile(r.Data.Sorted, 0.99))}")) + ". Left and right move through the graph.");
         Redraw();
     }
 
@@ -78,10 +79,10 @@ sealed class ShapeChart : Chart
         if (percentiles)
         {
             double share = GraphMath.FromNines(x); ShowGuide(p.X);
-            ShowTip(p, $"{Numbers.Show(100 * share, share < 0.9 ? "0" : share < 0.99 ? "0.0" : "0.00")} % of all frames took at most", curves.Select(c => { double ms = FrameStats.Percentile(c.Run.Data.Sorted, share); return new TipRow(c.Run.Color, $"{Units.Ms(ms)}  ({Units.Fps(1000 / ms)})", c.Run.Name); }));
+            ShowTip(p, $"{Numbers.Show(100 * share, share < 0.9 ? "0" : share < 0.99 ? "0.0" : "0.00")} % of all frames took at most", curves.Select(c => { double ms = FrameStats.Percentile(c.Run.Data.Sorted, share); return new TipRow(c.Run.Color, c.Run.Name, Units.Ms(ms), Units.Fps(1000 / ms)); }).ToList());
             return;
         }
         int i = Math.Min(curves[0].Curve.X.Length - 1, (int)(x / step)); ShowGuide(PixelX((i + 0.5) * step)); bool last = i == curves[0].Curve.X.Length - 1;
-        ShowTip(p, last ? $"{Numbers.Show(i * step, "0.###")} ms and longer" : $"{Numbers.Show(i * step, "0.###")} to {Numbers.Show((i + 1) * step, "0.###")} ms", curves.Select(c => new TipRow(c.Run.Color, Units.Percent(c.Curve.Y[i]), c.Run.Name)));
+        ShowTip(p, last ? $"{Numbers.Show(i * step, "0.###")} ms and longer" : $"{Numbers.Show(i * step, "0.###")} to {Numbers.Show((i + 1) * step, "0.###")} ms", curves.Select(c => new TipRow(c.Run.Color, c.Run.Name, Units.Percent(c.Curve.Y[i]))).ToList());
     }
 }

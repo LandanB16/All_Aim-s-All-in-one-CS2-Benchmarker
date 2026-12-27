@@ -21,8 +21,9 @@ namespace Cs2Benchmark.App.Pages;
 /// <summary>Any runs over each other, in the graphs the user has chosen and arranged.</summary>
 partial class GraphsPage : UserControl
 {
-    public const int MostRuns = 6, MostSets = 6;
-    static readonly double[] Shades = { 0, 0.38, -0.32, 0.62, -0.5, 0.2 }; // the runs of one set have the same color in different brightness
+    public const int MostRuns = 6;
+    /// <summary>The runs of one set have the same color in different brightness. It belongs to the number of the run, so it stays when another one is removed.</summary>
+    internal static readonly double[] Shades = { 0, 0.42, -0.2, 0.68, 0.22, 0.84 };
 
     readonly AppModel model; readonly GraphState state = new(); readonly Board board = new(); readonly Popup popup = new() { AllowsTransparency = true, StaysOpen = false, Placement = PlacementMode.Bottom, PopupAnimation = PopupAnimation.None };
     readonly List<SavedRun> chosen = new(); TestKind test; int loading; bool changing;
@@ -31,7 +32,7 @@ partial class GraphsPage : UserControl
     {
         this.model = model; InitializeComponent(); BoardHost.Child = board; InspectorHost.Child = new Inspector(state);
         GraphSetup setup = model.Settings.Graphs; state.SetLimits(setup.StutterMs, setup.FpsTarget, false); BuildBoard();
-        board.Reordered += SaveSetup; state.LimitsChosen += SaveSetup; model.ResultsChanged += Refresh;
+        board.Reordered += SaveSetup; state.LimitsChosen += SaveSetup; model.ResultsChanged += Refresh; model.Forgotten += () => { loading++; state.Show(Array.Empty<ShownRun>()); }; // a test begins and needs the memory; afterwards the results change and everything comes back
         Which.SelectionChanged += async delegate { if (!changing) { test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; ChooseTypical(); await Load(); } };
         All.Click += delegate { state.ShowAll(); }; Views.Click += delegate { OpenViews(); }; Customize.Click += delegate { OpenCustomize(); };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && state.Picked != null && !popup.IsOpen) { state.Pick(null); e.Handled = true; } };
@@ -82,21 +83,18 @@ partial class GraphsPage : UserControl
 
     void ShowEmpty(bool on)
     {
-        Empty.Visibility = on ? Visibility.Visible : Visibility.Collapsed; Scroll.Visibility = on ? Visibility.Hidden : Visibility.Visible; if (!on) return;
+        Scroll.Visibility = on ? Visibility.Hidden : Visibility.Visible; EmptyHost.Child = null; if (!on) return;
         bool results = model.Sets(test).Count > 0, recordings = model.Sets(test).Any(s => s.Runs.Any(r => r.HasRecording));
-        EmptyTitle.Text = recordings ? "No run is chosen" : results ? "The recordings of these runs are gone" : $"There are no {test} results yet";
-        EmptyText.Text = recordings ? "Choose a run above to see it here." : results ? "The results are still in the table, but the folders with the recorded frames were deleted or moved. New tests can be shown here." : "Run a test first. Afterwards every frame of it can be seen here.";
+        string title = recordings ? "No run is chosen" : results ? "The recordings of these runs are gone" : $"There are no {test} results yet";
+        string text = recordings ? "Choose a run above to see it here." : results ? "The results are still in the table, but the folders with the recorded frames were deleted or moved. New tests can be shown here." : "Run a test first. Afterwards every frame of it can be seen here.";
+        EmptyHost.Child = new EmptyCard("Graphs", title, text, recordings ? null : model.GoToTest);
     }
 
-    Color SetColor(string label)
-    {
-        string key = AppSettings.ColorKey(test, label); if (model.Settings.Colors.TryGetValue(key, out string? hex)) return Look.FromHex(hex);
-        // A set keeps the color it got first, whatever else is shown later. So it takes the first color that no other shown set has.
-        List<string> palette = Enumerable.Range(1, MostSets).Select(i => Look.ToHex(Look.Color($"Set{i}"))).ToList(); var taken = new HashSet<string>(chosen.Where(r => r.Label != label).Select(r => model.Settings.Colors.TryGetValue(AppSettings.ColorKey(test, r.Label), out string? c) ? c : ""), StringComparer.OrdinalIgnoreCase);
-        string first = palette.FirstOrDefault(c => !taken.Contains(c)) ?? palette[0]; model.Settings.Colors[key] = first; model.SaveSettings(); return Look.FromHex(first);
-    }
+    Color SetColor(string label) => model.ColorOf(test, label);
+    /// <summary>With one run of a set in the graphs, its numbers have the color of that run. Then a color never means two things.</summary>
+    Color TileColor(string label) { List<SavedRun> shown = chosen.Where(r => r.Label == label).ToList(); return shown.Count == 1 ? ColorOf(shown[0]) : SetColor(label); }
 
-    Color ColorOf(SavedRun run) => Look.Shade(SetColor(run.Label), Shades[chosen.Where(r => r.Label == run.Label).ToList().IndexOf(run) is int i && i >= 0 ? i % Shades.Length : 0]);
+    Color ColorOf(SavedRun run) => Look.Shade(SetColor(run.Label), Shades[Math.Max(0, run.Number - 1) % Shades.Length]);
 
     void ShowChips()
     {
@@ -116,24 +114,26 @@ partial class GraphsPage : UserControl
     /// <summary>The chosen numbers of each set, averaged over all of its runs. The first set is the one the others are compared with.</summary>
     void ShowTiles()
     {
-        Tiles.Children.Clear(); List<string> labels = chosen.Select(r => r.Label).Distinct().ToList(); List<List<CsvTable.Row>> rows = labels.Select(l => model.Sets(test).First(s => s.Label == l).Runs.Select(r => r.Row).ToList()).ToList();
+        Tiles.Children.Clear(); TilesNote.Text = "";
+        List<string> labels = chosen.Select(r => r.Label).Distinct().ToList(); List<List<CsvTable.Row>> rows = labels.Select(l => model.Sets(test).First(s => s.Label == l).Runs.Select(r => r.Row).ToList()).ToList();
+        if (labels.Count > 0) TilesNote.Text = $"Average of {string.Join(", ", labels.Select((l, i) => $"all {rows[i].Count} {(rows[i].Count == 1 ? "run" : "runs")} of {l}"))}{(labels.Count > 1 ? $". Compared with {labels[0]}" : "")}".Replace("all 1 run", "the only run");
         foreach (string column in model.Settings.Graphs.Numbers)
         {
             Stat stat = Comparison.Stats.First(s => s.Column == column); var part = new StackPanel(); part.Children.Add(new TextBlock { Text = stat.Name + (stat.Unit is "" or "FPS" ? "" : $" ({stat.Unit})"), Style = Look.Style("Caption"), Margin = new Thickness(0, 0, 0, 4) }); double? first = null;
             for (int i = 0; i < labels.Count; i++)
             {
                 List<double> values = rows[i].Select(r => Comparison.ValueOf(r, column)).Where(v => v != null).Select(v => v!.Value).ToList(); double? value = values.Count > 0 ? values.Average() : null; if (i == 0) first = value;
-                var line = new DockPanel { Margin = new Thickness(0, 1, 0, 1), ToolTip = $"{labels[i]}, average of {values.Count} {(values.Count == 1 ? "run" : "runs")}" }; line.Children.Add(new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(4.5), Background = Look.Frozen(SetColor(labels[i])), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 8, 0) });
+                var line = new DockPanel { Margin = new Thickness(0, 1, 0, 1), ToolTip = $"{labels[i]}, average of {values.Count} {(values.Count == 1 ? "run" : "runs")}" }; line.Children.Add(new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(4.5), Background = Look.Frozen(TileColor(labels[i])), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 8, 0) });
                 if (i > 0 && new ComparedValue(stat.Name, stat.Unit, first, value).Percent is double change)
                 {
                     ComparedValue? judged = Comparison.OfScore(model.Table(test), labels[0], labels[i], column); string verdict = judged?.Verdict ?? ""; // only a difference that is not chance gets a color
-                    var text = new TextBlock { Text = Numbers.ShowPercent(change), FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Foreground = Look.Brush(judged?.Tone switch { Tone.Win => "Win", Tone.Loss => "Alert", _ => "Muted" }), ToolTip = verdict }; DockPanel.SetDock(text, Dock.Right); line.Children.Add(text);
+                    var text = new TextBlock { Text = Numbers.ShowPercent(change) + (judged?.Tone switch { Tone.Win => " better", Tone.Loss => " worse", _ => "" }), FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Foreground = Look.Brush(judged?.Tone switch { Tone.Win => "Win", Tone.Loss => "Alert", _ => "Muted" }), ToolTip = verdict.Length > 0 ? verdict : null }; DockPanel.SetDock(text, Dock.Right); line.Children.Add(text);
                 }
-                line.Children.Add(new TextBlock { Text = value is double v ? Numbers.Show(v, stat.Unit == "FPS" ? "N0" : v < 10 ? "0.00" : "0.#") : "-", Style = Look.Style("Title"), FontSize = labels.Count > 2 ? 16 : 21 }); part.Children.Add(line);
+                line.Children.Add(new TextBlock { Text = value is double v ? Numbers.Show(v, stat.Unit == "FPS" ? "#,0" : v < 10 ? "0.00" : "0.#") : "-", Style = Look.Style("Title"), FontSize = labels.Count > 2 ? 16 : 21 }); part.Children.Add(line);
             }
-            Tiles.Children.Add(new Border { Style = Look.Style("Inner"), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 10, 0), Child = part });
+            Tiles.Children.Add(new Border { Style = Look.Style("Inner"), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 10), Child = part });
         }
-        Tiles.Visibility = Tiles.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Tiles.Visibility = TilesNote.Visibility = Tiles.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ---------- graphs ----------
@@ -147,7 +147,7 @@ partial class GraphsPage : UserControl
         var panel = new GraphPanel(setting, state, graph); panel.Changed += _ => { board.InvalidateMeasure(); SaveSetup(); }; panel.Removed += p => { board.Children.Remove(p); SaveSetup(); }; panel.Moved += board.Move; panel.Said += model.Say; board.Add(panel);
     }
 
-    void ShowAverages() { foreach (AveragesView a in board.Panels.Select(p => p.Graph).OfType<AveragesView>()) a.Show(model.Sets(test).Take(12).ToList(), s => chosen.Any(r => r.Label == s.Label) ? SetColor(s.Label) : null); }
+    void ShowAverages() { foreach (AveragesView a in board.Panels.Select(p => p.Graph).OfType<AveragesView>()) a.Show(model.Sets(test).Take(12).ToList(), s => SetColor(s.Label)); }
 
     GraphSetup Current => new() { Panels = board.Panels.Select(p => p.Setting).ToList(), Numbers = model.Settings.Graphs.Numbers, FpsTarget = state.FpsTarget, StutterMs = state.StutterMs };
     void SaveSetup() { model.Settings.Graphs = Current; model.SaveSettings(); }
@@ -159,7 +159,8 @@ partial class GraphsPage : UserControl
     StackPanel Open(UIElement below, double width)
     {
         var list = new StackPanel(); popup.IsOpen = false; popup.PlacementTarget = below; popup.Child = new Border { Style = Look.Style("Flyout"), Width = width, MaxHeight = 560, Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list, Focusable = false } };
-        popup.IsOpen = true; Dispatcher.BeginInvoke(new Action(() => list.MoveFocus(new TraversalRequest(FocusNavigationDirection.First))), System.Windows.Threading.DispatcherPriority.Input); return list;
+        popup.IsOpen = true; popup.Child.PreviewKeyDown += (_, e) => { if (e.Key != Key.Escape) return; e.Handled = true; popup.IsOpen = false; (below as Control)?.Focus(); };
+        Dispatcher.BeginInvoke(new Action(() => list.MoveFocus(new TraversalRequest(FocusNavigationDirection.First))), System.Windows.Threading.DispatcherPriority.Input); return list;
     }
 
     static TextBlock Heading(string text) => new() { Text = text, Style = Look.Style("Caption"), Margin = new Thickness(8, 8, 8, 4) };
@@ -186,7 +187,7 @@ partial class GraphsPage : UserControl
     {
         StackPanel list = Open(below, 236); list.Children.Add(Heading($"Color of {label}")); var row = new WrapPanel { Margin = new Thickness(4, 0, 4, 4) }; string key = AppSettings.ColorKey(test, label);
         async void Set(string hex) { popup.IsOpen = false; model.Settings.Colors[key] = hex; model.SaveSettings(); await Load(); }
-        for (int i = 1; i <= MostSets; i++) { string hex = Look.ToHex(Look.Color($"Set{i}")); var b = new Button { Style = Look.Style("IconButton"), Width = 34, Height = 34, Content = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = Look.Frozen(Look.FromHex(hex)), BorderBrush = Look.Brush("Ink"), BorderThickness = new Thickness(Look.ToHex(SetColor(label)) == hex ? 2 : 0) } }; AutomationProperties.SetName(b, $"Color {i}"); b.Click += delegate { Set(hex); }; row.Children.Add(b); }
+        for (int i = 1; i <= AppModel.SetColors; i++) { string hex = Look.ToHex(Look.Color($"Set{i}")); var b = new Button { Style = Look.Style("IconButton"), Width = 34, Height = 34, Content = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = Look.Frozen(Look.FromHex(hex)), BorderBrush = Look.Brush("Ink"), BorderThickness = new Thickness(Look.ToHex(SetColor(label)) == hex ? 2 : 0) } }; AutomationProperties.SetName(b, $"Color {i}"); b.Click += delegate { Set(hex); }; row.Children.Add(b); }
         list.Children.Add(row); var own = new TextBox { Text = Look.ToHex(SetColor(label)), MaxLength = 7, Margin = new Thickness(8, 0, 8, 4) }; AutomationProperties.SetName(own, "Own color"); var hint = new TextBlock { Style = Look.Style("Note"), Text = "Or type an own color, such as #ffcc00", Margin = new Thickness(8, 0, 8, 6) };
         own.TextChanged += delegate { bool valid = AppSettings.IsColor(own.Text), seen = valid && Look.Contrast(Look.FromHex(own.Text), Look.Color("Panel")) >= 2; hint.Text = !valid ? "Six digits after #, such as #ffcc00" : seen ? "Press Enter to use it" : "Too dark to be seen on these cards"; own.Tag = seen; };
         own.KeyDown += (_, e) => { if (e.Key == Key.Enter && own.Tag is true) Set(own.Text.ToLowerInvariant()); }; list.Children.Add(own); list.Children.Add(hint);

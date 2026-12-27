@@ -24,13 +24,23 @@ namespace Cs2Benchmark.App.Graphs;
 /// </summary>
 sealed class RunLine : IPlottable
 {
-    readonly double[] x, y; readonly SKColor color; readonly bool band, dashed;
-    public RunLine(double[] x, double[] y, Color color, bool band, bool dashed = false) { this.x = x; this.y = y; this.color = color.ToSKColor(); this.band = band; this.dashed = dashed; }
+    readonly double[] x, y; readonly SKColor color; readonly byte band; readonly bool dashed;
+    /// <param name="band">How strong the band is, 0 for none. Several bands over each other have to be light, or their colors turn to mud.</param>
+    public RunLine(double[] x, double[] y, Color color, byte band, bool dashed = false) { this.x = x; this.y = y; this.color = color.ToSKColor(); this.band = band; this.dashed = dashed; }
 
     public bool IsVisible { get; set; } = true;
     public IAxes Axes { get; set; } = new Axes();
     public IEnumerable<LegendItem> LegendItems => Array.Empty<LegendItem>();
     public AxisLimits GetAxisLimits() => AxisLimits.NoLimits;
+
+    (double From, double To, int Columns) known; (double[] Low, double[] High, double[] Mean) columns0 = (Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>());
+
+    /// <summary>The values of each column of pixels. The axis and the drawing need the same ones, so they are only calculated once.</summary>
+    public (double[] Low, double[] High, double[] Mean) Columns(double from, double to, int columns)
+    {
+        if (known != (from, to, columns)) { columns0 = GraphMath.Columns(x, y, from, to, columns); known = (from, to, columns); }
+        return columns0;
+    }
 
     public void Render(RenderPack rp)
     {
@@ -47,7 +57,7 @@ sealed class RunLine : IPlottable
 
     void Far(RenderPack rp, SKPaint paint, double from, double to, int columns)
     {
-        (double[] low, double[] high, double[] mean) = GraphMath.Columns(x, y, from, to, columns); using var line = new SKPath(); using var area = new SKPath(); bool open = false; var back = new List<SKPoint>();
+        (double[] low, double[] high, double[] mean) = Columns(from, to, columns); using var line = new SKPath(); using var area = new SKPath(); bool open = false; var back = new List<SKPoint>();
         void CloseArea() { for (int i = back.Count - 1; i >= 0; i--) area.LineTo(back[i]); if (back.Count > 0) area.Close(); back.Clear(); }
         for (int c = 0; c < columns; c++)
         {
@@ -57,10 +67,10 @@ sealed class RunLine : IPlottable
             back.Add(new SKPoint(px, l));
         }
         CloseArea();
-        if (band)
+        if (band > 0)
         {
-            using var fill = new SKPaint { IsAntialias = true, Color = color.WithAlpha(64), Style = SKPaintStyle.Fill }; rp.Canvas.DrawPath(area, fill);
-            using var edge = new SKPaint { IsAntialias = true, Color = color.WithAlpha(90), Style = SKPaintStyle.Stroke, StrokeWidth = 0.8f }; rp.Canvas.DrawPath(area, edge); // a single long frame is only one pixel wide, so it needs an edge to be seen
+            using var fill = new SKPaint { IsAntialias = true, Color = color.WithAlpha(band), Style = SKPaintStyle.Fill }; rp.Canvas.DrawPath(area, fill);
+            using var edge = new SKPaint { IsAntialias = true, Color = color.WithAlpha(120), Style = SKPaintStyle.Stroke, StrokeWidth = 0.8f }; rp.Canvas.DrawPath(area, edge); // a single long frame is only one pixel wide, so it needs an edge to be seen
         }
         rp.Canvas.DrawPath(line, paint);
     }
@@ -108,7 +118,9 @@ sealed class TimeChart : Chart
     const int MostDots = 60;
     readonly GraphState state; readonly PanelKind kind; readonly Series[] series; readonly Rectangle selection; readonly Ellipse picked; readonly LimitLine? limit; readonly bool band;
     readonly Dictionary<RunData, Curve> fps = new();
+    readonly List<RunLine> lines = new(); readonly List<(double X, double Y, ShownRun Run, int Index)> dots = new();
     Point? pressed; double pressedFrom, pressedTo; bool selecting, moved; double shrink = 1; // how far the user has zoomed into the values
+    PickedFrame? pickedBefore; (double Bottom, double Top) axis = (0, 1);
 
     /// <summary>The values at the mouse for the head of the panel. Empty when the mouse is somewhere else.</summary>
     public event Action<IReadOnlyList<(Color Key, string Text)>>? Readout;
@@ -128,55 +140,75 @@ sealed class TimeChart : Chart
         if (kind is PanelKind.FrameTime or PanelKind.Fps) limit = new LimitLine(Over);
         Cursor = Cursors.Cross; Plot.Axes.Bottom.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "0.###") + " s", MinimumTickSpacing = 60 };
         Plot.Axes.Left.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, kind == PanelKind.Fps ? "N0" : "0.##"), MinimumTickSpacing = 26 };
-        MouseWheel += Wheel; MouseLeftButtonDown += Down; MouseMove += Moved; MouseLeftButtonUp += Up; MouseLeave += delegate { if (pressed == null) state.Point(null); }; LostMouseCapture += delegate { Release(); }; KeyDown += Pressed;
-        Loaded += delegate { state.RunsChanged += Rebuild; state.ViewChanged += Redraw; state.CursorChanged += Follow; state.PickedChanged += PlaceMarks; state.LimitsChanged += Relimit; Rebuild(); };
-        Unloaded += delegate { state.RunsChanged -= Rebuild; state.ViewChanged -= Redraw; state.CursorChanged -= Follow; state.PickedChanged -= PlaceMarks; state.LimitsChanged -= Relimit; };
+        MouseWheel += Wheel; MouseLeftButtonDown += Down; MouseMove += Moved; MouseLeftButtonUp += Up; MouseLeave += delegate { if (pressed == null && !IsKeyboardFocused) state.Point(null); }; LostKeyboardFocus += delegate { if (!IsMouseOver) state.Point(null); }; LostMouseCapture += delegate { Release(); }; KeyDown += Pressed;
+        Loaded += delegate { state.RunsChanged += Rebuild; state.ViewChanged += OnView; state.CursorChanged += Follow; state.PickedChanged += PlaceMarks; state.LimitsChanged += Relimit; Rebuild(); };
+        Unloaded += delegate { state.RunsChanged -= Rebuild; state.ViewChanged -= OnView; state.CursorChanged -= Follow; state.PickedChanged -= PlaceMarks; state.LimitsChanged -= Relimit; };
     }
 
     // ---------- data ----------
 
     void Rebuild()
     {
-        Plot.Clear();
+        Plot.Clear(); lines.Clear(); dots.Clear();
         foreach (RunData gone in fps.Keys.Where(k => state.Runs.All(r => r.Data != k)).ToList()) fps.Remove(gone);
         foreach (ShownRun r in state.Runs)
         {
-            if (kind == PanelKind.Fps) { Curve c = FpsOf(r.Data); Plot.PlottableList.Add(new RunLine(c.X, c.Y, r.Color, false)); continue; }
-            foreach (Series s in series) Plot.PlottableList.Add(new RunLine(r.Data.Seconds, s.Values(r.Data), r.Color, band, s.Dashed));
+            if (kind == PanelKind.Fps) { Curve c = FpsOf(r.Data); lines.Add(new RunLine(c.X, c.Y, r.Color, 0)); continue; }
+            foreach (Series s in series) lines.Add(new RunLine(r.Data.Seconds, s.Values(r.Data), r.Color, (byte)(!band ? 0 : state.Runs.Count > 1 ? 22 : 56), s.Dashed));
         }
-        if (kind == PanelKind.FrameTime) foreach (ShownRun r in state.Runs) Plot.PlottableList.Add(new StutterDots(r.Data.Stutters(state.StutterMs, MostDots).Select(i => (r.Data.Seconds[i], r.Data.FrameMs[i])), r.Color));
-        string name = PanelText.Title(kind);
-        Describe(name, string.Join(". ", state.Runs.Select(r => $"{r.Name}: usually {Units.Ms(r.Data.Median)}, longest {Units.Ms(r.Data.Count > 0 ? r.Data.Sorted[^1] : double.NaN)}, {r.Data.Stutters(state.StutterMs, int.MaxValue).Count} stutters over {Numbers.Write(state.StutterMs)} ms"))
-            + ". Arrow keys move through the time, plus and minus zoom, Home shows everything, Page up and Page down go from stutter to stutter.");
+        Plot.PlottableList.AddRange(lines);
+        if (kind == PanelKind.FrameTime)
+            foreach (ShownRun r in state.Runs)
+            {
+                List<(double, double, ShownRun, int)> its = r.Data.Stutters(state.StutterMs, MostDots).Select(i => (r.Data.Seconds[i], r.Data.FrameMs[i], r, i)).ToList(); dots.AddRange(its); Plot.PlottableList.Add(new StutterDots(its.Select(d => (d.Item1, d.Item2)), r.Color));
+            }
+        Describe(PanelText.Title(kind), string.Join(". ", state.Runs.Select(r => $"{r.Name}: usually {Units.Ms(r.Data.Median)}, longest {Units.Ms(r.Data.Count > 0 ? r.Data.Sorted[^1] : double.NaN)}, {r.Data.Stutters(state.StutterMs, int.MaxValue).Count} stutters over {Numbers.Write(state.StutterMs)} ms"))
+            + ". Arrow keys move through the time, with Shift they move the graph. Plus and minus zoom, Home shows everything, Page up and Page down go from stutter to stutter, Enter chooses a frame.");
         Redraw(); Follow();
     }
+
+    void OnView() { Redraw(); Follow(); }
 
     void Relimit() { if (kind == PanelKind.FrameTime) Rebuild(); else Redraw(); }
 
     Curve FpsOf(RunData r) { if (!fps.TryGetValue(r, out Curve? c)) fps[r] = c = GraphMath.Fps(r, 1); return c; }
 
-    /// <summary>The values fit to what can be seen at the moment.</summary>
+    /// <summary>The values fit to what can be seen at the moment. While a limit is moved they stay, otherwise it would run away from the mouse.</summary>
     protected override void Prepare()
     {
-        double high = 0, low = double.MaxValue;
-        void See(double[] x, double[] y) { (double[] l, double[] h, _) = GraphMath.Columns(x, y, state.From, state.To, 200); foreach (double v in h) if (v > high) high = v; foreach (double v in l) if (v < low) low = v; }
-        foreach (ShownRun r in state.Runs)
-            if (kind == PanelKind.Fps) { Curve c = FpsOf(r.Data); See(c.X, c.Y); }
-            else if (kind == PanelKind.CpuGpu) foreach (Series s in series) { (_, _, double[] m) = GraphMath.Columns(r.Data.Seconds, s.Values(r.Data), state.From, state.To, Math.Max(1, (int)Area.Width)); foreach (double v in m) if (v > high) high = v; }
-            else See(r.Data.Seconds, series[0].Values(r.Data));
-        if (kind == PanelKind.FrameTime && state.ShowsAll) high = Math.Max(high, state.StutterMs * 1.1); // the limit is always there to be moved
-        if (kind == PanelKind.Fps && state.FpsTarget is double target) { high = Math.Max(high, target); low = Math.Min(low, target); }
-        if (high <= 0) high = 1;
-        double bottom = kind == PanelKind.Fps && low < double.MaxValue ? Math.Max(0, low - (high - low) * 0.15) : 0;
-        if (kind == PanelKind.Fps && bottom < high * 0.35) bottom = 0;
-        SetAxes(state.From, state.To, bottom, bottom + (high - bottom) * 1.08 * shrink); PlaceMarks();
+        if (!IsDraggingLimit)
+        {
+            double high = 0, low = double.MaxValue; int columns = Math.Max(1, (int)Area.Width);
+            foreach (RunLine l in lines) { (double[] lows, double[] highs, double[] means) = l.Columns(state.From, state.To, columns); foreach (double v in kind == PanelKind.CpuGpu ? means : highs) if (v > high) high = v; foreach (double v in lows) if (v < low) low = v; }
+            if (kind == PanelKind.FrameTime && state.ShowsAll) high = Math.Max(high, state.StutterMs * 1.1); // the limit is always there to be moved
+            if (kind == PanelKind.Fps && state.FpsTarget is double target) { high = Math.Max(high, target); low = Math.Min(low, target); }
+            if (high <= 0) high = 1;
+            double bottom = kind == PanelKind.Fps && low < double.MaxValue ? Math.Max(0, low - (high - low) * 0.15) : 0; if (kind == PanelKind.Fps && bottom < high * 0.35) bottom = 0;
+            axis = (bottom, bottom + (high - bottom) * 1.08 * shrink);
+        }
+        SetAxes(state.From, state.To, axis.Bottom, axis.Top); PlaceMarks();
     }
+
+    /// <summary>How many seconds one pixel covers.</summary>
+    double Pixel => (state.To - state.From) / Area.Width;
+    /// <summary>Whether one pixel covers several frames. Then a single one of them would say nothing about what is drawn there.</summary>
+    bool IsFar(ShownRun r) => kind != PanelKind.Fps && r.Data.Count > 0 && r.Data.Count / r.Data.Length * Pixel > 2;
 
     double ValueAt(ShownRun r, Series s, double second)
     {
-        if (kind == PanelKind.Fps) { Curve c = FpsOf(r.Data); if (c.X.Length == 0) return double.NaN; int i = Array.BinarySearch(c.X, second); if (i < 0) i = ~i; return c.Y[Math.Max(0, Math.Min(c.X.Length - 1, i))]; }
+        if (kind == PanelKind.Fps) { Curve c = FpsOf(r.Data); if (c.X.Length == 0 || second > r.Data.Length + 0.05) return double.NaN; int i = Array.BinarySearch(c.X, second); if (i < 0) i = ~i; return c.Y[Math.Max(0, Math.Min(c.X.Length - 1, i))]; }
         int f = r.Data.IndexAt(second); return f < 0 || second > r.Data.Length + 0.05 ? double.NaN : s.Values(r.Data)[f];
     }
+
+    /// <summary>What a run shows at a moment: one frame close up, average and longest of all frames in this pixel from far away, or only the averages of CPU and GPU.</summary>
+    string[] ValuesAt(ShownRun r, double at)
+    {
+        if (!IsFar(r)) return series.Select(s => Text(ValueAt(r, s, at))).ToArray();
+        if (kind == PanelKind.CpuGpu) return series.Select(s => Text(r.Data.Between(s.Values(r.Data), at - Pixel / 2, at + Pixel / 2).Mean)).ToArray();
+        (double mean, double highest, _) = r.Data.Between(series[0].Values(r.Data), at - Pixel, at + Pixel); return new[] { Text(mean), Text(highest) }; // a peak is as wide as its dot, so the pixels beside it belong to it
+    }
+
+    string[] HeadsAt(bool far) => kind == PanelKind.CpuGpu ? far ? new[] { "CPU average", "GPU average" } : new[] { "CPU", "GPU" } : far ? new[] { "average", "longest" } : Array.Empty<string>();
 
     string Text(double v) => kind == PanelKind.Fps ? Units.Fps(v) : Units.Ms(v);
 
@@ -192,16 +224,24 @@ sealed class TimeChart : Chart
         Canvas.SetLeft(picked, PixelX(d.Seconds[state.Picked.Index]) - 8.5); Canvas.SetTop(picked, PixelY(v) - 8.5);
     }
 
+    /// <summary>The stutter whose dot is close to the mouse.</summary>
+    (double X, double Y, ShownRun Run, int Index)? DotNear(Point p)
+    {
+        (double, double, ShownRun, int)? best = null; double nearest = 11; // larger than the dot, so that it is easy to hit
+        foreach (var d in dots) { if (d.X < state.From || d.X > state.To) continue; double away = (new Point(PixelX(d.X), PixelY(d.Y)) - p).Length; if (away < nearest) { nearest = away; best = d; } }
+        return best;
+    }
+
     /// <summary>The line at the moment that any of the graphs points to, and the exact values.</summary>
     void Follow()
     {
         if (state.Cursor is not double at || at < state.From || at > state.To || state.Runs.Count == 0) { HideGuide(); Readout?.Invoke(Array.Empty<(Color, string)>()); return; }
-        ShowGuide(PixelX(at));
-        Readout?.Invoke(state.Runs.Select(r => (r.Color, string.Join(" / ", series.Select((s, i) => i < series.Length - 1 ? Text(ValueAt(r, s, at)).Replace(" ms", "") : Text(ValueAt(r, s, at)))))).ToList());
-        if (!IsMouseOver || pressed != null) return;
-        var rows = new List<TipRow>();
-        foreach (ShownRun r in state.Runs) foreach (Series s in series) rows.Add(new TipRow(r.Color, Text(ValueAt(r, s, at)), s.Name.Length > 0 ? $"{s.Name}, {r.Name}" : r.Name));
-        ShowTip(Mouse.GetPosition(this), Units.Seconds(at), rows);
+        ShowGuide(PixelX(at)); bool far = state.Runs.Any(IsFar);
+        Readout?.Invoke(state.Runs.Select(r => (r.Color, kind == PanelKind.CpuGpu ? string.Join(" / ", ValuesAt(r, at)).Replace(" ms /", " /") : ValuesAt(r, at)[0])).ToList());
+        if (pressed != null || (!IsMouseOver && !IsKeyboardFocused)) return;
+        Point p = IsMouseOver ? Mouse.GetPosition(this) : new Point(PixelX(at), Area.Top + Area.Height / 2);
+        if (IsMouseOver && DotNear(p) is var (x, _, run, index)) { FrameDetails d = run.Data.Details(index); ShowGuide(PixelX(x)); ShowTip(p, $"Stutter at {Units.Seconds(x)}. A click shows more", new[] { new TipRow(run.Color, run.Name, Units.Ms(d.FrameMs)) }); return; }
+        ShowTip(p, Units.Seconds(at), state.Runs.Select(r => new TipRow(r.Color, r.Name, ValuesAt(r, at))).ToList(), HeadsAt(far));
     }
 
     // ---------- mouse and keyboard ----------
@@ -210,17 +250,17 @@ sealed class TimeChart : Chart
 
     void Wheel(object sender, MouseWheelEventArgs e)
     {
-        double factor = Math.Pow(0.8, e.Delta / 120.0); e.Handled = true;
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) { shrink = Math.Max(0.02, Math.Min(1, shrink * factor)); Redraw(); return; }
-        state.Zoom(ValueX(Math.Max(Area.Left, Math.Min(Area.Right, e.GetPosition(this).X))), factor);
+        double factor = Math.Pow(0.8, e.Delta / 120.0);
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) { e.Handled = true; shrink = Math.Max(0.02, Math.Min(1, shrink * factor)); Redraw(); return; }
+        if (state.ShowsAll && factor > 1) return; // there is nothing more to see, so the wheel moves the page
+        e.Handled = true; state.Zoom(ValueX(Math.Max(Area.Left, Math.Min(Area.Right, e.GetPosition(this).X))), factor);
     }
 
     void Down(object sender, MouseButtonEventArgs e)
     {
         Focus(); e.Handled = true; Point p = e.GetPosition(this);
-        if (e.ClickCount == 2) { shrink = 1; state.ShowAll(); Redraw(); return; }
-        if (OnLimit(p)) limit!.Dragging = true;
-        pressed = p; pressedFrom = state.From; pressedTo = state.To; moved = false; selecting = !IsDraggingLimit && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift); CaptureMouse();
+        if (e.ClickCount == 2) { Release(); state.Pick(pickedBefore); shrink = 1; state.ShowAll(); Redraw(); return; } // the first click of the two has chosen a frame, which nobody wanted
+        pressed = p; pressedFrom = state.From; pressedTo = state.To; moved = false; pickedBefore = state.Picked; bool shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift); selecting = shift; if (limit != null) limit.Dragging = !shift && OnLimit(p) && DotNear(p) == null; CaptureMouse();
     }
 
     bool IsDraggingLimit => limit?.Dragging == true;
@@ -228,26 +268,29 @@ sealed class TimeChart : Chart
     void Moved(object sender, MouseEventArgs e)
     {
         Point p = e.GetPosition(this);
-        if (pressed is not Point from) { Cursor = OnLimit(p) ? Cursors.SizeNS : Cursors.Cross; state.Point(p.X < Area.Left || p.X > Area.Right ? null : ValueX(p.X)); if (state.Cursor != null) Follow(); return; }
+        if (pressed is not Point from)
+        {
+            Cursor = DotNear(p) != null ? Cursors.Hand : OnLimit(p) ? Cursors.SizeNS : Cursors.Cross; double? at = p.X < Area.Left || p.X > Area.Right ? null : ValueX(p.X);
+            if (at == state.Cursor) Follow(); else state.Point(at); return; // up and down the moment stays the same, but not what is under the mouse
+        }
         if (!moved && Math.Abs(p.X - from.X) < 4 && Math.Abs(p.Y - from.Y) < 4) return;
         moved = true; HideGuide();
         if (IsDraggingLimit)
         {
-            double v = Math.Max(0.1, ValueY(Math.Max(Area.Top, Math.Min(Area.Bottom, p.Y))));
-            if (kind == PanelKind.Fps) state.SetLimits(state.StutterMs, Math.Max(1, Math.Round(v / 5) * 5), false); else state.SetLimits(Math.Round(v, 1), state.FpsTarget, false);
+            double v = ValueY(Math.Max(Area.Top, Math.Min(Area.Bottom, p.Y))); if (kind == PanelKind.Fps) state.SetLimits(state.StutterMs, Math.Round(v / 5) * 5, false); else state.SetLimits(Math.Round(v, 1), state.FpsTarget, false);
         }
         else if (selecting)
         {
             double a = Math.Max(Area.Left, Math.Min(from.X, p.X)), b = Math.Min(Area.Right, Math.Max(from.X, p.X)); selection.Width = Math.Max(1, b - a); selection.Height = Area.Height; Canvas.SetLeft(selection, a); Canvas.SetTop(selection, Area.Top); selection.Visibility = Visibility.Visible;
         }
-        else { Cursor = Cursors.ScrollWE; state.SetView(pressedFrom, pressedTo); state.Move((from.X - p.X) / Area.Width * (pressedTo - pressedFrom)); }
+        else { Cursor = Cursors.ScrollWE; state.MoveFrom(pressedFrom, pressedTo, (from.X - p.X) / Area.Width * (pressedTo - pressedFrom)); }
     }
 
     void Up(object sender, MouseButtonEventArgs e)
     {
         if (pressed is not Point from) return;
-        Point p = e.GetPosition(this); bool limitWasMoved = IsDraggingLimit && moved, zoom = selecting && moved, click = !moved && !IsDraggingLimit; Release();
-        if (limitWasMoved) state.SetLimits(state.StutterMs, state.FpsTarget, true);
+        Point p = e.GetPosition(this); bool limitWasMoved = IsDraggingLimit && moved, zoom = selecting && Math.Abs(p.X - from.X) >= 6, click = !moved && !selecting; Release(); // a limit that was only clicked is a click like every other
+        if (limitWasMoved) { state.SetLimits(state.StutterMs, state.FpsTarget, true); Redraw(); }
         else if (zoom) { double a = ValueX(Math.Min(from.X, p.X)), b = ValueX(Math.Max(from.X, p.X)); state.SetView(Math.Max(state.From, a), Math.Min(state.To, b)); }
         else if (click) PickNear(p);
     }
@@ -258,15 +301,20 @@ sealed class TimeChart : Chart
         if (IsMouseCaptured) ReleaseMouseCapture();
     }
 
-    /// <summary>A click takes the longest frame close to it, because that is what people aim at.</summary>
+    /// <summary>
+    /// A click takes the dot under the mouse. Beside one it takes the peak of this graph that is closest, because that is what people aim at. A point of the FPS
+    /// stands for a whole second, so there it is the longest frame of that second.
+    /// </summary>
     void PickNear(Point p)
     {
-        double reach = 8 / Area.Width * (state.To - state.From), at = ValueX(p.X); PickedFrame? best = null; double nearest = double.MaxValue;
+        if (DotNear(p) is var (_, _, dotted, dot)) { state.Pick(new PickedFrame(dotted, dot)); return; }
+        double at = ValueX(p.X), reach = kind == PanelKind.Fps ? 0.5 : 6 * Pixel; PickedFrame? best = null; double nearest = double.MaxValue;
         foreach (ShownRun r in state.Runs)
-        {
-            int i = r.Data.LongestBetween(at - reach, at + reach); if (i < 0) i = r.Data.IndexAt(at); if (i < 0) continue;
-            double v = kind == PanelKind.Fps ? r.Data.FrameMs[i] : series[0].Values(r.Data)[i], away = kind == PanelKind.Fps ? 0 : Math.Abs(PixelY(double.IsNaN(v) ? 0 : v) - p.Y); if (away < nearest) { nearest = away; best = new PickedFrame(r, i); }
-        }
+            foreach (Series s in series)
+            {
+                int i = kind == PanelKind.Fps ? r.Data.LongestBetween(at - reach, at + reach) : r.Data.HighestBetween(s.Values(r.Data), at - reach, at + reach); if (i < 0) continue;
+                double v = kind == PanelKind.Fps ? ValueAt(r, s, at) : s.Values(r.Data)[i], away = double.IsNaN(v) ? double.MaxValue / 2 : Math.Abs(PixelY(v) - p.Y); if (away < nearest) { nearest = away; best = new PickedFrame(r, i); }
+            }
         state.Pick(best);
     }
 
@@ -282,7 +330,7 @@ sealed class TimeChart : Chart
             case Key.Home: shrink = 1; state.ShowAll(); Redraw(); break;
             case Key.PageDown: state.NextStutter(1); break;
             case Key.PageUp: state.NextStutter(-1); break;
-            case Key.Enter: PickNear(new Point(PixelX(middle), 0)); break;
+            case Key.Enter: PickNear(new Point(PixelX(middle), Area.Top)); break;
             default: e.Handled = false; break;
         }
     }

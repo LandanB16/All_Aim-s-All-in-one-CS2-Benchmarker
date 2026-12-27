@@ -92,7 +92,7 @@ public class ParityTests
                 yield return $"{file} {view} scale|{Value(Comparison.BarScale(rows))}";
                 foreach (Suggestion a in Advice.ForScores(rows, Comparison.OtherChanges(table, before, after))) yield return $"{file} {view} advice|{a.Problem}";
             }
-            yield return $"{file} note|{Comparison.Note(table, before, after)}";
+            yield return $"{file} other changes|{string.Join("; ", Comparison.OtherChanges(table, before, after))}";
         }
         HwSummary.Save(tmp["cs-hw"], new DateTime(2026, 12, 25, 9, 0, 1), new DateTime(2026, 12, 25, 9, 0, 11));
         foreach (CoreSpeed c in CoreSpeed.From(HwLog.Read(tmp["cs-hw.csv"]))) { yield return $"core {c.Core}|{Value(c.Percent)}"; yield return $"core {c.Core} awake|{Value(c.Awake)}"; }

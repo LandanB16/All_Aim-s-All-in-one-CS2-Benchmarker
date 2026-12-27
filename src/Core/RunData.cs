@@ -78,11 +78,22 @@ public sealed class RunData
     }
 
     /// <summary>The longest frame between two moments, so that a click near a stutter finds it. -1 when there are none.</summary>
-    public int LongestBetween(double from, double to)
+    public int LongestBetween(double from, double to) => HighestBetween(FrameMs, from, to);
+
+    /// <summary>The frame with the highest of these values between two moments. -1 when there are none.</summary>
+    public int HighestBetween(double[] values, double from, double to)
     {
         int best = -1;
-        for (int i = FirstFrom(from); i < Seconds.Length && Seconds[i] <= to; i++) if (best < 0 || FrameMs[i] > FrameMs[best]) best = i;
+        for (int i = FirstFrom(from); i < Seconds.Length && Seconds[i] <= to; i++) if (!double.IsNaN(values[i]) && (best < 0 || values[i] > values[best])) best = i;
         return best;
+    }
+
+    /// <summary>Average and highest value between two moments. NaN when there are none.</summary>
+    public (double Mean, double Highest, int Count) Between(double[] values, double from, double to)
+    {
+        double sum = 0, high = double.NaN; int n = 0;
+        for (int i = FirstFrom(from); i < Seconds.Length && Seconds[i] <= to; i++) { double v = values[i]; if (double.IsNaN(v)) continue; sum += v; n++; if (!(v <= high)) high = v; }
+        return n == 0 ? (double.NaN, double.NaN, 0) : (sum / n, high, n);
     }
 
     int FirstFrom(double second) { int i = Array.BinarySearch(Seconds, second); return i >= 0 ? i : ~i; }

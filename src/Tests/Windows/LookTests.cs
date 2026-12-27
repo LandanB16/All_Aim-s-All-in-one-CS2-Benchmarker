@@ -21,6 +21,8 @@ public class LookTests
     {
         foreach ((string text, string back) in new[] { ("Ink", "Panel"), ("Ink", "Line"), ("Ink", "Hover"), ("Muted", "Raised"), ("Muted", "Card"), ("Muted", "Panel"), ("Quiet", "Card"), ("Alert", "Card"), ("Alert", "Panel"), ("Win", "Panel"), ("Void", "Fire"), ("Void", "Glow"), ("Void", "Coal") }) Assert.True(Look.Contrast(Look.Color(text), Look.Color(back)) >= 4.5, $"{text} on {back}");
         foreach (string mark in new[] { "Fire", "Light", "Win", "Loss", "Quiet", "Set1", "Set2", "Set3", "Set4", "Set5", "Set6" }) Assert.True(Look.Contrast(Look.Color(mark), Look.Color("Panel")) >= 3, mark);
+        for (int i = 1; i <= AppModel.SetColors; i++) foreach (double shade in App.Pages.GraphsPage.Shades) Assert.True(Look.Contrast(Look.Shade(Look.Color($"Set{i}"), shade), Look.Color("Panel")) >= 3, $"run with shade {shade} of set {i}");
+        for (int i = 1; i <= AppModel.SetColors; i++) foreach (var b in App.Graphs.AveragesView.Bars) Assert.True(Look.Contrast(Look.Shade(Look.Color($"Set{i}"), b.Shade), Look.Color("Panel")) >= 3, $"{b.Name} of set {i}");
         Assert.Equal("#ff4b00", Look.ToHex(Look.Color("Fire"))); Assert.Equal(Look.Color("Fire"), Look.Shade(Look.Color("Fire"), 0)); Assert.Equal(System.Windows.Media.Colors.White, Look.Shade(Look.Color("Fire"), 1));
     });
 
@@ -35,7 +37,7 @@ public class LookTests
     static IEnumerable<string> Layouts() => ParityTests.Repository() is string repo ? Directory.GetFiles(Path.Combine(repo, "src", "App"), "*.xaml", SearchOption.AllDirectories).Where(f => !f.Contains(@"\obj\") && !f.Contains(@"\bin\")) : Array.Empty<string>();
 
     [Fact]
-    public void Colors_are_only_named_in_one_file() { foreach (string f in Layouts().Where(f => !f.EndsWith("Colors.xaml"))) Assert.DoesNotMatch("\"#[0-9a-fA-F]{6,8}\"", File.ReadAllText(f)); }
+    public void Colors_are_only_named_in_one_file() { foreach (string f in Layouts().Where(f => !f.EndsWith("Colors.xaml"))) Assert.DoesNotMatch("\"#(?!..000000\")[0-9a-fA-F]{6,8}\"", File.ReadAllText(f)); /* black with an opacity is only a mask */ }
 
     /// <summary>Everything that moves ends by itself. With animations off, a way back that lets go of its value would leave a button lit.</summary>
     [Fact]
@@ -49,6 +51,8 @@ public class LookTests
     }
 
     // ---------- sky and eclipse ----------
+
+    static void Keep(string measured) { if (Environment.GetEnvironmentVariable("CS2BENCH_PICTURES") is string f) { Directory.CreateDirectory(f); File.AppendAllText(Path.Combine(f, "background.txt"), measured + "\n"); } }
 
     static byte[] Pixel(BitmapSource b, int x, int y) { var p = new byte[4]; b.CopyPixels(new Int32Rect(x, y, 1, 1), p, 4, 0); return p; }
 
@@ -77,7 +81,7 @@ public class LookTests
     public void The_sky_is_painted_quickly(double scale)
     {
         var t = System.Diagnostics.Stopwatch.StartNew(); SkyPictures p = SkyPictures.Paint(1920, 1080, scale); t.Stop(); double size = p.Clouds.SelectMany(c => c.Pictures).Concat(new[] { p.Stars, p.Mist, p.Haze, p.Dusk }).Sum(b => 4.0 * b.PixelWidth * b.PixelHeight) / (1 << 20);
-        string measured = $"sky at {100 * scale} %: {t.ElapsedMilliseconds} ms, {size:0} MB"; if (Environment.GetEnvironmentVariable("CS2BENCH_PICTURES") is string f) File.AppendAllText(Path.Combine(f, "background.txt"), measured + "\n"); Assert.True(size < 130 && t.ElapsedMilliseconds < 20000, measured);
+        string measured = $"sky at {100 * scale} %: {t.ElapsedMilliseconds} ms, {size:0} MB"; Keep(measured); Assert.True(size < 130 && t.ElapsedMilliseconds < 20000, measured);
     }
 
     [Fact]
@@ -113,7 +117,7 @@ public class LookTests
         {
             MainWindow w = WindowHost.Open(tmp.Path); await Task.Delay(1500); w.NavGraphs.IsChecked = true; await Task.Delay(1000);
             w.Night.Testing = true; w.Hide(); await Task.Delay(1500); using var self = System.Diagnostics.Process.GetCurrentProcess(); TimeSpan before = self.TotalProcessorTime; for (int i = 0; i < 20; i++) w.Test.Say("a line that the test writes");
-            await Task.Delay(5000); self.Refresh(); double used = (self.TotalProcessorTime - before).TotalMilliseconds; string measured = $"{used:0} ms of processor time in 5 seconds while hidden"; Console.WriteLine(measured); if (Environment.GetEnvironmentVariable("CS2BENCH_PICTURES") is string f) File.AppendAllText(Path.Combine(f, "background.txt"), measured + "\n");
+            await Task.Delay(5000); self.Refresh(); double used = (self.TotalProcessorTime - before).TotalMilliseconds; string measured = $"{used:0} ms of processor time in 5 seconds while hidden"; Keep(measured);
             Assert.False(WillDraw()); Assert.True(used < 60, measured); Assert.DoesNotContain("a line", w.Test.Log.Text); // nothing is laid out until the window can be seen again
             w.Night.Testing = false; w.Show(); await Task.Delay(200); Assert.Contains("a line that the test writes", w.Test.Log.Text); w.Close();
         });

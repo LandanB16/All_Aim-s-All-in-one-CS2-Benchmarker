@@ -26,7 +26,7 @@ public static class Advice
         string Say(string name) { ComparedValue r = Row(name)!; return $"{name}: {Short(r.Before ?? 0)} to {Short(r.After ?? 0)} {r.Unit}".Trim(); }
 
         if (changes.Count > 0 && rows.Any(r => r.Tone != Tone.None))
-            list.Add(new Suggestion($"More than your own change was different: {string.Join("; ", changes)}.", "Repeat the older set under the same conditions. Until then you cannot tell which change caused the difference."));
+            list.Add(new Suggestion(changes.Count == 1 ? $"The {changes[0]} changed too." : $"More than your own change was different: {string.Join("; ", changes)}.", "Repeat the older set under the same conditions. Until then you cannot tell which change caused the difference."));
 
         if (Bad("Latency"))
             list.Add(new Suggestion($"{Say("Latency")}.", Bad("GPU time per frame")

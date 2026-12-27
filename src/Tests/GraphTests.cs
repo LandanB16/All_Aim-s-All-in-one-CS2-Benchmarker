@@ -85,6 +85,7 @@ public class GraphTests
     {
         RunData r = Run(Many(10, 100).Append((300, 1, 1)).Concat(Many(3, 100)).ToArray());
         Assert.Equal(new[] { 0, 0, 3, 13 }, new[] { -5, 0.04, 0.31, 99 }.Select(r.IndexAt)); Assert.Equal(10, r.LongestBetween(0.5, 1.3)); Assert.Equal(-1, r.LongestBetween(50, 60)); Assert.Equal(-1, Run().IndexAt(1));
+        Assert.Equal((167, 300, 3), r.Between(r.FrameMs, 0.79, 1.29) is var b ? (Math.Round(b.Mean), b.Highest, b.Count) : default); Assert.Equal(0, r.Between(r.FrameMs, 50, 60).Count); Assert.Equal(10, r.HighestBetween(r.LatencyMs, 0.5, 1.3));
     }
 
     [Fact]

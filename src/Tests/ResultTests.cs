@@ -76,7 +76,7 @@ public sealed class ResultTests : IDisposable
             CultureInfo.CurrentCulture = new CultureInfo("de-DE");
             FrameStats s = FrameStats.Measure(FrameLog.Window(FrameLog.Read(Recordings.Known(tmp)), 0, 1e9));
             Assert.Contains(new KeyValuePair<string, string>("AvgFps", "909.1"), s.ToCells());
-            Assert.Equal("+2.5 %", Numbers.ShowPercent(2.51));
+            Assert.Equal("+2.5%", Numbers.ShowPercent(2.51));
             Assert.Contains("0 to 2.", Advice.ForScores(Comparison.OfScores(Sets, "old", "new"), Array.Empty<string>()).Last().Problem);
         }
         finally { CultureInfo.CurrentCulture = before; }
@@ -109,7 +109,19 @@ public sealed class ResultTests : IDisposable
 
     [Fact]
     public void Other_changes_are_named() =>
-        Assert.Equal("2 and 2 runs, averaged. Also different: CS2 version (1, then 2).", Comparison.Note(Sets, "old", "new"));
+        Assert.Equal("CS2 version (1, then 2)", Assert.Single(Comparison.OtherChanges(Sets, "old", "new")));
+
+    [Fact]
+    public void The_answer_fits_into_one_line()
+    {
+        Assert.Equal("Average of 2 runs before and 1 after. Use at least 3 runs each for a reliable answer.", Comparison.Note(Sets, "old", "one"));
+        Assert.Equal("new is faster, but not in everything: +20.0% average FPS, \u221263.3% longest frame", Comparison.Headline(Comparison.OfScores(Sets, "old", "new"), "new")); Assert.Equal("one is slower: \u221214.3% average FPS, +100.0% longest frame", Comparison.Headline(Comparison.OfScores(Sets, "old", "one"), "one"));
+        Assert.Equal("No clear difference", Comparison.Headline(new[] { new ComparedValue("Average FPS", "FPS", 1, 2, Comparison.TooClose) }, "x")); Assert.Equal("x has more slow frames", Comparison.Headline(new[] { new ComparedValue("Frames over 5 ms", "", 0, 2, "Worse") }, "x")); Assert.Null(Comparison.Headline(Array.Empty<ComparedValue>(), "x"));
+    }
+
+    [Fact]
+    public void Values_have_as_many_digits_as_somebody_can_use() =>
+        Assert.Equal("1,211.7|0.769|2.470|71.27|5,180|0.00|\u221259.1|+0.037|0", string.Join("|", Numbers.ShowValue(1211.733, "FPS"), Numbers.ShowValue(0.7694, "ms"), Numbers.ShowValue(2.47, "ms"), Numbers.ShowValue(71.271, "W"), Numbers.ShowValue(5180.4, "MHz"), Numbers.ShowValue(0, "ms"), Numbers.ShowDifference(-59.133, 1200, "FPS"), Numbers.ShowDifference(0.0371, 0.8, "ms"), Numbers.ShowDifference(0, 5, "ms")));
 
     [Fact]
     public void The_newest_result()
@@ -140,7 +152,7 @@ public sealed class ResultTests : IDisposable
         ComparedValue[] bars = { Bar(-8, "FPS", "Worse"), Bar(-100, "", "Better"), Bar(-30, "ms", Comparison.TooClose) };
         Assert.Equal(8, Comparison.BarScale(bars)); Assert.Equal(100, Comparison.BarScale(bars.Skip(1).ToArray())); Assert.Equal(1, Comparison.BarScale(new[] { Bar(0.2, "V", "") })); Assert.Equal(1, Comparison.BarScale(Array.Empty<ComparedValue>()));
         Assert.Equal((0.25, 1), (Comparison.BarShare(-2, 8), Comparison.BarShare(-30, 8)));
-        Assert.Equal("+2.5 %|-30.7 %|0.0 %|+1235 %|> 9999 %", string.Join("|", new[] { 2.51, -30.68, 0, 1234.6, 74900 }.Select(Numbers.ShowPercent)));
+        Assert.Equal("+2.5%|\u221230.7%|0.0%|+1,235%|> 9,999%", string.Join("|", new[] { 2.51, -30.68, 0, 1234.6, 74900 }.Select(Numbers.ShowPercent)));
     }
 
     // ---------- suggestions ----------
@@ -151,7 +163,7 @@ public sealed class ResultTests : IDisposable
         List<ComparedValue> view = Comparison.OfScores(Sets, "old", "new", "Latency");
         Assert.Equal("Latency, Longest frame, Frames over 5 ms", string.Join(", ", view.Select(v => v.Name)));
         List<Suggestion> tip = Advice.ForScores(view, new[] { "driver (1, then 2)" });
-        Assert.Equal(new[] { "More than your own change was different: driver (1, then 2).", "More stutter. Frames over 5 ms: 0 to 2." }, tip.Select(t => t.Problem));
+        Assert.Equal(new[] { "The driver (1, then 2) changed too.", "More stutter. Frames over 5 ms: 0 to 2." }, tip.Select(t => t.Problem));
         Assert.Equal("No clear difference between the two sets.", Advice.ForScores(new[] { new ComparedValue("Latency", "ms", 2, 2.1, Comparison.TooClose) }, new[] { "x" })[0].Problem);
         Assert.Empty(Advice.ForScores(Array.Empty<ComparedValue>(), new[] { "x" }));
     }

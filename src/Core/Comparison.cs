@@ -119,8 +119,18 @@ public static class Comparison
 
     public static string Note(CsvTable table, string before, string after)
     {
-        List<string> different = OtherChanges(table, before, after);
-        return $"{ResultFile.Runs(table, before).Count} and {ResultFile.Runs(table, after).Count} runs, averaged." + (different.Count > 0 ? $" Also different: {string.Join("; ", different)}." : "");
+        int a = ResultFile.Runs(table, before).Count, b = ResultFile.Runs(table, after).Count;
+        return $"Average of {a} {(a == 1 ? "run" : "runs")} before and {b} after." + (Math.Min(a, b) < 3 ? " Use at least 3 runs each for a reliable answer." : "");
+    }
+
+    /// <summary>The answer in one line, for the views of the results. Null when there is nothing to compare.</summary>
+    public static string? Headline(IReadOnlyList<ComparedValue> rows, string after)
+    {
+        if (rows.Count == 0) return null;
+        List<ComparedValue> clear = rows.Where(r => r.Tone != Tone.None && r.Percent != null).ToList(); if (clear.Count == 0) return rows.Any(r => r.Tone != Tone.None) ? $"{after} has more slow frames" : "No clear difference";
+        bool fps = rows[0].Unit == "FPS"; string better = fps ? "faster" : "better", worse = fps ? "slower" : "worse"; Tone first = clear[0].Tone; bool mixed = rows.Any(r => r.Tone != Tone.None && r.Tone != first);
+        string values = string.Join(", ", clear.Where(r => r.Tone == first).OrderBy(r => r.Name switch { "Average FPS" => 0, "1% low" => 1, _ => 2 }).Take(2).Select(r => $"{Numbers.ShowPercent(r.Percent!.Value)} {char.ToLowerInvariant(r.Name[0])}{r.Name.Substring(1)}")).Replace("average fps", "average FPS");
+        return $"{after} is {(first == Tone.Win ? better : worse)}{(mixed ? ", but not in everything" : "")}: {values}";
     }
 
     /// <summary>HWiNFO64's averages. Some names appear twice for one device, so those are matched by their order.</summary>

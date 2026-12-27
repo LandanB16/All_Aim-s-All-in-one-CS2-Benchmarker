@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows.Media;
+using Cs2Benchmark.App.Theme;
 using Cs2Benchmark.Core;
 
 namespace Cs2Benchmark.App.Shell;
@@ -45,6 +47,30 @@ sealed class AppModel
     public IReadOnlyList<RunSet> Sets(TestKind test) => sets[test];
     public NewestScore? Newest => ResultFile.Newest(tables.Select(t => new KeyValuePair<string, CsvTable>(t.Key.ToString(), t.Value)));
     public void Say(string text) => Said?.Invoke(text);
+    /// <summary>Another page wants the user to start a test.</summary>
+    public event Action? TestWanted;
+    public void GoToTest() => TestWanted?.Invoke();
+
+    public const int SetColors = 6;
+    static List<string> Palette => Enumerable.Range(1, SetColors).Select(i => Look.ToHex(Look.Color($"Set{i}"))).ToList();
+
+    /// <summary>
+    /// The color of a set. It keeps the color it got first, on every page and whatever else is shown. A new one gets the color that the fewest other sets of its
+    /// test have.
+    /// </summary>
+    public Color ColorOf(TestKind test, string label)
+    {
+        string key = AppSettings.ColorKey(test, label); if (Settings.Colors.TryGetValue(key, out string? known)) return Look.FromHex(known);
+        // the oldest set comes first, so what everything is compared with has the first color
+        foreach (string l in Enumerable.Reverse(sets[test]).Select(s => s.Label).Append(label))
+        {
+            string k = AppSettings.ColorKey(test, l); if (Settings.Colors.ContainsKey(k)) continue;
+            List<string> used = sets[test].Select(s => Settings.Colors.TryGetValue(AppSettings.ColorKey(test, s.Label), out string? c) ? c : "").ToList();
+            Settings.Colors[k] = Palette.OrderBy(p => used.Count(u => u.Equals(p, StringComparison.OrdinalIgnoreCase))).First();
+        }
+        SaveSettings(); return Look.FromHex(Settings.Colors[key]);
+    }
+
     public void ShowInGraphs(TestKind test, IEnumerable<SavedRun> runs) => GraphsWanted?.Invoke(test, runs.ToList());
 
     /// <summary>One damaged file must not keep the rest of the window from working.</summary>
@@ -80,5 +106,6 @@ sealed class AppModel
     }
 
     /// <summary>Lets go of all recordings, so a test has the memory.</summary>
-    public void Forget() => kept.Clear();
+    public void Forget() { kept.Clear(); Forgotten?.Invoke(); }
+    public event Action? Forgotten;
 }

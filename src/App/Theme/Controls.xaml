@@ -129,7 +129,7 @@
           <Trigger Property="IsMouseOver" Value="True"><Trigger.EnterActions><BeginStoryboard Storyboard="{StaticResource HoverIn}"/></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard Storyboard="{StaticResource HoverOut}"/></Trigger.ExitActions></Trigger>
           <Trigger Property="IsChecked" Value="True">
             <Trigger.EnterActions><BeginStoryboard Storyboard="{StaticResource TickIn}"/></Trigger.EnterActions>
-            <Setter TargetName="B" Property="Background" Value="{StaticResource Fire}"/><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Fire}"/><Setter TargetName="T" Property="Visibility" Value="Visible"/><Setter TargetName="H" Property="Visibility" Value="Collapsed"/>
+            <Setter TargetName="B" Property="Background" Value="{StaticResource Fire}"/><Setter TargetName="B" Property="BorderThickness" Value="0"/><Setter TargetName="T" Property="Margin" Value="1,1,0,0"/><Setter TargetName="T" Property="Visibility" Value="Visible"/><Setter TargetName="H" Property="Visibility" Value="Collapsed"/>
           </Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter TargetName="H" Property="Visibility" Value="Collapsed"/><Setter Property="Foreground" Value="{StaticResource Quiet}"/><Setter TargetName="B" Property="Background" Value="{StaticResource Line}"/><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Edge}"/><Setter TargetName="T" Property="Stroke" Value="{StaticResource Quiet}"/></Trigger>
         </ControlTemplate.Triggers>
@@ -240,11 +240,11 @@
     <Setter Property="Background" Value="{StaticResource Panel}"/><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="BorderBrush" Value="{StaticResource Line}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="RowBackground" Value="Transparent"/><Setter Property="RowHeight" Value="32"/><Setter Property="SelectionMode" Value="Single"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   </Style>
   <Style TargetType="DataGridColumnHeader">
-    <Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="HorizontalContentAlignment" Value="Left"/>
+    <Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Padding" Value="12,8"/>
     <Setter Property="Template"><Setter.Value>
       <ControlTemplate TargetType="DataGridColumnHeader">
         <Grid>
-          <Border Background="{StaticResource Raised}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="12,8,12,8">
+          <Border Background="{StaticResource Raised}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="{TemplateBinding Padding}">
             <DockPanel HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"><Path x:Name="S" DockPanel.Dock="Right" Data="M 0,4 L 3.5,0 L 7,4" Stroke="{StaticResource Fire}" StrokeThickness="1.6" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5"/><ContentPresenter/></DockPanel>
           </Border>
           <Thumb x:Name="PART_RightHeaderGripper" HorizontalAlignment="Right" Width="6" Cursor="SizeWE" Opacity="0"/>
@@ -274,15 +274,28 @@
   <Style x:Key="VerdictRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
     <Style.Triggers>
       <DataTrigger Binding="{Binding Tone}" Value="Win"><Setter Property="BorderBrush" Value="{StaticResource Win}"/></DataTrigger>
-      <DataTrigger Binding="{Binding Tone}" Value="Loss"><Setter Property="BorderBrush" Value="{StaticResource Loss}"/></DataTrigger>
+      <DataTrigger Binding="{Binding Tone}" Value="Loss"><Setter Property="BorderBrush" Value="{StaticResource Alert}"/></DataTrigger>
     </Style.Triggers>
   </Style>
   <Style x:Key="NumberHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="HorizontalContentAlignment" Value="Right"/></Style>
+  <Style x:Key="FirstHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="Padding" Value="20,8,12,8"/></Style>
   <Style TargetType="DataGridCell">
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Background="Transparent"><ContentPresenter VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter>
     <Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   </Style>
 
+  <!-- The scroll bars lie over the content, as in Windows 11. So the content does not move to the side when there is suddenly more of it. -->
+  <Style TargetType="ScrollViewer">
+    <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="ScrollViewer">
+        <Grid Background="{TemplateBinding Background}">
+          <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Margin="{TemplateBinding Padding}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" CanContentScroll="{TemplateBinding CanContentScroll}"/>
+          <ScrollBar x:Name="PART_VerticalScrollBar" HorizontalAlignment="Right" Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}" Value="{Binding VerticalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}" Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
+          <ScrollBar x:Name="PART_HorizontalScrollBar" VerticalAlignment="Bottom" Orientation="Horizontal" Maximum="{TemplateBinding ScrollableWidth}" ViewportSize="{TemplateBinding ViewportWidth}" Value="{Binding HorizontalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}" Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}"/>
+        </Grid>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+  </Style>
   <Style x:Key="ScrollThumb" TargetType="Thumb">
     <Setter Property="Template"><Setter.Value>
       <ControlTemplate TargetType="Thumb"><Border x:Name="B" Background="{StaticResource Edge}" CornerRadius="3" Margin="2"/><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource Strong}"/></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource Fire}"/></Trigger></ControlTemplate.Triggers></ControlTemplate>
@@ -312,7 +325,7 @@
   <!-- ========== parts that the PowerShell version did not have ========== -->
 
   <Style x:Key="PageTitle" TargetType="TextBlock" BasedOn="{StaticResource Title}"><Setter Property="FontSize" Value="26"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
-  <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource Note}"><Setter Property="FontSize" Value="12"/><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
+  <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource Note}"><Setter Property="FontSize" Value="12"/><Setter Property="LineHeight" Value="Auto"/><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
   <!-- Icons are drawn as lines in a square of 20, so they are sharp at every size and look the same on every version of Windows. -->
   <Style x:Key="Icon" TargetType="Path"><Setter Property="Stroke" Value="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource Self}}"/><Setter Property="StrokeThickness" Value="1.5"/><Setter Property="StrokeLineJoin" Value="Round"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/><Setter Property="Width" Value="20"/><Setter Property="Height" Value="20"/><Setter Property="Stretch" Value="None"/><Setter Property="SnapsToDevicePixels" Value="False"/></Style>
   <Geometry x:Key="IconTest">M 7,4.2 L 15.6,10 L 7,15.8 Z</Geometry>

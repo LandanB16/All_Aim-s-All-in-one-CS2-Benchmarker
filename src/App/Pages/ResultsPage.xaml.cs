@@ -23,8 +23,8 @@ partial class ResultsPage : UserControl
     public ResultsPage(AppModel model)
     {
         this.model = model; InitializeComponent(); AverageHost.Child = averages;
-        Table.Columns.Add(Tables.Column("Name", nameof(Line.Label))); Table.Columns.Add(Tables.Column("Run", nameof(Line.Number), 62, true)); Table.Columns.Add(Tables.Column("Date", nameof(Line.Date), 170)); Table.Columns.Add(Tables.Column("Resolution", nameof(Line.Resolution), 110));
-        foreach ((string head, string property, double width, string format) in new[] { ("Average FPS", nameof(Line.AvgFps), 116, "0.0"), ("1% low", nameof(Line.Low1), 92, "0.0"), ("0.1% low", nameof(Line.Low01), 96, "0.0"), ("Longest (ms)", nameof(Line.LongestMs), 116, "0.00"), ("Latency (ms)", nameof(Line.LatencyMs), 116, "0.00") }) Table.Columns.Add(Tables.Column(head, property, width, true, null, format));
+        Table.Columns.Add(Tables.Column("Name", nameof(Line.Label), first: true)); Table.Columns.Add(Tables.Column("Run", nameof(Line.Number), 62, true)); Table.Columns.Add(Tables.Column("Date", nameof(Line.Date), 160)); Table.Columns.Add(Tables.Column("Resolution", nameof(Line.Resolution), 110));
+        foreach ((string head, string property, double width, string format) in new[] { ("Average FPS", nameof(Line.AvgFps), 116, "#,0.0"), ("1% low", nameof(Line.Low1), 92, "#,0.0"), ("0.1% low", nameof(Line.Low01), 96, "#,0.0"), ("Longest (ms)", nameof(Line.LongestMs), 116, "0.00"), ("Latency (ms)", nameof(Line.LatencyMs), 116, "0.00") }) Table.Columns.Add(Tables.Column(head, property, width, true, null, format));
         Which.SelectionChanged += delegate { test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; Fill(); };
         Table.SelectionChanged += delegate { OpenGraphs.IsEnabled = Chosen.Any(r => r.HasRecording); }; Table.MouseDoubleClick += (_, e) => { if (e.OriginalSource is DependencyObject o && RowOf(o) != null) Open(Chosen); }; Table.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && Chosen.Count > 0) { e.Handled = true; Open(Chosen); } };
         OpenGraphs.Click += delegate { Open(Chosen); }; averages.Chosen += set => Open(set.Runs); OpenFolder.Click += delegate { Folders.Open(model.Root, model); }; model.ResultsChanged += Fill;
@@ -40,11 +40,14 @@ partial class ResultsPage : UserControl
         void QuestionTell() => Dialogs.QuestionDialog.Tell(Window.GetWindow(this)!, "There is no recording of this run any more", "Its numbers are still in the table, but the folder with the recorded frames was deleted or moved.");
     }
 
+    /// <summary>Without the seconds. They only decide the order.</summary>
+    static string ShortDate(string date) => (date.Length >= 16 ? date.Substring(0, 16) : date).Replace('T', ' ');
+
     void Fill()
     {
         IReadOnlyList<RunSet> sets = model.Sets(test);
-        Table.ItemsSource = sets.SelectMany(s => s.Runs).OrderByDescending(r => r.Row["Date"], System.StringComparer.Ordinal).Select(r => new Line(r, r.Label, r.Row.Number("Run"), r.Row["Date"].Replace('T', ' '), r.Row["Resolution"], r.Row.Number("AvgFps"), r.Row.Number("Low1"), r.Row.Number("Low01"), r.Row.Number("LongestMs"), r.Row.Number("LatencyMs"))).ToList();
-        averages.Show(sets, _ => null); Empty.Visibility = sets.Count == 0 ? Visibility.Visible : Visibility.Collapsed; EmptyTitle.Text = $"There are no {test} results yet";
+        Table.ItemsSource = sets.SelectMany(s => s.Runs).OrderByDescending(r => r.Row["Date"], System.StringComparer.Ordinal).Select(r => new Line(r, r.Label, r.Row.Number("Run"), ShortDate(r.Row["Date"]), r.Row["Resolution"], r.Row.Number("AvgFps"), r.Row.Number("Low1"), r.Row.Number("Low01"), r.Row.Number("LongestMs"), r.Row.Number("LatencyMs"))).ToList();
+        averages.Show(sets, s => model.ColorOf(test, s.Label)); EmptyHost.Child = sets.Count > 0 ? null : new EmptyCard("Results", $"There are no {test} results yet", "Every scored run appears here. Start with a test named baseline, change one thing on your PC, and run it again under a new name.", model.GoToTest);
     }
 }
 

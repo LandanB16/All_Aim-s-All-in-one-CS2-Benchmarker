@@ -4,9 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Documents;
+using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using Cs2Benchmark.App.Graphs;
 using Cs2Benchmark.App.Shell;
@@ -18,17 +18,38 @@ namespace Cs2Benchmark.App.Pages;
 /// <summary>Two sets side by side: what changed, whether it is good, and what to do about it.</summary>
 partial class ComparePage : UserControl
 {
-    const int MostBars = 13;
-    readonly AppModel model; readonly Dictionary<string, string> newest = new(); readonly Dictionary<string, List<CoreSpeed>> speeds = new();
+    /// <summary>A line of the table. The numbers are written for people, and sorted by what they are.</summary>
+    public sealed class Line
+    {
+        public Line(ComparedValue v) => Value = v;
+        public ComparedValue Value { get; }
+        public string Name => Value.Name;
+        public string Unit => Value.Unit;
+        public string Before => Value.Before is double v ? Numbers.ShowValue(v, Unit) : "-";
+        public string After => Value.After is double v ? Numbers.ShowValue(v, Unit) : "-";
+        public string Difference => Value.Difference is double v ? Numbers.ShowDifference(v, Value.After ?? v, Unit) : "";
+        public string Change => Value.Percent is double v ? Numbers.ShowPercent(v) : "";
+        public string Result => Value.Verdict;
+        public string Device => Value.Device;
+        public Tone Tone => Value.Tone;
+    }
+
+    const int RunsOfEach = 3;
+    readonly AppModel model; readonly Dictionary<string, string> newest = new(); readonly Dictionary<string, List<CoreSpeed>> speeds = new(); readonly DataGridColumn result, device;
     TestKind test; List<ComparedValue> rows = new(); bool filling; int reading;
 
     public ComparePage(AppModel model)
     {
         this.model = model; InitializeComponent(); foreach (string v in Comparison.AllViews) Look.Items.Add(v);
-        void Add(string head, string property, double width, bool number, string? format = null, bool compact = false) => Table.Columns.Add(Tables.Column(head, property, width, number, null, format, compact));
-        Add("Value", nameof(ComparedValue.Name), 230, false); Add("Before", nameof(ComparedValue.Before), 110, true, compact: true); Add("After", nameof(ComparedValue.After), 110, true, compact: true); Add("Unit", nameof(ComparedValue.Unit), 80, false); Add("Difference", nameof(ComparedValue.Difference), 116, true, "+0.###;-0.###;0"); Add("Change", nameof(ComparedValue.Percent), 104, true, "+0.0' %';-0.0' %';0.0' %'"); Add("Result", nameof(ComparedValue.Verdict), 0, false); Add("Device", nameof(ComparedValue.Device), 0, false);
+        DataGridColumn Add(DataGridColumn c) { Table.Columns.Add(c); return c; } string Of(string property) => $"{nameof(Line.Value)}.{property}";
+        Add(Tables.Column("Value", nameof(Line.Name), 250, first: true)); Add(Tables.Column("Before", nameof(Line.Before), 104, true, Of(nameof(ComparedValue.Before)))); Add(Tables.Column("After", nameof(Line.After), 104, true, Of(nameof(ComparedValue.After)))); Add(Tables.Column("Unit", nameof(Line.Unit), 74));
+        Add(Tables.Column("Difference", nameof(Line.Difference), 110, true, Of(nameof(ComparedValue.Difference)))); Add(Tables.Column("Change", nameof(Line.Change), 96, true, Of(nameof(ComparedValue.Percent))));
+        var bar = new FrameworkElementFactory(typeof(ChangeBar)); bar.SetBinding(ChangeBar.ValueProperty, new Binding(nameof(Line.Value))); bar.SetValue(MarginProperty, new Thickness(6, 0, 6, 0)); bar.SetValue(VerticalAlignmentProperty, VerticalAlignment.Stretch); bar.SetValue(HeightProperty, 32.0); Add(new DataGridTemplateColumn { CellTemplate = new DataTemplate { VisualTree = bar }, Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 90 });
+        result = Add(Tables.Column("Result", nameof(Line.Result), 160)); result.MinWidth = 150; device = Add(Tables.Column("Device", nameof(Line.Device), 220));
         Which.SelectionChanged += delegate { test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; FillLists(); }; Look.SelectionChanged += delegate { FillLists(); }; Before.SelectionChanged += delegate { Compare(); }; After.SelectionChanged += delegate { Compare(); }; Search.TextChanged += delegate { ShowRows(); };
-        OpenGraphs.Click += delegate { OpenRuns(); }; model.ResultsChanged += FillLists;
+        OpenGraphs.Click += delegate { OpenRuns(1); }; model.ResultsChanged += FillLists;
+        // a click on a row shows all the runs behind it, up to three of each set
+        Table.PreviewMouseLeftButtonUp += (_, e) => { for (var o = e.OriginalSource as DependencyObject; o is Visual; o = VisualTreeHelper.GetParent(o)) if (o is DataGridRow) { if (OpenGraphs.IsEnabled) OpenRuns(RunsOfEach); return; } }; Table.PreviewKeyDown += (_, e) => { if (e.Key != Key.Enter || Table.SelectedItem == null || !OpenGraphs.IsEnabled) return; e.Handled = true; OpenRuns(RunsOfEach); };
         Look.SelectedIndex = 0; Which.SelectedIndex = model.Newest?.Test == nameof(TestKind.Demo) ? 1 : 0;
     }
 
@@ -62,10 +83,11 @@ partial class ComparePage : UserControl
         finally { filling = false; Compare(); }
     }
 
-    void OpenRuns()
+    /// <param name="each">How many runs of each set. One is the typical run, which is the easiest to read.</param>
+    void OpenRuns(int each)
     {
         var runs = new List<SavedRun>();
-        foreach (string? label in new[] { Before.SelectedItem as string, After.SelectedItem as string }.Distinct()) if (SetOf(label) is RunSet set && set.Runs.Any(r => r.HasRecording)) runs.Add(GraphsPage.Typical(set));
+        foreach (string? label in new[] { Before.SelectedItem as string, After.SelectedItem as string }.Distinct()) if (SetOf(label) is RunSet set && set.Runs.Any(r => r.HasRecording)) runs.AddRange(each == 1 ? new[] { GraphsPage.Typical(set) } : set.Runs.Where(r => r.HasRecording).Take(each));
         model.ShowInGraphs(test, runs);
     }
 
@@ -74,7 +96,7 @@ partial class ComparePage : UserControl
 
     // ---------- comparing ----------
 
-    sealed record Outcome(List<ComparedValue> Rows, List<Suggestion> Advice, string Note);
+    sealed record Outcome(List<ComparedValue> Rows, List<Suggestion> Advice, string Note, string? Headline = null);
 
     async void Compare()
     {
@@ -85,8 +107,12 @@ partial class ComparePage : UserControl
         try { o = one ? await Task.Run(() => Alone(view, x)) : Scores ? OfScores(table, a!, b!, view) : await Task.Run(() => OfFiles(view, x!, y!)); } // reading a sensor log takes a moment
         catch (Exception e) when (Errors.OfFile(e)) { o = new(new(), new(), $"These sets could not be compared: {e.Message}"); }
         if (turn != reading) return;
-        rows = o.Rows; Note.Text = o.Note; ShowAdvice(o.Advice); SearchBox.Visibility = Sensors ? Visibility.Visible : Visibility.Collapsed; Table.Columns[6].Visibility = Judged ? Visibility.Visible : Visibility.Collapsed; Table.Columns[7].Visibility = Sensors ? Visibility.Visible : Visibility.Collapsed; Content2.Visibility = one ? Visibility.Collapsed : Visibility.Visible; ShowRows();
+        rows = o.Rows; Headline.Text = o.Headline ?? ""; Headline.Visibility = o.Headline != null ? Visibility.Visible : Visibility.Collapsed; Note.Text = o.Note; ShowAdvice(o.Advice);
+        SearchBox.Visibility = Sensors ? Visibility.Visible : Visibility.Collapsed; result.Visibility = Judged ? Visibility.Visible : Visibility.Collapsed; device.Visibility = Sensors ? Visibility.Visible : Visibility.Collapsed; TableCard.Visibility = one ? Visibility.Collapsed : Visibility.Visible;
+        bool empty = Before.Items.Count == 0; Pair.Visibility = empty ? Visibility.Collapsed : Visibility.Visible; Answer.Visibility = empty ? Visibility.Collapsed : Visibility.Visible; EmptyHost.Child = empty ? new EmptyCard("Compare", "There is nothing to compare yet", $"Run {TestFor(view)} once as it is now and call it baseline. Then change one thing on your PC, and run it again under a new name.", model.GoToTest) : null; ShowRows();
     }
+
+    static string TestFor(string view) => view switch { Comparison.DpcView => "the LatencyMon test", Comparison.StretchView or Comparison.SensorView => "the HWiNFO64 test", _ => "the benchmark" };
 
     static string Report(string folder) => Directory.GetFiles(folder, "*latencymon-report.txt").FirstOrDefault() ?? throw new FileNotFoundException($"There is no LatencyMon report in {folder}");
 
@@ -101,7 +127,7 @@ partial class ComparePage : UserControl
     /// <summary>One set alone already has something to say in two of the views.</summary>
     Outcome Alone(string view, string? folder)
     {
-        string test = view switch { Comparison.DpcView => "the LatencyMon test", Comparison.StretchView or Comparison.SensorView => "the HWiNFO64 test", _ => "the benchmark" }; string note = $"There must be two different sets to compare. Run {test} again under another name, for example after changing a setting.";
+        string note = $"There must be two different sets to compare. Run {TestFor(view)} again under another name, for example after changing a setting.";
         if (folder == null) return new(new(), new(), note);
         if (view == Comparison.StretchView) return new(new(), Advice.ForStretching(SpeedOf(folder)), note);
         if (view == Comparison.DpcView) { DpcReport r = DpcReport.Read(Report(folder)); return new(new(), Advice.ForDpcs(r, r, HwSummary.CoreUsage(folder)), note); }
@@ -111,7 +137,7 @@ partial class ComparePage : UserControl
     static Outcome OfScores(CsvTable table, string a, string b, string view)
     {
         List<ComparedValue> rows = Comparison.OfScores(table, a, b, view);
-        return new(rows, Advice.ForScores(rows, Comparison.OtherChanges(table, a, b)), rows.Count > 0 ? $"{Comparison.Note(table, a, b)} 'Too close to call' means that the single runs of both sets overlap. Use at least 3 runs each for a reliable answer." : "One of these sets was recorded before this tool saved these values. Run it again to compare them.");
+        return new(rows, Advice.ForScores(rows, Comparison.OtherChanges(table, a, b)), rows.Count > 0 ? $"{Comparison.Note(table, a, b)}{(rows.Any(r => r.Verdict == Comparison.TooClose) ? " Too close to call means that the single runs of both sets overlap." : "")}" : "One of these sets was recorded before this tool saved these values. Run it again to compare them.", Comparison.Headline(rows, b));
     }
 
     Outcome OfFiles(string view, string x, string y)
@@ -134,45 +160,18 @@ partial class ComparePage : UserControl
 
     void ShowAdvice(List<Suggestion> advice)
     {
-        Suggestions.Children.Clear(); AdviceBox.Visibility = advice.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Suggestions.Children.Clear();
         foreach (Suggestion s in advice)
         {
-            Suggestions.Children.Add(new TextBlock { Text = s.Problem, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, FontSize = 13.5 });
-            Suggestions.Children.Add(new TextBlock { Text = s.Todo, TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = LookOf.Brush("Muted"), Margin = new Thickness(0, 2, 0, 10) });
+            Suggestions.Children.Add(new TextBlock { Text = s.Problem, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, FontSize = 13.5, Margin = new Thickness(0, 12, 0, 2) });
+            Suggestions.Children.Add(new TextBlock { Text = s.Todo, TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = LookOf.Brush("Muted") });
         }
     }
 
     void ShowRows()
     {
         string[] words = Sensors ? Search.Text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>();
-        List<ComparedValue> shown = rows.Where(r => words.All(w => $"{r.Device} {r.Name} {r.Unit}".IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0)).ToList(); Table.ItemsSource = shown;
-        ShowBars(shown.Where(r => r.Percent != null && (words.Length > 0 || r.Main)).Take(MostBars).ToList(), words.Length > 0);
-    }
-
-    Brush ColorOf(ComparedValue r) => LookOf.Brush(!Judged ? "Fire" : r.Tone switch { Tone.Win => "Win", Tone.Loss => "Loss", _ => "Quiet" });
-
-    /// <summary>One bar per value: to the right it went up, to the left it went down. The color says whether that is good.</summary>
-    void ShowBars(List<ComparedValue> drawn, bool searched)
-    {
-        Bars.Children.Clear(); Legend.Children.Clear(); double full = Comparison.BarScale(drawn);
-        BarTitle.Text = drawn.Count == 0 ? "Nothing to compare" : $"Change from {Before.SelectedItem} to {After.SelectedItem}{(Sensors ? searched ? ", first values found" : ", main values" : "")}{(drawn.Any(r => Math.Abs(r.Percent!.Value) > full) ? $" (bars end at {Numbers.Show(full, "0.#")} %)" : "")}";
-        if (Judged && drawn.Count > 0)
-            foreach ((string name, string color) in new[] { ("Better", "Win"), ("Worse", "Loss"), ("No clear change", "Quiet") })
-            {
-                Legend.Children.Add(new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(2), Background = LookOf.Brush(color), Margin = new Thickness(16, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center }); Legend.Children.Add(new TextBlock { Text = name, Style = LookOf.Style("Caption") });
-            }
-        foreach (ComparedValue r in drawn) Bars.Children.Add(Bar(r, full));
-    }
-
-    Button Bar(ComparedValue r, double full)
-    {
-        double percent = r.Percent!.Value, share = Comparison.BarShare(percent, full); bool up = percent >= 0; var g = new Grid { Height = 22 }; foreach (GridLength w in new[] { new GridLength(210), new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star) }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-        g.Children.Add(new TextBlock { Text = r.Name, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 10, 0) });
-        var half = new Grid(); Grid.SetColumn(half, up ? 2 : 1); GridLength bar = new(Math.Max(0.003, share), GridUnitType.Star), rest = new(Math.Max(0.0001, 1 - share), GridUnitType.Star), text = new(66);
-        foreach (GridLength w in up ? new[] { bar, text, rest } : new[] { rest, text, bar }) half.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-        var mark = new Border { Height = 12, Background = ColorOf(r), CornerRadius = up ? new CornerRadius(0, 3, 3, 0) : new CornerRadius(3, 0, 0, 3), VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(mark, up ? 0 : 2); half.Children.Add(mark);
-        var value = new TextBlock { Text = Numbers.ShowPercent(percent), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, TextAlignment = up ? TextAlignment.Left : TextAlignment.Right, Margin = new Thickness(7, 0, 7, 0) }; Typography.SetNumeralAlignment(value, FontNumeralAlignment.Tabular); Grid.SetColumn(value, 1); half.Children.Add(value); g.Children.Add(half);
-        var zero = new Border { Width = 1, Background = LookOf.Brush("Strong"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, -3, 0, -3) }; Grid.SetColumn(zero, 2); g.Children.Add(zero);
-        string about = $"{r.Name}: {Compact.Show(r.Before ?? 0)}, then {Compact.Show(r.After ?? 0)} {r.Unit}".TrimEnd() + (r.Verdict.Length > 0 ? $". {r.Verdict}" : ""); var b = new Button { Style = LookOf.Style("RowButton"), Padding = new Thickness(8, 2, 8, 2), Content = g, ToolTip = about + (OpenGraphs.IsEnabled ? "\nA click shows the runs behind it" : "") }; AutomationProperties.SetName(b, about); b.Click += delegate { if (OpenGraphs.IsEnabled) OpenRuns(); }; return b;
+        List<ComparedValue> shown = rows.Where(r => words.All(w => $"{r.Device} {r.Name} {r.Unit}".IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0)).ToList(); if (Sensors && words.Length == 0) shown = shown.OrderByDescending(r => r.Main).ToList(); // what most people look for comes first
+        ChangeBar.SetFull(Table, Comparison.BarScale(shown.Where(r => r.Percent != null && (r.Main || words.Length > 0)).ToList())); ChangeBar.SetJudged(Table, Judged); Table.ItemsSource = shown.Select(r => new Line(r)).ToList();
     }
 }

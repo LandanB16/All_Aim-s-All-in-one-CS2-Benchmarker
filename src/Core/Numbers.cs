@@ -24,7 +24,15 @@ public static class Numbers
     /// <summary>A change in percent, with its sign.</summary>
     public static string ShowPercent(double percent)
     {
-        if (percent > 9999) return "> 9999 %";
-        return Math.Abs(percent) >= 1000 ? Show(percent, "+0' %';-0' %'") : Show(percent, "+0.0' %';-0.0' %';0.0' %'");
+        if (percent > 9999) return "> 9,999%";
+        return Math.Abs(percent) >= 1000 ? Show(percent, "+#,0'%';\u2212#,0'%'") : Show(percent, "+0.0'%';\u22120.0'%';0.0'%'");
     }
+
+    /// <summary>A value with as many digits as somebody can use: FPS with one, milliseconds with up to three.</summary>
+    public static string ShowValue(double value, string unit) => Show(value, Digits(value, unit));
+
+    /// <summary>A difference between two values, with its sign and the same digits as the values.</summary>
+    public static string ShowDifference(double difference, double value, string unit) { string d = Digits(value, unit); return Show(difference, $"+{d};\u2212{d};0"); }
+
+    static string Digits(double value, string unit) => unit == "FPS" ? "#,0.0" : Math.Abs(value) switch { >= 1000 => "#,0", >= 100 => "0.0", >= 10 or 0 => "0.00", _ => "0.000" };
 }

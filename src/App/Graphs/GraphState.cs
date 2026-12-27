@@ -17,6 +17,7 @@ sealed record PickedFrame(ShownRun Run, int Index);
 /// <summary>What all graphs of the page share. A graph changes it here, and every other one follows.</summary>
 sealed class GraphState
 {
+    public const double MinStutter = 0.1, MaxStutter = 1000, MinTarget = 1, MaxTarget = 10000;
     const double Shortest = 0.02; // seconds, about twenty frames
 
     public IReadOnlyList<ShownRun> Runs { get; private set; } = Array.Empty<ShownRun>();
@@ -58,7 +59,9 @@ sealed class GraphState
     public void ShowAll() => SetView(0, Length);
     /// <summary>Zooms so that this moment stays where it is. A factor under 1 shows less time.</summary>
     public void Zoom(double around, double factor) => SetView(around - (around - From) * factor, around + (To - around) * factor);
-    public void Move(double seconds) { double by = Math.Max(-From, Math.Min(Length - To, seconds)); SetView(From + by, To + by); }
+    public void Move(double seconds) => MoveFrom(From, To, seconds);
+    /// <summary>Moves a part that was shown before by some seconds, without going over the ends.</summary>
+    public void MoveFrom(double from, double to, double seconds) { double by = Math.Max(-from, Math.Min(Length - to, seconds)); SetView(from + by, to + by); }
 
     public void Point(double? second) { if (Cursor == second) return; Cursor = second; CursorChanged?.Invoke(); }
 
@@ -95,7 +98,7 @@ sealed class GraphState
 
     public void SetLimits(double stutterMs, double? fpsTarget, bool chosen)
     {
-        StutterMs = stutterMs; FpsTarget = fpsTarget; LimitsChanged?.Invoke();
+        StutterMs = Math.Max(MinStutter, Math.Min(MaxStutter, stutterMs)); FpsTarget = fpsTarget is double t ? Math.Max(MinTarget, Math.Min(MaxTarget, t)) : null; LimitsChanged?.Invoke();
         if (chosen) LimitsChosen?.Invoke();
     }
 }

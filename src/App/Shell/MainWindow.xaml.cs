@@ -35,6 +35,7 @@ partial class MainWindow : Window
         for (int i = 0; i < pages.Count; i++) { RadioButton b = pages[i].Button; InputBindings.Add(new KeyBinding(new Command(() => b.IsChecked = true), Key.D1 + i, ModifierKeys.Control)); }
         Minimize.Click += delegate { WindowState = WindowState.Minimized; }; Maximize.Click += delegate { WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; }; CloseButton.Click += delegate { Close(); };
         StateChanged += delegate { Fit(); }; SourceInitialized += delegate { UseScreen(VisualTreeHelper.GetDpi(this).DpiScaleX); }; DpiChanged += (_, e) => UseScreen(e.NewDpi.DpiScaleX);
+        model.TestWanted += ShowTest;
         model.GraphsWanted += (test, runs) => { NavGraphs.IsChecked = true; ((GraphsPage)made[NavGraphs].Child).Show(test, runs); };
         Restore(); UpdateMotion(); NavTest.IsChecked = true;
         // the mark can only move to its place when the navigation has one

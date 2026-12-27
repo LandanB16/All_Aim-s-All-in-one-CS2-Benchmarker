@@ -25,7 +25,7 @@ sealed class CloseAppsDialog : Dialog
         var list = new StackPanel { Margin = new Thickness(16, 10, 16, 10) };
         foreach (RunningApp a in close)
         {
-            var line = new DockPanel(); var size = new TextBlock { Text = $"{a.Megabytes} MB", Style = Look.Style("Caption"), VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(size, Dock.Right);
+            var line = new DockPanel(); var size = new TextBlock { Text = Size(a.Megabytes), Style = Look.Style("Caption"), VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(size, Dock.Right);
             line.Children.Add(size); line.Children.Add(new TextBlock { Text = a.Title + (a.HasWindow ? "  (open on your screen)" : ""), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 12, 0) });
             var box = new CheckBox { IsChecked = !a.HasWindow, Content = line, ToolTip = Tip(Describe(a)), HorizontalContentAlignment = HorizontalAlignment.Stretch }; AutomationProperties.SetName(box, a.Title);
             rows.Add((box, a)); list.Children.Add(box);
@@ -51,7 +51,9 @@ sealed class CloseAppsDialog : Dialog
         Content = Framed(all); Update();
     }
 
-    void Update() { int n = Chosen.Count; ok.Content = n > 0 ? $"Close {n}" : "Only hide"; ok.IsEnabled = n > 0 || HideOthers; }
+    void Update() { int n = Chosen.Count; ok.Content = n > 0 ? $"Close {n} {(n == 1 ? "app" : "apps")}" : "Only hide"; ok.IsEnabled = n > 0 || HideOthers; }
+
+    static string Size(long megabytes) => megabytes >= 1000 ? $"{Core.Numbers.Show(megabytes / 1000.0, "0.0")} GB" : $"{megabytes} MB";
 
     static TextBlock Tip(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 400 };
 

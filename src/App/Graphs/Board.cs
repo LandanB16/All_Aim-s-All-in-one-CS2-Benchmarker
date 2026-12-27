@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using Cs2Benchmark.App.Theme;
 
 namespace Cs2Benchmark.App.Graphs;
@@ -16,7 +17,9 @@ namespace Cs2Benchmark.App.Graphs;
 sealed class Board : Panel
 {
     const double Gap = 12, Narrow = 720; // below this width everything stands in one column
-    readonly Dictionary<UIElement, Rect> places = new(); GraphPanel? held; Point grab; bool dragging;
+    readonly Dictionary<UIElement, Rect> places = new(); GraphPanel? held; Point grab; bool dragging; ScrollViewer? scroll; readonly DispatcherTimer edge = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(15) }; // only while a graph is dragged
+
+    public Board() => edge.Tick += delegate { ScrollAtEdge(); };
 
     /// <summary>The user has changed the order.</summary>
     public event Action? Reordered;
@@ -87,15 +90,23 @@ sealed class Board : Panel
         if (!dragging)
         {
             Point start = places[p].TopLeft + (Vector)grab; if ((at - start).Length < 6) return;
-            dragging = true; SetZIndex(p, 5); p.Opacity = 0.92; p.BorderBrush = Look.Brush("Fire");
+            dragging = true; scroll = ScrollerOf(this); edge.Start(); SetZIndex(p, 5); p.Opacity = 0.92; p.BorderBrush = Look.Brush("Fire");
         }
         // the graph whose middle is closest to the dragged one gives up its place
         Point middle = at - (Vector)grab + new Vector(p.ActualWidth / 2, p.ActualHeight / 2); int from = Children.IndexOf(p), to = from; double nearest = (Center(places[p]) - middle).Length;
         foreach (GraphPanel other in Panels.ToList()) if (other != p) { double d = (Center(places[other]) - middle).Length; if (d < nearest) { nearest = d; to = Children.IndexOf(other); } }
         if (to != from) { MoveKeepingMouse(p, to); UpdateLayout(); }
         var t = (TranslateTransform)p.RenderTransform; Point place = places[p].TopLeft; t.X = at.X - grab.X - place.X; t.Y = at.Y - grab.Y - place.Y;
-        (Parent as ScrollViewer ?? VisualTreeHelper.GetParent(this) as FrameworkElement)?.BringIntoView();
     }
+
+    /// <summary>Close to the upper or lower edge the page scrolls by itself, so a graph can be moved further than what can be seen.</summary>
+    void ScrollAtEdge()
+    {
+        if (held == null || !dragging || scroll == null) return;
+        double y = Mouse.GetPosition(scroll).Y; const double Edge = 48; double by = y < Edge ? y - Edge : y > scroll.ActualHeight - Edge ? y - scroll.ActualHeight + Edge : 0; if (by == 0) return;
+        scroll.ScrollToVerticalOffset(scroll.VerticalOffset + Math.Max(-Edge, Math.Min(Edge, by)) * 0.35); scroll.UpdateLayout(); Drag(held, Mouse.GetPosition(this));
+    }
+    static ScrollViewer? ScrollerOf(DependencyObject? o) { while (o is not null and not ScrollViewer) o = VisualTreeHelper.GetParent(o); return o as ScrollViewer; }
 
     static Point Center(Rect r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
 
@@ -106,6 +117,6 @@ sealed class Board : Panel
     {
         if (held is not GraphPanel p) return;
         held = null; if (p.Head.IsMouseCaptured) p.Head.ReleaseMouseCapture(); if (!dragging) return;
-        dragging = false; SetZIndex(p, 0); p.Opacity = 1; p.ClearValue(Border.BorderBrushProperty); Glide(p, default); Reordered?.Invoke();
+        dragging = false; edge.Stop(); SetZIndex(p, 0); p.Opacity = 1; p.ClearValue(Border.BorderBrushProperty); Glide(p, default); Reordered?.Invoke();
     }
 }

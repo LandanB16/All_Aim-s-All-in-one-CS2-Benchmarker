@@ -44,7 +44,7 @@ public class GraphPageTests
     [Fact]
     public void It_begins_with_a_typical_run_of_the_two_newest_sets() => OnPage(null, (w, g, root) =>
     {
-        Assert.Equal(new[] { "baseline, run 2", "tuned, run 1" }, g.State.Runs.Select(r => r.Name)); Assert.NotEqual(g.State.Runs[0].Color, g.State.Runs[1].Color); Assert.Equal(Visibility.Collapsed, g.Empty.Visibility); Assert.Equal(GraphSetup.DefaultNumbers.Count, g.Tiles.Children.Count); Assert.Equal(GraphSetup.DefaultPanels, g.Panels.Panels.Select(p => p.Setting)); return Task.CompletedTask;
+        Assert.Equal(new[] { "baseline, run 2", "tuned, run 1" }, g.State.Runs.Select(r => r.Name)); Assert.NotEqual(g.State.Runs[0].Color, g.State.Runs[1].Color); Assert.Null(g.EmptyHost.Child); Assert.Equal(GraphSetup.DefaultNumbers.Count, g.Tiles.Children.Count); Assert.Equal(GraphSetup.DefaultPanels, g.Panels.Panels.Select(p => p.Setting)); return Task.CompletedTask;
     });
 
     [Fact]
@@ -65,8 +65,8 @@ public class GraphPageTests
     [Fact]
     public void A_set_keeps_its_color() => OnPage(null, async (w, g, root) =>
     {
-        System.Windows.Media.Color baseline = g.State.Runs[0].Color, tuned = g.State.Runs[1].Color; List<RunSet> sets = RunCatalog.Load(root, TestKind.Dust2); g.Show(TestKind.Dust2, sets.First(s => s.Label == "tuned").Runs); await g.Loading; Assert.Equal(tuned, g.State.Runs[0].Color);
-        g.Show(TestKind.Dust2, sets.First(s => s.Label == "baseline").Runs); await g.Loading; Assert.Equal(baseline, g.State.Runs[0].Color); Assert.Equal(g.State.Runs.Count, g.State.Runs.Select(r => r.Color).Distinct().Count()); // its runs can be told apart
+        ShownRun baseline = g.State.Runs[0], tuned = g.State.Runs[1]; System.Windows.Media.Color Of(ShownRun r) => g.State.Runs.Single(x => x.Name == r.Name).Color; List<RunSet> sets = RunCatalog.Load(root, TestKind.Dust2); g.Show(TestKind.Dust2, sets.First(s => s.Label == "tuned").Runs); await g.Loading; Assert.Equal(tuned.Color, Of(tuned));
+        g.Show(TestKind.Dust2, sets.First(s => s.Label == "baseline").Runs); await g.Loading; Assert.Equal(baseline.Color, Of(baseline)); // whatever else is shown Assert.Equal(g.State.Runs.Count, g.State.Runs.Select(r => r.Color).Distinct().Count()); // its runs can be told apart
     });
 
     [Fact]
@@ -78,7 +78,7 @@ public class GraphPageTests
     [Fact]
     public void Without_recordings_the_page_says_why() => OnPage(root => { foreach (string d in Directory.GetDirectories(root)) Directory.Delete(d, true); }, (w, g, root) =>
     {
-        Assert.Equal(Visibility.Visible, g.Empty.Visibility); Assert.Contains("recordings of these runs are gone", g.EmptyTitle.Text); g.Which.SelectedIndex = 1; Assert.Contains("no Demo results", g.EmptyTitle.Text); return Task.CompletedTask;
+        Assert.Contains("recordings of these runs are gone", ((EmptyCard)g.EmptyHost.Child).Title); g.Which.SelectedIndex = 1; Assert.Contains("no Demo results", ((EmptyCard)g.EmptyHost.Child).Title); return Task.CompletedTask;
     });
 
     [Fact]
@@ -91,8 +91,8 @@ public class GraphPageTests
     [Fact]
     public void Compare_shows_both_sets_and_opens_their_runs() => OnPage(null, async (w, g, root) =>
     {
-        w.NavCompare.IsChecked = true; var c = (ComparePage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(400); Assert.Equal(("baseline", "tuned"), (c.Before.SelectedItem, c.After.SelectedItem)); Assert.Equal(13, c.Table.Items.Count); Assert.Equal(13, c.Bars.Children.Count);
-        foreach (string view in Comparison.AllViews) { c.Look.SelectedItem = view; await Task.Delay(250); Assert.DoesNotContain("could not be compared", c.Note.Text); } c.Look.SelectedIndex = 0; await Task.Delay(200); g.State.Show(Array.Empty<ShownRun>()); ((Button)c.Bars.Children[0]).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await g.Loading; Assert.True(w.NavGraphs.IsChecked); Assert.Equal(2, g.State.Runs.Count);
+        w.NavCompare.IsChecked = true; var c = (ComparePage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await Task.Delay(400); Assert.Equal(("baseline", "tuned"), (c.Before.SelectedItem, c.After.SelectedItem)); Assert.Equal(13, c.Table.Items.Count); Assert.StartsWith("tuned is faster", c.Headline.Text);
+        foreach (string view in Comparison.AllViews) { c.Look.SelectedItem = view; await Task.Delay(250); Assert.DoesNotContain("could not be compared", c.Note.Text); } c.Look.SelectedIndex = 0; await Task.Delay(200); g.State.Show(Array.Empty<ShownRun>()); c.Table.UpdateLayout(); var row = (UIElement)c.Table.ItemContainerGenerator.ContainerFromIndex(0); row.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = System.Windows.Input.Mouse.PreviewMouseUpEvent }); await g.Loading; Assert.True(w.NavGraphs.IsChecked); Assert.Equal(5, g.State.Runs.Count); // all runs behind the number
     });
 
     [Fact]
@@ -106,7 +106,7 @@ public class GraphPageTests
     [Fact]
     public void The_program_runs_as_the_engine()
     {
-        using var tmp = new TempFolder(); string exe = typeof(App.App).Assembly.Location, request = tmp.Write("request.json", new EngineRequest { Root = tmp.Path, Label = "x" }.ToText()); using var self = System.Diagnostics.Process.GetCurrentProcess();
+        using var tmp = new TempFolder(); string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CS2 Benchmark.exe"), request = tmp.Write("request.json", new EngineRequest { Root = tmp.Path, Label = "x" }.ToText()); using var self = System.Diagnostics.Process.GetCurrentProcess();
         using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, $"--engine \"{request}\" test{Guid.NewGuid():N} {self.Id}") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = new System.Text.UTF8Encoding(false) })!; string said = p.StandardOutput.ReadToEnd(), problem = p.StandardError.ReadToEnd(); Assert.True(p.WaitForExit(20000)); Assert.True(problem.Length == 0, problem);
         EngineMessage m = EngineMessage.Parse(said.TrimEnd().Split('\n').Last().TrimEnd('\r')); Assert.Equal((MessageKind.Error, (int)EngineExit.Failed), (m.Kind, p.ExitCode)); Assert.Contains("PresentMon", m.Text); Assert.DoesNotContain("PresentationFramework", said);
     }

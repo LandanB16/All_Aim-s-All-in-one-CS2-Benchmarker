@@ -52,7 +52,7 @@ partial class TestPage : UserControl
     void UpdateOptions()
     {
         if (Runs.SelectedItem == null) return;
-        FullOptions.IsEnabled = Full.IsChecked == true; Dust2Options.IsEnabled = Dust2.IsChecked == true; DemoOptions.IsEnabled = Demo.IsChecked == true;
+        FullOptions.IsEnabled = Full.IsChecked == true; Dust2Options.Visibility = Dust2.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; DemoOptions.Visibility = Demo.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; // only what matters for the chosen tests
         List<PlanStep> plan = BenchPlan.Make(Chosen, model.Root); int starts = plan.Sum(s => s.Units); ShowProblem("");
         Estimate.Text = plan.Count > 0 ? $"CS2 starts {starts} {(starts == 1 ? "time" : "times")}. Takes about {Math.Ceiling(plan.Sum(s => s.Seconds) / 60)} minutes." : "Choose at least one test.";
     }

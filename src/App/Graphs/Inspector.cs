@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
@@ -21,6 +22,10 @@ sealed class Inspector : Border
         Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = body, Focusable = false }; AutomationProperties.SetName(this, "Chosen frame"); AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Polite);
         state.PickedChanged += Update;
     }
+
+    /// <summary>WPF tells a screen reader nothing about a Border.</summary>
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+    sealed class Peer : FrameworkElementAutomationPeer { public Peer(Inspector i) : base(i) { } protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Group; protected override string GetClassNameCore() => nameof(Inspector); }
 
     static TextBlock Text(string text, string style, double above = 0) => new() { Text = text, Style = Look.Style(style), Margin = new Thickness(0, above, 0, 0), TextWrapping = TextWrapping.Wrap };
 
@@ -50,6 +55,7 @@ sealed class Inspector : Border
         var walk = new DockPanel { Margin = new Thickness(-6, 16, -6, 0) }; Button back = IconButton("Left", "Stutter before (Page up)", () => state.NextStutter(-1)), next = IconButton("Right", "Next stutter (Page down)", () => state.NextStutter(1)); back.IsEnabled = next.IsEnabled = all.Count > 0;
         DockPanel.SetDock(back, Dock.Left); DockPanel.SetDock(next, Dock.Right); walk.Children.Add(back); walk.Children.Add(next);
         walk.Children.Add(new TextBlock { Text = at >= 0 ? $"Stutter {at + 1} of {all.Count}" : all.Count == 0 ? "No stutters" : $"{all.Count} stutters", Style = Look.Style("Caption"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }); body.Children.Add(walk);
+        AutomationProperties.SetHelpText(this, $"{p.Run.Name}, {Units.Seconds(d.Seconds)}. Took {Units.Ms(d.FrameMs)}, usual here {Units.Ms(d.UsualMs)}. CPU {Units.Ms(d.CpuMs)}, GPU {Units.Ms(d.GpuMs)}, latency {Units.Ms(d.LatencyMs)}. {d.Reason}"); (UIElementAutomationPeer.FromElement(this) ?? UIElementAutomationPeer.CreatePeerForElement(this))?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     static Grid Bar(string name, double value, double most, Brush brush)

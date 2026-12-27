@@ -15,6 +15,7 @@
   <Color x:Key="GlowColor">#ff6a2b</Color><SolidColorBrush x:Key="Glow" Color="{StaticResource GlowColor}"/>
   <Color x:Key="CoalColor">#dc4000</Color><SolidColorBrush x:Key="Coal" Color="{StaticResource CoalColor}"/>
   <Color x:Key="WinColor">#05ff00</Color><SolidColorBrush x:Key="Win" Color="{StaticResource WinColor}"/>
+  <!-- Only used where nothing has to be read: Alert is the red for everything that is worse. -->
   <Color x:Key="LossColor">#ef0000</Color><SolidColorBrush x:Key="Loss" Color="{StaticResource LossColor}"/>
   <Color x:Key="AlertColor">#ff4a4a</Color><SolidColorBrush x:Key="Alert" Color="{StaticResource AlertColor}"/>
   <!-- With Fire, three steps of one color for average, 1% low and 0.1% low -->

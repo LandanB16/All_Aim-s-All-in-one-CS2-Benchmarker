@@ -22,7 +22,7 @@ foreach ($file in 'reference_results.csv', 'real_results.csv') {
     Out-Value "$file $view scale" (Get-BarScale $rows)
     foreach ($a in Get-ScoreAdvice $rows (Get-ScoreChange $csv $pair[0] $pair[1])) { Out-Value "$file $view advice" $a.Problem }
   }
-  Out-Value "$file note" (Get-ScoreNote $csv $pair[0] $pair[1])
+  Out-Value "$file other changes" ((Get-ScoreChange $csv $pair[0] $pair[1]) -join '; ')
 }
 [void](Save-HwInfoResult "$Folder\ps-hw" ([DateTime]'2026-12-25 09:00:01') ([DateTime]'2026-12-25 09:00:11'))
 foreach ($c in Get-CoreSpeed ([HwLog]::Read("$Folder\ps-hw.csv"))) { Out-Value "core $($c.Core)" $c.Percent; Out-Value "core $($c.Core) awake" $c.Awake }
