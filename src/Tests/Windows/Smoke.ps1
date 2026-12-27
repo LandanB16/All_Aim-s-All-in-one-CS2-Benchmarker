@@ -3,6 +3,8 @@ param([string]$Layout, [string]$Samples, [string]$Pictures)
 $ErrorActionPreference = 'Stop'
 $home2 = Join-Path $env:TEMP 'CS2 Benchmark smoke'; if (Test-Path $home2) { Remove-Item $home2 -Recurse -Force }
 Copy-Item $Layout $home2 -Recurse; Copy-Item "$Samples\*" $home2 -Recurse
+# as after a download: Windows has marked the files. The program itself is left out, because the question that Windows then asks would wait for ever
+Get-ChildItem "$home2\bin" -Recurse -File | ForEach-Object { Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3" }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Namespace Smoke -Name Native -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags); [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Ri, B; } [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);'
 function Save-Window($p, [string]$file) {

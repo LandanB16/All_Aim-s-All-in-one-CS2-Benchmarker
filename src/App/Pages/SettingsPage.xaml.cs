@@ -22,7 +22,7 @@ partial class SettingsPage : UserControl
         LeetifyRemove.Click += delegate { model.Settings.LeetifyKey = ""; model.SaveSettings(); LeetifyKey.Clear(); UpdateLeetify(model); SayLeetify("The key was removed. Leetify is not asked any more."); };
     }
 
-    void UpdateLeetify(AppModel model) { LeetifySave.IsEnabled = LeetifyKey.Password.Trim().Length > 0; LeetifyRemove.IsEnabled = model.Settings.LeetifyKey.Length > 0; if (LeetifyKey.Password.Length == 0) SayLeetify(model.Settings.LeetifyKey.Length > 0 ? "A key is saved." : ""); }
+    void UpdateLeetify(AppModel model) { LeetifySave.IsEnabled = LeetifyKey.Password.Trim().Length > 0; LeetifyRemove.IsEnabled = model.Settings.LeetifyKey.Length > 0; if (LeetifyKey.Password.Length == 0) SayLeetify(model.Settings.LeetifyKey.Length == 0 ? "" : Leetify.Show(model.Settings.LeetifyKey).Length > 0 ? "A key is saved." : "The saved key cannot be read, because it was saved by another Windows user or on another PC. Enter it again."); }
 
     void SayLeetify(string text) { LeetifyNote.Text = text; LeetifyNote.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
 

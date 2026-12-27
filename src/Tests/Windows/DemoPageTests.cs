@@ -9,6 +9,8 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
 using Cs2Benchmark.App.Dialogs;
 using Cs2Benchmark.App.Pages;
 using Cs2Benchmark.App.Shell;
@@ -46,6 +48,11 @@ public sealed class DemoPageTests : IDisposable
         string file = Path.Combine(demos, name); File.WriteAllText(file, name); File.WriteAllText(Path.ChangeExtension(file, ".json"), m.ToText()); File.SetLastWriteTime(file, new DateTime(2026, 12, 20).AddDays(-daysAgo));
     }
 
+    static IEnumerable<T> Below<T>(DependencyObject of) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(of); i++) { DependencyObject c = VisualTreeHelper.GetChild(of, i); if (c is T t) yield return t; foreach (T deeper in Below<T>(c)) yield return deeper; }
+    }
+
     static async Task Until(Func<bool> done, string what) { for (int i = 0; i < 200; i++) { if (done()) return; await Task.Delay(50); } Assert.Fail($"Waited too long: {what}"); }
     static void Click(ButtonBase b) => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     void Save(FrameworkElement part, string name) => WindowHost.Picture(part, Path.Combine(pictures, name + ".png"));
@@ -57,9 +64,9 @@ public sealed class DemoPageTests : IDisposable
         {
             MainWindow w = WindowHost.Open(root); DemoPicker p = w.Test.Picker; p.File = Path.Combine(demos, "premier-mirage.dem"); await Task.Delay(800); Assert.Null(p.Match); // the demo options are hidden, so nothing is read
             w.Test.Demo.IsChecked = true; w.Test.Dust2.IsChecked = false; await Until(() => p.Match != null, "the demo to be read");
-            Assert.Equal("Player 1 (you)", p.Views.Text); Assert.Equal("Found as you: signed in to Steam", p.ViewNote.Text); Assert.StartsWith("5 smokes, 2 fires and 2 HE at once, 21 s into round 9. Score 95", p.PartNote.Text); Assert.Equal(new DemoChoice(), p.Choice); Assert.Equal(9, p.Chosen!.Round.Number); Assert.Equal(10, p.Views.Items.Count);
-            await Task.Delay(300); Save((FrameworkElement)w.Content, "1-test-demo");
-            p.ChooseRound(5); p.Views.SelectedIndex = 3; Assert.Equal(5, p.Chosen!.Round.Number); Assert.Equal((DemoPart.Utility, 5, p.Player), (p.Choice.Part, p.Choice.Round, p.Choice.Player)); Assert.NotEqual("76561190000000001", p.Player);
+            Assert.Equal("Player 1 (you)", p.Views.Text); Assert.Equal("Found as you: the Steam account that was used last", p.ViewNote.Text); Assert.StartsWith("5 smokes, 2 fires and 2 HE at once, 21 s into round 9. Score 95", p.PartNote.Text); Assert.Equal(new DemoChoice(), p.Choice); Assert.Equal(9, p.Chosen!.Round.Number); Assert.Equal(10, p.Views.Items.Count);
+            await Task.Delay(300); p.PartNote.BringIntoView(); await Task.Delay(200); Save((FrameworkElement)w.Content, "1-test-demo"); w.Width = 1000; w.Height = 640; await Task.Delay(300); p.PartNote.BringIntoView(); await Task.Delay(200); Save((FrameworkElement)w.Content, "7-smallest-test-demo");
+            Assert.Equal("Hardest round", p.Parts.Text); p.ChooseRound(5); p.Views.SelectedIndex = 3; Assert.Equal(5, p.Chosen!.Round.Number); Assert.Equal((DemoPart.Utility, 5, p.Player), (p.Choice.Part, p.Choice.Round, p.Choice.Player)); Assert.NotEqual("76561190000000001", p.Player);
             p.Parts.SelectedIndex = 1; Assert.Equal(DemoPart.FullBuy, p.Choice.Part); Assert.Null(p.Chosen); p.File = Path.Combine(demos, "broken.dem"); await Until(() => p.Problem.Length > 0, "the damaged demo"); Assert.Contains("could not be read", p.PartNote.Text); p.File = "nothing.dem"; await Task.Delay(700); Assert.Contains("does not exist", p.PartNote.Text); w.Close();
         });
     }
@@ -73,12 +80,61 @@ public sealed class DemoPageTests : IDisposable
         WindowHost.Run(async () =>
         {
             var model = new AppModel(root, new DemoLibrary(pc.At), new Leetify($"http://127.0.0.1:{port}")); model.Settings.LeetifyKey = Leetify.Hide("akey"); MainWindow w = WindowHost.Open(root);
-            var d = new DemosDialog(w, model) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false }; d.Show(); await Task.Delay(100); await d.Reading; await Task.Delay(300); Save((FrameworkElement)d.Content, "8-demos");
+            var d = new DemosDialog(w, model) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false }; d.Show(); await Task.Delay(100); await d.Reading; await Task.Delay(300); Save((FrameworkElement)d.Content, "8-demos"); await WindowHost.TablesFit(d);
+            d.Width = 900; d.Height = 560; await Task.Delay(300); Save((FrameworkElement)d.Content, "7-smallest-demos"); await WindowHost.TablesFit(d); // a small laptop with large letters
             string[] order = d.Lines.OrderByDescending(l => l.Peak).Select(l => l.Name).ToArray(); Assert.Equal(new[] { "premier-mirage.dem", "faceit-inferno.dem" }, order.Take(2)); Assert.Equal("broken.dem", order.Last()); Assert.EndsWith("premier-mirage.dem", d.Chosen); Assert.Equal("Player 1", d.Lines[0].You); Assert.Contains("Ancient on", new System.Windows.Documents.TextRange(d.LeetifyText.ContentStart, d.LeetifyText.ContentEnd).Text);
             Assert.Contains("could not be read", d.Lines.Single(l => l.Name == "broken.dem").AtOnce, StringComparison.OrdinalIgnoreCase); Assert.Equal(45, d.Lines.Single(l => l.Name == "mm-nuke.dem").Drop!.Value, 6); d.Close();
             var again = new DemosDialog(w, model) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false }; again.Show(); await Task.Delay(400); Assert.Equal(4, again.Lines.Count(l => l.Match != null)); again.Close(); w.Close(); // what was read is remembered
         });
         server.Stop();
+    }
+
+    /// <summary>While demos are read, the list is filled again and again. What the user did in it stays.</summary>
+    [Fact]
+    public void Reading_more_demos_does_not_disturb_the_user()
+    {
+        WindowHost.Run(async () =>
+        {
+            Make("newest.dem", "de_anubis", 3, 3, 0); var model = new AppModel(root, new DemoLibrary(pc.At), new Leetify("http://127.0.0.1:9")); MainWindow w = WindowHost.Open(root); File.WriteAllText(pc.Folder["behavior.txt"], "slow reading");
+            var d = new DemosDialog(w, model) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false }; d.Show(); await Until(() => d.Lines.Count(l => l.Match != null) == 1, "the first demo");
+            Sort(d.Demos, "Date"); Sort(d.Rounds, "Score"); DemosDialog.DemoLine first = (DemosDialog.DemoLine)d.Demos.SelectedItem; Press(Row(d.Demos, first)); // it was chosen already, so no selection changes
+            var head = Below<DataGridColumnHeader>(d.Demos).First(h => h.Content is "Demo"); DoubleClick(head); Assert.True(d.IsVisible); // sorting twice is no choice
+            object[] order = d.Rounds.Items.Cast<object>().ToArray(); await d.Reading; await Task.Delay(100); Assert.Same(first, d.Demos.SelectedItem); Assert.NotEqual(first.Name, d.Lines.OrderByDescending(l => l.Peak).First().Name);
+            Assert.Equal("Date", Sorted(d.Demos)); Assert.Equal("Score", Sorted(d.Rounds)); Assert.Equal(order, d.Rounds.Items.Cast<object>()); Assert.Throws<InvalidOperationException>(() => DoubleClick(Row(d.Demos, first))); // only a real dialog can be answered
+            d.Close(); w.Close();
+        });
+        static string? Sorted(DataGrid t) => t.Columns.SingleOrDefault(c => c.SortDirection != null)?.Header as string;
+        static void Sort(DataGrid t, string head) { DataGridColumn c = t.Columns.First(c => c.Header is string h && h == head); c.SortDirection = System.ComponentModel.ListSortDirection.Ascending; t.Items.SortDescriptions.Clear(); t.Items.SortDescriptions.Add(new(c.SortMemberPath, System.ComponentModel.ListSortDirection.Ascending)); }
+        static DataGridRow Row(DataGrid t, object item) { t.UpdateLayout(); return (DataGridRow)t.ItemContainerGenerator.ContainerFromItem(item); }
+        static MouseButtonEventArgs Left(RoutedEvent e, object source) => new(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = e, Source = source };
+        static void Press(DataGridRow r) => r.RaiseEvent(Left(Mouse.PreviewMouseDownEvent, r));
+        static void DoubleClick(Control c) { for (DependencyObject? o = c; o != null; o = VisualTreeHelper.GetParent(o)) if (o is DataGrid t) { t.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Control.MouseDoubleClickEvent, Source = c }); return; } }
+    }
+
+    [Fact]
+    public void The_picker_never_shows_a_demo_that_is_not_in_its_box()
+    {
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root); w.NavRecord.IsChecked = true; await Task.Delay(200); RecordPage r = Page(w); DemoPicker p = r.Picker; File.WriteAllText(pc.Folder["behavior.txt"], "slow reading");
+            p.File = Path.Combine(demos, "premier-mirage.dem"); await Until(() => p.IsReading, "reading"); p.File = ""; Assert.False(p.IsReading); await Task.Delay(1500); Assert.Null(p.Match); Assert.Equal("Choose a demo.", p.PartNote.Text);
+            p.File = Path.Combine(demos, "premier-mirage.dem"); await Until(() => p.IsReading, "reading"); p.File = Path.Combine(demos, "mm-nuke.dem"); await Until(() => p.Match != null, "the second demo"); Assert.Equal("de_nuke", p.Match!.Map); w.Close();
+        });
+        Assert.Equal(("0:45", "74:28", "1:00"), (RecordPage.Minutes(45), RecordPage.Minutes(74 * 60 + 28.4), RecordPage.Minutes(59.7)));
+    }
+
+    /// <summary>In this match a player left after round 6.</summary>
+    [Fact]
+    public void A_round_without_the_player_cannot_be_recorded()
+    {
+        string file = Path.Combine(demos, "left.dem"); File.WriteAllText(file, "left"); File.Copy(Path.Combine(AppContext.BaseDirectory, "Data", "left-match.json"), Path.ChangeExtension(file, ".json"));
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root); w.NavRecord.IsChecked = true; await Task.Delay(200); RecordPage r = Page(w); r.Picker.File = file; await Until(() => r.Picker.Match != null, "the demo to be read");
+            Assert.False(r.Start.IsEnabled); r.Picker.Views.SelectedItem = r.Picker.Views.Items.Cast<DemoPicker.PlayerItem>().Single(p => p.Text == "Player 4"); Assert.True(r.Start.IsEnabled); Assert.InRange(r.Picker.Chosen!.Round.Number, 1, 6); int before = r.Picker.Chosen.Round.Number;
+            var absent = (RoundLine)r.Rounds.Items[8]; Assert.Equal(("Not in this round", "-", 0), (absent.AtOnce, absent.Dies, absent.Score)); r.Rounds.SelectedItem = absent; Assert.Equal(before, r.Picker.Chosen!.Round.Number); Assert.Equal(before, ((RoundLine)r.Rounds.SelectedItem).Number);
+            Assert.DoesNotContain(r.Picker.Parts.Items.Cast<DemoPicker.PartItem>(), p => p.Round > 6); await Task.Delay(200); Save((FrameworkElement)w.Content, "6-record-player-left"); w.Close();
+        });
     }
 
     [Fact]
@@ -87,14 +143,18 @@ public sealed class DemoPageTests : IDisposable
         string before = File.Exists(Path.Combine(root, "results.csv")) ? File.ReadAllText(Path.Combine(root, "results.csv")) : "";
         WindowHost.Run(async () =>
         {
-            MainWindow w = WindowHost.Open(root); w.NavRecord.IsChecked = true; await Task.Delay(300); RecordPage r = Page(w); Save((FrameworkElement)w.Content, "6-record-empty"); Assert.False(r.Start.IsEnabled);
-            r.Picker.File = Path.Combine(demos, "premier-mirage.dem"); await Until(() => r.Picker.Match != null, "the demo to be read"); Assert.True(r.Start.IsEnabled); Assert.Equal(("1280", "720"), (r.Wide.Text, r.High.Text)); Assert.Equal("autoexec.cfg", r.Config.SelectedItem); await Task.Delay(300); Save((FrameworkElement)w.Content, "6-record");
+            MainWindow w = WindowHost.Open(root); w.NavRecord.IsChecked = true; await Task.Delay(1000); RecordPage r = Page(w); Save((FrameworkElement)w.Content, "6-record-empty"); Assert.False(r.Start.IsEnabled);
+            r.Picker.File = Path.Combine(demos, "premier-mirage.dem"); await Until(() => r.Picker.Match != null, "the demo to be read"); Assert.True(r.Start.IsEnabled); Assert.Equal(("1280", "720"), (r.Wide.Text, r.High.Text)); Assert.Equal("autoexec.cfg", r.Config.SelectedItem); await Task.Delay(300); await WindowHost.TablesFit(w); Save((FrameworkElement)w.Content, "6-record");
+            (w.Width, w.Height) = (1000, 640); await Task.Delay(300); await WindowHost.TablesFit(w); Save((FrameworkElement)w.Content, "7-smallest-record"); (w.Width, w.Height) = (1600, 1000); await Task.Delay(300); await WindowHost.TablesFit(w); Save((FrameworkElement)w.Content, "6-record-large"); (w.Width, w.Height) = (1320, 880);
+            string Dies() => (string)r.Rounds.Columns.Last().Header; Assert.Equal("You die", Dies()); Assert.Contains("you die", r.Strip.DeathText); r.Picker.Views.SelectedIndex = 3; Assert.Equal("Dies", Dies()); Assert.DoesNotContain("you", r.Strip.DeathText); r.Picker.Views.SelectedIndex = 0; Assert.Equal("You die", Dies()); // somebody else dies, not the user
             r.Rounds.SelectedIndex = 4; Assert.Equal(5, r.Picker.Chosen!.Round.Number); r.Picker.Parts.SelectedIndex = 1; Assert.Contains("parts, together", r.Estimate.Text); Assert.Null(r.Rounds.SelectedItem);
             r.Commands.Text = "cl_drawhud 0"; r.Folder.Text = "videos"; Click(r.Start); await r.Recording; Assert.Contains("Choose a folder", r.Problem.Text);
-            r.Folder.Text = pc.Folder["videos"]; Click(r.Start); await Until(() => Programs.IsRunning("cs2"), "CS2"); await Task.Delay(300); Save((FrameworkElement)w.Content, "6-record-running"); Assert.True(w.Model.Recording); Assert.False(r.Options.IsEnabled);
+            pc.Folder.Write("behavior.txt", "long video"); r.Folder.Text = pc.Folder["videos"]; Click(r.Start); Assert.False(r.Start.IsEnabled); Click(r.Start); await Task.Delay(100); Assert.False(r.Recording.IsCompleted); await Until(() => Programs.IsRunning("cs2"), "CS2"); await Task.Delay(1500); Assert.Contains("Running for", r.Estimate.Text); Assert.Equal("Recording", r.Status.Text); Save((FrameworkElement)w.Content, "6-record-running"); Assert.True(w.Model.Recording); Assert.False(r.Options.IsEnabled);
             w.NavTest.IsChecked = true; Click(w.Test.Start); await Task.Delay(100); Assert.Contains("video is being recorded", w.Test.Problem.Text); w.NavRecord.IsChecked = true;
-            await r.Recording; await Task.Delay(100); Save((FrameworkElement)w.Content, "6-record-done"); Assert.Equal("Your video is ready", r.Status.Text); Assert.True(r.Play.IsVisible); Assert.False(w.Model.Recording); Assert.Contains("exec autoexec\\ncl_drawhud 0", File.ReadAllText(pc.Folder["video.json"]));
-            Assert.Equal("cl_drawhud 0", AppSettings.Load(root, out _).Recording?.Text("Commands")); w.Close();
+            await Until(() => r.Bar.Value > 0, "the second part"); Assert.Equal("Making the video file", r.Status.Text); Save((FrameworkElement)w.Content, "6-record-converting"); await r.Recording; await Task.Delay(100); Save((FrameworkElement)w.Content, "6-record-done"); Assert.Equal(("Your video is ready", Path.GetFileName((string)r.Hint.ToolTip)), (r.Status.Text, r.Hint.Text)); Assert.True(File.Exists((string)r.Hint.ToolTip)); Assert.Equal(pc.Folder["videos"], Path.GetDirectoryName((string)r.Hint.ToolTip)); Assert.True(r.Play.IsVisible); Assert.False(w.Model.Recording); Assert.Contains("exec autoexec\\nvolume 1", File.ReadAllText(pc.Folder["video.json"])); Assert.Contains("\\ncl_drawhud 0\"", File.ReadAllText(pc.Folder["video.json"]));
+            Assert.Equal("cl_drawhud 0", AppSettings.Load(root, out _).Recording?.Text("Commands"));
+            r.Recorder.SelectedIndex = 1; Assert.Equal(("Record your demo", false), (r.Status.Text, r.Play.IsVisible)); Assert.Contains("GB on the drive of CS2", r.RecorderNote.Text); await Task.Delay(200); r.RecorderNote.BringIntoView(); await Task.Delay(200); Save((FrameworkElement)w.Content, "6-record-options");
+            pc.Folder.Write("behavior.txt", "no film"); Click(r.Start); await r.Recording; Assert.Equal("The video could not be made", r.Status.Text); Assert.Contains("FFmpeg. You can also try to record with HLAE.", r.Hint.Text); Assert.False(r.Play.IsVisible); await Task.Delay(100); Save((FrameworkElement)w.Content, "6-record-failed"); w.Close();
         });
         Assert.Equal(before, File.Exists(Path.Combine(root, "results.csv")) ? File.ReadAllText(Path.Combine(root, "results.csv")) : ""); // it is no test
     }

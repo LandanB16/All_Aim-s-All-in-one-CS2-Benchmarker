@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Cs2Benchmark.App.Theme;
 using Cs2Benchmark.Core;
 
@@ -23,7 +25,7 @@ sealed class SlowestView : UserControl
         var key = new FrameworkElementFactory(typeof(Border)); key.SetValue(WidthProperty, 9.0); key.SetValue(HeightProperty, 9.0); key.SetValue(Border.CornerRadiusProperty, new CornerRadius(4.5)); key.SetBinding(Border.BackgroundProperty, new Binding(nameof(Entry.Key))); grid.Columns.Add(new DataGridTemplateColumn { CellTemplate = new DataTemplate { VisualTree = key }, Width = 26 });
         void Add(string head, string property, string sort, double width, bool number) => grid.Columns.Add(Tables.Column(head, property, width, number, sort, tip: property == nameof(Entry.Run)));
         Add("Took", nameof(Entry.Took), nameof(Entry.Milliseconds), 86, true); Add("Longer", nameof(Entry.Times), nameof(Entry.Milliseconds), 76, true); Add("At", nameof(Entry.At), nameof(Entry.Seconds), 88, true); Add("Limit", nameof(Entry.Limit), nameof(Entry.Limit), 84, false); Add("Run", nameof(Entry.Run), nameof(Entry.Run), 0, false);
-        grid.SizeChanged += delegate { double wide = grid.ActualWidth; grid.Columns[2].Visibility = wide < 450 ? Visibility.Collapsed : Visibility.Visible; grid.Columns[4].Visibility = wide < 370 ? Visibility.Collapsed : Visibility.Visible; }; // half of a number helps nobody; both are also in the details of the frame
+        Tables.OnWidth(grid, wide => { grid.Columns[2].Visibility = wide < 450 ? Visibility.Collapsed : Visibility.Visible; grid.Columns[4].Visibility = wide < 370 ? Visibility.Collapsed : Visibility.Visible; }); // half of a number helps nobody; both are also in the details of the frame
         grid.RequestBringIntoView += (_, e) => e.Handled = true; // the list may scroll itself, but not the whole page
         grid.SelectionChanged += delegate { if (!filling && grid.SelectedItem is Entry e) state.GoTo(e.Frame); };
         void Again() { if (grid.SelectedItem is Entry e) state.GoTo(e.Frame); } // the row is already chosen, but the graphs show something else by now
@@ -49,6 +51,45 @@ sealed class SlowestView : UserControl
 
 static class Tables
 {
+    /// <summary>The row that something in a table belongs to, or null for the head and the empty space.</summary>
+    public static DataGridRow? RowOf(object? o)
+    {
+        var d = o as DependencyObject; while (d is not null and not DataGridRow) d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d); return d as DataGridRow;
+    }
+
+    /// <summary>
+    /// Lets a table show or hide columns by its width. WPF can leave the column that takes the rest as narrow as it was, for example when the table was hidden
+    /// before. So this looks after each layout whether the columns fill the table, and sets that column again when they do not.
+    /// </summary>
+    public static void OnWidth(DataGrid table, Action<double> fit)
+    {
+        table.SizeChanged += (_, e) => { if (e.WidthChanged) fit(table.ActualWidth); }; bool waiting = false; (double, double) tried = default;
+        table.LayoutUpdated += delegate
+        {
+            if (waiting || Gap(table) == null) return; waiting = true;
+            table.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => // before that WPF still works on the widths itself, and would undo this
+            {
+                waiting = false; if (Gap(table) is not var (rest, room, used) || (room, used) == tried) return; tried = (room, used); // once for each width, so that this can never go on forever
+                DataGridLength width = rest.Width; rest.Width = new DataGridLength(rest.MinWidth); rest.Width = width; if (Gap(table) == null) tried = default;
+            }));
+        };
+    }
+
+    /// <summary>The column that takes the rest, when the columns do not fill the table or are wider than it, though they could be narrower. Null when all is well.</summary>
+    static (DataGridColumn Star, double Room, double Used)? Gap(DataGrid table)
+    {
+        if (!table.IsVisible || table.Template?.FindName("DG_ScrollViewer", table) is not ScrollViewer { ViewportWidth: > 0 } view) return null;
+        DataGridColumn[] seen = table.Columns.Where(c => c.Visibility == Visibility.Visible).ToArray(); if (seen.FirstOrDefault(c => c.Width.IsStar) is not { } rest) return null;
+        double used = seen.Sum(c => c.ActualWidth); return Math.Abs(view.ViewportWidth - used) < 1 || used > view.ViewportWidth && rest.ActualWidth <= rest.MinWidth ? null : (rest, view.ViewportWidth, used);
+    }
+
+    /// <summary>Gives a table new rows. The order that the user chose stays, with its arrow.</summary>
+    public static void Refill(DataGrid table, System.Collections.IEnumerable rows)
+    {
+        SortDescription[] sorted = table.Items.SortDescriptions.ToArray(); var arrows = table.Columns.Select(c => (Column: c, c.SortDirection)).Where(c => c.SortDirection != null).ToList(); table.ItemsSource = rows;
+        foreach (SortDescription s in sorted) table.Items.SortDescriptions.Add(s); foreach ((DataGridColumn c, ListSortDirection? d) in arrows) c.SortDirection = d;
+    }
+
     /// <summary>A column of a table. Numbers stand on the right, with digits of the same width, so they can be compared at a glance.</summary>
     public static DataGridTextColumn Column(string head, string property, double width = 0, bool number = false, string? sort = null, string? format = null, bool first = false, bool tip = false)
     {

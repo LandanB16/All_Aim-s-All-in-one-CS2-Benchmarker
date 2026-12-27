@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -30,6 +32,29 @@ static class WindowHost
     public static MainWindow Open(string root, double width = 1320, double height = 880, bool show = true)
     {
         var w = new MainWindow(new AppModel(root)) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, Width = width, Height = height, ShowActivated = false, ShowInTaskbar = false }; if (show) w.Show(); return w;
+    }
+
+    /// <summary>
+    /// Every column has the room it asks for, no table is wider than its place, so nothing has to be scrolled sideways, and the columns fill it. The columns
+    /// find their widths after a window was drawn, which takes a while on a busy computer.
+    /// </summary>
+    public static async Task TablesFit(DependencyObject of)
+    {
+        for (var since = Stopwatch.StartNew(); ; await Task.Delay(50)) try { AssertTablesFit(of); return; } catch (Xunit.Sdk.XunitException) when (since.Elapsed.TotalSeconds < 5) { }
+    }
+
+    static void AssertTablesFit(DependencyObject of)
+    {
+        DataGrid[] all = Tables(of).ToArray(); Assert.NotEmpty(all);
+        foreach (DataGrid t in all)
+        {
+            DataGridColumn[] seen = t.Columns.Where(c => c.Visibility == Visibility.Visible).ToArray(); Assert.All(seen, c => Assert.True(c.ActualWidth >= c.MinWidth, $"{c.Header} is too narrow: {c.ActualWidth} of {c.MinWidth}")); Assert.InRange(seen.Sum(c => c.ActualWidth), seen.Any(c => c.Width.IsStar) ? t.ActualWidth - 24 : 1, t.ActualWidth); // the rest of the place is used too
+        }
+    }
+
+    static IEnumerable<DataGrid> Tables(DependencyObject of)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(of); i++) { DependencyObject c = VisualTreeHelper.GetChild(of, i); if (c is DataGrid { IsVisible: true } t) yield return t; else foreach (DataGrid below in Tables(c)) yield return below; }
     }
 
     public static void Picture(FrameworkElement part, string file, double scale = 1)

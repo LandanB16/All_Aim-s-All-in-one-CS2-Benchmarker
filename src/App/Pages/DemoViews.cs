@@ -44,7 +44,7 @@ sealed class RoundLine
     public int Score => score.Score;
     public double Share => score.Score / 100.0;
     public double Peak => score.Peak;
-    public string AtOnce => score.Grenades();
+    public string AtOnce => score.Plays ? score.Grenades() : "Not in this round";
     public double PeakAt => score.PeakSeconds(rate);
     public string When => score.Peak > 0 ? $"{Numbers.Show(PeakAt, "0")} s" : "-";
     public int BuyT => score.Round.BuyT;
@@ -52,16 +52,19 @@ sealed class RoundLine
     public string T => Buy(BuyT, score.Round.EconomyT);
     public string Ct => Buy(BuyCt, score.Round.EconomyCt);
     public double Lives => (score.ViewEnds - score.Round.From) / rate;
-    public string Dies => !someone ? "-" : score.Survives ? "no" : $"{Numbers.Show(Lives, "0")} s";
+    public string Dies => !someone || !score.Plays ? "-" : score.Survives ? "no" : $"{Numbers.Show(Lives, "0")} s";
     static string Buy(int money, string kind) => $"${Numbers.Show(money, "#,0")} {UtilityScore.Economy(kind).Split(' ')[0]}"; // such as "$27,950 full"
+
+    /// <summary>Says whose death the last column shows.</summary>
+    public static void SetView(DataGrid table, bool own) => table.Columns[table.Columns.Count - 1].Header = own ? "You die" : "Dies";
 
     /// <summary>Fills a table with the columns of the rounds.</summary>
     public static void Prepare(DataGrid table)
     {
         AutomationProperties.SetName(table, "Rounds of the demo"); DataGridColumn bar = ShareBar.Column("", nameof(Share), 84, nameof(Score)), when = Tables.Column("When", nameof(When), 60, true, nameof(PeakAt)), t = Tables.Column("T buy", nameof(T), 118, sort: nameof(BuyT)), ct = Tables.Column("CT buy", nameof(Ct), 118, sort: nameof(BuyCt)), grenades = Tables.Column("Most grenades at once", nameof(AtOnce), 0, sort: nameof(Peak), tip: true);
-        grenades.MinWidth = 150; foreach (DataGridColumn c in new[] { Tables.Column("Round", nameof(Number), 74, first: true), Tables.Column("Score", nameof(Score), 62, true), bar, grenades, when, t, ct, Tables.Column("You die", nameof(Dies), 74, sort: nameof(Lives)) }) table.Columns.Add(c);
+        DataGridColumn dies = Tables.Column("You die", nameof(Dies), 74, sort: nameof(Lives)); grenades.MinWidth = 150; foreach (DataGridColumn c in new[] { Tables.Column("Round", nameof(Number), 74, first: true), Tables.Column("Score", nameof(Score), 62, true), bar, grenades, when, t, ct, dies }) table.Columns.Add(c);
         // in a narrow window the score and what was thrown matter most, and the buys of the chosen round are written beside the table anyway
-        table.SizeChanged += delegate { bar.Visibility = table.ActualWidth > 800 ? Visibility.Visible : Visibility.Collapsed; when.Visibility = table.ActualWidth > 680 ? Visibility.Visible : Visibility.Collapsed; t.Visibility = ct.Visibility = table.ActualWidth > 610 ? Visibility.Visible : Visibility.Collapsed; };
+        Tables.OnWidth(table, wide => { bar.Visibility = wide > 800 ? Visibility.Visible : Visibility.Collapsed; when.Visibility = wide > 680 ? Visibility.Visible : Visibility.Collapsed; t.Visibility = ct.Visibility = wide > 610 ? Visibility.Visible : Visibility.Collapsed; });
     }
 }
 
@@ -71,12 +74,16 @@ sealed class RoundLine
 /// </summary>
 sealed class LoadStrip : FrameworkElement
 {
-    UtilityScore? score; double rate = 64;
+    UtilityScore? score; double rate = 64; bool own = true;
     public LoadStrip() { Height = 92; SnapsToDevicePixels = true; }
 
-    public void Show(UtilityScore? of, double ticks)
+    /// <summary>What stands at the moment in which the watched player dies.</summary>
+    internal string DeathText => own ? "you die" : "dies";
+
+    /// <param name="ownView">The watched player is the user.</param>
+    public void Show(UtilityScore? of, double ticks, bool ownView)
     {
-        score = of; rate = ticks; InvalidateVisual();
+        score = of; rate = ticks; own = ownView; InvalidateVisual();
         AutomationProperties.SetName(this, of == null ? "" : $"Load by grenades in round {of.Round.Number}. The most is {of.Grenades()}, {Numbers.Show(of.PeakSeconds(ticks), "0")} seconds after the freeze time");
     }
 
@@ -104,7 +111,7 @@ sealed class LoadStrip : FrameworkElement
             d.DrawText(t, new Point(Math.Max(0, Math.Min(ActualWidth - t.Width, x - t.Width / 2)), y));
         }
         if (score.Peak > 0) Mark(score.PeakTick, $"{Numbers.Show(score.PeakSeconds(rate), "0")} s", "Ink", 0);
-        if (!score.Survives && Math.Abs(At(score.ViewEnds) - At(score.PeakTick)) > 70) Mark(score.ViewEnds, "you die", "Muted", 0);
+        if (!score.Survives && Math.Abs(At(score.ViewEnds) - At(score.PeakTick)) > 70) Mark(score.ViewEnds, DeathText, "Muted", 0);
         d.DrawText(Text("0 s", "Muted"), new Point(0, low + 3)); FormattedText end = Text($"{Numbers.Show(length / rate, "0")} s", "Muted"); d.DrawText(end, new Point(ActualWidth - end.Width, low + 3));
     }
 }

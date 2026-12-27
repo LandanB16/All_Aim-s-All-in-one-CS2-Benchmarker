@@ -44,7 +44,7 @@ public class PictureTests
         {
             void Save(FrameworkElement part, string name) => WindowHost.Picture(part, Path.Combine(pictures, name + ".png"));
             MainWindow w = WindowHost.Open(root, 1000, 640); await Task.Delay(1500); Save((FrameworkElement)w.Content, "7-smallest-test"); w.NavGraphs.IsChecked = true; var g = Page<GraphsPage>(w)!; await g.Loading; await Task.Delay(500); Save((FrameworkElement)w.Content, "7-smallest-graphs");
-            foreach ((RadioButton b, string name) in new[] { (w.NavResults, "7-smallest-results"), (w.NavCompare, "7-smallest-compare"), (w.NavSensors, "7-smallest-sensors") }) { b.IsChecked = true; await Task.Delay(700); Save((FrameworkElement)w.Content, name); foreach (DataGrid t in Tables(w)) { Assert.All(t.Columns.Where(c => c.Visibility == Visibility.Visible), c => Assert.True(c.ActualWidth >= c.MinWidth)); Assert.InRange(t.Columns.Where(c => c.Visibility == Visibility.Visible).Sum(c => c.ActualWidth), 1, t.ActualWidth); } }
+            foreach ((RadioButton b, string name) in new[] { (w.NavResults, "7-smallest-results"), (w.NavCompare, "7-smallest-compare"), (w.NavSensors, "7-smallest-sensors") }) { b.IsChecked = true; await Task.Delay(700); Save((FrameworkElement)w.Content, name); await WindowHost.TablesFit(w); w.Width = 1320; await Task.Delay(100); await WindowHost.TablesFit(w); w.Width = 1000; await Task.Delay(100); await WindowHost.TablesFit(w); }
             w.NavGraphs.IsChecked = true; await g.Loading; await Task.Delay(300);
             foreach ((Button b, string name) in new[] { (g.Customize, "8-menu-customize"), (g.Views, "8-menu-views"), (g.Chips.Children.OfType<Button>().Last(), "8-menu-runs") })
             {
@@ -55,11 +55,6 @@ public class PictureTests
             var question = new App.Dialogs.QuestionDialog(none, "Take your hands off the mouse and keyboard", "One small mouse movement is forgiven. The second one, or any key, click or turn of the wheel, stops all tests.\n\nThis window hides itself and comes back at the end. To stop early, press any key.", "Start", "Cancel"); question.Show(); await Task.Delay(400); Save((FrameworkElement)question.Content, "9-question"); question.Close();
             Engine.RunningApp Sample(string title, long size, bool window, string? keep = null) => new() { Name = title, Title = title, Path = $@"C:\{title}.exe", Megabytes = size, HasWindow = window, Keep = keep }; var apps = new App.Dialogs.CloseAppsDialog(none, new[] { Sample("Discord", 612, false), Sample("Spotify", 388, true), Sample("Microsoft OneDrive", 142, false), Sample("Google Chrome", 1904, true), Sample("Steam", 210, false, "Steam"), Sample("MSI Afterburner", 40, false, "GPU overclock tool") }); apps.Show(); await Task.Delay(400); Save((FrameworkElement)apps.Content, "9-close-apps"); apps.Close(); none.Close();
         });
-    }
-
-    static IEnumerable<DataGrid> Tables(DependencyObject of)
-    {
-        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(of); i++) { DependencyObject c = System.Windows.Media.VisualTreeHelper.GetChild(of, i); if (c is DataGrid { IsVisible: true } t) yield return t; else foreach (DataGrid below in Tables(c)) yield return below; }
     }
 
     static T? Page<T>(MainWindow w) where T : class => ((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child as T;

@@ -75,12 +75,12 @@ partial class DemoPicker : UserControl
     {
         if (model == null || paused || !IsVisible || Match != null || reading != null) return;
         string file = File; if (file.Length == 0 || !System.IO.File.Exists(file) || !model.Demos.CanRead) { Problem = ""; Describe(); return; }
-        using var stop = new CancellationTokenSource(); reading = stop; Problem = ""; Describe();
+        using var stop = new CancellationTokenSource(); reading = stop; shown = file; Problem = ""; Describe();
         try
         {
             (DemoMatch match, DemoOwner owner) = await Task.Run(() => { DemoMatch m = model.Demos.Read(file, stop.Token); return (m, model.Demos.OwnerOf(m)); });
             if (stop.IsCancellationRequested) return;
-            reading = null; Match = match; Owner = owner; shown = file; Fill();
+            reading = null; Match = match; Owner = owner; Fill();
         }
         catch (OperationCanceledException) { } // another demo was chosen, or a test starts
         catch (Exception e) when (!stop.IsCancellationRequested) { reading = null; Problem = $"This demo could not be read: {e.Message}"; Describe(); }
@@ -100,10 +100,10 @@ partial class DemoPicker : UserControl
 
     List<PartItem> Items(List<UtilityScore> rated)
     {
-        var items = new List<PartItem> { new(forVideo ? "Round with the most utility" : "Most utility at once", DemoPart.Utility, VideoPart.Round, 0) };
+        var items = new List<PartItem> { new("Hardest round", DemoPart.Utility, VideoPart.Round, 0) };
         if (forVideo) { items.Add(new("All kills of this player", DemoPart.Utility, VideoPart.Kills, 0)); items.Add(new("All rounds until this player dies", DemoPart.Utility, VideoPart.Lives, 0)); items.Add(new("The whole match", DemoPart.Utility, VideoPart.Match, 0)); }
         else items.Add(new("Full buy, as in older tests", DemoPart.FullBuy, VideoPart.Round, 0));
-        items.AddRange(rated.Select(s => new PartItem($"Round {s.Round.Number}, score {s.Score}", DemoPart.Utility, VideoPart.Round, s.Round.Number))); return items;
+        items.AddRange(rated.Where(s => s.Plays).Select(s => new PartItem($"Round {s.Round.Number}, score {s.Score}", DemoPart.Utility, VideoPart.Round, s.Round.Number))); return items;
     }
 
     void FillParts()
@@ -116,7 +116,7 @@ partial class DemoPicker : UserControl
     {
         string why = Match == null || Player != Owner.Player ? "" : Owner.IsKnown ? $"Found as you: {Owner.Why}" : "None of the players could be found as you."; ViewNote.Text = why; ViewNote.Visibility = why.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         PartNote.Text = Problem.Length > 0 ? Problem : IsReading ? "Reading the demo ..." : File.Length == 0 ? "Choose a demo." : !System.IO.File.Exists(File) ? "This file does not exist." : model?.Demos.CanRead == false ? "CS Demo Manager is needed to read demos. It was not found." :
-            Part.Test == DemoPart.FullBuy ? "The longest round in which both sides could buy everything. Choose it to compare with results from earlier versions." : Chosen is UtilityScore s ? Sentence(s) : "";
+            Part.Test == DemoPart.FullBuy ? "A long round in which both sides could buy everything, if possible one that you live through. Choose it to compare with results from earlier versions." : Chosen is UtilityScore s ? Sentence(s) : "";
         PartNote.Visibility = PartNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Changed?.Invoke();
     }
