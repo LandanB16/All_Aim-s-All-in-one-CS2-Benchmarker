@@ -290,6 +290,7 @@ try {
   try {
     $moves = @($night.Moving); $w.Show(); $moves += $night.Moving; Wait-Window 600; $moves += @(($night.Seconds -gt 0.1), (Test-NextFrame))
     Assert 'the sky moves as soon as its window can be seen' ($moves -join ' ') 'False True True True'
+    Assert 'the sky asks for fewer frames than the menus' $night.Rate ([math]::Min(90, [BenchRate]::GetFrameRate([BenchRate]::GetRefreshRate())))
     $night.Testing = $true; $at = $night.Seconds; Wait-Window 300; Assert 'a test stops it, even in a visible window' "$($night.Moving) $($night.HasAnimatedProperties) $($night.Seconds -eq $at) $(Test-NextFrame)" 'False False True False'
     $w.Hide(); $night.Testing = $false; Wait-Window 300; Assert 'a hidden window keeps it still' "$($night.Moving) $($night.Seconds -eq $at) $(Test-NextFrame)" 'False True False'
     $w.Show(); Wait-Window 300; Assert 'afterwards it goes on where it was' "$($night.Moving) $($night.Seconds -gt $at -and $night.Seconds -lt $at + 2)" 'True True'

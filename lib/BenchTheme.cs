@@ -22,10 +22,10 @@ public static class BenchSky
     }
     static double Smooth(double a, double b, double v) { v = Math.Max(0, Math.Min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); }
     /// Soft random hills between 0 and 1. They start again after "every" steps.
-    static double Noise(double x, double y, int seed, int every = 1 << 30)
+    static double Noise(double x, double y, int seed, int every = 0)
     {
         int xi = (int)Math.Floor(x), yi = (int)Math.Floor(y); double fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-        int xn = (xi + 1) % every, yn = (yi + 1) % every; xi %= every; yi %= every;
+        int xn = xi + 1, yn = yi + 1; if (every > 0) { xn %= every; yn %= every; xi %= every; yi %= every; } // most of the sky does not repeat, and dividing takes time
         double a = Rand(xi, yi, seed), b = Rand(xn, yi, seed), c = Rand(xi, yn, seed), d = Rand(xn, yn, seed);
         return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
     }
@@ -197,6 +197,9 @@ public static class BenchSky
 public sealed class BenchNight : FrameworkElement
 {
     const int Ground = 420, Parts = 4; const double Long = 1e6; // the height of the clouds, the pictures of each bank, and the seconds a clock can run
+    /// The sky drifts slowly, so it asks for fewer frames than the menus. This is still more than the steps of any of its layers, even on a scaled screen.
+    public const int FrameRate = 90;
+    static readonly double[] Speeds = { 4.3, 7.1, 12.4, 20.7 }; // of the clouds, the farthest bank first, in pixels per second
     /// WPF only takes these two settings from the inside. Sharp keeps the dots as they are, also between two pixels. Otherwise they would be smeared, and flicker while they move.
     sealed class Layer : DrawingVisual { public Layer(bool sharp) { VisualEdgeMode = EdgeMode.Aliased; VisualBitmapScalingMode = sharp ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.Linear; } }
     sealed class Drift { public TranslateTransform At = new TranslateTransform(); public double X, Y, Late; public int Wide, High; } // pixels per second, how many pixels it is late, and the size after which it repeats
@@ -217,12 +220,14 @@ public sealed class BenchNight : FrameworkElement
         for (int bank = 0; bank < 4; bank++)
         {
             int top; BitmapSource[] pictures = BenchSky.Bank(r, bank, Math.Min(width, 2048 + 256 * bank), Ground, Parts, out top);
-            for (int n = 0; n < Parts; n++) { DrawingVisual v = Paint(pictures[n], true, new Drift { X = new double[] { 4.3, 7.1, 12.4, 20.7 }[bank], Late = (double)n / Parts }); v.Offset = new Vector(0, top); ground.Children.Add(v); }
+            for (int n = 0; n < Parts; n++) { DrawingVisual v = Paint(pictures[n], true, new Drift { X = Speeds[bank], Late = (double)n / Parts }); v.Offset = new Vector(0, top); ground.Children.Add(v); }
         }
         DrawingVisual dusk = new Layer(false); using (DrawingContext d = dusk.RenderOpen()) d.DrawImage(BenchSky.Dusk(width / 4, Ground / 4, 4), new Rect(0, 0, width, Ground)); ground.Children.Add(dusk);
         GC.Collect(); // the numbers the pictures were made from are not needed any more
         window.IsVisibleChanged += delegate { Check(); }; window.StateChanged += delegate { Check(); };
         window.SourceInitialized += delegate { HwndSource.FromHwnd(new WindowInteropHelper(window).Handle).AddHook(Hook); };
+        // a window that opens behind another program gets no message about it
+        window.ContentRendered += delegate { if (window.ShowActivated && !IsInFront()) { front = false; Check(); } };
     }
     /// A picture. One that moves is repeated side by side, once more than it takes to fill the sky.
     DrawingVisual Paint(BitmapSource picture, bool sharp, Drift drift)
@@ -245,17 +250,28 @@ public sealed class BenchNight : FrameworkElement
     /// While a test runs nothing moves, even if the window can be seen.
     public bool Testing { get { return testing; } set { testing = value; Check(); } }
     public bool Moving { get { return clock != null; } }
+    /// The frames a second the moving sky asks for.
+    public int? Rate { get { return clock == null ? null : Timeline.GetDesiredFrameRate(clock.Timeline); } }
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int process);
+    [DllImport("kernel32.dll")] static extern int GetCurrentProcessId();
+    static bool IsInFront() { int id; GetWindowThreadProcessId(GetForegroundWindow(), out id); return id == GetCurrentProcessId(); }
     IntPtr Hook(IntPtr h, int message, IntPtr w, IntPtr l, ref bool handled) { if (message == 0x001C) { front = w != IntPtr.Zero; Check(); } return IntPtr.Zero; } // WM_ACTIVATEAPP: another program, such as CS2, came to the front, or this one did
     void Check()
     {
         bool move = motion && !testing && front && window.IsVisible && window.WindowState != WindowState.Minimized; if (move == Moving) return;
         double now = Seconds;
-        if (move) { clock = new DoubleAnimation(now, now + Long, TimeSpan.FromSeconds(Long)).CreateClock(); ApplyAnimationClock(SecondsProperty, clock); }
+        if (move)
+        {
+            DoubleAnimation run = new DoubleAnimation(now, now + Long, TimeSpan.FromSeconds(Long));
+            Timeline.SetDesiredFrameRate(run, Math.Min(FrameRate, Timeline.GetDesiredFrameRate(run) ?? FrameRate)); // never more than the menus ask for
+            clock = run.CreateClock(); ApplyAnimationClock(SecondsProperty, clock);
+        }
         else { Seconds = now; clock.Controller.Remove(); clock = null; }
     }
 }
 
-/// Every animation asks for 1.25 times the refresh rate of the fastest monitor. WPF draws at most once per refresh, and asking for more makes sure that no refresh goes without a new picture.
+/// Every animation, except for the slow sky, asks for 1.25 times the refresh rate of the fastest monitor. WPF draws at most once per refresh, and asking for more makes sure that no refresh goes without a new picture.
 public static class BenchRate
 {
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Monitor
