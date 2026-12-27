@@ -5,6 +5,31 @@
   <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="Transparent"/>
   <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="{{Fire}}"/>
 
+  <!-- Movement. {{Quick}} and {{Calm}} are times from BenchTheme.psm1. Everything here ends by itself: after that WPF draws nothing until something else happens.
+       What goes "To" a value has to keep it: with Stop it would be skipped when Windows animations are off, and a button would stay lit. What only comes "From" one ends at the normal value.
+       In every template H is the layer that shows when the mouse is over it, P the one while it is pressed, and T the tick. -->
+  <CubicEase x:Key="Soft" EasingMode="EaseOut"/>
+  <Storyboard x:Key="HoverIn"><DoubleAnimation Storyboard.TargetName="H" Storyboard.TargetProperty="Opacity" To="1" Duration="{{Quick}}"/></Storyboard>
+  <Storyboard x:Key="HoverOut"><DoubleAnimation Storyboard.TargetName="H" Storyboard.TargetProperty="Opacity" To="0" Duration="{{Quick}}"/></Storyboard>
+  <Storyboard x:Key="PressIn"><DoubleAnimation Storyboard.TargetName="P" Storyboard.TargetProperty="Opacity" To="1" Duration="{{Quick}}"/></Storyboard>
+  <Storyboard x:Key="PressOut"><DoubleAnimation Storyboard.TargetName="P" Storyboard.TargetProperty="Opacity" To="0" Duration="{{Quick}}"/></Storyboard>
+  <Storyboard x:Key="TickIn" FillBehavior="Stop">
+    <DoubleAnimation Storyboard.TargetName="T" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" From="0.3" Duration="{{Calm}}"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.7"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+    <DoubleAnimation Storyboard.TargetName="T" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="0.3" Duration="{{Calm}}"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.7"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+  </Storyboard>
+  <Storyboard x:Key="FadeIn" FillBehavior="Stop"><DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" Duration="{{Calm}}"/></Storyboard>
+  <Storyboard x:Key="PageIn" FillBehavior="Stop">
+    <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" Duration="{{Calm}}"/>
+    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="10" Duration="{{Calm}}" EasingFunction="{StaticResource Soft}"/>
+  </Storyboard>
+  <!-- What a window shows, except for the sky -->
+  <Style x:Key="Fade" TargetType="FrameworkElement"><Style.Triggers><EventTrigger RoutedEvent="FrameworkElement.Loaded"><BeginStoryboard Storyboard="{StaticResource FadeIn}"/></EventTrigger></Style.Triggers></Style>
+  <!-- What a tab shows. It is loaded each time its tab is chosen. The frame around the control that has the focus is drawn by the nearest AdornerDecorator, so each page is one: otherwise the frame would stay behind. -->
+  <Style x:Key="Page" TargetType="AdornerDecorator">
+    <Setter Property="RenderTransform"><Setter.Value><TranslateTransform/></Setter.Value></Setter>
+    <Style.Triggers><EventTrigger RoutedEvent="FrameworkElement.Loaded"><BeginStoryboard Storyboard="{StaticResource PageIn}"/></EventTrigger></Style.Triggers>
+  </Style>
+
   <Style x:Key="Window" TargetType="Window">
     <Setter Property="Background" Value="{{Void}}"/><Setter Property="Foreground" Value="{{Ink}}"/><Setter Property="FontFamily" Value="{StaticResource Text}"/><Setter Property="FontSize" Value="14"/>
     <Setter Property="UseLayoutRounding" Value="True"/><Setter Property="SnapsToDevicePixels" Value="True"/>
@@ -33,28 +58,58 @@
     <Setter Property="Padding" Value="16,0"/><Setter Property="Height" Value="34"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
     <Setter Property="Template"><Setter.Value>
       <ControlTemplate TargetType="Button">
-        <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <Grid>
+          <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4"/>
+          <Border x:Name="H" Background="{{Hover}}" BorderBrush="{{Strong}}" BorderThickness="1" CornerRadius="4" Opacity="0"/>
+          <Border x:Name="P" Background="{{Edge}}" BorderBrush="{{Strong}}" BorderThickness="1" CornerRadius="4" Opacity="0"/>
+          <Border BorderThickness="1" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{{Hover}}"/><Setter TargetName="B" Property="BorderBrush" Value="{{Strong}}"/></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Background" Value="{{Edge}}"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Background" Value="Transparent"/><Setter TargetName="B" Property="BorderBrush" Value="{{Line}}"/><Setter Property="Foreground" Value="{{Strong}}"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Trigger.EnterActions><BeginStoryboard Storyboard="{StaticResource HoverIn}"/></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard Storyboard="{StaticResource HoverOut}"/></Trigger.ExitActions></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Trigger.EnterActions><BeginStoryboard Storyboard="{StaticResource PressIn}"/></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard Storyboard="{StaticResource PressOut}"/></Trigger.ExitActions></Trigger>
+          <Trigger Property="IsEnabled" Value="False">
+            <Setter TargetName="B" Property="Background" Value="Transparent"/><Setter TargetName="B" Property="BorderBrush" Value="{{Line}}"/><Setter Property="Foreground" Value="{{Strong}}"/>
+            <Setter TargetName="H" Property="Visibility" Value="Collapsed"/><Setter TargetName="P" Property="Visibility" Value="Collapsed"/>
+          </Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate>
     </Setter.Value></Setter>
   </Style>
-  <!-- The one hot button of each window. The glow is a layer of its own, so the text stays sharp. -->
+  <!-- The one hot button of each window. The glow is a layer of its own, so the text stays sharp. It swells when the mouse is over the button.
+       It is kept as a picture, otherwise the moving sky behind it would make WPF calculate the blur again for every frame. -->
   <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="Background" Value="{{Fire}}"/><Setter Property="Foreground" Value="{{Void}}"/>
     <Setter Property="Template"><Setter.Value>
       <ControlTemplate TargetType="Button">
         <Grid>
-          <Border x:Name="G" Background="{{Fire}}" CornerRadius="4"><Border.Effect><DropShadowEffect Color="{{Fire}}" BlurRadius="26" ShadowDepth="0" Opacity="0.65"/></Border.Effect></Border>
-          <Border x:Name="B" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+          <Grid CacheMode="BitmapCache"><Border x:Name="G" Background="{{Fire}}" CornerRadius="4"><Border.Effect><DropShadowEffect Color="{{Fire}}" BlurRadius="26" ShadowDepth="0" Opacity="0.65"/></Border.Effect></Border></Grid>
+          <Border x:Name="B" Background="{TemplateBinding Background}" CornerRadius="4"/>
+          <Border x:Name="H" Background="{{Glow}}" CornerRadius="4" Opacity="0"/>
+          <Border x:Name="P" Background="{{Coal}}" CornerRadius="4" Opacity="0"/>
+          <Border Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
         </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{{Glow}}"/></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Background" Value="{{Coal}}"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="G" Property="Visibility" Value="Collapsed"/><Setter TargetName="B" Property="Background" Value="{{Line}}"/><Setter Property="Foreground" Value="{{Quiet}}"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Trigger.EnterActions>
+              <BeginStoryboard Storyboard="{StaticResource HoverIn}"/>
+              <BeginStoryboard><Storyboard>
+                <DoubleAnimation Storyboard.TargetName="G" Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.BlurRadius)" To="42" Duration="{{Calm}}" EasingFunction="{StaticResource Soft}"/>
+                <DoubleAnimation Storyboard.TargetName="G" Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.Opacity)" To="0.95" Duration="{{Calm}}" EasingFunction="{StaticResource Soft}"/>
+              </Storyboard></BeginStoryboard>
+            </Trigger.EnterActions>
+            <Trigger.ExitActions>
+              <BeginStoryboard Storyboard="{StaticResource HoverOut}"/>
+              <BeginStoryboard><Storyboard>
+                <DoubleAnimation Storyboard.TargetName="G" Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.BlurRadius)" To="26" Duration="{{Calm}}" EasingFunction="{StaticResource Soft}"/>
+                <DoubleAnimation Storyboard.TargetName="G" Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.Opacity)" To="0.65" Duration="{{Calm}}" EasingFunction="{StaticResource Soft}"/>
+              </Storyboard></BeginStoryboard>
+            </Trigger.ExitActions>
+          </Trigger>
+          <Trigger Property="IsPressed" Value="True"><Trigger.EnterActions><BeginStoryboard Storyboard="{StaticResource PressIn}"/></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard Storyboard="{StaticResource PressOut}"/></Trigger.ExitActions></Trigger>
+          <Trigger Property="IsEnabled" Value="False">
+            <Setter TargetName="G" Property="Visibility" Value="Collapsed"/><Setter TargetName="B" Property="Background" Value="{{Line}}"/><Setter Property="Foreground" Value="{{Quiet}}"/>
+            <Setter TargetName="H" Property="Visibility" Value="Collapsed"/><Setter TargetName="P" Property="Visibility" Value="Collapsed"/>
+          </Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate>
     </Setter.Value></Setter>
@@ -66,13 +121,17 @@
       <ControlTemplate TargetType="CheckBox">
         <Grid Background="Transparent">
           <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
-          <Border x:Name="B" Width="18" Height="18" CornerRadius="3" Background="{{Panel}}" BorderBrush="{{Strong}}" BorderThickness="1" VerticalAlignment="Center"><Path x:Name="T" Data="M 3.5,8 L 6.7,11.2 L 12.5,4.8" Stroke="{{Void}}" StrokeThickness="2.2" Visibility="Collapsed"/></Border>
+          <Border x:Name="B" Width="18" Height="18" CornerRadius="3" Background="{{Panel}}" BorderBrush="{{Strong}}" BorderThickness="1" VerticalAlignment="Center"><Path x:Name="T" Data="M 3.5,8 L 6.7,11.2 L 12.5,4.8" Stroke="{{Void}}" StrokeThickness="2.2" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5"><Path.RenderTransform><ScaleTransform/></Path.RenderTransform></Path></Border>
+          <Border x:Name="H" Width="18" Height="18" CornerRadius="3" BorderBrush="{{Muted}}" BorderThickness="1" VerticalAlignment="Center" Opacity="0"/>
           <ContentPresenter Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"/>
         </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{{Muted}}"/></Trigger>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="B" Property="Background" Value="{{Fire}}"/><Setter TargetName="B" Property="BorderBrush" Value="{{Fire}}"/><Setter TargetName="T" Property="Visibility" Value="Visible"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{{Quiet}}"/><Setter TargetName="B" Property="Background" Value="{{Line}}"/><Setter TargetName="B" Property="BorderBrush" Value="{{Edge}}"/><Setter TargetName="T" Property="Stroke" Value="{{Quiet}}"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Trigger.EnterActions><BeginStoryboard Storyboard="{StaticResource HoverIn}"/></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard Storyboard="{StaticResource HoverOut}"/></Trigger.ExitActions></Trigger>
+          <Trigger Property="IsChecked" Value="True">
+            <Trigger.EnterActions><BeginStoryboard Storyboard="{StaticResource TickIn}"/></Trigger.EnterActions>
+            <Setter TargetName="B" Property="Background" Value="{{Fire}}"/><Setter TargetName="B" Property="BorderBrush" Value="{{Fire}}"/><Setter TargetName="T" Property="Visibility" Value="Visible"/><Setter TargetName="H" Property="Visibility" Value="Collapsed"/>
+          </Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="H" Property="Visibility" Value="Collapsed"/><Setter Property="Foreground" Value="{{Quiet}}"/><Setter TargetName="B" Property="Background" Value="{{Line}}"/><Setter TargetName="B" Property="BorderBrush" Value="{{Edge}}"/><Setter TargetName="T" Property="Stroke" Value="{{Quiet}}"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate>
     </Setter.Value></Setter>
@@ -83,13 +142,17 @@
       <ControlTemplate TargetType="RadioButton">
         <Grid Background="Transparent">
           <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
-          <Ellipse x:Name="B" Width="18" Height="18" Fill="{{Panel}}" Stroke="{{Strong}}" StrokeThickness="1" VerticalAlignment="Center"/><Ellipse x:Name="T" Width="8" Height="8" Fill="{{Fire}}" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed"/>
+          <Ellipse x:Name="B" Width="18" Height="18" Fill="{{Panel}}" Stroke="{{Strong}}" StrokeThickness="1" VerticalAlignment="Center"/><Ellipse x:Name="T" Width="8" Height="8" Fill="{{Fire}}" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5"><Ellipse.RenderTransform><ScaleTransform/></Ellipse.RenderTransform></Ellipse>
+          <Ellipse x:Name="H" Width="18" Height="18" Stroke="{{Muted}}" StrokeThickness="1" VerticalAlignment="Center" Opacity="0"/>
           <ContentPresenter Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"/>
         </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Stroke" Value="{{Muted}}"/></Trigger>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="B" Property="Stroke" Value="{{Fire}}"/><Setter TargetName="T" Property="Visibility" Value="Visible"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{{Quiet}}"/><Setter TargetName="B" Property="Stroke" Value="{{Edge}}"/><Setter TargetName="T" Property="Fill" Value="{{Quiet}}"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Trigger.EnterActions><BeginStoryboard Storyboard="{StaticResource HoverIn}"/></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard Storyboard="{StaticResource HoverOut}"/></Trigger.ExitActions></Trigger>
+          <Trigger Property="IsChecked" Value="True">
+            <Trigger.EnterActions><BeginStoryboard Storyboard="{StaticResource TickIn}"/></Trigger.EnterActions>
+            <Setter TargetName="B" Property="Stroke" Value="{{Fire}}"/><Setter TargetName="T" Property="Visibility" Value="Visible"/><Setter TargetName="H" Property="Visibility" Value="Collapsed"/>
+          </Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="H" Property="Visibility" Value="Collapsed"/><Setter Property="Foreground" Value="{{Quiet}}"/><Setter TargetName="B" Property="Stroke" Value="{{Edge}}"/><Setter TargetName="T" Property="Fill" Value="{{Quiet}}"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate>
     </Setter.Value></Setter>
@@ -135,20 +198,33 @@
           <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
             <ToggleButton.Template>
               <ControlTemplate TargetType="ToggleButton">
-                <Border x:Name="B" Background="{{Panel}}" BorderBrush="{{Edge}}" BorderThickness="1" CornerRadius="4"><Path Data="M 0,0 L 4,4 L 8,0" Stroke="{{Muted}}" StrokeThickness="1.6" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0"/></Border>
+                <Grid>
+                  <Border x:Name="B" Background="{{Panel}}" BorderBrush="{{Edge}}" BorderThickness="1" CornerRadius="4"><Path x:Name="A" Data="M 0,0 L 4,4 L 8,0" Stroke="{{Muted}}" StrokeThickness="1.6" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0"><Path.RenderTransform><RotateTransform CenterX="4" CenterY="2"/></Path.RenderTransform></Path></Border>
+                  <Border x:Name="H" BorderBrush="{{Strong}}" BorderThickness="1" CornerRadius="4" Opacity="0"/>
+                </Grid>
                 <ControlTemplate.Triggers>
-                  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{{Strong}}"/></Trigger>
-                  <Trigger Property="IsChecked" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{{Fire}}"/></Trigger>
+                  <Trigger Property="IsMouseOver" Value="True"><Trigger.EnterActions><BeginStoryboard Storyboard="{StaticResource HoverIn}"/></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard Storyboard="{StaticResource HoverOut}"/></Trigger.ExitActions></Trigger>
+                  <Trigger Property="IsChecked" Value="True">
+                    <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="A" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="180" Duration="{{Calm}}" EasingFunction="{StaticResource Soft}"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                    <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="A" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="0" Duration="{{Calm}}" EasingFunction="{StaticResource Soft}"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+                    <Setter TargetName="B" Property="BorderBrush" Value="{{Fire}}"/><Setter TargetName="H" Property="Visibility" Value="Collapsed"/>
+                  </Trigger>
                 </ControlTemplate.Triggers>
               </ControlTemplate>
             </ToggleButton.Template>
           </ToggleButton>
           <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" Margin="11,0,26,0" VerticalAlignment="Center"/>
           <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Placement="Bottom" VerticalOffset="4" Focusable="False">
-            <Border Background="{{Raised}}" BorderBrush="{{Edge}}" BorderThickness="1" CornerRadius="4" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}" Padding="0,4"><ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer></Border>
+            <Border x:Name="D" Background="{{Raised}}" BorderBrush="{{Edge}}" BorderThickness="1" CornerRadius="4" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}" Padding="0,4"><Border.RenderTransform><TranslateTransform/></Border.RenderTransform><ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer></Border>
           </Popup>
         </Grid>
-        <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{{Quiet}}"/></Trigger></ControlTemplate.Triggers>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsDropDownOpen" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard FillBehavior="Stop">
+            <DoubleAnimation Storyboard.TargetName="D" Storyboard.TargetProperty="Opacity" From="0" Duration="{{Quick}}"/>
+            <DoubleAnimation Storyboard.TargetName="D" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="-12" Duration="{{Calm}}" EasingFunction="{StaticResource Soft}"/>
+          </Storyboard></BeginStoryboard></Trigger.EnterActions></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{{Quiet}}"/></Trigger>
+        </ControlTemplate.Triggers>
       </ControlTemplate>
     </Setter.Value></Setter>
   </Style>
@@ -158,10 +234,17 @@
     <Setter Property="Template"><Setter.Value>
       <!-- The content of a tab inherits what is set on the tab, so the look of the caption is only set here. -->
       <ControlTemplate TargetType="TabItem">
-        <Border x:Name="B" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,3" Padding="2,8,2,9" Margin="0,0,26,0"><ContentPresenter x:Name="H" ContentSource="Header" TextElement.FontWeight="Bold" TextElement.Foreground="{{Muted}}"/></Border>
+        <Grid Background="Transparent" Margin="0,0,26,0">
+          <ContentPresenter x:Name="C" ContentSource="Header" TextElement.FontWeight="Bold" TextElement.Foreground="{{Muted}}" Margin="2,8,2,12"/>
+          <Border x:Name="U" Height="3" VerticalAlignment="Bottom" Background="{{Fire}}" RenderTransformOrigin="0.5,0.5"><Border.RenderTransform><ScaleTransform ScaleX="0"/></Border.RenderTransform></Border>
+        </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="H" Property="TextElement.Foreground" Value="{{Ink}}"/></Trigger>
-          <Trigger Property="IsSelected" Value="True"><Setter TargetName="H" Property="TextElement.Foreground" Value="{{Ink}}"/><Setter TargetName="B" Property="BorderBrush" Value="{{Fire}}"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="C" Property="TextElement.Foreground" Value="{{Ink}}"/></Trigger>
+          <Trigger Property="IsSelected" Value="True">
+            <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="U" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="{{Calm}}" EasingFunction="{StaticResource Soft}"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+            <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="U" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0" Duration="{{Calm}}" EasingFunction="{StaticResource Soft}"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+            <Setter TargetName="C" Property="TextElement.Foreground" Value="{{Ink}}"/>
+          </Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate>
     </Setter.Value></Setter>

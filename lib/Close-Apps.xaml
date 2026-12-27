@@ -2,7 +2,7 @@
         Title="Close background apps" Width="580" Height="640" MinWidth="460" MinHeight="460" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
   <Grid>
     <Image Style="{StaticResource Sky}" Source="{StaticResource Stars}" VerticalAlignment="Top"/>
-    <DockPanel Margin="22,18,22,22">
+    <DockPanel Margin="22,18,22,22" Style="{StaticResource Fade}">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
         <Image Source="{StaticResource Icon}" DockPanel.Dock="Left" Width="64" Height="64" Margin="-10,-4,8,0" VerticalAlignment="Top"/>
         <StackPanel>

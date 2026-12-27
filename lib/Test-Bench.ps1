@@ -264,6 +264,39 @@ try {
     $Picture.CopyPixels((New-Object Windows.Int32Rect $x, $y, 1, 1), $p, 4, 0); $p[2] - $p[0]
   }
   Assert 'the eclipse burns as far as the progress' ((0, 0.4, 1 | ForEach-Object { $e = [BenchSky]::Eclipse(300, 57, $_); (0.2, 0.6, 0.9 | ForEach-Object { [int]((Get-Heat $e $_) -gt 40) }) -join '' }) -join ' ') '000 100 111'
+  # the movement: how smooth it is, that Windows can switch it off, and that nothing of it is left while a test runs
+  Assert 'animations ask for 1.25 times the refresh rate' ((240, 144, 60, 59, 0 | ForEach-Object { [BenchRate]::GetFrameRate($_) }) -join ' ') '300 180 75 74 75'
+  Assert 'every animation does' ([Windows.Media.Animation.Timeline]::GetDesiredFrameRate((New-Object Windows.Media.Animation.DoubleAnimation))) ([BenchRate]::GetFrameRate([BenchRate]::GetRefreshRate()))
+  $motion = foreach ($on in $true, $false) { & (Get-Module BenchTheme) { param($on) function Test-Motion { $on }; Expand-Theme '{{Quick}} {{Calm}}' } $on }; Assert 'without motion everything takes no time' ($motion -join ', ') '0:0:0.12 0:0:0.2, 0:0:0 0:0:0'
+  Assert 'nothing in the layouts moves forever' @(Get-ChildItem "$PSScriptRoot\*.xaml" | Select-String 'RepeatBehavior|AutoReverse').Count 0
+  $theme = [xml](Expand-Theme ([IO.File]::ReadAllText("$PSScriptRoot\BenchTheme.xaml"))); $boards = @($theme.GetElementsByTagName('Storyboard')) # with motion off, a way back that lets go of its value would leave a button lit
+  Assert 'every way back also works without motion' "$($boards.Count -gt 10) $(@($boards | Where-Object { $_.FillBehavior -eq 'Stop' } | ForEach-Object { $_.ChildNodes } | Where-Object { $_.To }).Count)" 'True 0'
+  Assert 'the note between two runs does not fade in' ($null -eq (New-Notice 'x').Content.Style) $true
+  function Wait-Window([int]$Milliseconds) {
+    $f = New-Object Windows.Threading.DispatcherFrame; $t = New-Object Windows.Threading.DispatcherTimer; $t.Interval = [TimeSpan]::FromMilliseconds($Milliseconds)
+    $t.Add_Tick({ $f.Continue = $false; $t.Stop() }.GetNewClosure()); $t.Start(); [Windows.Threading.Dispatcher]::PushFrame($f)
+  }
+  function Test-NextFrame { # whether WPF is about to draw again. It keeps this to itself, so if it cannot be asked the answer is no.
+    $find = [Reflection.BindingFlags]'NonPublic, Static, Instance'; $c = [Windows.Media.CompositionTarget].Assembly.GetType('System.Windows.Media.MediaContext')
+    try { $m = $c.GetProperty('TimeManager', $find).GetValue($c.GetProperty('CurrentMediaContext', $find).GetValue($null, $null), $null); $m.GetType().GetMethod('GetNextTickNeeded', $find).Invoke($m, $null).Ticks -ge 0 } catch { $false }
+  }
+  function Get-BrightDot($Sky) { # how many pixels of the clouds are bright
+    $r = New-Object Windows.Media.Imaging.RenderTargetBitmap 300, 200, 96, 96, ([Windows.Media.PixelFormats]::Pbgra32); $r.Render($Sky); $p = New-Object byte[] 240000; $r.CopyPixels($p, 1200, 0)
+    $n = 0; for ($i = 1; $i -lt $p.Length; $i += 4) { if ($p[$i] -gt 150) { $n++ } }; $n
+  }
+  $ui = New-ThemeWindow 'Benchmark-Window.xaml'; $w = $ui.Window; $night = Add-NightSky $ui; $night.Motion = $false; $night.Arrange((New-Object Windows.Rect 0, 0, 300, 200)); $still = Get-BrightDot $night; $night.Seconds = 0.02; $moved = Get-BrightDot $night
+  Assert 'the dots of the clouds stay sharp between two pixels' ($still -gt 300 -and [math]::Abs($moved / $still - 1) -lt 0.05) $true
+  $night.Seconds = 0; $night.Motion = $true; $w.WindowStartupLocation = 'Manual'; $w.Left = -20000; $w.ShowActivated = $false; $w.ShowInTaskbar = $false
+  try {
+    $moves = @($night.Moving); $w.Show(); $moves += $night.Moving; Wait-Window 600; $moves += @(($night.Seconds -gt 0.1), (Test-NextFrame))
+    Assert 'the sky moves as soon as its window can be seen' ($moves -join ' ') 'False True True True'
+    Assert 'the sky asks for fewer frames than the menus' $night.Rate ([math]::Min(90, [BenchRate]::GetFrameRate([BenchRate]::GetRefreshRate())))
+    $night.Testing = $true; $at = $night.Seconds; Wait-Window 300; Assert 'a test stops it, even in a visible window' "$($night.Moving) $($night.HasAnimatedProperties) $($night.Seconds -eq $at) $(Test-NextFrame)" 'False False True False'
+    $w.Hide(); $night.Testing = $false; Wait-Window 300; Assert 'a hidden window keeps it still' "$($night.Moving) $($night.Seconds -eq $at) $(Test-NextFrame)" 'False True False'
+    $w.Show(); Wait-Window 300; Assert 'afterwards it goes on where it was' "$($night.Moving) $($night.Seconds -gt $at -and $night.Seconds -lt $at + 2)" 'True True'
+  } finally { $w.Close() }
+  $start = [regex]::Match([IO.File]::ReadAllText("$PSScriptRoot\Benchmark-Window.ps1"), '(?ms)^function Start-Bench\b.*?^}').Value; $stop = $start.IndexOf('$night.Testing = $true')
+  Assert 'the sky stops before the first test starts' ($stop -gt 0 -and $stop -lt $start.IndexOf('Start-NextStep')) $true
   # a failing cleanup step must not stop the next one
   $steps = @{ Next = $false }; Invoke-Safely 'testing a failing step (expected)' { throw 'on purpose' }; Invoke-Safely 'testing' { $steps.Next = $true }
   Assert 'cleanup continues after an error' $steps.Next $true

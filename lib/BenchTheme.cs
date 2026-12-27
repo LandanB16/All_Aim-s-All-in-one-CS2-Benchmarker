@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 
 /// Draws the night sky and the eclipse as single dots, like a stippled print. Everything is calculated, no picture files.
@@ -19,10 +21,12 @@ public static class BenchSky
         }
     }
     static double Smooth(double a, double b, double v) { v = Math.Max(0, Math.Min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); }
-    static double Noise(double x, double y, int seed)
+    /// Soft random hills between 0 and 1. They start again after "every" steps.
+    static double Noise(double x, double y, int seed, int every = 0)
     {
         int xi = (int)Math.Floor(x), yi = (int)Math.Floor(y); double fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-        double a = Rand(xi, yi, seed), b = Rand(xi + 1, yi, seed), c = Rand(xi, yi + 1, seed), d = Rand(xi + 1, yi + 1, seed);
+        int xn = xi + 1, yn = yi + 1; if (every > 0) { xn %= every; yn %= every; xi %= every; yi %= every; } // most of the sky does not repeat, and dividing takes time
+        double a = Rand(xi, yi, seed), b = Rand(xn, yi, seed), c = Rand(xi, yn, seed), d = Rand(xn, yn, seed);
         return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
     }
     static double Fbm(double x, double y, int seed, int octaves)
@@ -64,43 +68,78 @@ public static class BenchSky
         return ToBitmap(p, w, h);
     }
 
-    /// Banks of clouds along the bottom, made of round puffs that are lit from above, with a dim crimson to navy glow behind them.
-    public static BitmapSource Clouds(int w, int h)
+    /// Haze in the color of the night, so it is only seen where it dims a star. While it moves, the stars twinkle. Its edges fit together.
+    internal static BitmapSource Haze(int size, int grain)
     {
-        double[] light = new double[w * h], cover = new double[w * h]; Random r = new Random(11);
-        Parallel.For(0, h, y => { for (int x = 0; x < w; x++) light[y * w + x] = 0.16 * Smooth(0.05, 0.75, (double)y / h) * Math.Pow(Fbm(x / 170.0, y / 46.0, 90, 4), 1.5); }); // mist
-        for (int layer = 0; layer < 4; layer++)
+        byte[] p = new byte[size * size * 4];
+        Parallel.For(0, size, y =>
         {
-            double near = layer / 3.0; int count = (int)(w / (24 + 12 * near));
-            for (int i = 0; i < count; i++)
+            for (int x = 0; x < size; x++)
             {
-                double cx = r.NextDouble() * w, hill = Fbm(cx / (300 + 120 * near), layer * 7.3, 40 + layer, 3), size = (16 + 34 * near) * (0.55 + 1.5 * Math.Pow(r.NextDouble(), 2)) * (0.5 + hill);
-                double cy = h * (0.42 + 0.19 * layer) - (hill - 0.42) * h * 0.95 + r.NextDouble() * h * 0.10 + size * 0.5; double wide = 1.35 + r.NextDouble() * 0.5; int seed = 200 + layer * 1000 + i;
-                int y0 = Math.Max(0, (int)(cy - size * 1.2)), y1 = Math.Min(h, (int)(cy + size * 1.2)); int x0 = Math.Max(0, (int)(cx - size * wide * 1.2)), x1 = Math.Min(w, (int)(cx + size * wide * 1.2));
-                Parallel.For(y0, y1, y =>
-                {
-                    for (int x = x0; x < x1; x++)
-                    {
-                        double dx = (x - cx) / (size * wide), dy = (y - cy) / size, d = Math.Sqrt(dx * dx + dy * dy) + (Fbm(x / 13.0, y / 11.0, seed, 3) - 0.5) * 0.42; if (d >= 1) continue;
-                        double z = Math.Sqrt(1 - d * d), lit = Math.Max(0, -dy * 0.86 + dx * 0.16 + z * 0.10), shade = Math.Pow(lit, 2.1) * (0.62 + 0.30 * near) + 0.018; int at = y * w + x;
-                        double body = Smooth(1, 0.90, d) * Smooth(1.0, 0.2, dy); // open at the bottom, so puffs run into each other
-                        light[at] = light[at] * (1 - body) + shade * body; cover[at] = Math.Max(cover[at], body);
-                    }
-                });
+                double a = 0.85 * Smooth(0.5, 0.75, Noise((double)x / grain, (double)y / grain, 17, size / grain)); int at = (y * size + x) * 4;
+                p[at] = p[at + 1] = p[at + 2] = (byte)(6 * a + Rand(x, y, 3)); p[at + 3] = (byte)(255 * a); // rounded up or down at random, otherwise the empty sky would show faint rings
             }
-        }
+        });
+        return ToBitmap(p, size, size);
+    }
+    /// Thin mist between the clouds.
+    internal static BitmapSource Mist(int w, int h)
+    {
         byte[] p = new byte[w * h * 4];
         Parallel.For(0, h, y =>
         {
             for (int x = 0; x < w; x++)
             {
-                int i = y * w + x, at = i * 4; double down = (double)y / h, side = Math.Min(1, x / 1300.0), l = light[i];
-                Put(p, at, 6, 6, 6, 0.85 * cover[i]);
-                Put(p, at, 117 + (32 - 117) * side, 25 + (48 - 25) * side, 53 + (80 - 53) * side, 0.26 * Math.Sin(Math.PI * Math.Min(1, down * 1.15)));
-                if (Rand(x, y, 5) < l) Put(p, at, 241, 241, 241, 0.32 + 0.68 * Math.Min(1, l * 1.3));
+                double l = 0.16 * Smooth(0.05, 0.75, (double)y / h) * Math.Pow(Fbm(x / 170.0, y / 46.0, 90, 4), 1.5);
+                if (Rand(x, y, 5) < l) Put(p, (y * w + x) * 4, 241, 241, 241, 0.32 + 0.68 * l * 1.3);
             }
         });
         return ToBitmap(p, w, h);
+    }
+    /// A dim glow, crimson on the left and navy on the right. Its opacity is 0: such a picture covers nothing and only adds its light, so the clouds in front of it stay white.
+    internal static BitmapSource Dusk(int w, int h, double scale)
+    {
+        byte[] p = new byte[w * h * 4];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                double a = 0.26 * Math.Sin(Math.PI * Math.Min(1, (double)y / h * 1.15)), side = Math.Min(1, x * scale / 1300.0); int at = (y * w + x) * 4;
+                p[at] = (byte)((47 + 27 * side) * a); p[at + 1] = (byte)((19 + 23 * side) * a); p[at + 2] = (byte)((111 - 85 * side) * a);
+            }
+        return ToBitmap(p, w, h);
+    }
+    /// One of four banks of clouds, 0 is the farthest. It is made of round puffs that are lit from above, and its right end leads into its left one, so it can drift forever.
+    /// Its dots are dealt out to several pictures. "top" is the first row of them, counted from the top of the "h" rows.
+    internal static BitmapSource[] Bank(Random r, int bank, int w, int h, int parts, out int top)
+    {
+        double[] light = new double[w * h], cover = new double[w * h]; double near = bank / 3.0, far = 300 + 120 * near; int count = (int)(w / (24 + 12 * near)), first = h, last = 0;
+        for (int i = 0; i < count; i++)
+        {
+            double cx = r.NextDouble() * w, end = Smooth(w - 300, w, cx), hill = Fbm(cx / far, bank * 7.3, 40 + bank, 3) * (1 - end) + Fbm((cx - w) / far, bank * 7.3, 40 + bank, 3) * end;
+            double size = (16 + 34 * near) * (0.55 + 1.5 * Math.Pow(r.NextDouble(), 2)) * (0.5 + hill), cy = h * (0.42 + 0.19 * bank) - (hill - 0.42) * h * 0.95 + r.NextDouble() * h * 0.10 + size * 0.5;
+            double wide = 1.35 + r.NextDouble() * 0.5; int seed = 200 + bank * 1000 + i;
+            int y0 = Math.Max(0, (int)(cy - size * 1.2)), y1 = Math.Min(h, (int)(cy + size * 1.2)), x0 = (int)(cx - size * wide * 1.2), x1 = (int)(cx + size * wide * 1.2); first = Math.Min(first, y0); last = Math.Max(last, y1);
+            Parallel.For(y0, y1, y =>
+            {
+                for (int x = x0; x < x1; x++)
+                {
+                    double dx = (x - cx) / (size * wide), dy = (y - cy) / size, d = Math.Sqrt(dx * dx + dy * dy) + (Fbm(x / 13.0, y / 11.0, seed, 3) - 0.5) * 0.42; if (d >= 1) continue;
+                    double z = Math.Sqrt(1 - d * d), lit = Math.Max(0, -dy * 0.86 + dx * 0.16 + z * 0.10), shade = Math.Pow(lit, 2.1) * (0.62 + 0.30 * near) + 0.018; int at = y * w + (x + w) % w;
+                    double body = Smooth(1, 0.90, d) * Smooth(1.0, 0.2, dy); // open at the bottom, so puffs run into each other
+                    light[at] = light[at] * (1 - body) + shade * body; cover[at] = Math.Max(cover[at], body);
+                }
+            });
+        }
+        byte[][] p = new byte[parts][]; for (int n = 0; n < parts; n++) p[n] = new byte[w * (last - first) * 4];
+        Parallel.For(first, last, y =>
+        {
+            for (int x = 0; x < w; x++)
+            {
+                int i = y * w + x, at = (i - first * w) * 4; double l = light[i]; Put(p[0], at, 6, 6, 6, cover[i]); // the dark body hides what is behind it
+                if (Rand(x, y, 5) < l) Put(p[(int)(Rand(x, y, 6) * parts)], at, 241, 241, 241, 0.32 + 0.68 * Math.Min(1, l * 1.3));
+            }
+        });
+        top = first; return Array.ConvertAll(p, b => ToBitmap(b, w, last - first));
     }
 
     /// The moon in front of a burning sun. "progress" from 0 to 1 is the part of the rim that burns, clockwise from the top.
@@ -151,6 +190,106 @@ public static class BenchSky
         });
         return ToBitmap(p, size, size);
     }
+}
+
+/// The night sky behind the window. Its clouds drift, its stars twinkle and the eclipse breathes, all moved by a single clock.
+/// The clock only exists while the sky can be seen and no test runs. It is removed and not paused: WPF keeps drawing for a paused animation, and also for one in a hidden window.
+public sealed class BenchNight : FrameworkElement
+{
+    const int Ground = 420, Parts = 4; const double Long = 1e6; // the height of the clouds, the pictures of each bank, and the seconds a clock can run
+    /// The sky drifts slowly, so it asks for fewer frames than the menus. This is still more than the steps of any of its layers, even on a scaled screen.
+    public const int FrameRate = 90;
+    static readonly double[] Speeds = { 4.3, 7.1, 12.4, 20.7 }; // of the clouds, the farthest bank first, in pixels per second
+    /// WPF only takes these two settings from the inside. Sharp keeps the dots as they are, also between two pixels. Otherwise they would be smeared, and flicker while they move.
+    sealed class Layer : DrawingVisual { public Layer(bool sharp) { VisualEdgeMode = EdgeMode.Aliased; VisualBitmapScalingMode = sharp ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.Linear; } }
+    sealed class Drift { public TranslateTransform At = new TranslateTransform(); public double X, Y, Late; public int Wide, High; } // pixels per second, how many pixels it is late, and the size after which it repeats
+
+    public static readonly DependencyProperty SecondsProperty = DependencyProperty.Register("Seconds", typeof(double), typeof(BenchNight), new PropertyMetadata(0.0, delegate(DependencyObject o, DependencyPropertyChangedEventArgs e) { BenchNight n = (BenchNight)o; if (!n.stopping) n.Place((double)e.NewValue); }));
+    public double Seconds { get { return (double)GetValue(SecondsProperty); } set { SetValue(SecondsProperty, value); } }
+
+    readonly Window window; readonly UIElement glow; readonly int width, height; AnimationClock clock; bool motion, testing, stopping, front = true; double shown; // the second of the picture on the screen
+    readonly VisualCollection sky; readonly DrawingVisual mist, haze; readonly ContainerVisual ground = new ContainerVisual(); readonly List<Drift> drifts = new List<Drift>();
+
+    /// "glow" is what breathes. The sky is as large as the picture of the stars, and the window shows its lower left part.
+    /// The pictures are made once and kept, also while a test runs. Making new ones each time would fill the graphics card, because WPF does not give the old ones back.
+    public BenchNight(Window window, UIElement glow, BitmapSource stars)
+    {
+        this.window = window; this.glow = glow; width = stars.PixelWidth; height = stars.PixelHeight; IsHitTestVisible = false; ClipToBounds = true;
+        mist = Paint(BenchSky.Mist(width, Ground), true, null); haze = Paint(BenchSky.Haze(512, 32), false, new Drift { X = 17, Y = 9 }); haze.Opacity = 0;
+        sky = new VisualCollection(this); sky.Add(Paint(stars, true, null)); sky.Add(mist); sky.Add(haze); sky.Add(ground); Random r = new Random(11);
+        for (int bank = 0; bank < 4; bank++)
+        {
+            int top; BitmapSource[] pictures = BenchSky.Bank(r, bank, Math.Min(width, 2048 + 256 * bank), Ground, Parts, out top);
+            for (int n = 0; n < Parts; n++) { DrawingVisual v = Paint(pictures[n], true, new Drift { X = Speeds[bank], Late = (double)n / Parts }); v.Offset = new Vector(0, top); ground.Children.Add(v); }
+        }
+        DrawingVisual dusk = new Layer(false); using (DrawingContext d = dusk.RenderOpen()) d.DrawImage(BenchSky.Dusk(width / 4, Ground / 4, 4), new Rect(0, 0, width, Ground)); ground.Children.Add(dusk);
+        GC.Collect(); // the numbers the pictures were made from are not needed any more
+        window.IsVisibleChanged += delegate { Check(); }; window.StateChanged += delegate { Check(); };
+        window.SourceInitialized += delegate { HwndSource.FromHwnd(new WindowInteropHelper(window).Handle).AddHook(Hook); };
+    }
+    /// A picture. One that moves is repeated side by side, once more than it takes to fill the sky.
+    DrawingVisual Paint(BitmapSource picture, bool sharp, Drift drift)
+    {
+        DrawingVisual v = new Layer(sharp); int w = picture.PixelWidth, h = picture.PixelHeight, right = drift == null ? w : width + w, bottom = drift == null || drift.Y == 0 ? h : height + h;
+        using (DrawingContext d = v.RenderOpen()) for (int y = 0; y < bottom; y += h) for (int x = 0; x < right; x += w) d.DrawImage(picture, new Rect(x, y, w, h));
+        if (drift != null) { drift.Wide = w; drift.High = h; v.Transform = drift.At; drifts.Add(drift); } return v;
+    }
+    protected override int VisualChildrenCount { get { return sky == null ? 0 : sky.Count; } }
+    protected override Visual GetVisualChild(int index) { return sky[index]; }
+    protected override Size ArrangeOverride(Size size) { mist.Offset = ground.Offset = new Vector(0, Math.Round(size.Height) - Ground); return size; }
+
+    void Place(double seconds)
+    {
+        shown = seconds; haze.Opacity = 1; foreach (Drift d in drifts) { d.At.X = -(d.X * seconds + d.Late) % d.Wide; d.At.Y = -d.Y * seconds % d.High; }
+        glow.Opacity = 0.35 - 0.35 * Math.Cos(seconds * Math.PI / 3);
+    }
+    /// Whether anything should move at all.
+    public bool Motion { get { return motion; } set { motion = value; Check(); } }
+    /// While a test runs nothing moves, even if the window can be seen.
+    public bool Testing { get { return testing; } set { testing = value; Check(); } }
+    public bool Moving { get { return clock != null; } }
+    /// The frames a second the moving sky asks for.
+    public int? Rate { get { return clock == null ? null : Timeline.GetDesiredFrameRate(clock.Timeline); } }
+    IntPtr Hook(IntPtr h, int message, IntPtr w, IntPtr l, ref bool handled) { if (message == 0x001C) { front = w != IntPtr.Zero; Check(); } return IntPtr.Zero; } // WM_ACTIVATEAPP: another program, such as CS2, came to the front, or this one did
+    void Check()
+    {
+        bool move = motion && !testing && front && window.IsVisible && window.WindowState != WindowState.Minimized; if (move == Moving) return;
+        if (move)
+        {
+            DoubleAnimation run = new DoubleAnimation(shown, shown + Long, TimeSpan.FromSeconds(Long));
+            Timeline.SetDesiredFrameRate(run, Math.Min(FrameRate, Timeline.GetDesiredFrameRate(run) ?? FrameRate)); // never more than the menus ask for
+            clock = run.CreateClock(); ApplyAnimationClock(SecondsProperty, clock);
+        }
+        else
+        {
+            // taking the clock away must not move anything: the sky goes on later from where it stands
+            stopping = true; ApplyAnimationClock(SecondsProperty, null); clock.Controller.Remove(); clock = null; Seconds = shown; stopping = false;
+        }
+    }
+}
+
+/// Every animation, except for the slow sky, asks for 1.25 times the refresh rate of the fastest monitor. WPF draws at most once per refresh, and asking for more makes sure that no refresh goes without a new picture.
+public static class BenchRate
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Monitor
+    {
+        public int Size; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Text;
+        public int State; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Id; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Key;
+    }
+    [StructLayout(LayoutKind.Explicit, Size = 220)] struct Mode { [FieldOffset(68)] public short Size; [FieldOffset(184)] public int Hertz; } // the two parts of DEVMODEW that are needed
+    [DllImport("user32.dll")] static extern bool EnumDisplayDevicesW([MarshalAs(UnmanagedType.LPWStr)] string name, int index, ref Monitor monitor, int flags);
+    [DllImport("user32.dll")] static extern bool EnumDisplaySettingsW([MarshalAs(UnmanagedType.LPWStr)] string name, int index, ref Mode mode);
+
+    /// 0 if Windows does not say.
+    public static int GetRefreshRate()
+    {
+        int best = 0; Monitor m = new Monitor(); m.Size = Marshal.SizeOf(typeof(Monitor)); Mode now = new Mode(); now.Size = 220;
+        for (int i = 0; EnumDisplayDevicesW(null, i, ref m, 0); i++) if (EnumDisplaySettingsW(m.Name, -1, ref now)) best = Math.Max(best, now.Hertz); // -1 is the current mode, and a monitor that is off has none
+        return best;
+    }
+    public static int GetFrameRate(int refreshRate) { return (int)Math.Ceiling((refreshRate > 1 ? refreshRate : 60) * 1.25); } // 0 and 1 stand for an unknown rate
+    /// Can only be done once, and before the first animation is made.
+    public static void Apply() { Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(Timeline), new FrameworkPropertyMetadata(GetFrameRate(GetRefreshRate()))); }
 }
 
 /// Things WPF cannot do itself: the color of the title bar, and an own button on the taskbar instead of PowerShell's.
