@@ -49,7 +49,7 @@ public static class Comparison
         new Stat("MedianMs", "Median frame time", "ms", false), new Stat("P99Ms", "99th percentile frame time", "ms", false), new Stat("LongestMs", "Longest frame", "ms", false), new Stat("StartFrameMs", "Start frame", "ms", false),
         new Stat("Over5ms", "Frames over 5 ms", "", false), new Stat("Over8ms", "Frames over 8 ms", "", false), new Stat("SlowPercent", "Slow frames (over 2.5x median)", "%", false),
         new Stat("CpuBusyMs", "CPU time per frame", "ms", false), new Stat("GpuBusyMs", "GPU time per frame", "ms", false), new Stat("LatencyMs", "Latency", "ms", false), new Stat("LatencyP99Ms", "99th percentile latency", "ms", false),
-        new Stat("GpuBoundPercent", "Frames limited by the GPU", "%", null), new Stat("StdDevMs", "Frame time variation (std. dev.)", "ms", false), new Stat("PaceMs", "99th percentile minus median", "ms", false)
+        new Stat("GpuBoundPercent", "Frames limited by the GPU", "%", null), new Stat("StdDevMs", "Frame time variation (std. dev.)", "ms", false), new Stat("PaceMs", "99th percentile minus median", "ms", false), new Stat("ChangeMs", "Change from frame to frame", "ms", false)
     };
 
     /// <summary>What each view shows. The other views get their numbers from the sensor log and the latency monitor.</summary>
@@ -57,7 +57,7 @@ public static class Comparison
     {
         [OverviewView] = new[] { "AvgFps", "P1Fps", "Low1", "Low01", "MedianMs", "P99Ms", "LongestMs", "StartFrameMs", "Over5ms", "CpuBusyMs", "GpuBusyMs", "LatencyMs", "LatencyP99Ms" },
         ["Latency"] = new[] { "LatencyMs", "LatencyP99Ms", "LongestMs", "Over5ms", "Over8ms", "SlowPercent" },
-        ["CPU and frame pacing"] = new[] { "CpuBusyMs", "GpuBusyMs", "GpuBoundPercent", "StdDevMs", "PaceMs" }
+        ["CPU and frame pacing"] = new[] { "CpuBusyMs", "GpuBusyMs", "GpuBoundPercent", "StdDevMs", "PaceMs", "ChangeMs" }
     };
     /// <summary>Whether a view shows numbers of the results file. Only for these there is <see cref="OfScores"/>.</summary>
     public static bool IsScoreView(string view) => ScoreViews.ContainsKey(view);

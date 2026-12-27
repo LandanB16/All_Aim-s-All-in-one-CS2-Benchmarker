@@ -118,6 +118,8 @@ public sealed class AppSettings
     public bool OwnToolsOffered { get; set; }
     /// <summary>The power plan "High performance" is used during tests, and only then.</summary>
     public bool HighPower { get; set; }
+    /// <summary>How fast videos were made on this PC, by <see cref="RecordingPace.KeyOf"/>.</summary>
+    public Dictionary<string, double> Paces { get; } = new();
     /// <summary>How often the latency monitor measures after the scored runs.</summary>
     public int LatencyRuns { get; set; } = 1;
     /// <summary>How many mouse movements do not end a test, or <see cref="InputCounter.AnyMovement"/>.</summary>
@@ -182,10 +184,11 @@ public sealed class AppSettings
 
     public string ToText()
     {
+        var paces = new Json.Map(); foreach (var p in Paces) paces[p.Key] = p.Value;
         var colors = new Json.Map(); foreach (var c in Colors) colors[c.Key] = c.Value;
         return new Json.Map
         {
-            ["AnimatedSky"] = AnimatedSky, ["WindowWidth"] = WindowWidth, ["WindowHeight"] = WindowHeight, ["Maximized"] = Maximized, ["LeetifyKey"] = LeetifyKey, ["UseLeetify"] = UseLeetify, ["Recording"] = Recording, ["Testing"] = Testing.ToMap(), ["Tools"] = Tools.ToMap(), ["OwnToolsOffered"] = OwnToolsOffered, ["HighPower"] = HighPower, ["LatencyRuns"] = LatencyRuns, ["Forgiven"] = Forgiven, ["EndSound"] = EndSound, ["Watching"] = Watching.ToMap(), ["Background"] = Background.ToMap(), ["Graphs"] = Write(Graphs), ["Colors"] = colors,
+            ["AnimatedSky"] = AnimatedSky, ["WindowWidth"] = WindowWidth, ["WindowHeight"] = WindowHeight, ["Maximized"] = Maximized, ["LeetifyKey"] = LeetifyKey, ["UseLeetify"] = UseLeetify, ["Recording"] = Recording, ["Testing"] = Testing.ToMap(), ["Tools"] = Tools.ToMap(), ["OwnToolsOffered"] = OwnToolsOffered, ["HighPower"] = HighPower, ["Paces"] = paces, ["LatencyRuns"] = LatencyRuns, ["Forgiven"] = Forgiven, ["EndSound"] = EndSound, ["Watching"] = Watching.ToMap(), ["Background"] = Background.ToMap(), ["Graphs"] = Write(Graphs), ["Colors"] = colors,
             ["Views"] = new Json.List(Views.Select(v => (object?)new Json.Map { ["Name"] = v.Name, ["Test"] = v.Test.ToString(), ["Runs"] = new Json.List(v.Runs), ["Setup"] = Write(v.Setup) }))
         }.ToText();
     }
@@ -206,6 +209,7 @@ public sealed class AppSettings
             WindowWidth = Between(m.Number("WindowWidth"), 200, 20000), WindowHeight = Between(m.Number("WindowHeight"), 200, 20000), Graphs = ReadSetup(m.Child("Graphs")),
             LeetifyKey = m.Text("LeetifyKey") ?? "", UseLeetify = m.Flag("UseLeetify") ?? true, Recording = m.Child("Recording"), Testing = LastTest.From(m.Child("Testing")), Tools = OwnTools.From(m.Child("Tools")), OwnToolsOffered = m.Flag("OwnToolsOffered") ?? false, HighPower = m.Flag("HighPower") ?? false, LatencyRuns = BenchPlan.LatencyRuns(m.Number("LatencyRuns")), Forgiven = m.Number("Forgiven") is double n && InputCounter.Choices.Any(c => c == n) ? (int)n : 1, EndSound = m.Flag("EndSound") ?? true, Watching = WatchChoice.From(m.Child("Watching")), Background = AppChoice.From(m.Child("Background"))
         };
+        if (m.Child("Paces") is Json.Map paces) foreach (string key in paces.Keys) if (paces.Number(key) is > 0 and double p) s.Paces[key] = p;
         if (m.Child("Colors") is Json.Map colors) foreach (string key in colors.Keys) if (colors.Text(key) is string c && IsColor(c)) s.Colors[key] = c;
         foreach (Json.Map v in m.Items("Views").Maps)
             if (v.Text("Name") is { Length: > 0 } name)

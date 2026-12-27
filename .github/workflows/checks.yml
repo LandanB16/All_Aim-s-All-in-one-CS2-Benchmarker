@@ -1,9 +1,12 @@
-# Runs the checks on a real Windows PC of GitHub for every change.
+# Runs the checks on a real Windows PC of GitHub for every change. When the owner publishes a release, its files are added to it after the checks.
 name: Checks
 on:
   push:
+    branches: ['**'] # not for tags, because the run for a new release would be cancelled by it
   pull_request:
   workflow_dispatch:
+  release:
+    types: [published]
 permissions:
   contents: read
 concurrency:
@@ -129,3 +132,30 @@ jobs:
           name: CS2 Benchmark
           path: src/App/bin/Release/layout
           retention-days: 30
+  release:
+    name: Files of the release
+    if: github.event_name == 'release'
+    needs: [powershell, calculations, runs, window]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # only this job may add files to a release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: CS2 Benchmark
+          path: app
+      - name: Add the app and the source code of the PawnIO modules
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = [version](Get-Item 'app/CS2 Benchmark.exe').VersionInfo.FileVersion; $name = $version.ToString(3)
+          if ($env:TAG -ne "v$name") { throw "The release is called $env:TAG, but the app says $name. Use the tag v$name, or change the version first" }
+          Compress-Archive -Path app/* -DestinationPath "CS2-Benchmark-v$name.zip"
+          Invoke-WebRequest https://github.com/namazso/PawnIO.Modules/archive/refs/tags/0.2.2.zip -OutFile PawnIO.Modules-0.2.2-source.zip
+          gh release upload $env:TAG "CS2-Benchmark-v$name.zip" PawnIO.Modules-0.2.2-source.zip --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'The files could not be added' }

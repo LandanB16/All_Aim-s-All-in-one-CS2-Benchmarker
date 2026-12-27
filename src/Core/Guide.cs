@@ -89,6 +89,7 @@ public static class Guide
         new("Value.Slow", Values, "Slow frames", "Frames that took more than 2.5 times as long as the usual one. Each can be felt as a small stutter."),
         new("Value.Busy", Values, "CPU and GPU time", "How long the processor and the graphics card worked on a frame. The one that needs longer is the limit. In CS2 that is mostly the processor."),
         new("Value.Latency", Values, "Latency", "The time from the start of a frame until it is on the screen. Lower means that your mouse is seen earlier."),
+        new("Value.Change", Values, "Change from frame to frame", "How much each frame differs in length from the one before, on average. When it is small, the frames come evenly and the game feels smooth. Two PCs with the same FPS can differ here."),
         new("Value.Dpc", Values, "DPC", "Short work of drivers that everything else has to wait for. Under 0.5 ms is good. Above 1 ms can cause stutter or crackling sound, and the name of the driver shows what to update.")
     }.Concat(VideoOptions.All.Select(o => new GuideEntry(o.Key, Options, o.Name, o.Help))).ToList();
 

@@ -154,7 +154,7 @@ sealed class DemoTest : BenchTest
             {
                 Cell("Label", request.Label), Cell("Run", Numbers.Write(i)), Cell("Date", Clock()), Cell("Demo", Path.GetFileName(request.DemoFile)), Cell("StartTick", Numbers.Write(pick.StartTick)), Cell("Seconds", Numbers.Write(t.DemoMeasured)),
                 Cell("OwnResolution", request.OwnResolution.ToString()), Cell("Resolution", size), Cell("Round", Numbers.Write(pick.Round)), Cell("Pov", pick.Own ? "own" : "other"), Cell("Player", pick.PlayerName), Cell(Comparison.Playback, request.Tools.DemoPlayer), Cell("SteamWindows", "closed"), Cell(Comparison.FpsMax, GameSettings.NoFpsLimitValue), Cell("Game", game), Cell("Driver", driver)
-            }.Concat(s.ToCells().Where(c => c.Key != nameof(FrameStats.Seconds)))); // Seconds is the planned length
+            }.Concat(s.ToAllCells().Where(c => c.Key != nameof(FrameStats.Seconds)))); // Seconds is the planned length
             report.Scored(Summary(s));
             stop.Wait((int)(1000 * t.BetweenRuns));
         }

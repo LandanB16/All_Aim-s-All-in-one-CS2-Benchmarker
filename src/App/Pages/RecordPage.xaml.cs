@@ -21,7 +21,7 @@ namespace Cs2Benchmark.App.Pages;
 /// <summary>Makes a video of a demo with the settings of the user. Nothing is measured here and nothing is added to the results.</summary>
 partial class RecordPage : UserControl
 {
-    static readonly int[] RoundSteps = { 0, 1, 2, 3, 4, 5, 6, 8, 10, 12 }; readonly List<int> rates = new() { 30, 60, 120, 240 }; readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) }; DateTime begun; string length = "", doing = ""; static readonly GridLength LogHeight = new(0.6, GridUnitType.Star);
+    static readonly int[] RoundSteps = { 0, 1, 2, 3, 4, 5, 6, 8, 10, 12 }; readonly List<int> rates = new() { 30, 60, 120, 240 }; readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) }; DateTime begun; string length = "", doing = ""; double video; double? pace; static readonly GridLength LogHeight = new(0.6, GridUnitType.Star);
     bool pictured; // CS2 is done, and the video is put together
     readonly AppModel model; readonly MainWindow window; StopSignal? stop; bool filling, starting; int parts; string film = ""; VideoOptions options; IReadOnlyList<PlayerLook> looks = Array.Empty<PlayerLook>(); DemoMatch? looksOf; int piece = 1, pieces = 1; IReadOnlyList<UtilityScore>? shown; Task recording = Task.CompletedTask; readonly string plays; string begin; // what was chosen when it was last saved
 
@@ -186,7 +186,7 @@ partial class RecordPage : UserControl
         finally { starting = false; Options.IsEnabled = Start.IsEnabled = Watch.IsEnabled = true; }
         ShowProblem(string.Join("\n", problems)); if (problems.Count > 0) { Start.Focus(); return; } // it was disabled while everything was checked
 
-        Keep(); Log.Clear(); string made = ""; begun = DateTime.UtcNow; double seconds = VideoRequest.Seconds(r.Parts, Picker.Match?.TickRate ?? 64); parts = r.Parts.Count; piece = 1; pieces = r.Pieces().Count; length = Minutes(seconds); SetRunning(true); string? problem = null; bool stopped = false, again = false; int left = 0; // what could not be put back or deleted
+        Keep(); Log.Clear(); string made = ""; begun = DateTime.UtcNow; double seconds = VideoRequest.Seconds(r.Parts, Picker.Match?.TickRate ?? 64); parts = r.Parts.Count; piece = 1; pieces = r.Pieces().Count; length = Minutes(seconds); video = seconds; string kind = RecordingPace.KeyOf(r); pace = model.Settings.Paces.TryGetValue(kind, out double known) ? known : null; SetRunning(true); string? problem = null; bool stopped = false, again = false; int left = 0; // what could not be put back or deleted
         using (stop = new StopSignal("CS2Benchmark-video-" + Guid.NewGuid().ToString("N")))
         {
             StopSignal signal = stop; void Heard(EngineMessage m) => Dispatcher.BeginInvoke(new Action(() => { if (m.Kind == MessageKind.Problem) left++; Say(m.Text); }));
@@ -195,8 +195,9 @@ partial class RecordPage : UserControl
             catch (VideoFailedException e) { problem = e.Message; again = true; }
             catch (Exception e) { problem = e.Message; }
         }
-        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background); stop = null; SetRunning(false); LogRow.Height = LogHeight; if (problem != null) Say(problem); // what was said last is in the log by now
+        double took = (DateTime.UtcNow - begun).TotalSeconds; await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background); stop = null; SetRunning(false); LogRow.Height = LogHeight; if (problem != null) Say(problem); // what was said last is in the log by now
         double real = made.Length > 0 ? FilmFile.Seconds(made) ?? seconds : seconds; bool cut = real < 0.9 * seconds - 1; // CS2 was closed too early, and CS Demo Manager did not see it
+        if (made.Length > 0 && !cut && RecordingPace.Of(took, seconds, pieces) is double now) { model.Settings.Paces[kind] = now; model.SaveSettings(); }
         Hint.ToolTip = made.Length > 0 ? made : null; Wrong.Visibility = problem != null ? Visibility.Visible : Visibility.Collapsed; if (made.Length > 0) { film = made; Play.Content = Directory.Exists(made) ? "Open" : "Play"; Play.Visibility = Visibility.Visible; ShowDone("Show in folder"); Start.ClearValue(StyleProperty); } // Play is the next step
         Retry.Content = r.Recorder == VideoRecorder.Hlae ? "Try with CS2 itself" : "Try with HLAE"; Retry.Visibility = again ? Visibility.Visible : Visibility.Collapsed;
         Look.Tell(Hint, (stopped ? left == 0 ? "CS2 was closed and your settings were put back." : "CS2 was closed." : problem != null ? problem.TrimEnd('.') + "." : $"{(cut ? $"Only {Minutes(real)} of {length} min were recorded. Did CS2 close too early? " : "")}{Path.GetFileName(made)}, {Minutes(real)} min, {FileSize(made)}, in {Path.GetDirectoryName(made)}") + (left == 0 ? "" : " Not everything could be put back or deleted. The log says what."));
@@ -210,10 +211,10 @@ partial class RecordPage : UserControl
         if (!on) { Walk.Visibility = Visibility.Hidden; Update(); return; } Stop.IsEnabled = true; Look.Tell(Status, "Getting ready"); Hint.ToolTip = null; doing = "CS Demo Manager looks at the demo. CS2 starts after that."; ShowTime(); Estimate.Text = "CS2 plays the demo and closes by itself. Do not use the PC until then."; LogRow.Height = LogHeight; pictured = false;
     }
 
-    /// <summary>Each second the time and the bar go on, because CS Demo Manager can say nothing for many minutes. While CS2 records, nobody knows how much is left, so a part of the bar walks from one end to the other and back.</summary>
+    /// <summary>Each second the time and the bar go on, because CS Demo Manager can say nothing for many minutes. While CS2 records, nothing says how much is done, so a part of the bar walks from one end to the other and back.</summary>
     void ShowTime()
     {
-        double seconds = (DateTime.UtcNow - begun).TotalSeconds; Hint.Text = $"{doing} Running for {Minutes(seconds)}.";
+        double seconds = (DateTime.UtcNow - begun).TotalSeconds; Hint.Text = $"{doing} Running for {Minutes(seconds)}.{RecordingPace.Left(pace, video, pieces, seconds)}";
         const int Steps = 16; int step = (int)Math.Round(seconds) % (2 * Steps); Walk.Margin = new Thickness(Math.Max(0, Bar.ActualWidth - Walk.Width) * (step <= Steps ? step : 2 * Steps - step) / Steps, 0, 0, 0);
         Walk.Visibility = clock.IsEnabled && Bar.IsIndeterminate ? Visibility.Visible : Visibility.Hidden;
     }

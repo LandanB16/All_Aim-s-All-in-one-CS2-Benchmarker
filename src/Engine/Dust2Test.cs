@@ -71,7 +71,7 @@ sealed class Dust2Test : BenchTest
             Result r = WithRetry(() => Once($"run{i}", false), $"run{i}.csv"); CheckLost(i, r.Lost); string startFrame = Numbers.Write(Math.Round(r.StartFrame.FrameTime, 2));
             (string game, string driver) = Versions(); string map = FileValue(at.MapData, "\"publish_time\"\\s+\"(\\d+)\""); // only now, because Steam can install an update before it starts CS2
             SaveRow(new[] { Cell("Label", request.Label), Cell("Run", Numbers.Write(i)), Cell("Date", Clock()), Cell("Resolution", size), Cell("StartFrameMs", startFrame) }
-                .Concat(r.Stats.ToCells()).Concat(new[] { Cell("SteamWindows", "closed"), Cell(Comparison.FpsMax, GameSettings.NoFpsLimitValue), Cell("Game", game), Cell("Driver", driver), Cell("Map", map) }));
+                .Concat(r.Stats.ToAllCells()).Concat(new[] { Cell("SteamWindows", "closed"), Cell(Comparison.FpsMax, GameSettings.NoFpsLimitValue), Cell("Game", game), Cell("Driver", driver), Cell("Map", map) }));
             report.Scored($"{Summary(r.Stats)}, start frame {startFrame} ms");
             stop.Wait((int)(1000 * at.Times.BetweenRuns));
         }
