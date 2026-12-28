@@ -107,6 +107,13 @@ sealed class AppModel
     public void ShowPair(TestKind test, string before, string after) { UsePair(test, before, after); CompareWanted?.Invoke(); }
     public void MeasureInTurns(TestKind test, string before, string after) => TurnsWanted?.Invoke(test, before, after);
 
+    /// <summary>The file of a demo that is named in the results, or null when it is not on this PC any more.</summary>
+    public string? FileOfDemo(string name)
+    {
+        if (name.Length == 0) return null; bool Is(string file) => Path.GetFileName(file).Equals(name, StringComparison.OrdinalIgnoreCase) && File.Exists(file);
+        if (new[] { Demo, Settings.Testing.File }.FirstOrDefault(f => f.Length > 0 && Is(f)) is string known) return known; try { return Demos.Files().Select(f => f.FullName).FirstOrDefault(Is); } catch (Exception e) when (Errors.OfFile(e)) { return null; }
+    }
+
     public const int SetColors = 6;
     static List<string> Palette => Enumerable.Range(1, SetColors).Select(i => Look.ToHex(Look.Color($"Set{i}"))).ToList();
 

@@ -38,7 +38,7 @@ partial class TestPage : UserControl, IEclipsePage
     {
         this.model = model; this.window = window; background = new BackgroundApps(model.Root); InitializeComponent(); Help.AddTo(this); Rows.Connect(model); Rows.CompareWanted += (a, b) => model.ShowPair(model.PairTest, a, b);
         for (int i = 1; i <= BenchPlan.MostRuns; i++) Runs.Items.Add(i);
-        LastTest last = model.Settings.Testing; Runs.SelectedItem = last.Runs; (Wide.Text, High.Text) = ($"{last.Width}", $"{last.Height}"); Picker.Connect(model, false); Dust2.IsChecked = last.Dust2 || !last.Demo; Demo.IsChecked = last.Demo; OwnRes.IsChecked = last.OwnResolution; WarmUp.IsChecked = last.WarmUp;
+        LastTest last = model.Settings.Testing; Runs.SelectedItem = last.Runs; (Wide.Text, High.Text) = ($"{last.Width}", $"{last.Height}"); Picker.Connect(model, false); Dust2.IsChecked = last.Dust2 || !last.Demo; Demo.IsChecked = last.Demo; OwnRes.IsChecked = last.OwnResolution; Ranked.IsChecked = !last.RankedOff; WarmUp.IsChecked = last.WarmUp;
         if (File.Exists(last.File)) Picker.Restore(last); else Picker.File = EngineChecks.NewestDemo(); // the next test measures the same as the last one, so that they can be compared
         Heavy.Connect(Picker); Heavy.Wanted += async delegate { await MeasureRounds(); }; Ranked.Click += delegate { ShowSize(); ShowLastUsed(); };
         UseLast.Click += delegate { OwnRes.IsChecked = model.Settings.Testing.OwnResolution; Ranked.IsChecked = model.Settings.Testing.AsRanked; Picker.Restore(model.Settings.Testing); OwnRes.Focus(); }; OwnRes.Click += delegate { ShowLastUsed(); };
@@ -105,20 +105,22 @@ partial class TestPage : UserControl, IEclipsePage
     /// <summary>How old the baseline is that a single test would be compared with, and why a fresh one is better.</summary>
     void ShowBaseline()
     {
-        RunSet? b = Pending == null && !Empty && HwOnly.IsChecked != true ? model.PairOf(Kind) is (string label, _) ? model.SetOf(Kind, label) : model.Sets(Kind).LastOrDefault() : null; Baseline.Visibility = b != null ? Visibility.Visible : Visibility.Collapsed; if (b == null) return;
+        RunSet? b = Pending == null && !Empty && HwOnly.IsChecked != true ? model.SetOf(Kind, Newest(Kind)) : null; Baseline.Visibility = b != null ? Visibility.Visible : Visibility.Collapsed; if (b == null) return;
         (string age, string? weaker) = BaselineAge.Of(b, DateTime.Now, PcState.Read(BenchPlan.Folder(model.Root, Kind, b.Label)), today); BaselineText.Inlines.Clear(); BaselineText.ToolTip = weaker;
         BaselineText.Inlines.Add(new Run($"{b.Label} is {age}. ") { Foreground = Look.Brush(weaker != null ? "After" : "Muted"), FontWeight = FontWeights.Medium });
         BaselineText.Inlines.Add(new Run(Already.IsChecked == true ? weaker ?? "The test is compared with it." : "A fresh one is measured first.") { Foreground = Look.Brush("Muted") });
     }
+    /// <summary>The set that a single test is compared with: the newest one, because it says most about the PC as it was until now.</summary>
+    string? Newest(TestKind test) => model.Sets(test).FirstOrDefault(s => s.Runs.Count > 0)?.Label;
     /// <summary>How the PC is set up now. Null until it was read, which takes a moment.</summary>
     PcState? today;
 
     // ---------- settings ----------
 
-    internal BenchOptions Chosen => new()
+    internal BenchOptions Chosen => HwOnly.IsChecked == true && forSet is BenchOptions s && s.Label == Label.Text.Trim() ? s with { HwInfoOnly = true, Tools = model.Settings.Tools with { Demos = s.Tools.Demos }, HighPower = model.Settings.HighPower } : new()
     {
         Dust2 = Dust2.IsChecked == true, Demo = Demo.IsChecked == true, HwInfoOnly = HwOnly.IsChecked == true, HwInfoAtEnd = HwEnd.IsChecked == true, Details = Details.IsChecked == true, OwnResolution = OwnRes.IsChecked == true,
-        Label = Label.Text.Trim() is { Length: > 0 } name ? name : NewName(), Runs = (int)Runs.SelectedItem, Width = Wide.Text.Trim(), Height = High.Text.Trim(), DemoFile = Picker.File, DemoChoice = Picker.Choice with { AsRanked = AsRanked }, /* rounds that are measured between before and after do not change the test */ Tools = model.Settings.Tools, LatencyRuns = model.Settings.LatencyRuns, HighPower = model.Settings.HighPower, WarmUp = WarmUp.IsChecked == true
+        Label = Label.Text.Trim() is { Length: > 0 } name ? name : NewName(), Runs = (int)Runs.SelectedItem, Width = Wide.Text.Trim(), Height = High.Text.Trim(), DemoFile = Picker.File, FormerNames = string.Join("|", model.ProRecords.FormerNamesOf(Picker.File)), DemoChoice = Picker.Choice with { AsRanked = AsRanked }, /* rounds that are measured between before and after do not change the test */ Tools = model.Settings.Tools, LatencyRuns = model.Settings.LatencyRuns, HighPower = model.Settings.HighPower, WarmUp = WarmUp.IsChecked == true
     };
 
     /// <summary>What Start does now: the next step of what was begun, a new test before and after, or one test.</summary>
@@ -135,7 +137,7 @@ partial class TestPage : UserControl, IEclipsePage
     void UpdateStart()
     {
         if (Session != null || Runs.SelectedItem == null) return;
-        (BenchOptions o, Turns? turns) = Planned; List<PlanStep> plan = BenchPlan.Make(o, model.Root); string missing = o.Demo != true || Pending != null ? "" : Picker.State switch { DemoState.None => "Choose a demo first.", DemoState.NotThere => "The demo file does not exist.", DemoState.NoManager => $"The demo test needs {model.Settings.Tools.DemoProgram}.", DemoState.Broken => "This demo cannot be tested. Choose another one.", DemoState.WrongPlace => EngineChecks.DemoPathHelp(Picker.File) + ".", _ => "" };
+        (BenchOptions o, Turns? turns) = Planned; List<PlanStep> plan = BenchPlan.Make(o, model.Root); string missing = o.Demo != true || Pending != null ? "" : Picker.Unpacking ? "Unpacking the demo ..." : Picker.State switch { DemoState.None => "Choose a demo first.", DemoState.NotThere => "The demo file does not exist.", DemoState.NoManager => $"The demo test needs {model.Settings.Tools.DemoProgram}.", DemoState.Broken => "This demo cannot be tested. Choose another one.", DemoState.WrongPlace => EngineChecks.DemoPathHelp(Picker.File) + ".", _ => "" };
         DemoWhat.Text = Picker.State switch { DemoState.Ready => $"{Path.GetFileNameWithoutExtension(Picker.File)}{(Picker.Measures is DemoRound r ? $", round {r.Round}" : Picker.Part.Test == DemoPart.FullBuy ? ", full buy" : "")}", DemoState.Reading => "reading it ...", DemoState.None => "none chosen", _ => Path.GetFileNameWithoutExtension(Picker.File) }; ChangeDemo.Content = Picker.State == DemoState.None ? "Open a demo" : "Change";
         double seconds = turns?.SecondsLeft(model.Root) ?? plan.Sum(s => s.Seconds); int minutes = (int)Math.Ceiling(seconds / 60), now = (int)Math.Ceiling(plan.Sum(s => s.Seconds) / 60);
         Start.IsEnabled = !busy && plan.Count > 0 && missing.Length == 0; Start.Content = Pending is Turns t ? $"{(t.NextIsAfter ? "I made it" : "It is as before")}, measure, {now} min" : $"Start, {minutes} min";
@@ -157,7 +159,7 @@ partial class TestPage : UserControl, IEclipsePage
     void ShowLastUsed()
     {
         LastTest t = model.Settings.Testing; if (t.File.Length == 0 || Picker.State == DemoState.Reading) { LastUsed.Visibility = Visibility.Collapsed; return; }
-        DemoRound? now = Picker.Measures; bool there = File.Exists(t.File), same = Picker.File.Equals(t.File, StringComparison.OrdinalIgnoreCase) && Picker.Part.Test == t.Part && AsRanked == t.AsRanked && (AsRanked || (OwnRes.IsChecked == true) == t.OwnResolution) && (t.Part == DemoPart.FullBuy ? Picker.Player == t.Player : now != null && (now.Round, now.Player) == (t.Round, t.Player));
+        DemoRound? now = Picker.Measures; bool there = File.Exists(t.File), same = Picker.File.Equals(t.File, StringComparison.OrdinalIgnoreCase) && Picker.Part.Test == t.Part && AsRanked == t.AsRanked && (AsRanked || (OwnRes.IsChecked == true) == t.OwnResolution) && (t.Part == DemoPart.FullBuy ? Picker.Player == t.Player : now != null && (now.Round, now.Player) == (t.Round, t.Player) && (t.Start == 0 || t.Start == now.StartTick));
         LastUsedText.Text = same ? "This is what your last demo test measured, so the two can be compared." : $"Your last demo test: {Path.GetFileName(t.File)}, {(t.Part == DemoPart.FullBuy ? "full buy" : $"round {t.Round}")}{(t.PlayerName.Length > 0 ? $", {t.PlayerName}" : "")}, {(t.AsRanked ? "played as when its rounds were measured" : t.OwnResolution ? "your own resolution" : $"the resolution of CS Demo Manager{(model.Settings.Tools.Demos ? " or your own" : "")}")}. {(there ? "Only the same part can be compared." : "This file is not there any more.")}";
         UseLast.Visibility = !same && there ? Visibility.Visible : Visibility.Collapsed; LastUsed.Visibility = Visibility.Visible;
     }
@@ -165,8 +167,8 @@ partial class TestPage : UserControl, IEclipsePage
     /// <param name="measured">The demo test has at least one finished run. One that was stopped before leaves nothing to compare with.</param>
     internal void Remember(BenchOptions o, bool measured)
     {
-        LastTest t = model.Settings.Testing with { Dust2 = o.Dust2, Demo = o.Demo, Runs = o.Runs, WarmUp = o.WarmUp }; if (o.Dust2 && int.TryParse(o.Width, out int w) && int.TryParse(o.Height, out int h)) t = t with { Width = w, Height = h }; DemoRound? r = Picker.Measures;
-        if (o.Demo && measured) t = t with { File = o.DemoFile, Part = o.DemoChoice.Part, Round = r?.Round ?? 0, Player = r?.Player ?? Picker.Player, PlayerName = r?.PlayerName ?? Picker.Match?.NameOf(Picker.Player) ?? "", OwnResolution = o.OwnResolution, AsRanked = o.DemoChoice.AsRanked };
+        LastTest t = model.Settings.Testing with { Dust2 = o.Dust2, Demo = o.Demo, Runs = o.Runs, WarmUp = o.WarmUp }; if (o.Dust2 && int.TryParse(o.Width, out int w) && int.TryParse(o.Height, out int h)) t = t with { Width = w, Height = h }; DemoChoice c = o.DemoChoice; bool shown = Picker.File.Equals(o.DemoFile, StringComparison.OrdinalIgnoreCase); DemoRound? r = shown && Picker.Measures is DemoRound m && (!c.Decided || c.Round == m.Round && (c.Player.Length == 0 || c.Player == m.Player)) ? Picker.Measures : null; // another demo or round can be open by now
+        if (o.Demo && measured) t = t with { File = o.DemoFile, Part = o.DemoChoice.Part, Round = r?.Round ?? c.Round, Start = c.Start, Player = r?.Player ?? (c.Decided ? c.Player : Picker.Player), PlayerName = r?.PlayerName ?? (shown ? Picker.Match?.NameOf(c.Decided ? c.Player : Picker.Player) : null) ?? "", RankedOff = CanBeAsRanked && !c.AsRanked, OwnResolution = o.OwnResolution, AsRanked = o.DemoChoice.AsRanked };
         model.Settings.Testing = t; model.SaveSettings(); ShowLastUsed();
     }
 
@@ -177,14 +179,30 @@ partial class TestPage : UserControl, IEclipsePage
     void DropTurns() { Pending = null; Already.IsChecked = false; ShowState(); }
 
     /// <summary>Compare was not certain. Both tests get more runs, one after the other and twice, so that neither has the better hour.</summary>
-    void MeasureInTurns(TestKind test, string before, string after)
+    async void MeasureInTurns(TestKind test, string before, string after)
     {
-        window.ShowTest(); if (Session != null || busy) return; Dust2.IsChecked = test == TestKind.Dust2; Demo.IsChecked = test == TestKind.Demo; HwOnly.IsChecked = false;
-        string problem = ""; try { Pending = Turns.Again(Chosen, model.Root, test, before, after); } catch (ArgumentException e) { problem = e.Message.Split('\r', '\n')[0]; } ShowState(); if (problem.Length > 0) ShowProblem(problem);
+        if (!await OpenDemoOf(test, after)) return; HwOnly.IsChecked = false;
+        string problem = ""; try { Pending = Turns.Again(Chosen, model.Root, test, before, after, match: Picker.Match); } catch (Exception e) when (e is ArgumentException || Errors.OfFile(e)) { problem = e.Message.Split('\r', '\n')[0]; } ShowState(); if (problem.Length > 0) ShowProblem(problem);
     }
 
-    /// <summary>A set that has no sensor run gets one.</summary>
-    void AddSensors(TestKind test, string label) { window.ShowTest(); if (Session != null || busy) return; Pending = null; Dust2.IsChecked = test == TestKind.Dust2; Demo.IsChecked = test == TestKind.Demo; HwOnly.IsChecked = true; Label.Text = label; ShowState(); Start.Focus(); }
+    /// <summary>A set that has no sensor run gets one. It plays what the set played.</summary>
+    async void AddSensors(TestKind test, string label)
+    {
+        if (!await OpenDemoOf(test, label)) return; Pending = null; HwOnly.IsChecked = true; Label.Text = label; try { forSet = SetOptions.Like(Chosen, model.Root, test, label, Picker.Match); } catch (Exception e) when (Errors.OfFile(e)) { ShowState(); ShowProblem($"The results could not be read: {e.Message}"); return; } ShowState(); Start.Focus();
+    }
+    /// <summary>What the sensors are recorded for. It counts as long as its name stays in the box.</summary>
+    BenchOptions? forSet;
+
+    /// <summary>Goes to this page with the test of a set, and opens its demo. False when it cannot be measured again, or when the user wants to keep what was begun.</summary>
+    async Task<bool> OpenDemoOf(TestKind test, string label)
+    {
+        window.ShowTest(); if (Session != null || busy) return false;
+        if (Pending is { Done: > 0 } begun && !QuestionDialog.Ask(window, "Another comparison is not finished", $"{begun.Before} was measured, and {begun.After} still waits for its turn. Its runs stay in Results, but it will not be continued.", "Leave it", "Keep it")) return false;
+        Pending = null; forSet = null; Dust2.IsChecked = test == TestKind.Dust2; Demo.IsChecked = test == TestKind.Demo; if (test == TestKind.Dust2) return true;
+        string name = SetOptions.DemoOf(ResultFile.Runs(model.Table(test), label)), problem; SetBusy(true, "Opening the demo of this test ...");
+        try { string? file = await Task.Run(() => model.FileOfDemo(name)); if (file != null) await Picker.Load(file); problem = file == null ? $"The demo {name} of this test was not found on this PC, so it cannot be measured again." : Picker.Match == null ? Picker.Problem.Length > 0 ? Picker.Problem : $"The demo {name} could not be read." : ""; } finally { SetBusy(false, ""); }
+        ShowState(); if (problem.Length > 0) ShowProblem(problem); return problem.Length == 0;
+    }
 
     // ---------- the eclipse ----------
 
@@ -243,7 +261,7 @@ partial class TestPage : UserControl, IEclipsePage
         if (model.Recording) { ShowProblem("A demo is open in CS2, or a video is being recorded on the Demos page. Wait until it is done"); return; }
         if (Label.Text.Trim().Length == 0 && Pending == null) Label.Text = NewName(); // a name is no reason to keep anybody from testing
         (BenchOptions options, Turns? turns) = Planned; List<PlanStep> plan = BenchPlan.Make(options, model.Root); List<string> problems = Pending is Turns begun ? begun.Problems(model.Root) : BenchPlan.Problems(Chosen, model.Root); // the name of the change too, before half of it is measured
-        if (problems.Count == 0)
+        string? doubt = null, against = turns == null && !options.HwInfoOnly ? Newest(Kind) : null; /* the page has named it */ if (problems.Count == 0)
         {
             // Every chosen test checks everything it needs now, so a problem does not show only after the first one.
             SetBusy(true, "Checking ..."); Log.Clear(); // before the repair, because what it says must stay
@@ -253,29 +271,29 @@ partial class TestPage : UserControl, IEclipsePage
                 foreach (string line in await Task.Run(() => EngineChecks.Repair(model.Root))) Say(line);
                 if (options.Demo && Pending == null) { await Picker.Done; (options, turns) = Planned; plan = BenchPlan.Make(options, model.Root); if (Picker.Problem.Length > 0) problems.Add(Picker.Problem); } // the round and the player are known only when the demo was read
                 if (problems.Count == 0) problems = await Task.Run(() => plan.SelectMany(s => EngineChecks.Problems(s.Request)).Distinct().ToList());
+                if (problems.Count == 0 && Pending is { Done: > 0 } next) { TestKind test = next.Options.Dust2 ? TestKind.Dust2 : TestKind.Demo; try { doubt = await Task.Run(() => next.Doubt(model.Root, EngineChecks.Today(model.Root, test, PcState.Read(BenchPlan.Folder(model.Root, test, next.Before))))); } catch (Exception e) when (Errors.OfFile(e)) { } } // then nobody can tell, as with most changes
             }
             catch (Exception e) { problems = new() { e.Message }; }
             finally { SetBusy(false, ""); }
         }
         ShowProblem(string.Join("\n", problems)); if (problems.Count > 0) { Start.Focus(); return; } // it was disabled while everything was checked
 
-        if (Pending is { Done: > 0 } step)
+        if (Pending is { Done: > 0 } step && doubt != null)
         {
-            string? doubt = null; try { doubt = await Task.Run(() => step.Doubt(model.Root, EngineChecks.Today(model.Root, step.Options.Dust2 ? TestKind.Dust2 : TestKind.Demo, PcState.Read(BenchPlan.Folder(model.Root, step.Options.Dust2 ? TestKind.Dust2 : TestKind.Demo, step.Before))))); } catch (Exception e) when (Errors.OfFile(e)) { } // then nobody can tell, as with most changes
-            if (doubt != null && !QuestionDialog.Ask(window, step.NextIsAfter ? "Did you make the change?" : "Did you undo the change?", $"{doubt} Measuring it like this would make the answer wrong.", "Measure anyway", "Go back")) return;
+            if (!QuestionDialog.Ask(window, step.NextIsAfter ? "Did you make the change?" : "Did you undo the change?", $"{doubt} Measuring it like this would make the answer wrong.", "Measure anyway", "Go back")) return;
         }
         if (!QuestionDialog.Ask(window, "Take your hands off the mouse and keyboard", $"{InputCounter.Rule(model.Settings.Forgiven)}\n\nThis window hides itself and comes back at the end. To stop early, press any key.", "Start", "Cancel")) return;
-        await RunTests(plan, options, turns);
+        await RunTests(plan, options, turns, against);
     }
 
-    internal async Task RunTests(IReadOnlyList<PlanStep> plan, BenchOptions options, Turns? turns)
+    internal async Task RunTests(IReadOnlyList<PlanStep> plan, BenchOptions options, Turns? turns, string? against = null)
     {
         if (turns != null) Pending = turns; // from here on a restart goes on with it
         (SessionResult? result, string? problem) = await Play(plan, $"Measuring {options.Label}"); bool good = problem == null && result is { Stopped: false, Failed.Count: 0 }, clean = good && result!.Problems.Count == 0;
         model.Reload(); Remember(options, !options.HwInfoOnly && model.Sets(TestKind.Demo).Any(s => s.Label == options.Label)); Picker.Resume();
         Turns? next = turns?.Advanced(model.Root, result is not { Stopped: false }); /* what is really in the results counts, also when the end went wrong */ bool nothing = turns is { Done: 0 } && !good && !model.Sets(options.Dust2 ? TestKind.Dust2 : TestKind.Demo).Any(s => s.Label == options.Label); Pending = next is { Finished: true } || nothing ? null : next; // a test that measured nothing at all leaves nothing to go on with
         SetRunning(false, ""); if (good && Pending == null) { Label.Text = ""; Already.IsChecked = HwOnly.IsChecked = false; } ShowState(); ShowNewest(); if (!clean) ShowEnd(said + (turns != null && Pending?.Done == turns.Done ? ". Press the button to do this step again." : "")); TellInput(result, "Runs that were already finished are saved.", "Repeat it if its numbers look odd.");
-        if (clean && Pending == null && !options.HwInfoOnly) Answer(options, next);
+        if (clean && Pending == null && !options.HwInfoOnly) Answer(options, next, against);
     }
 
     /// <summary>Only for tests of this window, which play nothing.</summary>
@@ -326,16 +344,16 @@ partial class TestPage : UserControl, IEclipsePage
         finally { SetBusy(false, ""); }
         ShowProblem(string.Join("\n", problems)); if (problems.Count > 0 || step == null) return; int minutes = (int)Math.Ceiling(step.Seconds / 60);
         if (Pretend == null && !QuestionDialog.Ask(window, "Take your hands off the mouse and keyboard", $"{InputCounter.Rule(model.Settings.Forgiven)}\n\nCS2 opens once and plays the rounds for about {minutes} minutes. To stop early, press any key. What was measured until then stays, and you can go on later.", "Start", "Cancel")) return;
-        (SessionResult? result, string? problem) = await Play(new[] { step }, "Finding the heaviest round"); Picker.Resume(); await Picker.Done; SetRunning(false, ""); ShowState(); ShowNewest(); Open(Side.Demo); progress = 0; Sun.Progress = 0;
+        (SessionResult? result, string? problem) = await Play(new[] { step }, "Finding the heaviest round"); Picker.ForgetPart(); Picker.Resume(); await Picker.Done; SetRunning(false, ""); ShowState(); ShowNewest(); Open(Side.Demo); progress = 0; Sun.Progress = 0;
         if (problem != null || result is { Failed.Count: > 0 } or { Problems.Count: > 0 }) ShowEnd(said); TellInput(result, "The rounds that were finished are saved, and you can go on later.", "A round that was disturbed was played again.");
     }
 
     /// <summary>The answer opens by itself, when there is one: after both sides were measured, or when the new test has a baseline.</summary>
-    void Answer(BenchOptions options, Turns? turns)
+    void Answer(BenchOptions options, Turns? turns, string? against)
     {
         TestKind test = options.Dust2 ? TestKind.Dust2 : TestKind.Demo;
         if (turns != null) model.ShowPair(test, turns.Before, turns.After);
-        else if (model.PairOf(test) is (string before, _) && before != options.Label && model.Sets(test).Any(s => s.Label == options.Label)) model.ShowPair(test, before, options.Label);
+        else if ((against ?? model.PairOf(test)?.Before) is string before && before != options.Label && model.Sets(test).Any(s => s.Label == options.Label)) model.ShowPair(test, before, options.Label);
     }
 
     static string Summary(SessionResult? r, string? problem)

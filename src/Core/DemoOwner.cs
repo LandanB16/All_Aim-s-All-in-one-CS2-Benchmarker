@@ -46,6 +46,8 @@ public sealed record DemoChoice
     public DemoPart Part { get; init; }
     /// <summary>A round, or 0 for the best one.</summary>
     public int Round { get; init; }
+    /// <summary>The tick at which the playback begins, or 0 when the test finds it. A round that is measured later would move the part, and then before and after could not be compared.</summary>
+    public int Start { get; init; }
     /// <summary>The Steam ID of the player, or nothing for the owner of the demo.</summary>
     public string Player { get; init; } = "";
     /// <summary>How it is known that this player is the user. Empty when it is somebody else.</summary>

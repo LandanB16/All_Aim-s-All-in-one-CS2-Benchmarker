@@ -92,7 +92,7 @@ public sealed class DemoPageTests : IDisposable
         string file = Path.Combine(demos, "premier-mirage.dem"); var last = new LastTest { Dust2 = false, Demo = true, File = file, Round = 3, Player = "76561190000000004", PlayerName = "Player 4", OwnResolution = false, Width = 1920, Height = 1080, Runs = 5 }; void Set(LastTest t) { AppSettings s = AppSettings.Load(root, out _); s.Testing = t; s.Save(root); }
         Set(last); WindowHost.Run(async () =>
         {
-            MainWindow w = WindowHost.Open(root); TestPage t = w.Test; DemoPicker p = t.Picker; await Until(() => p.Match != null, "the demo of the last test"); Assert.Equal("premier-mirage, round 3", t.DemoWhat.Text); Click(t.ChangeDemo); await Task.Delay(200); Assert.Equal((true, false, false), (t.Demo.IsChecked == true, t.Dust2.IsChecked == true, t.OwnRes.IsChecked == true)); Assert.Equal(("1920", "1080", 5), (t.Wide.Text, t.High.Text, (int)t.Runs.SelectedItem));
+            MainWindow w = WindowHost.Open(root); TestPage t = w.Test; DemoPicker p = t.Picker; for (int i = 0; i < 200 && p.Match == null; i++) await Task.Delay(50); Assert.True(p.Match != null, $"{p.State}, {p.File}, {p.Problem}, {p.PartNote.Text}, wanted {p.Wanted}, page {t.IsVisible}, demo {t.Demo.IsChecked}, reading {p.Done.Status}"); Assert.Equal("premier-mirage, round 3", t.DemoWhat.Text); Click(t.ChangeDemo); await Task.Delay(200); Assert.Equal((true, false, false), (t.Demo.IsChecked == true, t.Dust2.IsChecked == true, t.OwnRes.IsChecked == true)); Assert.Equal(("1920", "1080", 5), (t.Wide.Text, t.High.Text, (int)t.Runs.SelectedItem));
             Assert.Equal((3, "76561190000000004"), (p.Measures!.Round, p.Measures.Player)); Assert.StartsWith("Round 3", p.Parts.Text); Assert.True(t.LastUsed.IsVisible); Assert.StartsWith("This is what your last demo test measured", t.LastUsedText.Text); Assert.False(t.UseLast.IsVisible);
             p.Views.SelectedIndex = 0; Assert.StartsWith("Your last demo test: premier-mirage.dem, round 3, Player 4, the resolution of CS Demo Manager.", t.LastUsedText.Text); w.Model.Use(new OwnTools { Demos = true }); Assert.Contains(", the resolution of CS Demo Manager or your own.", t.LastUsedText.Text); w.Model.Use(new()); /* our own player needs none of its settings */ Assert.True(t.UseLast.IsVisible); await Task.Delay(200); t.LastUsed.BringIntoView(); await Task.Delay(200); Save((FrameworkElement)w.Content, "1-test-demo-another"); Click(t.UseLast); Assert.Equal((3, "76561190000000004", false), (p.Measures!.Round, p.Measures.Player, t.UseLast.IsVisible));
             p.File = Path.Combine(demos, "mm-nuke.dem"); await Until(() => p.Match?.Map == "de_nuke", "another demo"); Assert.True(t.UseLast.IsVisible); Click(t.UseLast); await Until(() => p.Match?.Map == "de_mirage", "the demo of the last test"); Assert.Equal((3, false), (p.Measures!.Round, t.UseLast.IsVisible));
@@ -414,6 +414,22 @@ public sealed class DemoPageTests : IDisposable
             string packed = Path.Combine(demos, "my match.dem.gz"); using (var to = new System.IO.Compression.GZipStream(File.Create(packed), System.IO.Compression.CompressionMode.Compress)) to.Write(Encoding.ASCII.GetBytes("packed"), 0, 6);
             w.NavResults.IsChecked = true; Drop(w, packed); await Until(() => w.Model.Demo.EndsWith("my match.dem"), "the packed demo"); Assert.IsType<RecordPage>(w.Page); string made = w.Model.Demo; Assert.Equal(Path.GetDirectoryName(pc.At.ProDemos), Path.GetDirectoryName(made)); Assert.Equal("packed", File.ReadAllText(made)); Assert.True(File.Exists(packed)); Assert.Equal(made, t.Picker.File); Assert.Empty(w.Model.ProDemos.Files());
             File.WriteAllText(packed, "damaged"); _ = r.Picker.Open(packed); await Until(() => r.Picker.PartNote.Text.Contains("damaged"), "what is wrong with it"); Assert.Equal(made, r.Picker.File); w.Close();
+        });
+    }
+
+    /// <summary>What a set measured counts, and not what the page shows at that moment.</summary>
+    [Fact]
+    public void A_set_is_measured_again_as_it_was()
+    {
+        File.WriteAllLines(Path.Combine(root, "results.csv"), new[] { "Label,Run,Date,Demo,StartTick,Seconds,OwnResolution,Resolution,Round,Pov,Player,Playback,AvgFps,Low1", "old,1,2026-12-20T10:00:00,premier-mirage.dem,5000,60,False,1280x720,2,other,Player 4,cs2-demo,400,200", "new,1,2026-12-20T11:00:00,premier-mirage.dem,5000,60,False,1280x720,2,other,Player 4,cs2-demo,410,205" });
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root); TestPage t = w.Test; t.Demo.IsChecked = true; t.Picker.File = Path.Combine(demos, "mm-nuke.dem"); await Until(() => t.Picker.Match != null, "another demo");
+            w.Model.MeasureInTurns(TestKind.Demo, "old", "new"); await Until(() => t.Pending != null, "the comparison"); BenchOptions o = t.Pending!.Options; Assert.Equal(("premier-mirage.dem", 2, 5000, "76561190000000004", false), (Path.GetFileName(o.DemoFile), o.DemoChoice.Round, o.DemoChoice.Start, o.DemoChoice.Player, o.OwnResolution)); Assert.Equal("Set your PC back first", t.Ask.Text); Assert.Equal("", t.Problem.Text); Click(t.GiveUp);
+            // the demo that a test measured is remembered, also when another one is open by now
+            t.Picker.File = Path.Combine(demos, "mm-nuke.dem"); await Until(() => t.Picker.Match?.Map == "de_nuke", "another demo again"); t.Remember(o, true); LastTest last = w.Model.Settings.Testing; Assert.Equal(("premier-mirage.dem", 2, 5000, "76561190000000004"), (Path.GetFileName(last.File), last.Round, last.Start, last.Player));
+            w.Model.AddSensors(TestKind.Demo, "new"); await Until(() => t.HwOnly.IsChecked == true, "the sensor run"); o = t.Chosen; Assert.Equal(("new", true, 2, 5000), (o.Label, o.HwInfoOnly, o.DemoChoice.Round, o.DemoChoice.Start)); t.Label.Text = "something else"; Assert.NotEqual(5000, t.Chosen.DemoChoice.Start);
+            File.Move(Path.Combine(demos, "premier-mirage.dem"), Path.Combine(demos, "gone.dem")); w.Model.MeasureInTurns(TestKind.Demo, "old", "new"); await Until(() => t.Problem.Text.Length > 0, "that the demo is gone"); Assert.Contains("premier-mirage.dem", t.Problem.Text); Assert.Null(t.Pending); w.Close();
         });
     }
 }

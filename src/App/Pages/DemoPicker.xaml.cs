@@ -41,7 +41,7 @@ partial class DemoPicker : UserControl
     public DemoPicker()
     {
         InitializeComponent(); Theme.Help.AddTo(this); typed.Tick += delegate { typed.Stop(); Start(); };
-        FileBox.TextChanged += delegate { ShowName(); typed.Stop(); if (File != shown) { Cancel(); wish = null; Match = null; Problem = shown = ""; filling = true; Only.Text = ""; filling = false; /* they are of the other demo */ Fill(); typed.Start(); } else Describe(); };
+        FileBox.TextChanged += delegate { notOpened = ""; ShowName(); typed.Stop(); if (File != shown) { Cancel(); wish = null; Match = null; Problem = shown = ""; filling = true; Only.Text = ""; filling = false; /* they are of the other demo */ Fill(); typed.Start(); } else Describe(); };
         Views.SelectionChanged += delegate { if (!filling) FillParts(); };
         Parts.SelectionChanged += delegate { if (filling) return; if (Match == null && wish != null) wish = wish with { Test = Part.Test, Video = Part.Video, Round = Part.Round, Measured = false }; Describe(); }; // what is chosen while the demo is read is newer than the wish
         foreach (string s in new[] { "This player", "The enemy" }) SeenFrom.Items.Add(s); SeenFrom.SelectedIndex = 0; SeenFrom.SelectionChanged += delegate { Describe(); }; Only.TextChanged += delegate { OnlyHint.Visibility = Only.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; if (!filling) Describe(); };
@@ -72,12 +72,15 @@ partial class DemoPicker : UserControl
     public async Task Open(string file)
     {
         if (model == null || unpacking) return; if (!ProDemos.NeedsUnpacking(file)) { if (file == File) ReadAgain(); else FileBox.Text = file; return; }
-        unpacking = true; Look.Tell(PartNote, $"Unpacking {Path.GetFileName(file)} ..."); PartNote.Foreground = Look.Brush("Muted"); PartNote.Visibility = Visibility.Visible; Browse.IsEnabled = Suggest.IsEnabled = false; List<string> made = new(); string problem = "";
-        try { AppModel m = model; made = await Task.Run(() => m.ProDemos.Unpack(file, CancellationToken.None)); } catch (InvalidOperationException e) { problem = $"{e.Message}."; } finally { unpacking = false; Browse.IsEnabled = Suggest.IsEnabled = true; }
-        if (problem.Length > 0) { Describe(); PartNote.Foreground = Look.Brush("Alert"); Look.Tell(PartNote, problem); PartNote.Visibility = Visibility.Visible; return; }
+        using var stop = new CancellationTokenSource(); packed = stop; unpacking = true; Changed?.Invoke(); Look.Tell(PartNote, $"Unpacking {Path.GetFileName(file)} ..."); PartNote.Foreground = Look.Brush("Muted"); PartNote.Visibility = Visibility.Visible; Browse.IsEnabled = Suggest.IsEnabled = false; List<string> made = new(); string problem = "";
+        try { AppModel m = model; made = await Task.Run(() => m.ProDemos.Unpack(file, stop.Token)); } catch (OperationCanceledException) { problem = "Unpacking was stopped by a test. Open the file again."; } catch (InvalidOperationException e) { problem = $"{e.Message}."; } finally { unpacking = false; packed = null; Browse.IsEnabled = Suggest.IsEnabled = true; }
+        notOpened = problem; if (problem.Length > 0) { Describe(); return; }
         if (made[0] == File) ReadAgain(); else FileBox.Text = made[0]; if (made.Count > 1) model.Say($"There were {made.Count} demos in {Path.GetFileName(file)}. They are all in {Path.GetDirectoryName(made[0])}, and the first one is open.");
     }
-    bool unpacking;
+    bool unpacking; CancellationTokenSource? packed;
+    /// <summary>A demo that was given is being unpacked, so the one that is shown is not the one that is wanted.</summary>
+    public bool Unpacking => unpacking;
+    string notOpened = ""; // why the file that the user gave last could not be opened. It stays until another one is chosen, although the demo before it is still open
 
     /// <summary>The program that reads the demos.</summary>
     OwnTools Tools => forVideo ? model!.Demos.ReaderForVideos(model.Settings.Tools) : model!.Settings.Tools;
@@ -108,7 +111,10 @@ partial class DemoPicker : UserControl
     public void Help() { if (model == null) return; if (ManagerMissing) Links.Open(ManagerPage, model); else if (State == DemoState.WrongPlace) Links.ShowFile(File, model); else OpenSuggestions(); }
 
     /// <summary>Chooses what an earlier test measured.</summary>
-    public void Restore(LastTest t) { FileBox.Text = t.File; if (System.IO.File.Exists(t.File)) Announce(t.File); wish = new Wish(t.Player, t.Part, VideoPart.Round, t.Round, true); if (Match != null) Fill(); else { typed.Stop(); Start(); } }
+    public void Restore(LastTest t) { FileBox.Text = t.File; last = t; if (System.IO.File.Exists(t.File)) Announce(t.File); wish = new Wish(t.Player, t.Part, VideoPart.Round, t.Round, true); if (Match != null) Fill(); else { typed.Stop(); Start(); } }
+
+    /// <summary>Opens the demo of a set and waits until it was read.</summary>
+    public async Task Load(string file) { if (!File.Equals(file, StringComparison.OrdinalIgnoreCase)) FileBox.Text = file; Announce(file); typed.Stop(); Start(); await Done; }
 
     /// <summary>Chooses a round of a demo that another page shows. It is seen through nobody chosen, as there, so that its rank is the same.</summary>
     public void Choose(string file, int round) { FileBox.Text = file; Announce(file); wish = new Wish("", DemoPart.Utility, VideoPart.Round, round); if (Match != null) Fill(); else { typed.Stop(); Start(); } }
@@ -127,7 +133,7 @@ partial class DemoPicker : UserControl
     /// <summary>The Steam ID of the chosen player, else of the owner. Empty when nobody is known.</summary>
     public string Player => ((PlayerItem?)Views.SelectedItem)?.Id is { Length: > 0 } id ? id : Owner.Player;
     /// <summary>For a test: just what is shown here. When the demo was not read yet, the test looks for the owner and the round itself.</summary>
-    public DemoChoice Choice => Match == null ? new() { Part = Part.Test } : new() { Part = Part.Test, Round = Chosen?.Round.Number ?? 0, Player = Player, Why = Player.Length > 0 && Player == Owner.Player ? Owner.Why : "", Decided = true };
+    public DemoChoice Choice => Match == null ? new() { Part = Part.Test } : new() { Part = Part.Test, Round = Chosen?.Round.Number ?? 0, Start = Measures?.StartTick ?? 0, Player = Player, Why = Player.Length > 0 && Player == Owner.Player ? Owner.Why : "", Decided = true };
     /// <summary>Done when nothing is read any more.</summary>
     public Task Done { get; private set; } = Task.CompletedTask;
     public List<UtilityScore> Scores { get; private set; } = new();
@@ -142,7 +148,10 @@ partial class DemoPicker : UserControl
     public UtilityScore? Chosen => Match != null && Scores.Count > 0 && Part.Test == DemoPart.Utility && Part.Video == VideoPart.Round ? Part.Round == 0 ? Heaviest : Scores.First(s => s.Round.Number == Part.Round) : null;
 
     /// <summary>The part of the demo that a test measures, or null when it is not known here.</summary>
-    public DemoRound? Measures => Chosen is UtilityScore s ? DemoRound.SelectUtility(Match!, Player, Owner.Player == Player && Player.Length > 0, s.Round.Number, Measured, WarmUp, Tail, Ranking) : null;
+    public DemoRound? Measures => Chosen is UtilityScore s ? DemoRound.SelectUtility(Match!, Player, Owner.Player == Player && Player.Length > 0, s.Round.Number, Measured, WarmUp, Tail, Ranking, last is LastTest t && t.Round == s.Round.Number && t.Player == (Player.Length > 0 ? Player : t.Player) && File.Equals(t.File, StringComparison.OrdinalIgnoreCase) ? t.Start : 0) : null;
+    /// <summary>The same part as in the last test is measured, as long as its round is chosen and its rounds were not measured again.</summary>
+    LastTest? last;
+    public void ForgetPart() => last = null;
 
     bool HasRounds => forVideo && Part.Video is VideoPart.Kills or VideoPart.Deaths or VideoPart.Lives;
     /// <summary>The rounds that a video is limited to, or null for all. None while <see cref="OnlyProblem"/> says what is wrong with them.</summary>
@@ -156,7 +165,7 @@ partial class DemoPicker : UserControl
     // ---------- reading ----------
 
     /// <summary>Nothing may be read beside a test.</summary>
-    public void Pause() { paused = true; Cancel(); }
+    public void Pause() { paused = true; Cancel(); packed?.Cancel(); }
     public void Resume() { paused = false; Start(); if (Match != null && model != null) Done = ReadRankings(model, File); }
 
     /// <summary>The rounds were measured, or CS2 or a setting has changed.</summary>
@@ -225,7 +234,7 @@ partial class DemoPicker : UserControl
             DemoState.None => "", DemoState.NotThere => "This file does not exist.", DemoState.NoManager => $"{Tools.DemoProgram} is needed to read demos. It was not found. {(missing ? "Install it in its default folder and open it once." : "It comes with CS2 Benchmark, so download that again.")}", DemoState.Reading => "Reading the demo ...", DemoState.Broken or DemoState.WrongPlace => Problem,
             _ => Part.Test == DemoPart.FullBuy ? "A long round in which both sides could buy everything. Choose it to compare with older results." : Chosen is UtilityScore s ? Sentence(s, out more) : ""
         };
-        PartNote.Foreground = Look.Brush(state is DemoState.NotThere or DemoState.NoManager or DemoState.Broken or DemoState.WrongPlace ? "Alert" : "Muted"); PartNote.ToolTip = more.Length > 0 ? more : null; AutomationProperties.SetHelpText(PartNote, more);
+        if (notOpened.Length > 0) note = notOpened; PartNote.Foreground = Look.Brush(notOpened.Length > 0 || state is DemoState.NotThere or DemoState.NoManager or DemoState.Broken or DemoState.WrongPlace ? "Alert" : "Muted"); PartNote.ToolTip = more.Length > 0 ? more : null; AutomationProperties.SetHelpText(PartNote, more);
         More.Visibility = HasRounds ? Visibility.Visible : Visibility.Collapsed; SeenFrom.Visibility = SeenHead.Visibility = Part.Video is VideoPart.Kills or VideoPart.Deaths ? Visibility.Visible : Visibility.Collapsed; string? rounds = OnlyProblem; OnlyNote.Visibility = rounds != null ? Visibility.Visible : Visibility.Collapsed; Look.Tell(OnlyNote, rounds == null ? "" : rounds + ".");
         PartNote.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Look.Tell(PartNote, note); ShowPlace.Visibility = state == DemoState.WrongPlace && !forVideo ? Visibility.Visible : Visibility.Collapsed;
         Changed?.Invoke();

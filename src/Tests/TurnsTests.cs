@@ -171,4 +171,15 @@ public sealed class TurnsTests : IDisposable
         Assert.True(s.DemoMoved(@"c:\demos\pro\A-unverified.dem", @"C:\Demos\Pro\a.dem")); Assert.Equal(@"C:\Demos\Pro\a.dem", s.Turns!.NextOptions.DemoFile); Assert.True(s.Turns.NextIsAfter); Assert.False(BenchOptions.From(s.Turns.Options.ToMap()).DemoChoice.AsRanked); Assert.False(s.DemoMoved(@"C:\other.dem", @"C:\new.dem"));
         s.Marked.Set(@"C:\clips.dem", new[] { new DemoClip(100, 900, "Ace") }); Assert.True(s.DemoMoved(@"C:\CLIPS.dem", @"C:\ace.dem")); Assert.Empty(s.Marked.Of(@"C:\clips.dem")); Assert.Equal("Ace", Assert.Single(s.Marked.Of(@"C:\ace.dem")).Name);
     }
+
+    /// <summary>More runs of a set play what the set played, whatever is chosen on the page.</summary>
+    [Fact]
+    public void More_runs_play_the_same_part_of_the_same_demo()
+    {
+        using var t = new TempFolder(); const string head = "Label,Run,Demo,StartTick,Seconds,OwnResolution,Resolution,Round,Pov,Player,Playback"; string own = new OwnTools { Demos = true }.DemoPlayer;
+        t.Lines("results.csv", head, $"a,1,x-unverified.dem,5000,60,False,1280x720,7,own,me,{own}", $"b,1,x.dem,5000,60,False,1280x720,7,own,me,{own}"); var state = new PcState(); state.Add(PcState.DemoSettings, "those of the measured rounds"); foreach (string l in new[] { "a", "b" }) { Directory.CreateDirectory(BenchPlan.Folder(t.Path, TestKind.Demo, l)); state.Save(BenchPlan.Folder(t.Path, TestKind.Demo, l)); }
+        var match = new DemoMatch { Players = new Dictionary<string, string> { ["11"] = "me", ["12"] = "other" } }; var page = new BenchOptions { Dust2 = true, DemoFile = t.Write("x.dem", "demo"), FormerNames = "x-unverified.dem", DemoChoice = new() { Round = 3, Start = 900, Player = "12", Decided = true } };
+        Turns turns = Turns.Again(page, t.Path, TestKind.Demo, "a", "b", 1, match); DemoChoice c = turns.Options.DemoChoice; Assert.Equal((7, 5000, "11", true, true), (c.Round, c.Start, c.Player, c.AsRanked, c.Decided)); Assert.NotEmpty(c.Why); Assert.False(turns.Options.Dust2); Assert.Empty(turns.Problems(t.Path)); // also with the name from before the match was confirmed
+        Assert.Contains("x-unverified.dem before and x.dem after", Assert.Single((turns with { Options = turns.Options with { FormerNames = "" } }).Problems(t.Path))); Assert.Contains(BenchPlan.Problems(page with { Dust2 = false, Demo = true, Label = "b", Append = true }, t.Path), p => p.Contains("round"));
+    }
 }

@@ -122,6 +122,9 @@ public sealed class ProRecords
         if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || File.Exists(Path.Combine(demos.Folder, name))) return null; lock (gate) return Kept().ContainsKey(name) ? null : Kept().Values.FirstOrDefault(r => r.FormerNames.Contains(name, StringComparer.OrdinalIgnoreCase))?.File;
     }
 
+    /// <summary>What this demo was called before.</summary>
+    public IReadOnlyList<string> FormerNamesOf(string file) { lock (gate) return Kept().TryGetValue(Path.GetFileName(file), out ProRecord? r) && Path.GetDirectoryName(file) is string folder && folder.Equals(demos.Folder, StringComparison.OrdinalIgnoreCase) ? r.FormerNames.ToList() : Array.Empty<string>(); }
+
     /// <summary>When the next check is due. Null when there is nothing that time alone changes.</summary>
     public DateTime? Next
     {

@@ -81,8 +81,9 @@ public sealed record DemoRound
     /// around its heaviest seconds. Without one it is only predicted, and the part is around the most grenades at once. Without a player, it is seen
     /// through the eyes of the one who lives longest in it.
     /// </summary>
+    /// <param name="start">The tick at which an earlier playback of this round began, so that the same part is measured again. 0 looks for the best part.</param>
     /// <param name="ranking">One of another player is not used, because the view decides what CS2 has to do. An old one is: only the same part of a demo can be compared.</param>
-    public static DemoRound SelectUtility(DemoMatch match, string player, bool own, int round, int seconds, int warmUp, int tail, RoundRanking? ranking = null)
+    public static DemoRound SelectUtility(DemoMatch match, string player, bool own, int round, int seconds, int warmUp, int tail, RoundRanking? ranking = null, int start = 0)
     {
         double rate = match.TickRate; bool listed = match.Players.ContainsKey(player);
         List<UtilityScore> all = UtilityScore.Rate(match, player); if (ranking != null && ranking.Recipe.Player != (match.Plays(player) ? player : "")) ranking = null; if (round == 0 && ranking?.Heaviest is RankedRound top && all.Any(s => s.Plays && s.Round.Number == top.Round)) round = top.Round;
@@ -90,7 +91,7 @@ public sealed record DemoRound
         bool known = listed && best.Round.Has(player); string missing = listed && !known ? match.NameOf(player) : "";
         double from = best.Round.From, end = best.Round.To; double Until(string id) => best.Round.Deaths.TryGetValue(id, out double t) ? t : double.PositiveInfinity; // who dies at the end of the round is shown until then
         string who = Eyes(match, best.Round, player); RankedRound? ranked = best.Plays ? ranking?.Of(best.Round.Number) : null;
-        double at = Math.Max(ranked != null ? Around(best.Round, ranked, rate, seconds, tail) : best.Window(rate, seconds, tail), 1 + warmUp * rate); /* the playback cannot begin before the demo */ if (match.LastTick > 0) at = Math.Min(at, match.LastTick - (seconds + tail + 0.5) * rate); /* the command to quit has to come before the demo is over, and CS2 can jump over some ticks */ double begin = Math.Max(1, at - warmUp * rate), again = from - ViewLead * rate;
+        double at = Math.Max(start > 0 ? start + warmUp * rate : ranked != null ? Around(best.Round, ranked, rate, seconds, tail) : best.Window(rate, seconds, tail), 1 + warmUp * rate); /* the playback cannot begin before the demo */ if (match.LastTick > 0) at = Math.Min(at, match.LastTick - (seconds + tail + 0.5) * rate); /* the command to quit has to come before the demo is over, and CS2 can jump over some ticks */ double begin = Math.Max(1, at - warmUp * rate), again = from - ViewLead * rate;
         return new DemoRound
         {
             ViewTicks = again > begin ? new[] { at, again }.Where(t => t <= again).Select(t => (int)Math.Round(t)).Distinct().ToArray() : Array.Empty<int>(), Round = best.Round.Number, FullBuy = best.Round.EconomyT == "full" && best.Round.EconomyCt == "full", Live = Math.Round((end - from) / rate, 1), Utility = best, Ranked = ranked, OfRounds = ranking?.Numbers.Count ?? 0,

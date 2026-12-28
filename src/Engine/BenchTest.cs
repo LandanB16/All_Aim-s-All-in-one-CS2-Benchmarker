@@ -43,15 +43,15 @@ abstract class BenchTest
         if (request.HighPower && new PowerPlan(at).Problem is string plan) problems.Add(plan);
         if (request.HwInfoOnly) problems.AddRange(request.Tools.Sensors ? OwnSensors.Problems(at) : HwInfo.Problems(at));
         if (request.Ranking) { problems.AddRange(RoundTest.OwnProblems(at, request)); return problems; } // it has no name that could be used already
-        if (!request.HwInfoOnly && request.Append) { if (AppendProblem(request) is string other) problems.Add(other); }
-        else if (request.HwInfoOnly ? File.Exists(Path.Combine(request.Folder, "hwinfo.csv")) : Directory.Exists(request.Folder)) problems.Add($"The name '{request.Label}' was already used. Choose another one");
+        if ((request.Append || request.HwInfoOnly) && AppendProblem(request) is string other) problems.Add(other); // the sensors of something else say nothing about a set
+        if (request.HwInfoOnly || !request.Append) if (request.HwInfoOnly ? File.Exists(Path.Combine(request.Folder, "hwinfo.csv")) : Directory.Exists(request.Folder)) problems.Add($"The name '{request.Label}' was already used. Choose another one");
         problems.AddRange(request.Test == TestKind.Dust2 ? Dust2Test.OwnProblems(at) : DemoTest.OwnProblems(at, request));
         return problems;
     }
 
     static string? AppendProblem(EngineRequest request)
     {
-        try { return BenchPlan.AppendProblem(request) ?? (Directory.Exists(request.Folder) || MoreRuns.Rows(request.Root, request.Test, request.Label).Count > 0 ? null : $"There is no test named '{request.Label}' that runs could be added to"); }
+        try { return BenchPlan.AppendProblem(request) ?? (request.HwInfoOnly || Directory.Exists(request.Folder) || MoreRuns.Rows(request.Root, request.Test, request.Label).Count > 0 ? null : $"There is no test named '{request.Label}' that runs could be added to"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"The results could not be read, so no runs can be added: {e.Message}"; }
     }
 

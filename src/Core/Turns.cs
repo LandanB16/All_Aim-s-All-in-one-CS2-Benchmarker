@@ -54,7 +54,11 @@ public sealed record Turns
     {
         if (Finished) return new();
         if (Extends)
-            try { if (PairAnswer.WhyNotTheSame(ResultFile.ReadWhole(BenchPlan.ResultsFile(root, Options.Dust2 ? TestKind.Dust2 : TestKind.Demo)), Before, After) is string different) return new() { different }; }
+            try
+            {
+                CsvTable all0 = ResultFile.ReadWhole(BenchPlan.ResultsFile(root, Options.Dust2 ? TestKind.Dust2 : TestKind.Demo)); string[] former = Options.FormerNames.Split('|'); foreach (CsvTable.Row r in all0.Rows.Where(r => r["Demo"].Length > 0 && former.Contains(r["Demo"], StringComparer.OrdinalIgnoreCase))) r["Demo"] = Options.DemoFile.Substring(Options.DemoFile.LastIndexOfAny(new[] { '\\', '/' }) + 1); // the same demo with the name of today
+                if (PairAnswer.WhyNotTheSame(all0, Before, After) is string different) return new() { different };
+            }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // the engine names that
         IEnumerable<string> all = BenchPlan.Problems(NextOptions, root); if (Extends && Done + 1 < Steps) all = all.Concat(BenchPlan.Problems(Counted(Done + 1), root));
         return all.Distinct().ToList();
@@ -116,16 +120,15 @@ public sealed record Turns
 
     /// <summary>
     /// Two sets that exist get more runs, alternating, because the answer about them is not certain. What the sets say about how they were measured counts more than what is chosen now: the
-    /// resolution, and for a demo its player program. The demo, the round and the player come from <paramref name="options"/>, and <see cref="Problems"/> says when they are others.
+    /// resolution, and for a demo its player program, the round, the player and the part of the round. <see cref="Problems"/> says when the two sets differ in them.
     /// </summary>
-    public static Turns Again(BenchOptions options, string root, TestKind test, string before, string after, int rounds = 2)
+    /// <param name="match">What was read from the demo of the sets.</param>
+    public static Turns Again(BenchOptions options, string root, TestKind test, string before, string after, int rounds = 2, DemoMatch? match = null)
     {
         if (rounds is < 1 or > MostRounds) throw new ArgumentOutOfRangeException(nameof(rounds), $"Choose 1 to {MostRounds} rounds");
         if (BenchPlan.SameFolder(before, after)) throw new ArgumentException("Choose two different sets", nameof(after));
         List<CsvTable.Row> a = MoreRuns.Rows(root, test, before), b = MoreRuns.Rows(root, test, after); foreach ((string label, List<CsvTable.Row> rows) in new[] { (before, a), (after, b) }) if (rows.Count == 0) throw new ArgumentException($"There are no results named '{label}' for {test}");
-        string Newest(string column) => a.Concat(b).Select(r => r[column]).LastOrDefault(v => v.Length > 0) ?? ""; BenchOptions o = options with { Dust2 = test == TestKind.Dust2, Demo = test == TestKind.Demo, Label = after, HwInfoOnly = false, Append = false, RunsInAll = 0 };
-        if (test == TestKind.Dust2 && Newest("Resolution").Split('x') is { Length: 2 } size) o = o with { Width = size[0], Height = size[1] };
-        if (test == TestKind.Demo) o = o with { Tools = o.Tools with { Demos = Newest(Comparison.Playback) == new OwnTools { Demos = true }.DemoPlayer }, OwnResolution = bool.TryParse(Newest("OwnResolution"), out bool own) ? own : o.OwnResolution };
+        BenchOptions o = SetOptions.Like(options, root, test, after, match) with { HwInfoOnly = false, Append = false, RunsInAll = 0 };
         return new Turns { Before = a[0]["Label"], After = b[0]["Label"], Rounds = rounds, Runs = o.Runs, Started = Now, HadBefore = a.Count, HadAfter = b.Count, Options = o };
     }
 

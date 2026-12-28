@@ -127,12 +127,14 @@ sealed class DemoTest : BenchTest
         int warmUp = (int)Math.Ceiling(t.DemoWarmUp), tail = (int)Math.Ceiling(t.DemoTail), needed = warmUp + seconds + tail + 1;
         if (match.LastTick > 0 && match.LastTick < needed * match.TickRate) throw new InvalidDataException($"This demo is too short. A test needs {needed} s of it");
         RoundRanking? ranking = choice.Part == DemoPart.Utility ? RoundRanking.Load(request.Root, request.DemoFile, match.Plays(player) ? player : "") : null;
-        pick = choice.Part == DemoPart.FullBuy ? DemoRound.Select(data, player, seconds, warmUp, tail) : DemoRound.SelectUtility(match, player, isUser, choice.Round, seconds, warmUp, tail, ranking); if (!isUser) pick = pick with { Own = false }; // a player whom the user chose is not the user
+        pick = choice.Part == DemoPart.FullBuy ? DemoRound.Select(data, player, seconds, warmUp, tail) : DemoRound.SelectUtility(match, player, isUser, choice.Round, seconds, warmUp, tail, ranking, choice.Start); if (!isUser) pick = pick with { Own = false }; // a player whom the user chose is not the user
         foreach (string line in pick.Describe(seconds, match.TickRate)) report.Say(line);
         if (pick.Own) report.Say($"  {match.NameOf(player)} is taken for you: {owner.Why}");
-        if (pick.Ranked != null) UseRanking(ranking!, choice);
+        // runs and sensors for a set that exists are played as the set was, also when its rounds were measured later or through other eyes
+        bool? set = request.Append || request.HwInfoOnly ? PcState.Read(folder) is PcState s ? s.Of(PcState.DemoSettings) != null : request.Append ? false : null : null;
+        asRanked = request.Tools.Demos && (set ?? (choice.AsRanked && pick.Ranked != null)); if (pick.Ranked != null) UseRanking(ranking!, choice);
         int quit = pick.StartTick + (int)((t.DemoWarmUp + t.DemoMeasured + t.DemoTail) * match.TickRate);
-        if (request.Tools.Demos) { ownSize = asRanked ? (Numbers.Write(ranking!.Recipe.Width), Numbers.Write(ranking.Recipe.Height)) : PlayerSize(at, request.OwnResolution) ?? throw new InvalidDataException("Could not read the resolution in cs2_video.txt"); RefuseOtherPart(); arguments = OwnArguments(at, request.DemoFile, pick, data, match.TickRate, quit, ownSize); return; }
+        if (request.Tools.Demos) { ownSize = asRanked ? (Numbers.Write(GameSettings.RoundWidth), Numbers.Write(GameSettings.RoundHeight)) : PlayerSize(at, request.OwnResolution) ?? throw new InvalidDataException("Could not read the resolution in cs2_video.txt"); RefuseOtherPart(); arguments = OwnArguments(at, request.DemoFile, pick, data, match.TickRate, quit, ownSize); return; }
         RefuseOtherPart(); arguments = Arguments(request.DemoFile, pick, data, quit);
         if (pick.Player.Length > 0) manager.AddDemo(request.DemoFile, stop);
     }
@@ -143,15 +145,15 @@ sealed class DemoTest : BenchTest
     /// <summary>Runs are only added to a set that played the same part. Only now it is known which one that is.</summary>
     void RefuseOtherPart()
     {
-        if (!request.Append || request.HwInfoOnly) return;
+        if (!request.Append && !request.HwInfoOnly) return;
         string size = request.Tools.Demos ? $"{ownSize.Width}x{ownSize.Height}" : request.OwnResolution ? OwnSize(at).Size : "";
-        if (MoreRuns.Problem(request.Root, request.Test, request.Label, Measured(size)) is string other) throw new InvalidDataException(other);
+        if (MoreRuns.Problem(request.Root, request.Test, request.Label, Measured(size), request.FormerNames.Split('|')) is string other) throw new InvalidDataException(other);
     }
 
     /// <summary>The round is tested as it was measured. When something changed since then, it stays the same round: only the same part of a demo can show what a change does.</summary>
     void UseRanking(RoundRanking ranking, DemoChoice choice)
     {
-        bool ownPlayer = request.Tools.Demos; asRanked = choice.AsRanked && ownPlayer && (!request.Append || PcState.Read(folder)?.Of(PcState.DemoSettings) != null); /* runs that are added are measured as the set was */ if (!ranking.Finished) report.Say($"  The measurement of the rounds was stopped: {ranking.Progress}");
+        if (!ranking.Finished) report.Say($"  The measurement of the rounds was stopped: {ranking.Progress}");
         if (RoundTest.RecipeNow(at, request.DemoFile, ranking.Recipe.Player, ranking.Recipe.PlayerName, report.Say) is RoundRecipe now && ranking.Old(now) is string old) report.Say($"  The rounds were measured before. {old}. This test takes the same round, so it can be compared with earlier ones. Measure the rounds again to see whether it is still the heaviest");
         if (choice.AsRanked && !request.Tools.Demos) report.Say("  CS Demo Manager plays with its own settings, so this test does not have those of the measured rounds. Our own demo player can use them"); else if (asRanked && request.OwnResolution) report.Say("  It is played at the size of the measured rounds, not at your own resolution");
     }

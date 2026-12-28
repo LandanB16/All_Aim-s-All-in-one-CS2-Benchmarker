@@ -51,13 +51,17 @@ public sealed record LastTest
     public bool OwnResolution { get; init; } = true;
     /// <summary>It was played as when its rounds were measured.</summary>
     public bool AsRanked { get; init; }
+    /// <summary>The user did not want that, although the rounds were measured.</summary>
+    public bool RankedOff { get; init; }
+    /// <summary>The tick at which its playback began, or 0.</summary>
+    public int Start { get; init; }
     /// <summary>The resolution of the last Dust2 test, and how many runs were scored.</summary>
     public int Width { get; init; } = 1280;
     public int Height { get; init; } = 720;
     public int Runs { get; init; } = 3;
     public bool WarmUp { get; init; }
 
-    public Json.Map ToMap() => new() { ["Dust2"] = Dust2, ["Demo"] = Demo, ["File"] = File, ["Part"] = Part.ToString(), ["Round"] = Round, ["Player"] = Player, ["PlayerName"] = PlayerName, ["OwnResolution"] = OwnResolution, ["AsRanked"] = AsRanked, ["Width"] = Width, ["Height"] = Height, ["Runs"] = Runs, ["WarmUp"] = WarmUp };
+    public Json.Map ToMap() => new() { ["Dust2"] = Dust2, ["Demo"] = Demo, ["File"] = File, ["Part"] = Part.ToString(), ["Round"] = Round, ["Player"] = Player, ["PlayerName"] = PlayerName, ["OwnResolution"] = OwnResolution, ["AsRanked"] = AsRanked, ["RankedOff"] = RankedOff, ["Start"] = Start, ["Width"] = Width, ["Height"] = Height, ["Runs"] = Runs, ["WarmUp"] = WarmUp };
 
     static int Whole(double? n, int least, int most, int usual) => n is double v && v >= least && v <= most ? (int)v : usual;
 
@@ -65,7 +69,7 @@ public sealed record LastTest
     {
         Width = Whole(m.Number("Width"), 1, 9999, 1280), Height = Whole(m.Number("Height"), 1, 9999, 720), Runs = Whole(m.Number("Runs"), 1, BenchPlan.MostRuns, 3),
         Dust2 = m.Flag("Dust2") ?? true, Demo = m.Flag("Demo") ?? false, File = m.Text("File") ?? "", Part = m.Text("Part") == nameof(DemoPart.FullBuy) ? DemoPart.FullBuy : DemoPart.Utility, Round = Whole(m.Number("Round"), 0, 999, 0),
-        Player = m.Text("Player") ?? "", PlayerName = m.Text("PlayerName") ?? "", OwnResolution = m.Flag("OwnResolution") ?? true, AsRanked = m.Flag("AsRanked") ?? false, WarmUp = m.Flag("WarmUp") ?? false
+        Player = m.Text("Player") ?? "", PlayerName = m.Text("PlayerName") ?? "", OwnResolution = m.Flag("OwnResolution") ?? true, AsRanked = m.Flag("AsRanked") ?? false, RankedOff = m.Flag("RankedOff") ?? false, Start = Whole(m.Number("Start"), 0, int.MaxValue, 0), WarmUp = m.Flag("WarmUp") ?? false
     };
 }
 
@@ -164,7 +168,7 @@ public sealed class AppSettings
     /// <summary>A demo has another name now. Everything here that names it follows. Returns whether there was anything.</summary>
     public bool DemoMoved(string from, string to)
     {
-        bool Is(string? file) => string.Equals(file, from, StringComparison.OrdinalIgnoreCase); bool any = false; if (Is(Testing.File)) { Testing = Testing with { File = to }; any = true; } if (Turns is Turns t && Is(t.Options.DemoFile)) { Turns = t with { Options = t.Options with { DemoFile = to } }; any = true; }
+        bool Is(string? file) => string.Equals(file, from, StringComparison.OrdinalIgnoreCase); bool any = false; if (Is(Testing.File)) { Testing = Testing with { File = to }; any = true; } if (Turns is Turns t && Is(t.Options.DemoFile)) { Turns = t with { Options = t.Options with { DemoFile = to, FormerNames = string.Join("|", t.Options.FormerNames.Split('|').Append(from.Substring(from.LastIndexOfAny(new[] { '\\', '/' }) + 1)).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)) } }; any = true; }
         void Look(Json.Map m) { foreach (string key in m.Keys.ToList()) if (Is(m.Text(key))) { m[key] = to; any = true; } else if (m.Child(key) is Json.Map below) Look(below); }
         if (Recording != null) Look(Recording); if (Marked.Of(from).Count > 0) { Marked.Moved(from, to); any = true; } any |= Looks.Moved(from, to); return any;
     }

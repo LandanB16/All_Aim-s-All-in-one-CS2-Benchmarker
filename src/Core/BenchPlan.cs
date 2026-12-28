@@ -31,6 +31,8 @@ public sealed record BenchOptions
     public string Height { get; init; } = "";
     public string DemoFile { get; init; } = "";
     public DemoChoice DemoChoice { get; init; } = new();
+    /// <summary>What the file of the demo was called before. A pro match that is confirmed gets another name, and its earlier runs still have the old one. Several are parted by a sign that no file name can have: |</summary>
+    public string FormerNames { get; init; } = "";
     /// <summary>The runs are added to the set with this name. Without it a used name is a problem.</summary>
     public bool Append { get; init; }
     /// <summary>How many runs the set has in the end, or 0 for just <see cref="Runs"/> of them. What is there already is not measured again, so a test that was interrupted goes on where it was.</summary>
@@ -42,7 +44,7 @@ public sealed record BenchOptions
     {
         [nameof(Dust2)] = Dust2, [nameof(Demo)] = Demo, [nameof(HwInfoOnly)] = HwInfoOnly, [nameof(HwInfoAtEnd)] = HwInfoAtEnd, [nameof(Details)] = Details, [nameof(LatencyRuns)] = LatencyRuns, [nameof(Tools)] = Tools.ToMap(), [nameof(HighPower)] = HighPower, [nameof(OwnResolution)] = OwnResolution, [nameof(WarmUp)] = WarmUp,
         [nameof(Label)] = Label, [nameof(Runs)] = Runs, [nameof(Width)] = Width, [nameof(Height)] = Height, [nameof(DemoFile)] = DemoFile, [nameof(Append)] = Append, [nameof(RunsInAll)] = RunsInAll,
-        [nameof(DemoChoice)] = new Json.Map { ["Part"] = DemoChoice.Part.ToString(), ["Round"] = DemoChoice.Round, ["Player"] = DemoChoice.Player, ["Why"] = DemoChoice.Why, ["Decided"] = DemoChoice.Decided, ["AsRanked"] = DemoChoice.AsRanked }
+        [nameof(FormerNames)] = FormerNames, [nameof(DemoChoice)] = new Json.Map { ["Part"] = DemoChoice.Part.ToString(), ["Round"] = DemoChoice.Round, ["Start"] = DemoChoice.Start, ["Player"] = DemoChoice.Player, ["Why"] = DemoChoice.Why, ["Decided"] = DemoChoice.Decided, ["AsRanked"] = DemoChoice.AsRanked }
     };
 
     /// <summary>What is missing gets its normal value. <see cref="BenchPlan.Problems"/> names what does not make sense then.</summary>
@@ -53,7 +55,7 @@ public sealed record BenchOptions
         {
             Dust2 = Flag(nameof(Dust2)), Demo = Flag(nameof(Demo)), HwInfoOnly = Flag(nameof(HwInfoOnly)), HwInfoAtEnd = Flag(nameof(HwInfoAtEnd)), Details = Flag(nameof(Details)), LatencyRuns = BenchPlan.LatencyRuns(m.Number(nameof(LatencyRuns))), Tools = OwnTools.From(m.Child(nameof(Tools))), HighPower = Flag(nameof(HighPower)), OwnResolution = Flag(nameof(OwnResolution)), WarmUp = Flag(nameof(WarmUp)),
             Label = m.Text(nameof(Label)) ?? "", Runs = (int)(m.Number(nameof(Runs)) ?? 3), Width = m.Text(nameof(Width)) ?? "", Height = m.Text(nameof(Height)) ?? "", DemoFile = m.Text(nameof(DemoFile)) ?? "", Append = Flag(nameof(Append)), RunsInAll = (int)(m.Number(nameof(RunsInAll)) ?? 0),
-            DemoChoice = new DemoChoice { Part = Enum.TryParse(d.Text("Part"), out DemoPart part) && Enum.IsDefined(typeof(DemoPart), part) ? part : default, Round = (int)(d.Number("Round") ?? 0), Player = d.Text("Player") ?? "", Why = d.Text("Why") ?? "", Decided = d.Flag("Decided") ?? false, AsRanked = d.Flag("AsRanked") ?? true }
+            FormerNames = m.Text(nameof(FormerNames)) ?? "", DemoChoice = new DemoChoice { Part = Enum.TryParse(d.Text("Part"), out DemoPart part) && Enum.IsDefined(typeof(DemoPart), part) ? part : default, Round = (int)(d.Number("Round") ?? 0), Start = (int)(d.Number("Start") ?? 0), Player = d.Text("Player") ?? "", Why = d.Text("Why") ?? "", Decided = d.Flag("Decided") ?? false, AsRanked = d.Flag("AsRanked") ?? true }
         };
     }
 }
@@ -76,6 +78,8 @@ public sealed record EngineRequest
     public string DemoFile { get; init; } = "";
     public bool OwnResolution { get; init; }
     public DemoChoice DemoChoice { get; init; } = new();
+    /// <summary>What the file of the demo was called before. A pro match that is confirmed gets another name, and its earlier runs still have the old one. Several are parted by a sign that no file name can have: |</summary>
+    public string FormerNames { get; init; } = "";
     /// <summary>The set exists already. The new runs are numbered after its last one.</summary>
     public bool Append { get; init; }
     /// <summary>No test: the rounds of the demo are measured, to find the heaviest ones. What is chosen for a test does not matter then.</summary>
@@ -88,7 +92,7 @@ public sealed record EngineRequest
     {
         [nameof(Root)] = Root, [nameof(Test)] = Test.ToString(), [nameof(Label)] = Label, [nameof(Runs)] = Runs, [nameof(HwInfoOnly)] = HwInfoOnly, [nameof(Details)] = Details, [nameof(LatencyRuns)] = LatencyRuns, [nameof(Tools)] = Tools.ToMap(), [nameof(HighPower)] = HighPower, [nameof(WarmUp)] = WarmUp,
         [nameof(Width)] = Width, [nameof(Height)] = Height, [nameof(DemoFile)] = DemoFile, [nameof(OwnResolution)] = OwnResolution, [nameof(Append)] = Append,
-        ["DemoPart"] = DemoChoice.Part.ToString(), ["DemoRound"] = DemoChoice.Round, ["DemoPlayer"] = DemoChoice.Player, ["DemoWhy"] = DemoChoice.Why, ["DemoDecided"] = DemoChoice.Decided, ["DemoAsRanked"] = DemoChoice.AsRanked, [nameof(Ranking)] = Ranking
+        [nameof(FormerNames)] = FormerNames, ["DemoPart"] = DemoChoice.Part.ToString(), ["DemoRound"] = DemoChoice.Round, ["DemoStart"] = DemoChoice.Start, ["DemoPlayer"] = DemoChoice.Player, ["DemoWhy"] = DemoChoice.Why, ["DemoDecided"] = DemoChoice.Decided, ["DemoAsRanked"] = DemoChoice.AsRanked, [nameof(Ranking)] = Ranking
     }.ToText();
 
     public static EngineRequest Parse(string text)
@@ -104,7 +108,7 @@ public sealed record EngineRequest
         {
             Root = Text(nameof(Root)), Test = test, Label = Text(nameof(Label)), Runs = Number(nameof(Runs)), HwInfoOnly = Flag(nameof(HwInfoOnly)),
             Details = Flag(nameof(Details)), LatencyRuns = BenchPlan.LatencyRuns(m.Number(nameof(LatencyRuns))), Tools = OwnTools.From(m.Child(nameof(Tools))), HighPower = m.Flag(nameof(HighPower)) ?? false, WarmUp = m.Flag(nameof(WarmUp)) ?? false, Width = Number(nameof(Width)), Height = Number(nameof(Height)), DemoFile = Text(nameof(DemoFile)), OwnResolution = Flag(nameof(OwnResolution)), Append = m.Flag(nameof(Append)) ?? false,
-            DemoChoice = new DemoChoice { Part = part, Round = Number("DemoRound"), Player = Text("DemoPlayer"), Why = Text("DemoWhy"), Decided = Flag("DemoDecided"), AsRanked = m.Flag("DemoAsRanked") ?? true }, Ranking = m.Flag(nameof(Ranking)) ?? false
+            FormerNames = m.Text(nameof(FormerNames)) ?? "", DemoChoice = new DemoChoice { Part = part, Round = Number("DemoRound"), Start = (int)(m.Number("DemoStart") ?? 0), Player = Text("DemoPlayer"), Why = Text("DemoWhy"), Decided = Flag("DemoDecided"), AsRanked = m.Flag("DemoAsRanked") ?? true }, Ranking = m.Flag(nameof(Ranking)) ?? false
         };
     }
 }
@@ -151,7 +155,7 @@ public static class BenchPlan
                 var request = new EngineRequest
                 {
                     Root = root, Test = test, Label = o.Label, Runs = runs, Append = more, HwInfoOnly = hwinfo, Details = details, LatencyRuns = o.LatencyRuns, Tools = o.Tools, HighPower = o.HighPower, WarmUp = warm,
-                    Width = width, Height = height, DemoFile = o.DemoFile, OwnResolution = o.OwnResolution, DemoChoice = o.DemoChoice
+                    Width = width, Height = height, DemoFile = o.DemoFile, OwnResolution = o.OwnResolution, DemoChoice = o.DemoChoice, FormerNames = o.FormerNames
                 };
                 steps.Add(new PlanStep($"{test}, {(hwinfo ? $"{o.Tools.SensorProgram} run (not scored)" : "scored runs")}", request, units, units * UnitSeconds(test)));
             }
@@ -175,11 +179,11 @@ public static class BenchPlan
     {
         if (r.Test == TestKind.Dust2) { yield return new("Resolution", $"{r.Width}x{r.Height}"); yield break; }
         yield return new("Demo", Path.GetFileName(r.DemoFile)); yield return new(Comparison.Playback, r.Tools.DemoPlayer);
-        if (r.DemoChoice is { Part: DemoPart.Utility, Round: > 0 }) yield return new("Round", Numbers.Write(r.DemoChoice.Round));
+        if (r.DemoChoice is { Part: DemoPart.Utility, Round: > 0 }) { yield return new("Round", Numbers.Write(r.DemoChoice.Round)); if (r.DemoChoice.Start > 0) yield return new("StartTick", Numbers.Write(r.DemoChoice.Start)); }
     }
 
     /// <summary>Why the runs of this request cannot be added to its set, or null.</summary>
-    public static string? AppendProblem(EngineRequest r) => MoreRuns.Problem(r.Root, r.Test, r.Label, Known(r));
+    public static string? AppendProblem(EngineRequest r) => MoreRuns.Problem(r.Root, r.Test, r.Label, Known(r), r.FormerNames.Split('|'));
 
     static IEnumerable<string> AppendProblems(BenchOptions o, string root)
     {

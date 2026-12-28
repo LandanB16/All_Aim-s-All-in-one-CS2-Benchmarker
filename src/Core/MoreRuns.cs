@@ -25,8 +25,9 @@ public static class MoreRuns
         return RunCatalog.NumbersOf(Rows(root, test, label)).Concat(files).Where(n => n is > 0 and < 1000000).DefaultIfEmpty(0).Max() + 1;
     }
 
+    /// <param name="formerNames">Other names that the demo had.</param>
     /// <summary>Why runs that are made with these values cannot be added, or null. A value that the set does not have is no reason, except the resolution of Dust2 and the demo: without them nobody knows what was measured.</summary>
-    public static string? Problem(string root, TestKind test, string label, IEnumerable<KeyValuePair<string, string>> now)
+    public static string? Problem(string root, TestKind test, string label, IEnumerable<KeyValuePair<string, string>> now, IReadOnlyCollection<string>? formerNames = null)
     {
         List<CsvTable.Row> all = ResultFile.ReadWhole(BenchPlan.ResultsFile(root, test)).Rows, rows = all.Where(r => ResultFile.SameLabel(r["Label"], label)).ToList();
         if (rows.Count == 0 && all.FirstOrDefault(r => BenchPlan.SameFolder(r["Label"], label)) is CsvTable.Row other) return $"No runs can be added to '{label}' for {test}, because '{other["Label"]}' has the same folder";
@@ -36,7 +37,7 @@ public static class MoreRuns
             {
                 string was = Shown(r, column), here = Shown(fresh, column), why = $"No runs can be added to '{label}' for {test}, because its {Comparison.ConditionName(column)}";
                 if (was.Length == 0 && column == (test == TestKind.Dust2 ? "Resolution" : "Demo")) return $"{why} is not recorded";
-                if (was.Length > 0 && here.Length > 0 && !Equal(was, here)) return $"{why} is {was} and this test has {here}. The runs would not measure the same";
+                if (was.Length > 0 && here.Length > 0 && !Equal(was, here) && !(column == "Demo" && formerNames?.Contains(was, StringComparer.OrdinalIgnoreCase) == true)) return $"{why} is {was} and this test has {here}. The runs would not measure the same";
             }
         return null;
     }
