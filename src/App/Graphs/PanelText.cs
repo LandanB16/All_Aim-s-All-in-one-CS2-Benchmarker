@@ -7,7 +7,7 @@ static class PanelText
 {
     public static string Title(PanelKind kind) => kind switch
     {
-        PanelKind.FrameTime => "Frame time", PanelKind.Fps => "FPS over time", PanelKind.CpuGpu => "CPU and GPU time", PanelKind.Latency => "Latency", PanelKind.Spread => "Spread", PanelKind.Percentiles => "Percentiles", PanelKind.Averages => "Averages", _ => "Slowest frames"
+        PanelKind.FrameTime => "Frame time", PanelKind.Fps => "FPS over time", PanelKind.CpuGpu => "CPU and GPU time", PanelKind.Latency => "Latency", PanelKind.Spread => "Spread", PanelKind.Percentiles => "Percentiles", PanelKind.Averages => "Averages", PanelKind.Sensor => "Sensor", PanelKind.Sensor2 => "Second sensor", PanelKind.Events => "Demo events", _ => "Slowest frames"
     };
 
     /// <summary>What the numbers at the left are.</summary>
@@ -22,6 +22,8 @@ static class PanelText
         PanelKind.Spread => "How often each frame time happened, in percent of all frames. Narrow and far left is best.",
         PanelKind.Percentiles => "How long the slowest frames took. At 99, one frame in a hundred took longer than the line shows.",
         PanelKind.Averages => "The average of all runs of each set, in FPS. A click opens the runs.",
+        PanelKind.Sensor or PanelKind.Sensor2 => "A temperature, clock, power or load over the time of the test, one line for each set. It was logged in the sensor run of the set, which is another run of the same test than the ones whose frames are shown. Choose the value at the top of the graph.",
+        PanelKind.Events => "The smokes, fires, grenades and kills in the measured part of a demo test, and when the round began and ended. They say what was to be seen when the FPS dropped.",
         _ => "The longest frames over the stutter limit. A click goes there."
     };
 }

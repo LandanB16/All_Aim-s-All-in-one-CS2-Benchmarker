@@ -5,11 +5,12 @@ using System.Linq;
 
 namespace Cs2Benchmark.Core;
 
-public enum PanelKind { FrameTime, Fps, CpuGpu, Latency, Spread, Percentiles, Averages, Slowest }
+public enum PanelKind { FrameTime, Fps, CpuGpu, Latency, Spread, Percentiles, Averages, Slowest, Sensor, Sensor2, Events }
 public enum PanelHeight { Small, Medium, Large }
 
 /// <summary>One graph on the Graphs page.</summary>
-public sealed record PanelSetting(PanelKind Kind, bool Wide = true, PanelHeight Height = PanelHeight.Medium);
+/// <param name="Sensor">For a graph of a sensor: its device and name as the log has them, with "|" between. Empty for the first main sensor that was logged.</param>
+public sealed record PanelSetting(PanelKind Kind, bool Wide = true, PanelHeight Height = PanelHeight.Medium, string Sensor = "");
 
 /// <summary>How the Graphs page is set up. A saved view is one of these with a name.</summary>
 public sealed record GraphSetup
@@ -208,7 +209,7 @@ public sealed class AppSettings
 
     static Json.Map Write(GraphSetup s) => new()
     {
-        ["Panels"] = new Json.List(s.Panels.Select(p => (object?)new Json.Map { ["Kind"] = p.Kind.ToString(), ["Wide"] = p.Wide, ["Height"] = p.Height.ToString() })),
+        ["Panels"] = new Json.List(s.Panels.Select(p => (object?)new Json.Map { ["Kind"] = p.Kind.ToString(), ["Wide"] = p.Wide, ["Height"] = p.Height.ToString(), ["Sensor"] = p.Sensor })),
         ["Numbers"] = new Json.List(s.Numbers), ["FpsTarget"] = s.FpsTarget, ["StutterMs"] = s.StutterMs, ["Overview"] = s.Overview, ["PartNumbers"] = s.PartNumbers
     };
 
@@ -235,7 +236,7 @@ public sealed class AppSettings
     {
         if (m == null) return new GraphSetup();
         List<PanelSetting> panels = m.Items("Panels").Maps.Where(p => Enum.TryParse(p.Text("Kind"), out PanelKind k) && Enum.IsDefined(typeof(PanelKind), k))
-            .Select(p => new PanelSetting(Read(p.Text("Kind"), PanelKind.FrameTime), p.Flag("Wide") ?? true, Read(p.Text("Height"), PanelHeight.Medium)))
+            .Select(p => new PanelSetting(Read(p.Text("Kind"), PanelKind.FrameTime), p.Flag("Wide") ?? true, Read(p.Text("Height"), PanelHeight.Medium), p.Text("Sensor") is { Length: <= 300 } sensor ? sensor : ""))
             .GroupBy(p => p.Kind).Select(g => g.First()).ToList();
         List<string> numbers = m.Items("Numbers").Texts.Where(n => Comparison.Stats.Any(s => s.Column == n)).Distinct().Take(GraphSetup.MostNumbers).ToList();
         return new GraphSetup

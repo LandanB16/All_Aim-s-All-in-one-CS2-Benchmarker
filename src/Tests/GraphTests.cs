@@ -35,6 +35,18 @@ public class GraphTests
         Assert.Equal(0, r.Part(0, r.Length, 40).Stutters);
     }
 
+    /// <summary>The playback begins at tick 360 and the measuring 10 s later, at tick 1000 of a demo with 64 ticks a second.</summary>
+    [Fact]
+    public void The_moments_of_a_demo_are_those_of_the_measured_part()
+    {
+        var round = new MatchRound { Number = 3, From = 1000, To = 5000, Kills = new[] { ("a", 2000.0), ("b", 9000.0) }, Effects = new[] { new Effect(Grenade.Smoke, 1500, 2908), new Effect(Grenade.Fire, 100, 900), new Effect(Grenade.He, 4000, 4096), new Effect(Grenade.Decoy, 2000, 2500), new Effect(Grenade.Smoke, 600, 1320) } };
+        List<Moment> all = DemoMoments.Of(new DemoMatch { TickRate = 64, Rounds = new[] { round } }, 360, 10, 60);
+        Assert.Equal(new[] { new Moment(MomentKind.Smoke, 0, 5), new Moment(MomentKind.RoundStart, 0, 0), new Moment(MomentKind.Smoke, 7.8125, 29.8125), new Moment(MomentKind.Kill, 15.625, 15.625), new Moment(MomentKind.He, 46.875, 48.375) }, all); // the fire was over, the decoy is nothing to see, the other kill and the end of the round come later
+        Assert.Equal(new[] { MomentKind.Smoke, MomentKind.Kill }, DemoMoments.At(all, 15.7, 0.1).Select(m => m.Kind)); Assert.Equal(new[] { MomentKind.Smoke }, DemoMoments.At(all, 16, 0.1).Select(m => m.Kind)); Assert.Empty(DemoMoments.At(all, 40, 0.1));
+        List<Moment> later = DemoMoments.Of(new DemoMatch { TickRate = 64, Rounds = new[] { round } }, 1860, 10, 60); Assert.Equal(new[] { MomentKind.Smoke, MomentKind.He, MomentKind.RoundEnd }, later.Select(m => m.Kind)); Assert.Equal(new Moment(MomentKind.Smoke, 0, 6.375), later[0]); // a later part of the same round: the smoke is cut where the measuring begins
+        Assert.Empty(DemoMoments.Of(new DemoMatch(), 360, 10, 60)); Assert.True(all[1].IsInstant && !all[0].IsInstant);
+    }
+
     [Fact]
     public void Averages_leave_out_what_is_missing()
     {
@@ -117,10 +129,11 @@ public class GraphTests
     public void Settings_come_back_as_they_were()
     {
         using var tmp = new TempFolder();
-        var s = new AppSettings { AnimatedSky = false, WindowWidth = 1300.5, Maximized = true, Graphs = new GraphSetup { Panels = new[] { new PanelSetting(PanelKind.Slowest, false, PanelHeight.Large) }, Numbers = new[] { "Low1" }, FpsTarget = 240, StutterMs = 3.5, Overview = false } };
+        var s = new AppSettings { AnimatedSky = false, WindowWidth = 1300.5, Maximized = true, Graphs = new GraphSetup { Panels = new[] { new PanelSetting(PanelKind.Slowest, false, PanelHeight.Large), new PanelSetting(PanelKind.Sensor2, true, PanelHeight.Small, "GPU [#0]: \"X\"|GPU Power [W]") }, Numbers = new[] { "Low1" }, FpsTarget = 240, StutterMs = 3.5, Overview = false } };
         s.Colors["Dust2|a \"b\""] = "#3987e5"; s.Views.Add(new SavedView("Undervolt check", new GraphSetup(), TestKind.Demo, new[] { "Demo|x|1" })); s.Save(tmp.Path); s.Save(tmp.Path);
         AppSettings b = AppSettings.Load(tmp.Path, out string? problem);
         Assert.Null(problem); Assert.Equal(s.ToText(), b.ToText()); Assert.Equal(240, b.Graphs.FpsTarget); Assert.Equal("#3987e5", b.Colors["Dust2|a \"b\""]); Assert.Equal(PanelKind.FrameTime, b.Views[0].Setup.Panels[0].Kind); Assert.Equal("Demo|x|1", b.Views[0].Runs[0]);
+        Assert.Equal(s.Graphs.Panels, b.Graphs.Panels); Assert.Equal("", b.Views[0].Setup.Panels[0].Sensor);
         Assert.Equal((false, true), (b.Graphs.Overview, b.Graphs.PartNumbers)); GraphSetup old = AppSettings.Parse("{\"Graphs\":{\"FpsTarget\":240}}").Graphs; Assert.Equal((true, true, 240), (old.Overview, old.PartNumbers, old.FpsTarget)); // settings of an older version have neither
     }
 

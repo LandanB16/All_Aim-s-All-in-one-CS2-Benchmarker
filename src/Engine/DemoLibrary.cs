@@ -96,6 +96,16 @@ public sealed class DemoLibrary
         lock (gate) return f.Exists && Kept().TryGetValue(f.FullName, out Entry? e) && e.Size == f.Length && e.Changed == f.LastWriteTimeUtc.Ticks ? e.Match : null;
     }
 
+    /// <summary>
+    /// What was found before in a demo of which only the name is known, as it is saved with a test. Of several demos with this name it is the one that was
+    /// changed last and has this tick. Null when none was read.
+    /// </summary>
+    public DemoMatch? Named(string name, double tick)
+    {
+        if (name.Length == 0) return null;
+        lock (gate) return Kept().Where(p => string.Equals(Path.GetFileName(p.Key), name, StringComparison.OrdinalIgnoreCase) && (p.Value.Match.LastTick <= 0 || tick <= p.Value.Match.LastTick)).OrderByDescending(p => p.Value.Changed).Select(p => p.Value.Match).FirstOrDefault();
+    }
+
     /// <summary>Everything that was found so far in demos that can be the user's own. Who is in most of them is likely the user, so the demos of professional matches do not count.</summary>
     public IReadOnlyList<DemoMatch> All { get { lock (gate) return Kept().Where(p => !p.Key.StartsWith(at.ProDemos + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).Select(p => p.Value.Match).ToList(); } }
 

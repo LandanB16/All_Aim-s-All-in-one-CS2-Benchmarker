@@ -70,6 +70,9 @@ sealed class GraphPanel : Border
 
     void Set(PanelSetting setting) { Setting = setting; Changed?.Invoke(this); }
 
+    /// <summary>The graph shows another sensor from now on.</summary>
+    public void Choose(string sensor) => Set(Setting with { Sensor = sensor });
+
     void OpenMenu(UIElement at)
     {
         var menu = new ContextMenu { PlacementTarget = at, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };

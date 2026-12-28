@@ -189,9 +189,17 @@ partial class GraphsPage : UserControl
 
     void AddPanel(PanelSetting setting)
     {
-        UIElement graph = setting.Kind switch { PanelKind.Spread => new ShapeChart(state, false), PanelKind.Percentiles => new ShapeChart(state, true), PanelKind.Averages => new AveragesView(), PanelKind.Slowest => new SlowestView(state), _ => new TimeChart(state, setting.Kind) };
+        UIElement graph = setting.Kind switch { PanelKind.Spread => new ShapeChart(state, false), PanelKind.Percentiles => new ShapeChart(state, true), PanelKind.Averages => new AveragesView(), PanelKind.Slowest => new SlowestView(state), PanelKind.Sensor or PanelKind.Sensor2 => new SensorTimeChart(state, setting.Kind, setting.Sensor), PanelKind.Events => new EventsChart(state, MomentsOf), _ => new TimeChart(state, setting.Kind) };
         if (graph is AveragesView a) a.Chosen += async set => { List<SavedRun> runs = Limited(set.Runs).ToList(); if (runs.Count == 0) { model.Say($"The recordings of {set.Label} are gone"); return; } chosen.Clear(); chosen.AddRange(runs); await Load(); };
         var panel = new GraphPanel(setting, state, graph); panel.Changed += _ => { board.InvalidateMeasure(); SaveSetup(); }; panel.Removed += p => { board.Children.Remove(p); SaveSetup(); }; panel.Moved += board.Move; panel.Said += model.Say; board.Add(panel);
+        if (graph is SensorTimeChart sensor) sensor.Chosen += panel.Choose;
+    }
+
+    /// <summary>What happened in the measured part of a demo run. The measuring begins after the warm-up, which is played from the tick that is saved with the run. Null when the demo is not known.</summary>
+    internal List<Moment>? MomentsOf(SavedRun run)
+    {
+        if (run.Test != TestKind.Demo || run.Row.Number("StartTick") is not double tick || model.Demos.Named(run.Row["Demo"], tick) is not DemoMatch match) return null;
+        return DemoMoments.Of(match, tick, model.At.Times.DemoWarmUp, run.Row.Number("Seconds") ?? model.At.Times.DemoMeasured);
     }
 
     void ShowAverages() { foreach (AveragesView a in board.Panels.Select(p => p.Graph).OfType<AveragesView>()) a.Show(model.Sets(test).Take(12).ToList(), s => SetColor(s.Label)); }
@@ -259,7 +267,7 @@ partial class GraphsPage : UserControl
         foreach (PanelKind kind in (PanelKind[])Enum.GetValues(typeof(PanelKind)))
         {
             var box = new CheckBox { Content = PanelText.Title(kind), IsChecked = board.Panels.Any(p => p.Setting.Kind == kind), Margin = new Thickness(8, 4, 8, 4), ToolTip = new TextBlock { Text = PanelText.About(kind), TextWrapping = TextWrapping.Wrap, MaxWidth = 320 } };
-            box.Checked += delegate { AddPanel(new PanelSetting(kind, kind is PanelKind.FrameTime or PanelKind.Fps)); ShowAverages(); SaveSetup(); }; box.Unchecked += delegate { foreach (GraphPanel p in board.Panels.Where(p => p.Setting.Kind == kind).ToList()) board.Children.Remove(p); SaveSetup(); }; list.Children.Add(box);
+            box.Checked += delegate { AddPanel(new PanelSetting(kind, kind is PanelKind.FrameTime or PanelKind.Fps or PanelKind.Sensor or PanelKind.Sensor2 or PanelKind.Events, kind == PanelKind.Events ? PanelHeight.Small : PanelHeight.Medium)); ShowAverages(); SaveSetup(); }; box.Unchecked += delegate { foreach (GraphPanel p in board.Panels.Where(p => p.Setting.Kind == kind).ToList()) board.Children.Remove(p); SaveSetup(); }; list.Children.Add(box);
         }
         list.Children.Add(Divider()); list.Children.Add(Heading("Above the graphs"));
         void Extra(string name, string about, bool on, Func<bool, GraphSetup> with) { var box = new CheckBox { Content = name, IsChecked = on, Margin = new Thickness(8, 4, 8, 4), ToolTip = new TextBlock { Text = about, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 } }; void Change() { model.Settings.Graphs = with(box.IsChecked == true); ShowExtras(); SaveSetup(); } box.Checked += delegate { Change(); }; box.Unchecked += delegate { Change(); }; list.Children.Add(box); }
