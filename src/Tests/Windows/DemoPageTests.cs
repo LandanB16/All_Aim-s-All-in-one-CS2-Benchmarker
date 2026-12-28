@@ -58,7 +58,7 @@ public sealed class DemoPageTests : IDisposable
 
     static async Task Until(Func<bool> done, string what) { for (int i = 0; i < 200; i++) { if (done()) return; await Task.Delay(50); } Assert.Fail($"Waited too long: {what}"); }
     static void Click(ButtonBase b) => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-    static readonly Dictionary<string, string> Readme = new() { ["1-test-demo"] = "demo-test", ["8-demos"] = "demo-suggest", ["6-record"] = "record" }; // these are in the README too, see ReadmePictures
+    static readonly Dictionary<string, string> Readme = new() { ["1-test-rounds-measured"] = "demo-test", ["8-demos"] = "demo-suggest", ["6-record"] = "record" }; // these are in the README too, see ReadmePictures
     void Save(FrameworkElement part, string name)
     {
         WindowHost.Picture(part, Path.Combine(pictures, name + ".png"));

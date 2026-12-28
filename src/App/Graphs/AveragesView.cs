@@ -47,10 +47,10 @@ sealed class AveragesView : UserControl
 
     Button Row(RunSet set, double most, Color color)
     {
-        var grid = new Grid(); grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); grid.ColumnDefinitions.Add(new ColumnDefinition());
+        var grid = new Grid(); grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) }); grid.ColumnDefinitions.Add(new ColumnDefinition());
         var name = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
         var head = new StackPanel { Orientation = Orientation.Horizontal }; head.Children.Add(new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(4.5), Background = Look.Frozen(color), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center });
-        head.Children.Add(new TextBlock { Text = set.Label, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 128 }); name.Children.Add(head); name.Children.Add(new TextBlock { Text = $"{set.Runs.Count} {(set.Runs.Count == 1 ? "run" : "runs")}", Style = Look.Style("Caption") }); grid.Children.Add(name);
+        head.Children.Add(new TextBlock { Text = set.Label, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 158, ToolTip = set.Label }); name.Children.Add(head); name.Children.Add(new TextBlock { Text = $"{set.Runs.Count} {(set.Runs.Count == 1 ? "run" : "runs")}", Style = Look.Style("Caption") }); grid.Children.Add(name);
         var bars = new StackPanel(); Grid.SetColumn(bars, 1); var tip = new List<string>();
         foreach (var b in Bars)
         {

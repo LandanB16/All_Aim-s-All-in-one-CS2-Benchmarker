@@ -120,7 +120,7 @@ public sealed class ProPageTests : IDisposable
     {
         WindowHost.Run(async () =>
         {
-            MainWindow w = WindowHost.Open(root, pandaScore: new PandaScore("http://127.0.0.1:9")); w.Model.Settings.PandaScoreKey = Leetify.Hide("good"); w.OpenPro(); ProPage p = Page(w); await p.Asking; Assert.StartsWith("PandaScore cannot be reached", p.Source.Text); Assert.True(p.Refresh.IsEnabled);
+            MainWindow w = WindowHost.Open(root, pandaScore: new PandaScore("http://127.0.0.1:9")); w.Model.Settings.PandaScoreKey = Leetify.Hide("good"); w.OpenPro(); ProPage p = Page(w); await Until(() => p.Source.Text.StartsWith("PandaScore cannot be reached"), "the problem"); await p.Asking; Assert.True(p.Refresh.IsEnabled);
             string broken = pc.Folder.Write("broken.rar", "x"); await p.Take(broken, null); Assert.Contains("could not be unpacked", p.DemoNote.Text); Assert.True(p.AddFile.IsEnabled); Assert.Equal("No demo yet", p.DemoHead.Text); w.Close();
         });
     }

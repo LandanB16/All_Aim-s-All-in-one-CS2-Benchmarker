@@ -28,12 +28,12 @@ public class ReadmePictures
         WindowHost.Run(async () =>
         {
             void Save(FrameworkElement part, string name) => WindowHost.Picture(part, Path.Combine(folder, name + ".png"), Dots);
-            MainWindow w = WindowHost.Open(tmp.Path, 1333, 880); await Task.Delay(1500); w.Test.Label.Text = "baseline"; w.Test.Demo.IsChecked = false; await Task.Delay(400);
+            MainWindow w = WindowHost.Open(tmp.Path, 1333, 880); await Task.Delay(1500); w.Test.Label.Text = "XMP on"; w.Test.Demo.IsChecked = false; await Task.Delay(400);
             var page = (Grid)w.Content; var marks = new Canvas { IsHitTestVisible = false }; Grid.SetRowSpan(marks, 9); Grid.SetColumnSpan(marks, 9); page.Children.Add(marks); page.UpdateLayout(); int number = 0;
-            foreach (FrameworkElement e in new FrameworkElement[] { w.Test.Dust2, w.Test.Runs, w.Test.Label, w.Test.High, w.Test.Apps, w.Test.Start })
+            foreach (FrameworkElement e in new FrameworkElement[] { w.Test.Label, w.Test.Dust2, w.Test.Details, w.Test.Apps, w.Test.Start })
             {
-                Point middle = e.TranslatePoint(new Point(0, e.ActualHeight / 2), page), right = w.Test.Start.TranslatePoint(new Point(w.Test.Start.ActualWidth, 0), page); var mark = new Grid { Width = 30, Height = 30 }; mark.Children.Add(new Ellipse { Fill = Look.Brush("Fire"), Stroke = Look.Brush("Void"), StrokeThickness = 2 });
-                mark.Children.Add(new TextBlock { Text = $"{++number}", FontWeight = FontWeights.Bold, FontSize = 14, Foreground = Look.Brush("Void"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }); Canvas.SetLeft(mark, right.X + 6); Canvas.SetTop(mark, middle.Y - 15); marks.Children.Add(mark);
+                Point middle = e.TranslatePoint(new Point(0, e.ActualHeight / 2), page); var mark = new Grid { Width = 30, Height = 30 }; mark.Children.Add(new Ellipse { Fill = Look.Brush("Fire"), Stroke = Look.Brush("Void"), StrokeThickness = 2 });
+                mark.Children.Add(new TextBlock { Text = $"{++number}", FontWeight = FontWeights.Bold, FontSize = 14, Foreground = Look.Brush("Void"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }); Canvas.SetLeft(mark, w.Test.Start.TranslatePoint(default, page).X - 38); Canvas.SetTop(mark, middle.Y - 15); marks.Children.Add(mark);
             }
             await Task.Delay(200); Save(page, "step-setup"); page.Children.Remove(marks);
             w.NavResults.IsChecked = true; await Task.Delay(300); ((ResultsPage)w.Page).Which.SelectedIndex = 0; await Task.Delay(900); Save(page, "step-results"); w.NavCompare.IsChecked = true; await Task.Delay(900); Save(page, "step-compare");
@@ -43,7 +43,7 @@ public class ReadmePictures
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 26) }; all.Children.Add(row);
             foreach (int percent in new[] { 0, 25, 50, 75, 100 }) { var one = new StackPanel { Width = 256 }; one.Children.Add(new Image { Source = SkyPainter.Eclipse(384, 384 * 0.19, percent / 100.0, Dots), Width = 256, Height = 256 }); one.Children.Add(new TextBlock { Text = $"{percent}%", Style = Look.Style("Title"), Foreground = Look.Brush("Ink"), HorizontalAlignment = HorizontalAlignment.Center }); row.Children.Add(one); }
             all.Measure(new Size(1333, double.PositiveInfinity)); all.Arrange(new Rect(all.DesiredSize)); Save(all, "step-hands"); question.Close(); w.Close();
-            MainWindow g = WindowHost.Open(samples, 1333, 1080); await Task.Delay(1200); g.OpenGraphs(); var graphs = (GraphsPage)((System.Windows.Documents.AdornerDecorator)g.PageHost.Child).Child; await graphs.Loading; await Task.Delay(900); Save((FrameworkElement)g.Content, "graphs"); graphs.State.NextStutter(1); await Task.Delay(600); Save((FrameworkElement)g.Content, "graphs-stutter"); g.Close();
+            MainWindow g = WindowHost.Open(samples, 1333, 1080); await Task.Delay(1200); GraphsPage graphs = g.OpenGraphs(); await graphs.Loading; await Task.Delay(900); Save((FrameworkElement)g.Content, "graphs"); graphs.State.NextStutter(1); await Task.Delay(600); Save((FrameworkElement)g.Content, "graphs-stutter"); g.Close();
         });
     }
 }
