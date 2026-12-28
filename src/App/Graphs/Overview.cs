@@ -24,9 +24,9 @@ sealed class Overview : Chart
     readonly GraphState state; readonly List<(RunLine Line, ShownRun Run)> lines = new(); readonly Rectangle before, after; readonly Border window, measured;
     Hold hold; Point pressed; double pressedFrom, pressedTo, anchor; bool moved; int lastZoom = Environment.TickCount - 1000;
 
-    public Overview(GraphState state) : base(new Thickness(Normal.Left, 8, Normal.Right, 22))
+    public Overview(GraphState state) : base(new Thickness(Normal.Left, 6, Normal.Right, 22))
     {
-        this.state = state; Height = 84; Cursor = Cursors.Cross;
+        this.state = state; Height = 68; // low, because it takes room from the graphs below it Cursor = Cursors.Cross;
         Plot.Axes.Bottom.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "#,0.###") + " s", MinimumTickSpacing = 60 };
         Plot.Axes.Left.TickLabelStyle.IsVisible = false; Plot.Grid.IsVisible = false; // it shows where something happened, not how much
         Brush Veil() => new SolidColorBrush(Look.Color("Card")) { Opacity = 0.64 };
