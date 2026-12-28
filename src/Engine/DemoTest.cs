@@ -99,7 +99,7 @@ sealed class DemoTest : BenchTest
     /// </summary>
     internal static (string Folder, string Whose) SettingsForDemos(Installation at) => File.Exists(Path.Combine(at.RecordingFolder, "cs2_video.txt")) ? (at.RecordingFolder, "the graphics settings that CS Demo Manager uses") : (Path.GetDirectoryName(at.VideoSettings()!)!, "your own graphics settings");
 
-    protected override string? SettingsFolder => at.VideoSettings() == null && !File.Exists(Path.Combine(at.RecordingFolder, "cs2_video.txt")) ? null : SettingsForDemos(at).Folder;
+    internal static string? PlaybackSettings(Installation at) => at.VideoSettings() == null && !File.Exists(Path.Combine(at.RecordingFolder, "cs2_video.txt")) ? null : SettingsForDemos(at).Folder;
 
     /// <summary>The settings that our own program gives to CS2 are only a copy. It is also deleted at the next start of the window, when a test was interrupted.</summary>
     internal static void DeleteSettings(Installation at) { if (Directory.Exists(at.DemoSettings)) SafeFile.Discard(at.DemoSettings); }
@@ -114,10 +114,22 @@ sealed class DemoTest : BenchTest
         pick = choice.Part == DemoPart.FullBuy ? DemoRound.Select(data, player, seconds, warmUp, tail) : DemoRound.SelectUtility(match, player, isUser, choice.Round, seconds, warmUp, tail); if (!isUser) pick = pick with { Own = false }; // a player whom the user chose is not the user
         foreach (string line in pick.Describe(seconds, match.TickRate)) report.Say(line);
         if (pick.Own) report.Say($"  {match.NameOf(player)} is taken for you: {owner.Why}");
+        RefuseOtherPart();
         int quit = pick.StartTick + (int)((t.DemoWarmUp + t.DemoMeasured + t.DemoTail) * match.TickRate);
         if (request.Tools.Demos) { ownSize = PlayerSize(at, request.OwnResolution) ?? throw new InvalidDataException("Could not read the resolution in cs2_video.txt"); arguments = OwnArguments(at, request.DemoFile, pick, data, match.TickRate, quit, ownSize); return; }
         arguments = Arguments(request.DemoFile, pick, data, quit);
         if (pick.Player.Length > 0) manager.AddDemo(request.DemoFile, stop);
+    }
+
+    /// <summary>What the results say about the measured part. The size is empty when CS Demo Manager plays at its own.</summary>
+    IReadOnlyList<KeyValuePair<string, string>> Measured(string size) => new[] { Cell("Demo", Path.GetFileName(request.DemoFile)), Cell("StartTick", Numbers.Write(pick.StartTick)), Cell("Seconds", Numbers.Write(at.Times.DemoMeasured)), Cell("OwnResolution", request.OwnResolution.ToString()), Cell("Resolution", size), Cell("Round", Numbers.Write(pick.Round)), Cell("Pov", pick.Own ? "own" : "other"), Cell("Player", pick.PlayerName), Cell(Comparison.Playback, request.Tools.DemoPlayer) };
+
+    /// <summary>Runs are only added to a set that played the same part. Only now it is known which one that is.</summary>
+    void RefuseOtherPart()
+    {
+        if (!request.Append || request.HwInfoOnly) return;
+        string size = request.Tools.Demos ? PlayerSize(at, request.OwnResolution) is (string w, string h) ? $"{w}x{h}" : "" : request.OwnResolution ? OwnSize(at).Size : "";
+        if (MoreRuns.Problem(request.Root, request.Test, request.Label, Measured(size)) is string other) throw new InvalidDataException(other);
     }
 
     internal static string Arguments(string demo, DemoRound pick, Json.Map data, int quit)
@@ -145,26 +157,25 @@ sealed class DemoTest : BenchTest
         }
 
         double played = 0; var lengths = new List<double>();
-        for (int i = 1; i <= request.Runs; i++)
+        for (int i = First; i < First + request.Runs; i++)
         {
-            report.Unit($"Run {i} of {request.Runs} ...");
+            report.Unit($"Run {i - First + 1} of {request.Runs} ...");
             Playback p = WithRetry(() => Play($"run{i}", null, 0), $"run{i}.csv"); played = p.Played; CheckLost(i, p.Recorder.Lost);
             Frame[] all = Read(p); MeasuredPart part = Part(all); FrameStats s = FrameStats.Measure(part.Cut(all)); part.Save(p.Csv); lengths.Add((all[^1].Time - all[0].Time) / 1000); (string game, string driver) = Versions(); // only now, because Steam can install an update before it starts CS2
-            SaveRow(new[]
+            SaveRun(new[] { Cell("Label", request.Label), Cell("Run", Numbers.Write(i)), Cell("Date", Clock()) }.Concat(Measured(size)).Concat(new[]
             {
-                Cell("Label", request.Label), Cell("Run", Numbers.Write(i)), Cell("Date", Clock()), Cell("Demo", Path.GetFileName(request.DemoFile)), Cell("StartTick", Numbers.Write(pick.StartTick)), Cell("Seconds", Numbers.Write(t.DemoMeasured)),
-                Cell("OwnResolution", request.OwnResolution.ToString()), Cell("Resolution", size), Cell("Round", Numbers.Write(pick.Round)), Cell("Pov", pick.Own ? "own" : "other"), Cell("Player", pick.PlayerName), Cell(Comparison.Playback, request.Tools.DemoPlayer), Cell("SteamWindows", "closed"), Cell(Comparison.FpsMax, GameSettings.NoFpsLimitValue), Cell("Game", game), Cell("Driver", driver)
-            }.Concat(s.ToAllCells().Where(c => c.Key != nameof(FrameStats.Seconds)))); // Seconds is the planned length
+                Cell("SteamWindows", "closed"), Cell(Comparison.FpsMax, GameSettings.NoFpsLimitValue), Cell("Game", game), Cell("Driver", driver)
+            }).Concat(s.ToAllCells().Where(c => c.Key != nameof(FrameStats.Seconds))).ToList()); // Seconds is the planned length
             report.Scored(Summary(s));
             stop.Wait((int)(1000 * t.BetweenRuns));
         }
         double spread = lengths.Max() - lengths.Min();
         SayOdd(); if (spread > 15) report.Say($"  The runs differ by {Numbers.Show(spread, "0")} s in length. If CS2 was closed early, that run scored another part of the demo");
 
-        bool good = true;
+        bool good = true; int free = MoreRuns.FreeLatencyRun(folder, "latencymon") - 1;
         for (int i = 1; request.Details && i <= request.LatencyRuns; i++)
         {
-            string name = BenchPlan.LatencyRunName(i, "latencymon"), prefix = i == 1 ? name : $"{name}-latencymon";
+            string name = BenchPlan.LatencyRunName(i + free, "latencymon"), prefix = i + free == 1 ? name : $"{name}-latencymon";
             report.Unit($"{request.Tools.LatencyProgram} run{(request.LatencyRuns > 1 ? $" {i} of {request.LatencyRuns}" : "")} ...");
             good &= Extra(() =>
             {

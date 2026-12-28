@@ -56,6 +56,9 @@ public static class EngineChecks
 {
     public static List<string> Problems(EngineRequest request) => BenchTest.Problems(Installation.For(request.Root), request);
 
+    /// <summary>How the PC is set up at this moment, for <see cref="BaselineAge"/> and <see cref="Turns.Doubt"/>. It asks Windows and takes a moment, so do not call it on the thread of the window.</summary>
+    public static PcState Today(string root, TestKind test) => BenchTest.Today(Installation.For(root), test);
+
     /// <summary>Puts back the settings of other programs when an earlier test was interrupted. Returns what was done.</summary>
     public static List<string> Repair(string root) => Repair(Installation.For(root), 60);
 

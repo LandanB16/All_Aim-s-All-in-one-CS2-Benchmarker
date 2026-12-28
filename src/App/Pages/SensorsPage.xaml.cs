@@ -32,7 +32,7 @@ partial class SensorsPage : UserControl
     {
         this.model = model; InitializeComponent(); Help.AddTo(this); PlotHost.Child = chart; OtherTitle.Foreground = Look.Frozen(Look.Color(SensorChart.OtherColor));
         foreach (DataGridColumn c in new[] { Tables.Column("Value", nameof(Line.Sensor), 260, first: true, tip: true), Tables.Column("Lowest", nameof(Line.Lowest), 96, true, nameof(Line.Min)), Tables.Column("Average", nameof(Line.Middle), 96, true, nameof(Line.Average)), Tables.Column("Highest", nameof(Line.Highest), 96, true, nameof(Line.Max)), Tables.Column("Unit", nameof(Line.Unit), 76), Tables.Column("Device", nameof(Line.Device), tip: true) }) Table.Columns.Add(c);
-        Tests.SelectionChanged += delegate { if (!filling) Read(); }; Search.TextChanged += delegate { Filter(); }; Table.SelectionChanged += delegate { ShowLine(); }; Other.SelectionChanged += delegate { if (!filling) ShowLine(); }; OpenFolder.Click += delegate { Folders.Open(Folder ?? model.Root, model); }; model.ResultsChanged += Fill; model.ToolsChanged += ShowEmpty; Fill();
+        Tests.SelectionChanged += delegate { if (!filling) Read(); }; Search.TextChanged += delegate { Filter(); }; Table.SelectionChanged += delegate { ShowLine(); }; Other.SelectionChanged += delegate { if (!filling) ShowLine(); }; OpenFolder.Click += delegate { Folders.Open(Folder ?? model.Root, model); }; model.PairChanged += delegate { if (Tests.Items.OfType<Entry>().Select(e => e.Folder).ToList() is { Count: > 0 } names) Tests.SelectedIndex = Math.Max(0, OfPair(names)); }; model.ResultsChanged += Fill; model.ToolsChanged += ShowEmpty; Fill();
     }
 
     string? Folder => Tests.SelectedItem is Entry e ? Path.Combine(model.Root, e.Folder) : null;
@@ -44,14 +44,17 @@ partial class SensorsPage : UserControl
         return new(folder, folder); // a sensor run alone has no results
     }
 
+    /// <summary>The newer test of the pair that is compared, when it has a sensor run, else the older one.</summary>
+    int OfPair(List<string> names) => model.Pair is (string a, string b) ? new[] { b, a }.Select(l => names.FindIndex(n => n.Equals(Path.GetFileName(BenchPlan.Folder(model.Root, model.PairTest, l)), StringComparison.OrdinalIgnoreCase))).FirstOrDefault(i => i >= 0) : 0;
+
     void Fill()
     {
         List<string> names; try { names = Directory.GetDirectories(model.Root).Select(d => (Name: Path.GetFileName(d), File: Path.Combine(d, "hwinfo-summary.csv"))).Where(d => File.Exists(d.File)).OrderByDescending(d => File.GetLastWriteTimeUtc(d.File)).Select(d => d.Name).ToList(); }
         catch (Exception e) when (Errors.OfFile(e)) { names = new(); model.Say($"The folders with the tests could not be read: {e.Message}"); }
-        filling = true; Tests.ItemsSource = names.Select(Named).ToList(); if (names.Count > 0) Tests.SelectedIndex = 0; filling = false; ShowEmpty(); Tests.IsEnabled = Search.IsEnabled = names.Count > 0; Read();
+        filling = true; Tests.ItemsSource = names.Select(Named).ToList(); if (names.Count > 0) Tests.SelectedIndex = Math.Max(0, OfPair(names)); filling = false; ShowEmpty(); Tests.IsEnabled = Search.IsEnabled = names.Count > 0; Read();
     }
 
-    void ShowEmpty() => EmptyHost.Child = Tests.Items.Count > 0 ? null : new EmptyCard("Sensors", "No sensors were recorded yet", $"Tick the {model.Settings.Tools.SensorProgram} run on the Test page. It logs the temperature, clock, power and load of every part of your PC during one run.", model.GoToTest);
+    void ShowEmpty() => EmptyHost.Child = Tests.Items.Count > 0 ? null : new EmptyCard("No sensors were recorded yet", $"Tick the {model.Settings.Tools.SensorProgram} run under Also record on the Benchmark page. It logs the temperature, clock, power and load of every part of your PC during one run.", "Go to Benchmark", model.GoToTest);
 
     void Read()
     {

@@ -317,7 +317,8 @@
     </Style.Triggers>
   </Style>
   <Style x:Key="NumberHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="HorizontalContentAlignment" Value="Right"/></Style>
-  <Style x:Key="FirstHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="Padding" Value="20,8,12,8"/></Style>
+  <Style x:Key="FirstHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="Padding" Value="12,8,12,8"/></Style>
+  <Style x:Key="ScaleHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="Padding" Value="16,8"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
   <Style TargetType="DataGridCell">
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Background="Transparent"><ContentPresenter VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter>
     <Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -426,6 +427,29 @@
     </Setter.Value></Setter>
   </Style>
 
+  <!-- What is needed seldom folds away. It is open again the next time only when somebody opens it. -->
+  <Style TargetType="Expander">
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="Expander">
+        <DockPanel>
+          <ToggleButton x:Name="HeaderSite" DockPanel.Dock="Top" Content="{TemplateBinding Header}" Foreground="{TemplateBinding Foreground}" FocusVisualStyle="{StaticResource Focus}" IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+            <ToggleButton.Template>
+              <ControlTemplate TargetType="ToggleButton">
+                <Grid Background="Transparent" Height="34">
+                  <Path x:Name="A" Data="M 0,0 L 4,4 L 0,8" Stroke="{StaticResource Muted}" StrokeThickness="1.6" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0" RenderTransformOrigin="0.5,0.5"/><ContentPresenter Margin="18,0,0,0" VerticalAlignment="Center" TextElement.FontWeight="SemiBold"/>
+                </Grid>
+                <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="A" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="A" Property="Stroke" Value="{StaticResource Rim}"/></Trigger></ControlTemplate.Triggers>
+              </ControlTemplate>
+            </ToggleButton.Template>
+          </ToggleButton>
+          <ContentPresenter x:Name="ExpandSite" Visibility="Collapsed"/>
+        </DockPanel>
+        <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="ExpandSite" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+  </Style>
+
   <!-- A few choices next to each other. The chosen one stands on the light. -->
   <Style x:Key="Segments" TargetType="ListBox">
     <Setter Property="Height" Value="34"/><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="KeyboardNavigation.DirectionalNavigation" Value="Cycle"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -445,6 +469,17 @@
           </ControlTemplate>
         </Setter.Value></Setter>
       </Style>
+    </Setter.Value></Setter>
+  </Style>
+
+  <!-- One of the groups of the settings -->
+  <Style x:Key="GroupItem" TargetType="ListBoxItem">
+    <Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="FontSize" Value="14"/>
+    <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="ListBoxItem">
+        <Grid Background="Transparent" Height="32"><Rectangle x:Name="T" Width="2" RadiusX="1" RadiusY="1" HorizontalAlignment="Left" Height="16" Fill="{StaticResource Rim}" Visibility="Hidden"/><ContentPresenter Margin="14,0,0,0" VerticalAlignment="Center"/></Grid>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource Ink}"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="T" Property="Visibility" Value="Visible"/><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate>
     </Setter.Value></Setter>
   </Style>
 

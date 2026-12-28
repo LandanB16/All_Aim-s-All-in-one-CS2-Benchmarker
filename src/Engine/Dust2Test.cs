@@ -63,24 +63,24 @@ sealed class Dust2Test : BenchTest
         if (request.WarmUp)
         {
             report.Unit("Warm-up run (not scored) ...");
-            report.Say($"  {Numbers.Write(WithRetry(() => Once("warmup", false), "warmup.csv").Stats.AvgFps)} FPS average while the PC warms up"); stop.Wait((int)(1000 * at.Times.BetweenRuns));
+            string name = First == 1 ? "warmup" : $"warmup{First}"; /* the one of the earlier runs stays */ report.Say($"  {Numbers.Write(WithRetry(() => Once(name, false), $"{name}.csv").Stats.AvgFps)} FPS average while the PC warms up"); stop.Wait((int)(1000 * at.Times.BetweenRuns));
         }
-        for (int i = 1; i <= request.Runs; i++)
+        for (int i = First; i < First + request.Runs; i++)
         {
-            report.Unit($"Run {i} of {request.Runs} ...");
+            report.Unit($"Run {i - First + 1} of {request.Runs} ...");
             Result r = WithRetry(() => Once($"run{i}", false), $"run{i}.csv"); CheckLost(i, r.Lost); string startFrame = Numbers.Write(Math.Round(r.StartFrame.FrameTime, 2));
             (string game, string driver) = Versions(); string map = FileValue(at.MapData, "\"publish_time\"\\s+\"(\\d+)\""); // only now, because Steam can install an update before it starts CS2
-            SaveRow(new[] { Cell("Label", request.Label), Cell("Run", Numbers.Write(i)), Cell("Date", Clock()), Cell("Resolution", size), Cell("StartFrameMs", startFrame) }
-                .Concat(r.Stats.ToAllCells()).Concat(new[] { Cell("SteamWindows", "closed"), Cell(Comparison.FpsMax, GameSettings.NoFpsLimitValue), Cell("Game", game), Cell("Driver", driver), Cell("Map", map) }));
+            SaveRun(new[] { Cell("Label", request.Label), Cell("Run", Numbers.Write(i)), Cell("Date", Clock()), Cell("Resolution", size), Cell("StartFrameMs", startFrame) }
+                .Concat(r.Stats.ToAllCells()).Concat(new[] { Cell("SteamWindows", "closed"), Cell(Comparison.FpsMax, GameSettings.NoFpsLimitValue), Cell("Game", game), Cell("Driver", driver), Cell("Map", map) }).ToList());
             report.Scored($"{Summary(r.Stats)}, start frame {startFrame} ms");
             stop.Wait((int)(1000 * at.Times.BetweenRuns));
         }
         SayOdd();
 
-        bool good = true;
+        bool good = true; int free = MoreRuns.FreeLatencyRun(folder, "details") - 1;
         for (int i = 1; request.Details && i <= request.LatencyRuns; i++)
         {
-            string name = BenchPlan.LatencyRunName(i, "details"); report.Unit($"Detail run{(request.LatencyRuns > 1 ? $" {i} of {request.LatencyRuns}" : "")} (not scored) ...");
+            string name = BenchPlan.LatencyRunName(i + free, "details"); report.Unit($"Detail run{(request.LatencyRuns > 1 ? $" {i} of {request.LatencyRuns}" : "")} (not scored) ...");
             good &= Extra(() => report.Say($"  {Numbers.Write(WithRetry(() => Once(name, true), $"{name}.csv", $"{name}-gpu.csv").Stats.AvgFps)} FPS average with the extra tools running"));
         }
         report.Say($"Saved in {folder}");

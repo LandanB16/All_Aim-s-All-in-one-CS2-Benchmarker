@@ -43,7 +43,17 @@ partial class SettingsPage : UserControl
         UseLeetify.IsChecked = model.Settings.UseLeetify; void Asking() { model.Settings.UseLeetify = UseLeetify.IsChecked == true; model.SaveSettings(); } UseLeetify.Checked += delegate { Asking(); }; UseLeetify.Unchecked += delegate { Asking(); };
         UpdateLeetify(model); LeetifyKey.PasswordChanged += delegate { UpdateLeetify(model); }; LeetifyGet.Click += delegate { Links.Open(Leetify.KeyPage, model); }; LeetifySave.Click += async delegate { await SaveLeetify(model); };
         LeetifyRemove.Click += delegate { model.Settings.LeetifyKey = ""; model.SaveSettings(); LeetifyKey.Clear(); UpdateLeetify(model); SayLeetify("The key was removed. Leetify is not asked any more."); };
-        ShowPro(model);
+        ShowPro(model); ListGroups();
+    }
+
+    /// <summary>The list at the left jumps to a group, and shows in which one the page is.</summary>
+    void ListGroups()
+    {
+        List<TextBlock> heads = List.Children.OfType<TextBlock>().ToList(); foreach (TextBlock h in heads) Groups.Items.Add(h.Text); bool following = false; Groups.SelectedIndex = 0; double TopOf(TextBlock h) => h.TranslatePoint(new Point(0, 0), List).Y;
+        Groups.SelectionChanged += delegate { if (!following && Groups.SelectedIndex >= 0) Scroll.ScrollToVerticalOffset(TopOf(heads[Groups.SelectedIndex])); };
+        Scroll.ScrollChanged += delegate { int at = heads.FindLastIndex(h => TopOf(h) <= Scroll.VerticalOffset + 40); if (at < 0 || Groups.IsKeyboardFocusWithin) return; following = true; Groups.SelectedIndex = at; following = false; };
+        Scroll.SizeChanged += delegate { List.Margin = new Thickness(0, 0, 18, Math.Max(18, Scroll.ActualHeight - (List.ActualHeight - TopOf(heads[heads.Count - 1])))); }; // so the last group can stand at the top too
+        Parts.Room.Watch(this, room => { Heading.FontSize = room.Low ? 28 : 38; Heading.LineHeight = room.Low ? 33 : 43; });
     }
 
     /// <summary>The switches of the Pro events page. What belongs to a part that is off cannot be changed.</summary>

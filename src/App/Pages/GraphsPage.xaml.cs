@@ -11,6 +11,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using Cs2Benchmark.App.Graphs;
+using Cs2Benchmark.App.Parts;
 using Cs2Benchmark.App.Shell;
 using Cs2Benchmark.App.Theme;
 using Cs2Benchmark.Core;
@@ -19,24 +20,32 @@ using Path = System.Windows.Shapes.Path;
 namespace Cs2Benchmark.App.Pages;
 
 /// <summary>Any runs over each other, in the graphs the user has chosen and arranged.</summary>
-partial class GraphsPage : UserControl
+partial class GraphsPage : UserControl, ITopBar, IToolRow
 {
     public const int MostRuns = 6;
     /// <summary>A run alone has the color of its set, as on every other page. Several runs of one set have it in different brightness, which belongs to the number of the run.</summary>
     internal static readonly double[] Shades = { 0, 0.4, -0.2, 0.58, 0.2, 0.74 };
 
     readonly AppModel model; readonly GraphState state = new(); readonly Board board = new(); readonly Popup popup = new() { AllowsTransparency = true, StaysOpen = false, Placement = PlacementMode.Bottom, PopupAnimation = PopupAnimation.None };
-    readonly List<SavedRun> chosen = new(); TestKind test; int loading; bool changing;
+    readonly List<SavedRun> chosen = new(); readonly PairBar pair; TestKind test; int loading; (TestKind, string?, string?) shown; bool changing;
+    readonly StackPanel tools = new() { Orientation = Orientation.Horizontal };
+    internal Button All { get; } = new() { Style = Look.Style("IconButton"), Width = 34, Height = 34, ToolTip = "Show the whole run", Margin = new Thickness(0, 0, 6, 0), Content = new Path { Style = Look.Style("Icon"), Data = Look.Icon("Fit") } };
+    internal Button Views { get; } = new() { Content = "Views", Margin = new Thickness(0, 0, 8, 0), ToolTip = "Saved views: graphs, numbers, limits and runs under one name" };
+    internal Button Customize { get; } = new() { Content = "Customize", ToolTip = "Choose graphs, numbers and limits" };
+    internal ListBox Which => pair.Which;
+    public UIElement TopBar => pair;
+    public UIElement ToolRow => tools;
 
     public GraphsPage(AppModel model)
     {
-        this.model = model; InitializeComponent(); Help.AddTo(this); BoardHost.Child = board; InspectorHost.Child = new Inspector(state);
+        this.model = model; InitializeComponent(); pair = new PairBar(model, true); AutomationProperties.SetName(All, "Show the whole run"); Help.SetTopic(Customize, "Graphs.Views"); foreach (Button b in new[] { All, Views, Customize }) tools.Children.Add(b); Help.AddTo(this); Help.AddTo(tools); BoardHost.Child = board; InspectorHost.Child = new Inspector(state);
         GraphSetup setup = model.Settings.Graphs; state.SetLimits(setup.StutterMs, setup.FpsTarget, false); BuildBoard();
         board.Reordered += SaveSetup; state.LimitsChosen += SaveSetup; Tiles.SizeChanged += delegate { ShowChanges(); }; model.ResultsChanged += Refresh; model.Forgotten += () => { loading++; state.Show(Array.Empty<ShownRun>()); }; // a test begins and needs the memory; afterwards the results change and everything comes back
-        Which.SelectionChanged += async delegate { if (!changing) { test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; ChooseTypical(); await Load(); } };
+        // both this page and Compare are about the same two tests. Another pair shows its typical runs, and whoever wants others adds them below
+        model.PairChanged += async delegate { if (changing || shown == PairNow) return; Select(model.PairTest); ChooseTypical(); Loading = Load(); await Loading; };
         All.Click += delegate { state.ShowAll(); }; Views.Click += delegate { OpenViews(); }; Customize.Click += delegate { OpenCustomize(); };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && state.Picked != null && !popup.IsOpen) { state.Pick(null); e.Handled = true; } };
-        test = model.Sets(TestKind.Dust2).Count > 0 || model.Sets(TestKind.Demo).Count == 0 ? TestKind.Dust2 : TestKind.Demo; Select(test); ChooseTypical(); Loading = Load();
+        Select(model.PairTest); ChooseTypical(); Loading = Load();
     }
 
     internal GraphState State => state;
@@ -45,7 +54,8 @@ partial class GraphsPage : UserControl
     /// <summary>The recordings that are being read.</summary>
     internal Task Loading { get; private set; }
 
-    void Select(TestKind t) { changing = true; Which.SelectedIndex = t == TestKind.Demo ? 1 : 0; changing = false; test = t; }
+    (TestKind, string?, string?) PairNow => (model.PairTest, model.Pair?.Before, model.Pair?.After);
+    void Select(TestKind t) { test = t; if (model.PairTest != t) { changing = true; model.UsePair(t); changing = false; } shown = PairNow; }
 
     /// <summary>For the other pages.</summary>
     public async void Show(TestKind t, IReadOnlyList<SavedRun> runs) { Select(t); chosen.Clear(); chosen.AddRange(Limited(runs)); Loading = Load(); await Loading; }
@@ -67,8 +77,9 @@ partial class GraphsPage : UserControl
     /// </summary>
     void ChooseTypical()
     {
-        chosen.Clear(); List<RunSet> sets = model.Sets(test).Where(s => s.Runs.Any(r => r.HasRecording)).ToList(); if (Comparison.DefaultPair(sets.Select(s => s.Label).ToList()) is not (string before, string after)) return;
-        foreach (string label in new[] { before, after }.Distinct()) chosen.Add(Typical(sets.First(s => s.Label == label)));
+chosen.Clear(); if (model.PairOf(test) is not (string before, string after)) return;
+        foreach (string label in new[] { before, after }.Distinct()) if (model.SetOf(test, label) is RunSet set && set.Runs.Any(r => r.HasRecording)) chosen.Add(Typical(set));
+        if (chosen.Count == 0 && model.Sets(test).FirstOrDefault(s => s.Runs.Any(r => r.HasRecording)) is RunSet any) chosen.Add(Typical(any)); // recordings of old tests can be gone
     }
 
     internal static SavedRun Typical(RunSet set) { List<SavedRun> runs = set.Runs.Where(r => r.HasRecording).OrderBy(r => r.Row.Number("AvgFps") ?? 0).ToList(); return runs[(runs.Count - 1) / 2]; }
@@ -92,7 +103,7 @@ partial class GraphsPage : UserControl
         bool results = model.Sets(test).Count > 0, recordings = model.Sets(test).Any(s => s.Runs.Any(r => r.HasRecording));
         string title = recordings ? "No run is chosen" : results ? "The recordings of these runs are gone" : $"There are no {test} results yet";
         string text = recordings ? "Choose a run above to see it here." : results ? "The results are still in the table, but the folders with the recorded frames were deleted or moved. New tests can be shown here." : "Run a test first. Afterwards every frame of it can be seen here.";
-        EmptyHost.Child = new EmptyCard("Graphs", title, text, recordings ? null : model.GoToTest);
+        EmptyHost.Child = new EmptyCard(title, text, "Measure your PC", recordings ? null : model.GoToTest);
     }
 
     Color SetColor(string label) => model.ColorOf(test, label);
@@ -121,7 +132,7 @@ partial class GraphsPage : UserControl
             var dot = new Button { Style = Look.Style("IconButton"), Width = 26, Height = 26, Content = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = Look.Frozen(ColorOf(run)) }, ToolTip = "Choose a color for this set" }; AutomationProperties.SetName(dot, $"Color of {run.Label}"); dot.Click += delegate { OpenColors(dot, run.Label); };
             var away = new Button { Style = Look.Style("IconButton"), Width = 26, Height = 26, Content = new Path { Style = Look.Style("Icon"), Data = Look.Icon("Close"), LayoutTransform = new ScaleTransform(0.7, 0.7) }, ToolTip = "Remove" }; AutomationProperties.SetName(away, $"Remove {run.Name}"); away.Click += async delegate { chosen.Remove(run); Task load = Load(); add!.Focus(); await load; }; // the button is gone, and the focus with it
             var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(dot); line.Children.Add(new TextBlock { Text = run.Name, VerticalAlignment = VerticalAlignment.Center, FontSize = 13, Margin = new Thickness(3, 0, 3, 0) }); line.Children.Add(away);
-            Chips.Children.Add(new Border { Style = Look.Style("Card"), CornerRadius = new CornerRadius(16), Padding = new Thickness(3, 2, 3, 2), Margin = new Thickness(0, 0, 8, 8), Child = line });
+            Chips.Children.Add(new Border { BorderBrush = Look.Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(17), Padding = new Thickness(3, 2, 3, 2), Margin = new Thickness(0, 0, 8, 8), Child = line });
         }
         add ??= AddButton(); add.IsEnabled = model.Sets(test).Count > 0; Chips.Children.Add(add); // always the same button, so that the focus can come back to it
     }
@@ -218,7 +229,7 @@ partial class GraphsPage : UserControl
     void OpenColors(UIElement below, string label)
     {
         StackPanel list = Open(below, 236); list.Children.Add(Heading($"Color of {label}")); var row = new WrapPanel { Margin = new Thickness(4, 0, 4, 4) }; string key = AppSettings.ColorKey(test, label);
-        async void Set(string hex) { popup.IsOpen = false; model.Settings.Colors[key] = hex; model.SaveSettings(); Task load = Load(); Chips.Children.OfType<Border>().Select(b => ((StackPanel)b.Child).Children[0]).FirstOrDefault(d => AutomationProperties.GetName(d) == $"Color of {label}")?.Focus(); await load; }
+        async void Set(string hex) { popup.IsOpen = false; model.Settings.Colors[key] = hex; model.SaveSettings(); pair.ShowColors(); Task load = Load(); Chips.Children.OfType<Border>().Select(b => ((StackPanel)b.Child).Children[0]).FirstOrDefault(d => AutomationProperties.GetName(d) == $"Color of {label}")?.Focus(); await load; }
         for (int i = 1; i <= AppModel.SetColors; i++) { string hex = Look.ToHex(Look.Color($"Set{i}")); var b = new Button { Style = Look.Style("IconButton"), Width = 34, Height = 34, Content = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = Look.Frozen(Look.FromHex(hex)), BorderBrush = Look.Brush("Ink"), BorderThickness = new Thickness(Look.ToHex(SetColor(label)) == hex ? 2 : 0) } }; AutomationProperties.SetName(b, $"Color {i}"); b.Click += delegate { Set(hex); }; row.Children.Add(b); }
         list.Children.Add(row); var own = new TextBox { Text = Look.ToHex(SetColor(label)), MaxLength = 7, Margin = new Thickness(8, 0, 8, 4) }; AutomationProperties.SetName(own, "Own color"); var hint = new TextBlock { Style = Look.Style("Note"), Text = "Or type an own color, such as #ffcc00", Margin = new Thickness(8, 0, 8, 6) };
         own.TextChanged += delegate { bool valid = AppSettings.IsColor(own.Text), seen = valid && Look.Contrast(Look.Shade(Look.FromHex(own.Text), Shades.Min()), Look.Color("Card")) >= 3; hint.Text = !valid ? "Six digits after #, such as #ffcc00" : seen ? "Press Enter to use it" : "Too dark to be seen on these cards"; own.Tag = seen; };

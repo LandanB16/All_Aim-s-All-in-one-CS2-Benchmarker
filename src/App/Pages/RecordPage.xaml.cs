@@ -27,7 +27,7 @@ partial class RecordPage : UserControl
 
     public RecordPage(AppModel model, MainWindow window)
     {
-        this.model = model; this.window = window; InitializeComponent(); Help.AddTo(this); RoundLine.Prepare(Rounds); filling = true; Json.Map saved = model.Settings.Recording ?? new Json.Map(); options = DemoVideo.Options(model.Root, saved.Child("Options")); ShowRate((int)(saved.Number("Fps") ?? 60)); ShowPieces();
+        this.model = model; this.window = window; InitializeComponent(); RoundsCard.SizeChanged += (_, e) => Moon.Size = EmptyCard.SizeFor(e.NewSize); Help.AddTo(this); RoundLine.Prepare(Rounds); filling = true; Json.Map saved = model.Settings.Recording ?? new Json.Map(); options = DemoVideo.Options(model.Root, saved.Child("Options")); ShowRate((int)(saved.Number("Fps") ?? 60)); ShowPieces();
         (int Width, int Height)? own = DemoVideo.OwnSize(model.Root);
         Wide.Text = saved.Text("Width") is { Length: > 0 } wide ? wide : $"{own?.Width ?? 1920}"; High.Text = saved.Text("Height") is { Length: > 0 } high ? high : $"{own?.Height ?? 1080}";
         plays = own is { } size ? $"You play at {size.Width} x {size.Height}." : "";
@@ -101,7 +101,7 @@ partial class RecordPage : UserControl
     void Update()
     {
         if (filling || starting || model.Recording) return;
-        Status.Text = "Record your demo"; Hint.ToolTip = null; Play.Visibility = Retry.Visibility = Wrong.Visibility = Visibility.Collapsed; ShowDone("Show last video"); Start.Style = Look.Style("Primary"); LogRow.Height = new GridLength(0); // the rounds need the room for the next video
+        Status.Text = "Watch or record a demo"; Hint.ToolTip = null; Play.Visibility = Retry.Visibility = Wrong.Visibility = Visibility.Collapsed; ShowDone("Show last video"); Start.Style = Look.Style("Primary"); LogRow.Height = new GridLength(0); // the rounds need the room for the next video
         ShowProblem(""); DemoMatch? m = Picker.Match; VideoRequest r = Chosen; double rate = m?.TickRate ?? 64, seconds = VideoRequest.Seconds(r.Parts, rate);
         RecorderNote.Text = r.Recorder == VideoRecorder.Hlae ? "A tool that CS Demo Manager downloads the first time. It writes the video at once, so it needs little space. After an update of CS2 it often needs one too: CS Demo Manager updates it on the video page of a match." : $"Works without another tool in the game, but writes every picture as a file first{(seconds > 0 ? $": {DemoVideo.SpaceText(r.RawBytes(rate))} on the drive of CS2 for {(r.Pieces().Count > 1 ? "each piece of" : "")} this video".Replace("  ", " ") : "")}. They are deleted afterwards.";
         PiecesRow.Visibility = r.Recorder == VideoRecorder.Game ? Visibility.Visible : Visibility.Collapsed; Config.ToolTip = r.ConfigFile.Length > 0 ? r.ConfigFile : null; int renamed = r.Players.Count(p => p.Changed); OptionsNote.Text = options.Summary + (renamed > 0 ? $" {renamed} {(renamed == 1 ? "player" : "players")} changed." : "");

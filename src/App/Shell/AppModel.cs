@@ -58,6 +58,7 @@ sealed class AppModel
         Demos = demos ?? new DemoLibrary(root); Leetify = leetify ?? new Leetify(); PandaScore = pandaScore ?? new PandaScore(); Faceit = faceit ?? new Faceit(); At = Installation.For(root); ProDemos = new ProDemos(root);
         Root = root; Settings = AppSettings.Load(root, out string? problem); FirstProblem = problem;
         foreach (TestKind test in new[] { TestKind.Dust2, TestKind.Demo }) Load(test);
+        TestKind newest = Newest?.Test == nameof(TestKind.Demo) ? TestKind.Demo : TestKind.Dust2, other = newest == TestKind.Demo ? TestKind.Dust2 : TestKind.Demo; PairTest = sets[newest].Count < 2 && sets[other].Count >= 2 ? other : newest; // the one with something to compare
     }
 
     /// <summary>What went wrong before anybody could listen.</summary>
@@ -77,6 +78,15 @@ sealed class AppModel
     /// <summary>Another page wants the user to start a test.</summary>
     public event Action? TestWanted;
     public void GoToTest() => TestWanted?.Invoke();
+    /// <summary>Two tests are to be measured again, one after the other, because the first answer was not certain.</summary>
+    public event Action<TestKind, string, string>? TurnsWanted;
+    /// <summary>A test that has no sensor run is to get one.</summary>
+    public event Action<TestKind, string>? SensorsWanted;
+    public void AddSensors(TestKind test, string label) => SensorsWanted?.Invoke(test, label);
+    /// <summary>These two are to be seen on Compare.</summary>
+    public event Action? CompareWanted;
+    public void ShowPair(TestKind test, string before, string after) { UsePair(test, before, after); CompareWanted?.Invoke(); }
+    public void MeasureInTurns(TestKind test, string before, string after) => TurnsWanted?.Invoke(test, before, after);
 
     public const int SetColors = 6;
     static List<string> Palette => Enumerable.Range(1, SetColors).Select(i => Look.ToHex(Look.Color($"Set{i}"))).ToList();
@@ -101,7 +111,7 @@ sealed class AppModel
     /// <summary>Takes a round of a demo to the Test page, or to the Record page.</summary>
     public void UseDemo(string file, int round, bool forVideo)
     {
-        if (Recording) { Say("A video is being recorded on the Record page. Wait until it is done"); return; }
+        if (Recording) { Say("A video is being recorded on the Demos page. Wait until it is done"); return; }
         DemoWanted?.Invoke(file, round, forVideo);
     }
 
@@ -119,7 +129,7 @@ sealed class AppModel
         sets[test] = RunCatalog.From(tables[test], Root, test);
     }
 
-    public void Reload() { foreach (TestKind test in tables.Keys.ToList()) Load(test); ResultsChanged?.Invoke(); }
+    public void Reload() { foreach (TestKind test in tables.Keys.ToList()) Load(test); ResultsChanged?.Invoke(); PairChanged?.Invoke(); }
 
     public bool SaveSettings()
     {
@@ -144,6 +154,49 @@ sealed class AppModel
     public event Action? ProChanged;
     public void UsePro(ProChoice pro) { Settings.Pro = pro; SaveSettings(); ProChanged?.Invoke(); }
     public void Use(OwnTools tools) { Settings.Tools = tools; SaveSettings(); ToolsChanged?.Invoke(); }
+
+    // ---------- the two tests that are compared ----------
+
+    readonly Dictionary<TestKind, (string Before, string After, string Newest)> pairs = new();
+    /// <summary>Compare and Graphs are about the same two tests. Dust2 and a demo are never compared with each other, so each has its own pair.</summary>
+    public event Action? PairChanged;
+    /// <summary>Which of the two kinds is looked at now.</summary>
+    public TestKind PairTest { get; private set; }
+
+    /// <summary>
+    /// Everything of a test that has something to compare, newest first. A sensor run alone has no row in the results, only a folder, and its name there has no spaces.
+    /// </summary>
+    public IReadOnlyList<string> Comparable(TestKind test)
+    {
+        List<string> names = sets[test].Select(s => s.Label).ToList(); const string Prefix = "dust2_"; if (!Directory.Exists(Root)) return names;
+        try
+        {
+            var known = new HashSet<string>(names.Select(BenchPlan.SafeLabel), StringComparer.OrdinalIgnoreCase);
+            names.AddRange(Directory.GetDirectories(Root).Where(d => Path.GetFileName(d).StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) == (test == TestKind.Dust2) && (File.Exists(Path.Combine(d, "hwinfo-summary.csv")) || File.Exists(Path.Combine(d, "hwinfo.csv")) || Directory.EnumerateFiles(d, "*latencymon-report.txt").Any()))
+                .OrderByDescending(Directory.GetLastWriteTimeUtc).Select(d => test == TestKind.Dust2 ? Path.GetFileName(d).Substring(Prefix.Length) : Path.GetFileName(d)).Where(n => !known.Contains(n)));
+        }
+        catch (Exception e) when (Errors.OfFile(e)) { Say($"The folders with the tests could not be read: {e.Message}"); }
+        return names;
+    }
+
+    /// <summary>What the user chose, as long as it is there and nothing newer was measured. Else the newest test with its own baseline. Null when there is nothing.</summary>
+    public (string Before, string After)? PairOf(TestKind test)
+    {
+        IReadOnlyList<string> names = Comparable(test); if (names.Count == 0) return null;
+        if (pairs.TryGetValue(test, out var p) && p.Newest == names[0] && names.Contains(p.Before) && names.Contains(p.After)) return (p.Before, p.After);
+        return Comparison.DefaultPair(names);
+    }
+    public (string Before, string After)? Pair => PairOf(PairTest);
+
+    public void UsePair(TestKind test, string? before = null, string? after = null)
+    {
+        PairTest = test; IReadOnlyList<string> names = Comparable(test);
+        if (names.Count > 0 && (before ?? PairOf(test)?.Before) is string a && (after ?? PairOf(test)?.After) is string b) pairs[test] = (a, b, names[0]);
+        PairChanged?.Invoke();
+    }
+
+    /// <summary>The set with this name. A name that comes from a folder has no spaces.</summary>
+    public RunSet? SetOf(TestKind test, string? label) => label == null ? null : sets[test].FirstOrDefault(s => s.Label == label) ?? sets[test].FirstOrDefault(s => BenchPlan.SafeLabel(s.Label) == label);
 
     // ---------- recordings ----------
 

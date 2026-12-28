@@ -110,7 +110,7 @@ static class Tables
     /// <summary>A column of a table. Numbers stand on the right, with digits of the same width, so they can be compared at a glance.</summary>
     public static DataGridTextColumn Column(string head, string property, double width = 0, bool number = false, string? sort = null, string? format = null, bool first = false, bool tip = false, string? tipOf = null)
     {
-        var style = new Style(typeof(TextBlock)); style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(first ? 20 : 12, 0, 12, 0))); style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
+        var style = new Style(typeof(TextBlock)); style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(12, 0, 12, 0))); style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
         if (number) { style.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Right)); style.Setters.Add(new Setter(System.Windows.Documents.Typography.NumeralAlignmentProperty, FontNumeralAlignment.Tabular)); }
         if (tip) style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(tipOf ?? property))); // for names that can be cut off
         var binding = new Binding(property); if (format != null) { binding.StringFormat = format; binding.ConverterCulture = Numbers.Invariant; }

@@ -45,7 +45,7 @@ partial class DemoPicker : UserControl
         Views.SelectionChanged += delegate { if (!filling) FillParts(); };
         Parts.SelectionChanged += delegate { if (filling) return; if (Match == null && wish != null) wish = wish with { Test = Part.Test, Video = Part.Video, Round = Part.Round, Measured = false }; Describe(); }; // what is chosen while the demo is read is newer than the wish
         Browse.Click += delegate { var d = new Microsoft.Win32.OpenFileDialog { Filter = "CS2 demo (*.dem)|*.dem" }; if (d.ShowDialog(Window.GetWindow(this)) == true) { if (d.FileName == File) ReadAgain(); else FileBox.Text = d.FileName; } };
-        ShowPlace.Click += delegate { Help(); }; Suggest.Click += delegate { if (ManagerMissing) Help(); else OpenSuggestions(); }; IsVisibleChanged += delegate { if (IsVisible) { ShowName(); LookAgain(null, EventArgs.Empty); Start(); } else Cancel(); }; FileBox.GotKeyboardFocus += delegate { ShowName(); }; FileBox.LostKeyboardFocus += delegate { ShowName(); };
+        ShowPlace.Click += delegate { Help(); }; Suggest.Click += delegate { if (ManagerMissing) Help(); else OpenSuggestions(); }; IsVisibleChanged += delegate { ShowOrRest(); }; FileBox.GotKeyboardFocus += delegate { ShowName(); }; FileBox.LostKeyboardFocus += delegate { ShowName(); };
         Loaded += delegate { if (at != null) at.Activated -= LookAgain; at = Window.GetWindow(this); if (at != null) at.Activated += LookAgain; }; Unloaded += delegate { if (at != null) at.Activated -= LookAgain; at = null; };
     }
 
@@ -68,9 +68,13 @@ partial class DemoPicker : UserControl
     }
 
     /// <summary>CS Demo Manager was installed, or the demo was copied or replaced, while another program was in front.</summary>
-    void LookAgain(object? sender, EventArgs e) { if (reading == null && !paused && IsVisible && (Match == null && Problem.Length == 0 ? State != told : Version(File) != version)) ReadAgain(); }
+    void LookAgain(object? sender, EventArgs e) { if (reading == null && !paused && Needed && (Match == null && Problem.Length == 0 ? State != told : Version(File) != version)) ReadAgain(); }
 
     /// <summary>Everything that is chosen stays.</summary>
+    bool Needed => IsVisible || wanted; bool wanted;
+    /// <summary>The page is about this demo although the picker itself is folded away. Without it a demo is only read while somebody can see the picker.</summary>
+    public bool Wanted { get => wanted; set { if (wanted == value) return; wanted = value; ShowOrRest(); } }
+    void ShowOrRest() { if (Needed) { ShowName(); LookAgain(null, EventArgs.Empty); Start(); } else Cancel(); }
     void ReadAgain() { if (Match != null) wish ??= new Wish(((PlayerItem?)Views.SelectedItem)?.Id, Part.Test, Part.Video, Part.Round); Cancel(); Match = null; Problem = ""; shown = ""; Fill(); Start(); }
 
     /// <summary>Another file with the same name has another one.</summary>
@@ -119,7 +123,7 @@ partial class DemoPicker : UserControl
 
     void Cancel() { reading?.Cancel(); reading = null; }
 
-    void Start() { if (model != null && !paused && IsVisible && Match == null && reading == null) Done = Read(model); }
+    void Start() { if (model != null && !paused && Needed && Match == null && reading == null) Done = Read(model); }
 
     async Task Read(AppModel model)
     {

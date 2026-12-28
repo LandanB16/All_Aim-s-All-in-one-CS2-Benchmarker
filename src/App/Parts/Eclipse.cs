@@ -40,7 +40,7 @@ sealed class Eclipse : Grid
     internal BitmapSource? Picture => picture.Source as BitmapSource;
     internal double DrawnProgress => drawn.Step;
 
-    void Room() { Width = Height = size; inside.Width = inside.Height = Math.Floor(size * Disc * 0.86); }
+    void Room() { Width = Height = size; inside.Width = inside.Height = Math.Floor(size * Disc * 0.76); }
 
     async void Paint()
     {
@@ -48,7 +48,9 @@ sealed class Eclipse : Grid
         double density = SkyPictures.DensityFor(VisualTreeHelper.GetDpi(this).DpiScaleX), step = Math.Floor(progress * Steps) / Steps; int dots = (int)Math.Round(size * density); var wanted = (dots, density, step, light);
         if (wanted == drawn) return;
         drawn = wanted; int turn = ++painting; BitmapSource made = await Task.Run(() => SkyPainter.Eclipse(dots, dots * Disc / 2, step, density, wanted.light));
-        if (turn == painting) picture.Source = breath.Source = made; // else it went on meanwhile
+        if (turn != painting) return; // it went on meanwhile
+        if (picture.Source == null) picture.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, Look.Time("Calm")) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
+        picture.Source = breath.Source = made;
     }
 
     protected override void OnDpiChanged(DpiScale before, DpiScale after) { base.OnDpiChanged(before, after); Paint(); }

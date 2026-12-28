@@ -6,10 +6,10 @@
       <Grid>
         <TextBox x:Name="FileBox" TabIndex="1" AutomationProperties.Name="Demo file"/>
         <!-- The path is too long for the box, so only the name of the demo shows until somebody types in it. -->
-        <TextBlock x:Name="FileName" IsHitTestVisible="False" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Ink}"/><Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{StaticResource Quiet}"/></Trigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+        <TextBlock x:Name="FileName" IsHitTestVisible="False" Margin="4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Ink}"/><Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{StaticResource Quiet}"/></Trigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
       </Grid>
     </DockPanel>
-    <Button x:Name="Suggest" Height="32"/>
+    <Button x:Name="Suggest" Style="{StaticResource Link}" Margin="0,2,0,4"/>
     <Grid Margin="0,12,0,0">
       <Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <TextBlock Text="Player" Style="{StaticResource Plain}" VerticalAlignment="Center"/>

@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using Cs2Benchmark.App.Parts;
 using Cs2Benchmark.App.Theme;
 
 namespace Cs2Benchmark.App.Pages;
@@ -15,16 +16,20 @@ interface ITopBar { UIElement? TopBar { get; } }
 /// <summary>A page with an eclipse, whose light breathes with the sky.</summary>
 interface IEclipsePage { UIElement Breath { get; } }
 
+/// <summary>A part of a page that has buttons for the row with the names of the parts.</summary>
+interface IToolRow { UIElement ToolRow { get; } }
+
 /// <summary>Two or three parts that answer the same question, on one page. A part is only made when it is wanted.</summary>
 sealed class Sections : UserControl, ITopBar
 {
-    readonly List<(string Name, Func<UserControl> Make)> parts; readonly Dictionary<string, AdornerDecorator> made = new(); readonly Border host = new(); readonly ListBox names = new() { Style = Look.Style("Segments"), Margin = new Thickness(0, 2, 0, 12) };
+    readonly List<(string Name, Func<UserControl> Make)> parts; readonly Dictionary<string, AdornerDecorator> made = new(); readonly Border host = new(), tools = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; readonly ListBox names = new() { Style = Look.Style("Segments"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
 
     public Sections(string title, params (string Name, Func<UserControl> Make)[] parts)
     {
         this.parts = parts.ToList(); AutomationProperties.SetName(names, title); foreach ((string name, _) in parts) names.Items.Add(name);
         names.SelectionChanged += delegate { if (names.SelectedItem is string name) Open(name); };
-        var rows = new DockPanel(); DockPanel.SetDock(names, Dock.Top); rows.Children.Add(names); rows.Children.Add(host); Content = rows; names.SelectedIndex = 0;
+        var head = new DockPanel { Margin = new Thickness(0, 10, 0, 14), MinHeight = 34 }; DockPanel.SetDock(names, Dock.Left); head.Children.Add(names); head.Children.Add(tools); var rows = new DockPanel(); DockPanel.SetDock(head, Dock.Top); rows.Children.Add(head); rows.Children.Add(host);
+        var all = new Grid(); all.Children.Add(new Veil { Margin = new Thickness(0, 14, 0, 26) }); all.Children.Add(rows); Content = all; names.SelectedIndex = 0;
     }
 
     /// <summary>Another part is shown, so the title bar can need something else.</summary>
@@ -38,7 +43,7 @@ sealed class Sections : UserControl, ITopBar
     void Open(string name)
     {
         if (!made.TryGetValue(name, out AdornerDecorator? page)) made[name] = page = new AdornerDecorator { Style = Look.Style("Page"), Child = parts.First(p => p.Name == name).Make() };
-        host.Child = page; Changed?.Invoke();
+        host.Child = page; tools.Child = null; tools.Child = (page.Child as IToolRow)?.ToolRow; Changed?.Invoke();
     }
 
     public UserControl Show(string name) { names.SelectedItem = name; return Now!; }

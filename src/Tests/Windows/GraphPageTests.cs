@@ -126,7 +126,7 @@ public class GraphPageTests
     [Fact]
     public void Compare_shows_both_sets_and_opens_their_runs() => OnPage(null, async (w, g, root) =>
     {
-        w.NavCompare.IsChecked = true; var c = (ComparePage)w.Page; await Task.Delay(400); Assert.Equal(("baseline", "tuned"), (c.Before.SelectedItem, c.After.SelectedItem)); Assert.Equal(13, c.Table.Items.Count); Assert.StartsWith("tuned is faster", c.Headline.Text);
+        w.NavCompare.IsChecked = true; var c = (ComparePage)w.Page; await Task.Delay(400); Assert.Equal(("baseline", "tuned"), (c.Before.SelectedItem, c.After.SelectedItem)); Assert.Equal((7, "6 more values"), (c.Table.Items.Count, c.MoreValues.Content)); c.MoreValues.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Assert.Equal(13, c.Table.Items.Count); Assert.Contains("% faster", c.Headline.Text); Assert.All(c.Table.Items.Cast<ComparePage.Line>(), l => Assert.NotNull(l.Dots));
         foreach (string view in Comparison.AllViews) { c.Look.SelectedItem = view; await Task.Delay(250); Assert.DoesNotContain("could not be compared", c.Note.Text); } c.Look.SelectedIndex = 0; await Task.Delay(200); g.State.Show(Array.Empty<ShownRun>()); c.Table.UpdateLayout(); var row = (UIElement)c.Table.ItemContainerGenerator.ContainerFromIndex(0); void Mouse(RoutedEvent e) => row.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = e });
         Mouse(System.Windows.Input.Mouse.PreviewMouseUpEvent); Assert.True(w.NavCompare.IsChecked); /* the click only closed an open list, which took the press for itself */ Mouse(System.Windows.Input.Mouse.PreviewMouseDownEvent); Mouse(System.Windows.Input.Mouse.PreviewMouseUpEvent); await g.Loading; Assert.True(w.NavGraphs.IsChecked); Assert.Equal(5, g.State.Runs.Count); // all runs behind the number
     });
@@ -139,8 +139,8 @@ public class GraphPageTests
     }, async (w, g, root) =>
     {
         w.NavCompare.IsChecked = true; var c = (ComparePage)w.Page; await Task.Delay(500);
-        Assert.Contains("The power plan (Balanced, then High performance) changed too.", c.Suggestions.Children.OfType<TextBlock>().Select(b => b.Text)); Assert.Contains("Run 2 of baseline stands out", c.Note.Text); Assert.Contains("Without it the answer for the average FPS", c.Note.Text); Assert.DoesNotContain("were not saved with", c.Note.Text);
-        w.NavResults.IsChecked = true; await Task.Delay(300); var r = (ResultsPage)w.Page; Assert.StartsWith("Run 2 of baseline stands out", r.Odd.Text); Assert.True(r.Copy.IsEnabled);
+        Assert.Contains("The power plan (Balanced, then High performance) changed too.", c.Suggestions.Children.OfType<TextBlock>().Concat(c.MoreSuggestions.Children.OfType<TextBlock>()).Select(b => b.Text)); Assert.Contains("Run 2 of baseline stands out", c.PairNote.Text); Assert.Contains("Without it the answer for the average FPS", c.PairNote.Text); Assert.DoesNotContain("were not saved with", c.PairNote.Text);
+        w.NavResults.IsChecked = true; await Task.Delay(300); var r = (ResultsPage)w.Page; Assert.StartsWith("Run 2 of baseline stands out", r.Odd.Text); Assert.True(r.Copy.IsEnabled && r.CopyAll.IsEnabled);
     });
 
     /// <summary>The views of HWiNFO64 and LatencyMon list the folders of the tests, whose names have no spaces.</summary>
@@ -153,24 +153,24 @@ public class GraphPageTests
     {
         w.NavCompare.IsChecked = true; var c = (ComparePage)w.Page; await Task.Delay(300); (object, object) Pair(string view) { c.Look.SelectedItem = view; return (c.Before.SelectedItem, c.After.SelectedItem); } Assert.Equal(("baseline", "next try"), Pair(Comparison.OverviewView));
         c.After.SelectedItem = "tuned"; Assert.Equal(("baseline", "tuned"), Pair(Comparison.DpcView)); Assert.Equal(("baseline", "tuned"), Pair(Comparison.OverviewView));
-        c.Before.SelectedItem = "next try"; Assert.Equal(("next_try", "tuned"), Pair(Comparison.SensorView)); Assert.Equal(("next try", "tuned"), Pair(Comparison.OverviewView));
-        string later = Path.Combine(BenchPlan.Folder(root, TestKind.Dust2, "later"), "hwinfo.csv"); Directory.CreateDirectory(Path.GetDirectoryName(later)!); File.Copy(Path.Combine(BenchPlan.Folder(root, TestKind.Dust2, "tuned"), "hwinfo.csv"), later); File.SetLastWriteTime(later, DateTime.Now.AddHours(2)); Assert.Equal(("baseline", "later"), Pair(Comparison.StretchView)); // a newer set is what the user wants to see
+        c.Before.SelectedItem = "next try"; Assert.Equal(("next try", "tuned"), Pair(Comparison.SensorView)); Assert.Equal(("next try", "tuned"), Pair(Comparison.OverviewView));
+        string later = Path.Combine(BenchPlan.Folder(root, TestKind.Dust2, "later"), "hwinfo.csv"); Directory.CreateDirectory(Path.GetDirectoryName(later)!); File.Copy(Path.Combine(BenchPlan.Folder(root, TestKind.Dust2, "tuned"), "hwinfo.csv"), later); File.SetLastWriteTime(later, DateTime.Now.AddHours(2)); w.Model.Reload(); Assert.Contains("later", w.Model.Comparable(TestKind.Dust2)); c.After.SelectedItem = "later"; Assert.Equal(("next try", "later"), Pair(Comparison.StretchView)); // a sensor run alone has no scores, so it is only shown when somebody asks for it
     });
 
     [Fact]
     public void The_latency_monitor_that_is_used_is_named_everywhere() => OnPage(null, async (w, g, root) =>
     {
-        T Page<T>(RadioButton nav) where T : UserControl { nav.IsChecked = true; return (T)w.Page; } SettingsPage s = Page<SettingsPage>(w.NavSettings); Assert.False(s.OwnLatency.IsChecked); Assert.Equal(("LatencyMon run after them", new OwnTools()), (w.Test.Details.Content, w.Test.Chosen.Tools));
+        T Page<T>(RadioButton nav) where T : UserControl { nav.IsChecked = true; return (T)w.Page; } SettingsPage s = Page<SettingsPage>(w.NavSettings); Assert.False(s.OwnLatency.IsChecked); Assert.Equal(("LatencyMon run after the scored ones", new OwnTools()), (w.Test.Details.ToolTip, w.Test.Chosen.Tools));
         ComparePage c = Page<ComparePage>(w.NavCompare); c.Look.SelectedItem = Comparison.DpcView; await Task.Delay(300); Assert.StartsWith("One LatencyMon run each", c.Note.Text); c.Before.SelectedItem = "tuned"; await Task.Delay(300); Assert.Contains("Run the LatencyMon test again", c.Note.Text);
-        s.OwnLatency.IsChecked = true; await Task.Delay(300); Assert.Equal(new OwnTools { Latency = true }, Saved(root).Tools); Assert.Equal(("cs2-latency run after them", Saved(root).Tools), (w.Test.Details.Content, w.Test.Chosen.Tools)); Assert.Contains("Run the cs2-latency test again", c.Note.Text);
+        s.OwnLatency.IsChecked = true; await Task.Delay(300); Assert.Equal(new OwnTools { Latency = true }, Saved(root).Tools); Assert.Equal(("cs2-latency run after the scored ones", Saved(root).Tools), (w.Test.Details.ToolTip, w.Test.Chosen.Tools)); Assert.Contains("Run the cs2-latency test again", c.Note.Text);
         string file = Path.Combine(BenchPlan.Folder(root, TestKind.Dust2, "tuned"), "details-latencymon-report.txt"); File.WriteAllText(file, "CS2 Benchmark latency report\r\n" + File.ReadAllText(file)); c.Before.SelectedItem = "baseline"; await Task.Delay(300); Assert.StartsWith("The numbers cannot be compared, because LatencyMon measured before and cs2-latency after", c.Note.Text);
-        s.OwnLatency.IsChecked = false; Assert.Equal(new OwnTools(), Saved(root).Tools); Assert.Equal("LatencyMon run after them", w.Test.Details.Content);
+        s.OwnLatency.IsChecked = false; Assert.Equal(new OwnTools(), Saved(root).Tools); Assert.Equal("LatencyMon run after the scored ones", w.Test.Details.ToolTip);
     });
 
     [Fact]
     public void The_sensor_log_that_is_used_is_named_everywhere() => OnPage(null, async (w, g, root) =>
     {
-        T Page<T>(RadioButton nav) where T : UserControl { nav.IsChecked = true; return (T)w.Page; } string OnTest() => $"{w.Test.HwEnd.Content}|{w.Test.HwOnly.Content}|{w.Test.HwNote.Text}"; const string Theirs = "HWiNFO64 run at the very end|Only the HWiNFO64 tests|HWiNFO64 costs some FPS, so its runs never count.";
+        T Page<T>(RadioButton nav) where T : UserControl { nav.IsChecked = true; return (T)w.Page; } string OnTest() => $"{w.Test.HwEnd.ToolTip}|{w.Test.HwOnly.Content}|{w.Test.HwNote.Text}"; const string Theirs = "HWiNFO64 run at the very end|Only the HWiNFO64 run, for a test that you have|HWiNFO64 costs some FPS, so its runs never count. Write the name of the test it belongs to.";
         SettingsPage s = Page<SettingsPage>(w.NavSettings); Assert.False(s.OwnSensors.IsChecked); Assert.Equal((Theirs, new OwnTools()), (OnTest(), w.Test.Chosen.Tools));
         ComparePage c = Page<ComparePage>(w.NavCompare); async Task<string> Note(string view) { c.Look.SelectedItem = view; await Task.Delay(400); return c.Note.Text; } Assert.StartsWith("Averages of one HWiNFO64 run each", await Note(Comparison.SensorView)); int all = c.Table.Items.Count; Assert.StartsWith("How much of its reported clock", await Note(Comparison.StretchView)); Assert.Contains(c.Table.Items.Cast<ComparePage.Line>(), l => l.Result.Length > 0);
         c.Before.SelectedItem = "tuned"; Assert.Contains("Run the HWiNFO64 test again", await Note(Comparison.StretchView)); s.OwnSensors.IsChecked = true; await Task.Delay(300); Assert.Equal(new OwnTools { Sensors = true }, Saved(root).Tools); Assert.Equal((Theirs.Replace("HWiNFO64", "cs2-sensors"), Saved(root).Tools), (OnTest(), w.Test.Chosen.Tools)); Assert.Contains("Run the cs2-sensors test again", c.Note.Text);
@@ -206,15 +206,15 @@ public class GraphPageTests
     [Fact]
     public void The_empty_sensors_page_names_the_program_that_is_used() => OnPage(root => { foreach (string f in Directory.GetFiles(root, "hwinfo-summary.csv", SearchOption.AllDirectories)) File.Delete(f); }, (w, g, root) =>
     {
-        w.OpenHeat(); var p = (SensorsPage)w.Page; string Says() => ((StackPanel)((EmptyCard)p.EmptyHost.Child).Child).Children.OfType<TextBlock>().Last().Text;
-        Assert.StartsWith("Tick the HWiNFO64 run on the Test page.", Says()); w.Model.Use(new OwnTools { Sensors = true }); Assert.StartsWith("Tick the cs2-sensors run on the Test page.", Says()); return Task.CompletedTask;
+        w.OpenHeat(); var p = (SensorsPage)w.Page; string Says() => ((EmptyCard)p.EmptyHost.Child).Says;
+        Assert.StartsWith("Tick the HWiNFO64 run under Also record on the Benchmark page.", Says()); w.Model.Use(new OwnTools { Sensors = true }); Assert.StartsWith("Tick the cs2-sensors run under Also record on the Benchmark page.", Says()); return Task.CompletedTask;
     });
 
     [Fact]
     public void Results_can_be_searched_and_have_notes() => OnPage(null, async (w, g, root) =>
     {
         w.NavResults.IsChecked = true; var p = (ResultsPage)w.Page; p.Which.SelectedIndex = 0; await Task.Delay(300); List<string> Shown() => p.Table.Items.OfType<ResultsPage.Line>().Select(l => l.Label).Distinct().OrderBy(l => l).ToList();
-        Assert.False(p.Note.IsEnabled); Assert.Equal(new[] { "baseline", "tuned" }, Shown()); p.Table.SelectedItem = p.Table.Items.OfType<ResultsPage.Line>().First(l => l.Label == "tuned"); Assert.True(p.Note.IsEnabled); p.Note.Text = "new BIOS";
+        Assert.True(p.Note.IsEnabled); Assert.Equal("tuned", p.ChosenName.Text); /* the newest set is chosen, so everything can be used at once */ Assert.Equal(new[] { "baseline", "tuned" }, Shown()); p.Table.SelectedItem = p.Table.Items.OfType<ResultsPage.Line>().First(l => l.Label == "tuned"); Assert.True(p.Note.IsEnabled); p.Note.Text = "new BIOS";
         p.Table.SelectedItem = p.Table.Items.OfType<ResultsPage.Line>().First(l => l.Label == "baseline"); Assert.Equal("", p.Note.Text); Assert.Equal("new BIOS", SetNote.Read(root, TestKind.Dust2, "tuned")); // changing the choice saves it
         p.Search.Text = "bios"; Assert.Equal(new[] { "tuned" }, Shown()); p.Search.Text = "nothing like it"; Assert.Empty(Shown()); Assert.Equal(System.Windows.Visibility.Visible, p.Odd.Visibility); Assert.Null(p.EmptyHost.Child); p.Search.Text = ""; Assert.Equal(2, Shown().Count);
     });
@@ -222,7 +222,7 @@ public class GraphPageTests
     [Fact]
     public void A_set_is_renamed_on_every_page_and_a_comparison_is_text() => OnPage(root => SetNote.Write(root, TestKind.Dust2, "tuned", "new BIOS"), async (w, g, root) =>
     {
-        T Page<T>() => (T)(object)w.Page; w.NavResults.IsChecked = true; ResultsPage p = Page<ResultsPage>(); p.Which.SelectedIndex = 0; await Task.Delay(300); Assert.False(p.Rename.IsEnabled); string color = Saved(root).Colors["Dust2|tuned"];
+        T Page<T>() => (T)(object)w.Page; w.NavResults.IsChecked = true; ResultsPage p = Page<ResultsPage>(); p.Which.SelectedIndex = 0; await Task.Delay(300); Assert.True(p.Rename.IsEnabled); string color = Saved(root).Colors["Dust2|tuned"];
         p.Table.SelectedItem = p.Table.Items.OfType<ResultsPage.Line>().First(l => l.Label == "tuned"); Assert.True(p.Rename.IsEnabled); Assert.Contains("already used", p.RenameTo("baseline")); Assert.StartsWith("The name must", p.RenameTo("BIOS 1.2")); Assert.Null(p.RenameTo("BIOS 12"));
         Assert.Contains(p.Table.Items.OfType<ResultsPage.Line>(), l => l.Label == "BIOS 12" && l.Run.HasRecording); Assert.DoesNotContain(p.Table.Items.OfType<ResultsPage.Line>(), l => l.Label == "tuned"); Assert.Equal(color, Saved(root).Colors["Dust2|BIOS 12"]);
         w.NavCompare.IsChecked = true; ComparePage c = Page<ComparePage>(); await Task.Delay(800); Assert.Equal("BIOS 12: new BIOS", c.Written.Text); Assert.True(c.Copy.IsEnabled); foreach (string part in new[] { "Dust2, Overview: baseline, then BIOS 12", c.Headline.Text, "new BIOS", "Average FPS" }) Assert.Contains(part, c.AsText);
@@ -292,7 +292,7 @@ public class GraphPageTests
     public void Messages_are_seen_on_every_page() => OnPage(null, async (w, g, root) =>
     {
         w.Model.Say("The disk is full"); Assert.Equal((Visibility.Visible, "The disk is full"), (w.Notice.Visibility, w.NoticeText.Text)); Assert.Contains("The disk is full", w.Test.Log.Text); w.NavResults.IsChecked = true; Assert.True(w.Notice.IsVisible);
-        w.CloseNotice.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Assert.False(w.Notice.IsVisible); w.Model.Say("again"); w.NavBenchmark.IsChecked = true; Assert.False(w.Notice.IsVisible); w.Model.Say("only in the log"); Assert.False(w.Notice.IsVisible); await Task.Yield();
+        w.CloseNotice.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Assert.False(w.Notice.IsVisible); w.Model.Say("again"); w.NavBenchmark.IsChecked = true; Assert.True(w.Notice.IsVisible); /* the log is not open there */ w.Test.LowerView.SelectedIndex = 1; w.CloseNotice.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); w.Model.Say("only in the log"); Assert.False(w.Notice.IsVisible); await Task.Yield();
     });
 
     [Fact]

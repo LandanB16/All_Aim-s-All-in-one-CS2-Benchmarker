@@ -27,7 +27,7 @@ partial class MainWindow : Window
     public MainWindow(AppModel model)
     {
         this.model = model; InitializeComponent(); BitmapFrame icon = BitmapFrame.Create(new Uri("pack://application:,,,/CS2 Benchmark;component/Icon.ico")); Icon = icon; Mark.Source = icon.Decoder.Frames.First(f => f.PixelWidth == 48); TitleBar.Paint(this); TitleBar.OfferLayouts(this, Maximize);
-        Test = new TestPage(model, this); Night = new NightSky(this) { Breath = Test.MoonGlow }; Sky.Child = Night;
+        Test = new TestPage(model, this); Night = new NightSky(this) { Breath = Test.Breath }; Sky.Child = Night;
         pages = new()
         {
             (NavBenchmark, () => Test), (NavCompare, () => new ComparePage(model)), (NavGraphs, () => Watched(new Sections("Graphs", (Frames, () => new GraphsPage(model)), (Heat, () => new SensorsPage(model))))),
@@ -38,7 +38,7 @@ partial class MainWindow : Window
         Minimize.Click += delegate { WindowState = WindowState.Minimized; }; Maximize.Click += delegate { WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; }; CloseButton.Click += delegate { Close(); };
         StateChanged += delegate { if (WindowState != WindowState.Minimized) maximized = WindowState == WindowState.Maximized; Fit(); }; SourceInitialized += delegate { UseScreen(VisualTreeHelper.GetDpi(this).DpiScaleX); }; DpiChanged += (_, e) => UseScreen(e.NewDpi.DpiScaleX);
         IsVisibleChanged += delegate { double now = VisualTreeHelper.GetDpi(this).DpiScaleX; if (IsVisible && painted > 0 && now != painted) UseScreen(now); };
-        model.TestWanted += ShowTest; model.Said += Tell; CloseNotice.Click += delegate { Notice.Visibility = Visibility.Collapsed; };
+        model.TestWanted += ShowTest; model.CompareWanted += () => NavCompare.IsChecked = true; model.Said += Tell; CloseNotice.Click += delegate { Notice.Visibility = Visibility.Collapsed; };
         model.GraphsWanted += (test, runs) => { NavGraphs.IsChecked = true; ((GraphsPage)Of<Sections>(NavGraphs)!.Show(Frames)).Show(test, runs); };
         model.DemoWanted += (file, round, forVideo) =>
         {
@@ -86,13 +86,13 @@ partial class MainWindow : Window
         if (!made.TryGetValue(button, out AdornerDecorator? page))
             made[button] = page = new AdornerDecorator { Style = Look.Style("Page"), Child = pages.First(p => p.Button == button).Make() };
         foreach ((RadioButton other, _) in pages) if (other != button) other.IsChecked = false; // the settings are not in the same group
-        PageHost.Child = page; TopHost.Child = (page.Child as ITopBar)?.TopBar; Night.Breath = page.Child == Test ? Test.MoonGlow : (page.Child as IEclipsePage)?.Breath; MovePill(button, true); if (page.Child == Test) Notice.Visibility = Visibility.Collapsed; // the log says it there
+        PageHost.Child = page; TopHost.Child = (page.Child as ITopBar)?.TopBar; Night.Breath = (page.Child as IEclipsePage)?.Breath; MovePill(button, true);
     }
 
-    /// <summary>The Test page has a log. Every other page shows the newest message at its bottom until somebody closes it.</summary>
+    /// <summary>The newest message stands at the bottom of every page until somebody closes it, unless the log is open, which says it too.</summary>
     void Tell(string text)
     {
-        if (NavBenchmark.IsChecked == true) return;
+        if (NavBenchmark.IsChecked == true && Test.LogIsOpen) return;
         bool saved = text.StartsWith("Saved", StringComparison.Ordinal) || text.StartsWith("Copied", StringComparison.Ordinal); NoticeSign.Data = Look.Icon(saved ? "Info" : "Problem"); NoticeSign.Stroke = Look.Brush(saved ? "Muted" : "Alert"); NoticeText.Text = text; Notice.Visibility = Visibility.Visible; System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(NoticeText)?.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
     }
 
@@ -109,7 +109,7 @@ partial class MainWindow : Window
     // ---------- screen ----------
 
     /// <summary>CS2 can change the resolution, and Windows then tells the hidden window about it. It paints nothing beside a test, only when it is seen again.</summary>
-    void UseScreen(double scale) { if (Night.Testing) return; painted = scale; Night.PaintAsync(scale); Test.UseScreen(scale); }
+    void UseScreen(double scale) { if (Night.Testing) return; painted = scale; Night.PaintAsync(scale); }
     double painted;
 
     /// <summary>A maximized window is larger than its screen by the size of its frame.</summary>

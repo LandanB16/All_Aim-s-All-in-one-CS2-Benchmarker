@@ -86,7 +86,7 @@ sealed class WatchWindow : Dialog
             TextBlock name = Text($"{c.Name}  ({RecordPage.Minutes((c.To - c.From) / match.TickRate)})", "Plain", default); name.VerticalAlignment = VerticalAlignment.Center; line.Children.Add(name); List.Children.Add(line);
         }
         if (List.Children.Count == 0) List.Children.Add(Text("Nothing yet. Add a whole round, or press Start here and End here while you watch.", "Note", new Thickness(0, 5, 0, 5)));
-        var parts = Clips.Parts(); Make.IsEnabled = parts.Count > 0 && Clips.Open == null; Total.Text = parts.Count == 0 ? "The video is made with the settings of the Record page." : $"{RecordPage.Minutes(VideoRequest.Seconds(parts, match.TickRate))} min of video. CS2 closes, then it plays these parts once more to record them.";
+        var parts = Clips.Parts(); Make.IsEnabled = parts.Count > 0 && Clips.Open == null; Total.Text = parts.Count == 0 ? "The video is made with the settings of the Demos page." : $"{RecordPage.Minutes(VideoRequest.Seconds(parts, match.TickRate))} min of video. CS2 closes, then it plays these parts once more to record them.";
     }
 
     bool leaving;
