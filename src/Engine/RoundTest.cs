@@ -18,6 +18,8 @@ sealed class RoundTest : BenchTest
 {
     /// <summary>So long a jump in the demo may take. cs2-demo itself gives up a little earlier and says why.</summary>
     const int Jump = 60;
+    /// <summary>In seconds. The recording of a demo can end in the middle of a round.</summary>
+    const double Shortest = 2;
     const uint Stays = 0x80000000, Awake = 1 | 2; // the PC and its screen
     readonly RecordingSettings own; DemoMatch match = new(); string player = ""; Json.Map? users; IReadOnlyDictionary<int, double> lengths = new Dictionary<int, double>(); IReadOnlyList<int> numbers = Array.Empty<int>(); int reference;
     readonly List<RoundPass> passes = new(); RoundRecipe recipe = new(); int parts; bool copied; readonly BlockingCollection<string> said = new(); string errors = ""; Process? program; GameWatch? game;
@@ -40,8 +42,9 @@ sealed class RoundTest : BenchTest
     {
         var manager = new DemoManager(at); Json.Map data = manager.Analyze(request.DemoFile, request.Tools, stop); match = DemoMatch.From(data); DemoChoice choice = request.DemoChoice; users = data.Child("players");
         string wanted = choice.Player.Length > 0 || choice.Decided ? choice.Player : DemoOwner.Find(match, manager.Accounts(), new DemoLibrary(at).All).Player; player = match.Plays(wanted) ? wanted : "";
-        lengths = RoundSchedule.Lengths(match, player); numbers = lengths.Keys.ToList(); reference = RoundSchedule.Reference(lengths);
-        report.Say($"Measuring {numbers.Count} rounds, seen through the eyes of {(player.Length > 0 ? match.NameOf(player) : "who lives longest in each of them")}"); if (numbers.Count < match.Rounds.Count) report.Say($"  {match.NameOf(player)} is not in the other {match.Rounds.Count - numbers.Count}");
+        lengths = RoundSchedule.Lengths(match, player).Where(l => End(RoundOf(l.Key)) - RoundOf(l.Key).From >= Shortest * match.TickRate).ToDictionary(l => l.Key, l => l.Value); if (lengths.Count == 0) throw new InvalidDataException("This demo has no round that is long enough to be measured");
+        numbers = lengths.Keys.ToList(); reference = RoundSchedule.Reference(lengths);
+        report.Say($"Measuring {numbers.Count} rounds, seen through the eyes of {(player.Length > 0 ? match.NameOf(player) : "who lives longest in each of them")}"); if (numbers.Count < match.Rounds.Count) report.Say($"  The other {match.Rounds.Count - numbers.Count} are too short{(player.Length > 0 ? $", or {match.NameOf(player)} is not in them" : "")}");
     }
 
     protected override bool RunAll()

@@ -72,7 +72,7 @@ public sealed record RoundList
             var facts = new RoundFacts { Round = r.Number, Basis = basis, HeavyFrom = from, Smokes = RoundForecast.Count(r, Grenade.Smoke, rate), Fires = RoundForecast.Count(r, Grenade.Fire, rate), Shots = r.Shots, DiesAt = r.Deaths.TryGetValue(who, out double died) && died <= r.To ? Math.Round((died - r.From) / rate, 1) : null };
             if (plays && !r.Has(player)) return facts with { Why = "The player is not in this round." };
             if (ranking == null) return facts with { Rank = f.Rank, Seconds = f.Seconds, Share = most > 0 ? f.Load / most : 0, Why = $"{Seen(match, r, from)} Predicted, not measured." };
-            if (m == null) return facts with { Why = "Not measured yet." };
+            if (m == null) return facts with { Why = ranking.Numbers.Contains(r.Number) ? "Not measured yet." : "This round is too short to be measured." };
             return facts with
             {
                 Rank = m.Rank, HeavyMs = m.HeavyMs, ErrorMs = m.ErrorMs, WorstMs = m.WorstMs, UsualMs = m.UsualMs, Passes = m.Passes, Share = m.Rank == null ? 0 : most > least ? 0.2 + 0.8 * (m.HeavyMs - least) / (most - least) : 1,
