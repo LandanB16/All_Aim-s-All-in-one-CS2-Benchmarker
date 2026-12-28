@@ -1,5 +1,6 @@
 {
   "game": "CS2", "mapName": "de_test", "tickrate": 64, "tickCount": 14000, "type": "POV", "clientName": "me",
+  "teamA": { "name": "FURIA", "score": 1 }, "teamB": { "name": "Natus Vincere", "score": 1 },
   "players": { "76561190000000201": { "name": "me", "userId": 4 }, "76561190000000202": { "name": "J\u00fcrgen <3", "userId": 0 } },
   "rounds": [
     { "number": 1, "freezeTimeEndTick": 640, "endTick": 6400, "teamASide": 3, "teamAEquipmentValue": 4000, "teamBEquipmentValue": 27950, "teamAEconomyType": "pistol", "teamBEconomyType": "full" },

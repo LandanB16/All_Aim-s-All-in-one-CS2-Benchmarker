@@ -150,6 +150,14 @@ public sealed class AppSettings
         for (int i = 0; i < Views.Count; i++) Views[i] = Views[i] with { Runs = Views[i].Runs.Select(r => r.StartsWith(from + "|", StringComparison.OrdinalIgnoreCase) ? to + r.Substring(from.Length) : r).ToList() };
     }
 
+    /// <summary>A demo has another name now. Everything here that names it follows. Returns whether there was anything.</summary>
+    public bool DemoMoved(string from, string to)
+    {
+        bool Is(string? file) => string.Equals(file, from, StringComparison.OrdinalIgnoreCase); bool any = false; if (Is(Testing.File)) { Testing = Testing with { File = to }; any = true; }
+        void Look(Json.Map m) { foreach (string key in m.Keys.ToList()) if (Is(m.Text(key))) { m[key] = to; any = true; } else if (m.Child(key) is Json.Map below) Look(below); }
+        if (Recording != null) Look(Recording); return any;
+    }
+
     // ---------- file ----------
 
     /// <summary>

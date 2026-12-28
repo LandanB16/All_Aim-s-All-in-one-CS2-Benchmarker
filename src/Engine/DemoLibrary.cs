@@ -100,9 +100,10 @@ public sealed class DemoLibrary
     public IReadOnlyList<DemoMatch> All { get { lock (gate) return Kept().Where(p => !p.Key.StartsWith(at.ProDemos + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).Select(p => p.Value.Match).ToList(); } }
 
     /// <summary>Reads a demo at low priority, or returns what is already known. Takes a few seconds, so never call it from the window's own thread.</summary>
-    public DemoMatch Read(string file, OwnTools tools, CancellationToken stop)
+    /// <param name="teams">The names of the teams are needed. An earlier version of the app did not keep them, so such a demo is read once more.</param>
+    public DemoMatch Read(string file, OwnTools tools, CancellationToken stop, bool teams = false)
     {
-        stop.ThrowIfCancellationRequested(); if (Known(file) is DemoMatch known) return known;
+        stop.ThrowIfCancellationRequested(); if (Known(file) is DemoMatch known && (known.TeamsKnown || !teams)) return known;
         var f = new FileInfo(file); if (!f.Exists) throw new FileNotFoundException($"Not found: {file}"); if (HeadOf(file, 8).StartsWith("HL2DEMO", StringComparison.Ordinal)) throw new NotSupportedException("This is a demo of CS:GO, which CS2 cannot play"); // the analyzer would read all of it first
         using var signal = new StopSignal("CS2Benchmark-demo-" + Guid.NewGuid().ToString("N")); DemoMatch match;
         using (stop.Register(() => signal.Stop(false)))
@@ -113,6 +114,9 @@ public sealed class DemoLibrary
         lock (gate) { Kept()[f.FullName] = new Entry(f.Length, f.LastWriteTimeUtc.Ticks, match); if (Kept().Count < Many || ++unsaved % 10 == 0) Save(); } // the file of very many demos is large, so it is not written after each one
         return match;
     }
+
+    /// <summary>A demo has another name now. What was found in it stays known.</summary>
+    public void Moved(string from, string to) { lock (gate) if (Kept().TryGetValue(from, out Entry? e)) { Kept().Remove(from); Kept()[to] = e; Save(); } }
 
     void Save()
     {

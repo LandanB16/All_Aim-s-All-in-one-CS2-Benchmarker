@@ -35,7 +35,7 @@ partial class ProPage : UserControl
         public string Score => Match.Running ? $"{Match.Score} live" : Match.Off ? Match.Status : Match.Forfeit ? "forfeit" : Match.Score; public string BestOf => Match.BestOf > 0 ? $"{Match.BestOf}" : "";
         public override string ToString() => $"{Name}, {Stage}, {When}, {Score}, {Demo}";
     }
-    internal sealed record TeamLine(ProRecord Record)
+    internal sealed record TeamLine(ProTeamRecord Record)
     {
         public string Name => Record.Team.Name; public string Matches => $"{Record.Won} - {Record.Lost}"; public int Won => Record.Won * 100 - Record.Lost; public string Maps => $"{Record.MapsWon} - {Record.MapsLost}"; public int MapsWon => Record.MapsWon * 100 - Record.MapsLost;
         public string Players => string.Join(", ", Record.Team.Players); public override string ToString() => $"{Name}, {Matches}, {Players}";

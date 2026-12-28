@@ -22,7 +22,7 @@ const help = `Reads a CS2 demo, plays a part of it in CS2, or opens it there to 
   cs2-demo play --demo C:\Demos\match.dem --from 64000 --to 68000 --player 8
   cs2-demo watch --demo C:\Demos\match.dem --from 64000 --to 180000
 
-read writes the players, rounds, kills and grenades as JSON.
+read writes the teams, players, rounds, kills and grenades as JSON.
   --demo FILE        the demo
   --output FILE      where the JSON goes. Without it, it is written to the console
 
@@ -45,6 +45,12 @@ after each jump: goto TICK, pause, resume, speed N, view (look for the player ag
 type player struct {
 	Name   string `json:"name"`
 	UserID int    `json:"userId"`
+}
+
+// The names are the clan names of the server at the end of the demo. "Team A" and "Team B" say that it had none.
+type team struct {
+	Name  string `json:"name"`
+	Score int    `json:"score"`
 }
 
 type round struct {
@@ -87,6 +93,8 @@ type match struct {
 	TickCount         int               `json:"tickCount"`
 	Type              string            `json:"type"`
 	ClientName        string            `json:"clientName"`
+	TeamA             team              `json:"teamA"`
+	TeamB             team              `json:"teamB"`
 	Players           map[string]player `json:"players"`
 	Rounds            []round           `json:"rounds"`
 	Kills             []kill            `json:"kills"`
@@ -129,6 +137,9 @@ func (o *once) add(roundNumber int, names []string, ids ...uint64) {
 
 func shorten(m *api.Match) match {
 	s := match{Game: string(m.Game), MapName: m.MapName, TickRate: m.TickRate, TickCount: m.TickCount, Type: string(m.Type), ClientName: m.ClientName, Players: map[string]player{}}
+	if m.TeamA != nil && m.TeamB != nil {
+		s.TeamA, s.TeamB = team{m.TeamA.Name, m.TeamA.Score}, team{m.TeamB.Name, m.TeamB.Score}
+	}
 	for steamID, p := range m.PlayersBySteamID {
 		s.Players[id(steamID)] = player{Name: p.Name, UserID: p.UserID}
 	}

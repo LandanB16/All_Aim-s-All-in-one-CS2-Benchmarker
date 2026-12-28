@@ -39,6 +39,23 @@ public sealed record FaceitMatch
         };
     }
 
+    /// <summary>The number of a match in the name of a downloaded file or in the address of its page. Empty when there is none.</summary>
+    public static string IdIn(string text) => Regex.Match(text, "(?<![0-9a-f])1-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", RegexOptions.IgnoreCase).Value.ToLowerInvariant();
+
+    /// <summary>The match with its players, its maps and their rounds, to compare a demo with it.</summary>
+    public static SourceMatch Source(Json.Map m)
+    {
+        FaceitMatch basics = From(m); Json.Map teams = m.Child("teams") ?? new Json.Map(); Json.Map? a = teams.Child("faction1"), b = teams.Child("faction2"), score = m.Child("results")?.Child("score"); int Won(Json.Map? of, string team) => (int)(of?.Number(team) ?? 0);
+        List<string> picks = m.Child("voting")?.Child("map")?.Items("pick").Texts.ToList() ?? new(); List<(int A, int B)> rounds = m.Items("detailed_results").Maps.Select(r => r.Child("factions")).Where(f => f != null).Select(f => ((int)(f!.Child("faction1")?.Number("score") ?? 0), (int)(f.Child("faction2")?.Number("score") ?? 0))).ToList();
+        return new SourceMatch
+        {
+            Id = basics.Id, Page = basics.Page, Exact = true, TeamA = a?.Text("name") ?? "", TeamB = b?.Text("name") ?? "", ScoreA = Won(score, "faction1"), ScoreB = Won(score, "faction2"), BestOf = (int)(m.Number("best_of") ?? 1), Begin = basics.Finished.Year > 2000 ? basics.Finished : null,
+            State = (m.Text("status") ?? "").ToUpperInvariant() switch { "FINISHED" => SourceState.Finished, "CANCELLED" or "CANCELED" or "ABORTED" => SourceState.Canceled, "ONGOING" or "STARTED" or "READY" or "MANUAL_RESULT" => SourceState.Running, _ => SourceState.Planned },
+            Players = new[] { a, b }.Where(t => t != null).SelectMany(t => t!.Items("roster").Maps).Select(p => p.Id("game_player_id")).Where(id => id.Length > 0).Distinct().ToList(),
+            Maps = Enumerable.Range(0, rounds.Count > 0 ? rounds.Count : picks.Count).Select(i => new SourceMap(picks.ElementAtOrDefault(i) ?? "", rounds.ElementAtOrDefault(i).A, rounds.ElementAtOrDefault(i).B)).ToList()
+        };
+    }
+
     /// <summary>FACEIT puts the number of the match into the name of the demo.</summary>
     public bool Fits(string file) => Regex.Match(Id, "[0-9a-f]{8}-[0-9a-f-]{27}", RegexOptions.IgnoreCase) is { Success: true } number && file.IndexOf(number.Value, StringComparison.OrdinalIgnoreCase) >= 0;
 
