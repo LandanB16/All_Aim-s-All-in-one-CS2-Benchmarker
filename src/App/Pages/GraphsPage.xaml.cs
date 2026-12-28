@@ -27,15 +27,17 @@ partial class GraphsPage : UserControl
 
     readonly AppModel model; readonly GraphState state = new(); readonly Board board = new(); readonly Popup popup = new() { AllowsTransparency = true, StaysOpen = false, Placement = PlacementMode.Bottom, PopupAnimation = PopupAnimation.None };
     readonly List<SavedRun> chosen = new(); TestKind test; int loading; bool changing;
+    /// <summary>Runs that stay chosen but are not drawn at the moment, by their key. A click on the name of a run puts it here and takes it out again.</summary>
+    readonly HashSet<string> hidden = new(); List<(SavedRun Run, RunData Data)> loaded = new();
 
     public GraphsPage(AppModel model)
     {
-        this.model = model; InitializeComponent(); Help.AddTo(this); BoardHost.Child = board; InspectorHost.Child = new Inspector(state);
+        this.model = model; InitializeComponent(); Help.AddTo(this); BoardHost.Child = board; InspectorHost.Child = new Inspector(state); ShowExtras();
         GraphSetup setup = model.Settings.Graphs; state.SetLimits(setup.StutterMs, setup.FpsTarget, false); BuildBoard();
-        board.Reordered += SaveSetup; state.LimitsChosen += SaveSetup; Tiles.SizeChanged += delegate { ShowChanges(); }; model.ResultsChanged += Refresh; model.Forgotten += () => { loading++; state.Show(Array.Empty<ShownRun>()); }; // a test begins and needs the memory; afterwards the results change and everything comes back
+        board.Reordered += SaveSetup; state.LimitsChosen += SaveSetup; state.RunsChanged += ShowExtras; Tiles.SizeChanged += delegate { ShowChanges(); }; model.ResultsChanged += Refresh; model.Forgotten += () => { loading++; loaded = new(); state.Show(Array.Empty<ShownRun>()); }; // a test begins and needs the memory; afterwards the results change and everything comes back
         Which.SelectionChanged += async delegate { if (!changing) { test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; ChooseTypical(); await Load(); } };
         All.Click += delegate { state.ShowAll(); }; Views.Click += delegate { OpenViews(); }; Customize.Click += delegate { OpenCustomize(); };
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && state.Picked != null && !popup.IsOpen) { state.Pick(null); e.Handled = true; } };
+        PreviewKeyDown += (_, e) => { if (e.Key != Key.Escape || popup.IsOpen) return; if (state.Picked != null) { state.Pick(null); e.Handled = true; } else if (state.Selection != null) { state.Select(null, null); e.Handled = true; } }; // first the chosen frame, then the measured part
         test = model.Sets(TestKind.Dust2).Count > 0 || model.Sets(TestKind.Demo).Count == 0 ? TestKind.Dust2 : TestKind.Demo; Select(test); ChooseTypical(); Loading = Load();
     }
 
@@ -83,8 +85,16 @@ partial class GraphsPage : UserControl
         board.Opacity = 1;
         List<string> unsure = data.Where(d => !d.Data.Certain).Select(d => d.Run.Name).ToList(); if (unsure.Count > 0) problems.Add($"The measured part of {string.Join(" and ", unsure)} could not be found for certain, because these results are from an older version. The graphs show the most likely part.");
         Note.Text = string.Join("\n", problems); NoteBox.Visibility = problems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        state.Show(data.Select(d => new ShownRun(d.Data, ColorOf(d.Run))).ToList()); ShowTiles(); ShowAverages(); ShowEmpty(data.Count == 0);
+        loaded = data; Reshow(); ShowTiles(); ShowAverages(); ShowEmpty(data.Count == 0);
     }
+
+    /// <summary>Draws the runs that are read and not hidden.</summary>
+    void Reshow() { hidden.RemoveWhere(k => chosen.All(r => r.Key != k)); state.Show(loaded.Where(d => !hidden.Contains(d.Run.Key)).Select(d => new ShownRun(d.Data, ColorOf(d.Run))).ToList()); }
+
+    internal bool IsHidden(SavedRun run) => hidden.Contains(run.Key);
+
+    /// <summary>Takes a run out of all graphs or puts it back. It stays chosen and keeps its color.</summary>
+    internal void Hide(SavedRun run, bool hide) { if (hide ? !hidden.Add(run.Key) : !hidden.Remove(run.Key)) return; Reshow(); ShowChips(); }
 
     void ShowEmpty(bool on)
     {
@@ -120,8 +130,14 @@ partial class GraphsPage : UserControl
         {
             var dot = new Button { Style = Look.Style("IconButton"), Width = 26, Height = 26, Content = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = Look.Frozen(ColorOf(run)) }, ToolTip = "Choose a color for this set" }; AutomationProperties.SetName(dot, $"Color of {run.Label}"); dot.Click += delegate { OpenColors(dot, run.Label); };
             var away = new Button { Style = Look.Style("IconButton"), Width = 26, Height = 26, Content = new Path { Style = Look.Style("Icon"), Data = Look.Icon("Close"), LayoutTransform = new ScaleTransform(0.7, 0.7) }, ToolTip = "Remove" }; AutomationProperties.SetName(away, $"Remove {run.Name}"); away.Click += async delegate { chosen.Remove(run); Task load = Load(); add!.Focus(); await load; }; // the button is gone, and the focus with it
-            var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(dot); line.Children.Add(new TextBlock { Text = run.Name, VerticalAlignment = VerticalAlignment.Center, FontSize = 13, Margin = new Thickness(3, 0, 3, 0) }); line.Children.Add(away);
-            Chips.Children.Add(new Border { Style = Look.Style("Card"), CornerRadius = new CornerRadius(16), Padding = new Thickness(3, 2, 3, 2), Margin = new Thickness(0, 0, 8, 8), Child = line });
+            bool off = hidden.Contains(run.Key); var text = new TextBlock { Text = run.Name, FontSize = 13, Opacity = off ? 0.45 : 1, TextDecorations = off ? TextDecorations.Strikethrough : null }; if (off) dot.Opacity = 0.45; // never the color alone
+            var name = new Button { Style = Look.Style("RowButton"), Padding = new Thickness(3, 3, 3, 3), VerticalAlignment = VerticalAlignment.Center, Content = text, ToolTip = off ? "Hidden. Click to show this run again" : "Click to hide this run for a moment. Point here to make it stand out" }; AutomationProperties.SetName(name, $"{(off ? "Show" : "Hide")} {run.Name}");
+            name.Click += delegate { Hide(run, !hidden.Contains(run.Key)); (Chips.Children.OfType<Border>().Select(b => ((StackPanel)b.Child).Children[1]).FirstOrDefault(b => Equals(((FrameworkElement)b).Tag, run.Key)) as Button)?.Focus(); }; name.Tag = run.Key; // the chips are made again, and the focus stays on this one
+            var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(dot); line.Children.Add(name); line.Children.Add(away);
+            var chip = new Border { Style = Look.Style("Card"), CornerRadius = new CornerRadius(16), Padding = new Thickness(3, 2, 3, 2), Margin = new Thickness(0, 0, 8, 8), Child = line };
+            void StandOut(bool on) => state.Highlight(on ? loaded.FirstOrDefault(d => d.Run.Key == run.Key && !hidden.Contains(run.Key)).Data : null);
+            chip.MouseEnter += delegate { StandOut(true); }; chip.MouseLeave += delegate { StandOut(false); }; name.GotKeyboardFocus += delegate { StandOut(true); }; name.LostKeyboardFocus += delegate { StandOut(chip.IsMouseOver); };
+            Chips.Children.Add(chip);
         }
         add ??= AddButton(); add.IsEnabled = model.Sets(test).Count > 0; Chips.Children.Add(add); // always the same button, so that the focus can come back to it
     }
@@ -180,10 +196,22 @@ partial class GraphsPage : UserControl
 
     void ShowAverages() { foreach (AveragesView a in board.Panels.Select(p => p.Graph).OfType<AveragesView>()) a.Show(model.Sets(test).Take(12).ToList(), s => SetColor(s.Label)); }
 
-    GraphSetup Current => new() { Panels = board.Panels.Select(p => p.Setting).ToList(), Numbers = model.Settings.Graphs.Numbers, FpsTarget = state.FpsTarget, StutterMs = state.ChosenStutterMs };
+    GraphSetup Current => model.Settings.Graphs with { Panels = board.Panels.Select(p => p.Setting).ToList(), FpsTarget = state.FpsTarget, StutterMs = state.ChosenStutterMs };
+
+    /// <summary>The overview and the numbers of the part, when the user wants them. One that is not wanted is not there at all, so it reads no frames.</summary>
+    void ShowExtras()
+    {
+        GraphSetup setup = model.Settings.Graphs;
+        if (!setup.PartNumbers) PartHost.Child = null; else PartHost.Child ??= new PartView(state);
+        if (!setup.Overview) OverviewHost.Child = null; else OverviewHost.Child ??= new Overview(state);
+        PartHost.Visibility = setup.PartNumbers ? Visibility.Visible : Visibility.Collapsed; OverviewHost.Visibility = setup.Overview && state.Runs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    internal PartView? Part => PartHost.Child as PartView;
+    internal Overview? Strip => OverviewHost.Child as Overview;
     void SaveSetup() { model.Settings.Graphs = Current; model.SaveSettings(); }
 
-    void Use(GraphSetup setup) { model.Settings.Graphs = setup; state.SetLimits(setup.StutterMs, setup.FpsTarget, false); BuildBoard(); ShowTiles(); ShowAverages(); model.SaveSettings(); }
+    void Use(GraphSetup setup) { model.Settings.Graphs = setup; state.SetLimits(setup.StutterMs, setup.FpsTarget, false); BuildBoard(); ShowExtras(); ShowTiles(); ShowAverages(); model.SaveSettings(); }
 
     // ---------- menus ----------
 
@@ -233,6 +261,10 @@ partial class GraphsPage : UserControl
             var box = new CheckBox { Content = PanelText.Title(kind), IsChecked = board.Panels.Any(p => p.Setting.Kind == kind), Margin = new Thickness(8, 4, 8, 4), ToolTip = new TextBlock { Text = PanelText.About(kind), TextWrapping = TextWrapping.Wrap, MaxWidth = 320 } };
             box.Checked += delegate { AddPanel(new PanelSetting(kind, kind is PanelKind.FrameTime or PanelKind.Fps)); ShowAverages(); SaveSetup(); }; box.Unchecked += delegate { foreach (GraphPanel p in board.Panels.Where(p => p.Setting.Kind == kind).ToList()) board.Children.Remove(p); SaveSetup(); }; list.Children.Add(box);
         }
+        list.Children.Add(Divider()); list.Children.Add(Heading("Above the graphs"));
+        void Extra(string name, string about, bool on, Func<bool, GraphSetup> with) { var box = new CheckBox { Content = name, IsChecked = on, Margin = new Thickness(8, 4, 8, 4), ToolTip = new TextBlock { Text = about, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 } }; void Change() { model.Settings.Graphs = with(box.IsChecked == true); ShowExtras(); SaveSetup(); } box.Checked += delegate { Change(); }; box.Unchecked += delegate { Change(); }; list.Children.Add(box); }
+        Extra("Numbers of the shown part", "Average, lows, longest frame and stutters of each run, for the part that the graphs show or that is marked with Ctrl and dragging.", model.Settings.Graphs.PartNumbers, on => model.Settings.Graphs with { PartNumbers = on });
+        Extra("Overview of the whole run", "A strip with the whole run and a frame around the part that the graphs show. The frame can be dragged.", model.Settings.Graphs.Overview, on => model.Settings.Graphs with { Overview = on });
         list.Children.Add(Divider()); list.Children.Add(Heading("Limits")); list.Children.Add(Field("Stutter over (ms)", state.ChosenStutterMs is double own ? Numbers.Write(own) : "", true, v => state.SetLimits(v, state.FpsTarget, true), 0.1, 1000)); list.Children.Add(new TextBlock { Style = Look.Style("Note"), Text = "Empty: 5 ms, or 2.5 times the usual frame time when that is longer.", Margin = new Thickness(8, 0, 8, 6) }); list.Children.Add(Field("FPS target (empty for none)", state.FpsTarget is double t ? Numbers.Write(t) : "", true, v => state.SetLimits(state.ChosenStutterMs, v, true), 1, 10000));
         list.Children.Add(Divider()); list.Children.Add(Heading($"Numbers (up to {GraphSetup.MostNumbers})")); var boxes = new List<CheckBox>();
         void Limit() { int n = boxes.Count(b => b.IsChecked == true); foreach (CheckBox b in boxes) b.IsEnabled = b.IsChecked == true || n < GraphSetup.MostNumbers; }

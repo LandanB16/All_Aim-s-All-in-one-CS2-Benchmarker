@@ -51,7 +51,7 @@ sealed class GraphPanel : Border
         readout.Children.Clear();
         if (((UIElement)Graph).IsMouseOver) // the values are beside the mouse there, so this is the place to say what the mouse can do
         {
-            var hint = new TextBlock { Text = "Wheel zooms, drag moves, Shift + drag zooms into a part, double-click shows all", Style = Look.Style("Caption"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) }; readout.Children.Add(hint); Fit(); return;
+            var hint = new TextBlock { Text = "Wheel zooms, drag moves, Shift + drag zooms in, Ctrl + drag measures, double-click shows all", Style = Look.Style("Caption"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) }; readout.Children.Add(hint); Fit(); return;
         }
         foreach ((Color key, string text) in values)
         {

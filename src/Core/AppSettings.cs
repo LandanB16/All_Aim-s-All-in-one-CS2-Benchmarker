@@ -20,6 +20,10 @@ public sealed record GraphSetup
     public double? FpsTarget { get; init; }
     /// <summary>Null means that it follows the usual frame time of the runs that are shown.</summary>
     public double? StutterMs { get; init; }
+    /// <summary>The strip with the whole run above the graphs.</summary>
+    public bool Overview { get; init; } = true;
+    /// <summary>The numbers of the part that is shown or measured, for each run.</summary>
+    public bool PartNumbers { get; init; } = true;
 
     public static readonly IReadOnlyList<PanelSetting> DefaultPanels = new[]
     {
@@ -205,7 +209,7 @@ public sealed class AppSettings
     static Json.Map Write(GraphSetup s) => new()
     {
         ["Panels"] = new Json.List(s.Panels.Select(p => (object?)new Json.Map { ["Kind"] = p.Kind.ToString(), ["Wide"] = p.Wide, ["Height"] = p.Height.ToString() })),
-        ["Numbers"] = new Json.List(s.Numbers), ["FpsTarget"] = s.FpsTarget, ["StutterMs"] = s.StutterMs
+        ["Numbers"] = new Json.List(s.Numbers), ["FpsTarget"] = s.FpsTarget, ["StutterMs"] = s.StutterMs, ["Overview"] = s.Overview, ["PartNumbers"] = s.PartNumbers
     };
 
     /// <summary>Values that are missing or make no sense, for example from a newer version, are replaced by the normal ones.</summary>
@@ -237,7 +241,7 @@ public sealed class AppSettings
         return new GraphSetup
         {
             Panels = m.Has("Panels") ? panels : GraphSetup.DefaultPanels, Numbers = m.Has("Numbers") ? numbers : GraphSetup.DefaultNumbers,
-            FpsTarget = Between(m.Number("FpsTarget"), 1, 10000), StutterMs = Between(m.Number("StutterMs"), 0.1, 1000)
+            FpsTarget = Between(m.Number("FpsTarget"), 1, 10000), StutterMs = Between(m.Number("StutterMs"), 0.1, 1000), Overview = m.Flag("Overview") ?? true, PartNumbers = m.Flag("PartNumbers") ?? true
         };
     }
 

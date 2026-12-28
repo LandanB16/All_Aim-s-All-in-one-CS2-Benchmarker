@@ -21,6 +21,20 @@ public class GraphTests
         Assert.Empty(GraphMath.Fps(Run(Many(10, 1).ToArray()), 1).X); // shorter than the window
     }
 
+    /// <summary>A second of short frames with one stutter in it, then a second of frames that take twice as long.</summary>
+    [Fact]
+    public void The_numbers_of_a_part_are_those_of_its_frames()
+    {
+        RunData r = Run(Many(500, 1).Append((30, 27, 15)).Concat(Many(499, 1)).Concat(Many(500, 2)).ToArray()); const double Between = 1.0295; // after the last short frame and before the first long one
+        PartStats first = r.Part(0, Between, 5), second = r.Part(Between, 99, 5), all = r.Part(0, r.Length, 5), none = r.Part(50, 60, 5);
+        Assert.Equal((1000, 1), (first.Frames, first.Stutters)); Assert.Equal(1.029, first.Seconds, 9); Assert.Equal(1000 * 1000 / 1029.0, first.AvgFps, 9); Assert.Equal(1000 * 10 / 39.0, first.Low1, 9); Assert.Equal(1000 / 30.0, first.Low01, 9); Assert.Equal((1, 30), (first.MedianMs, first.LongestMs));
+        Assert.Equal((500, 0), (second.Frames, second.Stutters)); Assert.Equal(1, second.Seconds, 9); Assert.Equal(500, second.AvgFps, 9); Assert.Equal(500, second.Low1, 9); Assert.Equal((2, 2), (second.MedianMs, second.LongestMs));
+        Assert.Equal((r.Count, 1), (all.Frames, all.Stutters)); Assert.Equal(first.Frames + second.Frames, all.Frames); Assert.Same(r.Sorted, r.SortedBetween(0, r.Length)); Assert.Equal(r.Median, all.MedianMs); // every frame is in exactly one of the two parts
+        Assert.Equal(0, none.Frames); Assert.True(double.IsNaN(none.AvgFps) && double.IsNaN(none.LongestMs)); Assert.Empty(r.SortedBetween(50, 60));
+        Assert.Equal(new[] { 1.0, 1, 30 }, r.SortedBetween(r.Seconds[499], r.Seconds[501])); // both ends belong to the part
+        Assert.Equal(0, r.Part(0, r.Length, 40).Stutters);
+    }
+
     [Fact]
     public void Averages_leave_out_what_is_missing()
     {
@@ -103,10 +117,11 @@ public class GraphTests
     public void Settings_come_back_as_they_were()
     {
         using var tmp = new TempFolder();
-        var s = new AppSettings { AnimatedSky = false, WindowWidth = 1300.5, Maximized = true, Graphs = new GraphSetup { Panels = new[] { new PanelSetting(PanelKind.Slowest, false, PanelHeight.Large) }, Numbers = new[] { "Low1" }, FpsTarget = 240, StutterMs = 3.5 } };
+        var s = new AppSettings { AnimatedSky = false, WindowWidth = 1300.5, Maximized = true, Graphs = new GraphSetup { Panels = new[] { new PanelSetting(PanelKind.Slowest, false, PanelHeight.Large) }, Numbers = new[] { "Low1" }, FpsTarget = 240, StutterMs = 3.5, Overview = false } };
         s.Colors["Dust2|a \"b\""] = "#3987e5"; s.Views.Add(new SavedView("Undervolt check", new GraphSetup(), TestKind.Demo, new[] { "Demo|x|1" })); s.Save(tmp.Path); s.Save(tmp.Path);
         AppSettings b = AppSettings.Load(tmp.Path, out string? problem);
         Assert.Null(problem); Assert.Equal(s.ToText(), b.ToText()); Assert.Equal(240, b.Graphs.FpsTarget); Assert.Equal("#3987e5", b.Colors["Dust2|a \"b\""]); Assert.Equal(PanelKind.FrameTime, b.Views[0].Setup.Panels[0].Kind); Assert.Equal("Demo|x|1", b.Views[0].Runs[0]);
+        Assert.Equal((false, true), (b.Graphs.Overview, b.Graphs.PartNumbers)); GraphSetup old = AppSettings.Parse("{\"Graphs\":{\"FpsTarget\":240}}").Graphs; Assert.Equal((true, true, 240), (old.Overview, old.PartNumbers, old.FpsTarget)); // settings of an older version have neither
     }
 
     [Theory]

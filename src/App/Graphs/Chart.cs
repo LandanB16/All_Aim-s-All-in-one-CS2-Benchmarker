@@ -50,14 +50,16 @@ sealed class AppFont : IFontResolver
 /// </summary>
 abstract class Chart : Grid
 {
-    protected static readonly Thickness Inset = new(48, 12, 16, 26); // all graphs have the same, so that their time axes stand exactly below each other
+    /// <summary>All graphs have the same left and right, so that their time axes stand exactly below each other.</summary>
+    protected static readonly Thickness Normal = new(48, 12, 16, 26);
+    protected readonly Thickness Inset;
     protected readonly Plot Plot = new(); protected readonly Canvas Over = new() { ClipToBounds = false, IsHitTestVisible = false };
     readonly SKElement drawing = new(); readonly Color back = Look.Color("Card"); readonly Line guide; readonly Border tip; readonly StackPanel tipRows = new();
     double left, right = 1, bottom, top = 1;
 
-    protected Chart()
+    protected Chart(Thickness? inset = null)
     {
-        AppFont.Register(); Background = Brushes.Transparent; Focusable = true; FocusVisualStyle = Look.Style("Focus"); ClipToBounds = true;
+        Inset = inset ?? Normal; AppFont.Register(); Background = Brushes.Transparent; Focusable = true; FocusVisualStyle = Look.Style("Focus"); ClipToBounds = true;
         // WPF scrolls to what gets the focus. After a click the page would move away under the mouse, and the click would become a drag.
         RequestBringIntoView += (_, e) => { if (Mouse.LeftButton == MouseButtonState.Pressed) e.Handled = true; };
         ScottPlot.Color C(string name) { Color c = Look.Color(name); return new ScottPlot.Color(c.R, c.G, c.B); }

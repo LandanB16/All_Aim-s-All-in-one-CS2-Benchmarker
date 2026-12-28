@@ -58,7 +58,7 @@ public static class Guide
         new("Results.Note", Results, "Note", "Write down what you changed before this set. It is saved by itself, and Compare shows it too."),
         new("Results.Average", Results, "Average of each set", "The average of all runs of a set, so sets can be seen at a glance. Use Compare to find out whether a difference is real."),
 
-        new("Graphs.Page", Graphs, "Graphs", "Shows how a run went, frame by frame. Turn the mouse wheel to zoom and drag to move. All graphs move together, so a stutter can be found in every one. A high peak in the frame time is a stutter."),
+        new("Graphs.Page", Graphs, "Graphs", "Shows how a run went, frame by frame. Turn the mouse wheel to zoom and drag to move. All graphs move together, so a stutter can be found in every one. A high peak in the frame time is a stutter. Hold Ctrl and drag to measure a part: its numbers are shown for each run. The strip above the graphs is the whole run. Click the name of a run to hide it, and point at it to make it stand out."),
         new("Graphs.Views", Graphs, "Views and Customize", "\"Customize\" chooses which graphs, numbers and limits are shown. \"Views\" saves such a choice under a name and brings it back later."),
 
         new("Compare.Page", Compare, "Compare", "Says whether a change made CS2 faster. \"Before\" and \"After\" are two sets. A result only counts as better or worse when every run of one set beats every run of the other. Otherwise it is too close to call, and the box says how large the real change can be and whether more runs are worth it. \"But tiny\" means a clear change of under 2 percent, which hardly anybody notices."),
