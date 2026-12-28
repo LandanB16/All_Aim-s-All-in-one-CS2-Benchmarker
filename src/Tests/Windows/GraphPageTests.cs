@@ -173,7 +173,7 @@ public class GraphPageTests
     public void A_demo_is_found_again_by_the_name_that_its_test_saved()
     {
         using var tmp = new TempFolder(); var at = new Engine.Installation { StateFolder = tmp["state"] }; Directory.CreateDirectory(at.StateFolder);
-        Json.Map Kept(string file, long changed, int last) => new() { ["File"] = file, ["Size"] = 1.0, ["Changed"] = changed.ToString(), ["Match"] = new DemoMatch { Map = "de_test", LastTick = last }.ToJson() };
+        Json.Map Kept(string file, long changed, int last) => new() { ["File"] = file, ["Size"] = 1.0, ["Changed"] = changed.ToString(), ["Match"] = new DemoMatch { Map = "de_test", LastTick = last, Rounds = new[] { new MatchRound { Number = 1, From = 100, To = 400 } } }.ToJson() }; // a match without rounds is not kept
         File.WriteAllText(Path.Combine(at.StateFolder, "demos.json"), new Json.Map { ["Version"] = 4.0, ["Demos"] = new Json.List(new object?[] { Kept(@"C:\a\match.dem", 5, 1000), Kept(@"D:\b\MATCH.dem", 9, 500), Kept(@"C:\a\other.dem", 7, 0) }) }.ToText());
         var library = new Engine.DemoLibrary(at); Assert.Equal(500, library.Named("match.dem", 100)!.LastTick); /* the one that was changed last */ Assert.Equal(1000, library.Named("match.dem", 800)!.LastTick); // but not a demo that ends before the test began
         Assert.Null(library.Named("match.dem", 5000)); Assert.Null(library.Named("none.dem", 1)); Assert.Null(library.Named("", 1)); Assert.Equal(0, library.Named("other.dem", 99999)!.LastTick); // its length is not known, so it can be the one
