@@ -27,12 +27,24 @@ static class DemoPlayer
     /// <summary>Leaves the game open and does what it is told, line by line.</summary>
     static int Watch(string[] args)
     {
-        File.AppendAllText(Path.Combine(Program.Home, "watched.txt"), string.Join(" ", args) + "\r\n"); foreach (string f in Directory.GetFiles(Path.Combine(Program.Value(args, "--settings"), "cfg"))) File.WriteAllText(f, "saved by CS2");
-        using Process game = Process.Start(new ProcessStartInfo(Program.Value(args, "--game"), "demo 600") { UseShellExecute = false }); Console.WriteLine("started"); if (Program.Behaves("player fails")) { Thread.Sleep(500); game.Kill(); game.WaitForExit(); return Fail("CS2 did not get to tick 1 of the demo: Host_Error"); }
-        Thread.Sleep(700); Console.WriteLine("at " + Program.Value(args, "--from")); Console.Out.Flush();
-        new Thread(() => { for (string line; (line = Console.In.ReadLine()) != null && line != "quit";) { File.AppendAllText(Path.Combine(Program.Home, "remote.txt"), line + "\n"); if (line.StartsWith("goto ")) { Thread.Sleep(200); Console.WriteLine("at " + line.Substring(5)); Console.Out.Flush(); } } try { game.Kill(); } catch (InvalidOperationException) { } }) { IsBackground = true }.Start();
+        string real = Path.Combine(Program.Home, "own", "cs2-demo.exe"); if (File.Exists(real)) return PassOn(real);
+        File.AppendAllText(Path.Combine(Program.Home, "watched.txt"), string.Join(" ", args) + "\r\n");
+        var start = new ProcessStartInfo(Program.Value(args, "--game"), "-insecure -novid -vconport " + FreePort()) { UseShellExecute = false }; Environment.SetEnvironmentVariable("USRLOCALCSGO", Program.Value(args, "--settings")); using Process game = Process.Start(start); Console.WriteLine("started"); if (Program.Behaves("player fails")) { Thread.Sleep(500); game.Kill(); game.WaitForExit(); return Fail("CS2 did not get to tick 1 of the demo: Host_Error"); }
+        Thread.Sleep(700); Console.WriteLine("at " + Program.Value(args, "--start")); Console.Out.Flush();
+        new Thread(() => { for (string line; (line = Console.In.ReadLine()) != null && line != "quit";) { File.AppendAllText(Path.Combine(Program.Home, "remote.txt"), line + "\n"); if (line.StartsWith("goto ")) { Thread.Sleep(200); Console.WriteLine("at " + line.Substring(5)); Console.Out.Flush(); } } try { if (!game.CloseMainWindow() || !game.WaitForExit(3000)) game.Kill(); } catch (InvalidOperationException) { } }) { IsBackground = true }.Start();
         game.WaitForExit(); Console.WriteLine("Counter-Strike closed"); return 0;
     }
+
+    /// <summary>The real one does it. Only reading is still played, because there is no real demo in the tests.</summary>
+    static int PassOn(string real)
+    {
+        string line = Environment.CommandLine; int program = line.StartsWith("\"") ? line.IndexOf('"', 1) + 1 : line.IndexOf(' '); File.AppendAllText(Path.Combine(Program.Home, "watched.txt"), line.Substring(program).Trim() + "\r\n");
+        using Process p = Process.Start(new ProcessStartInfo(real, line.Substring(program)) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true });
+        new Thread(() => { for (string said; (said = Console.In.ReadLine()) != null;) { p.StandardInput.WriteLine(said); p.StandardInput.Flush(); } p.StandardInput.Close(); }) { IsBackground = true }.Start(); p.ErrorDataReceived += (_, e) => { if (e.Data != null) Console.Error.WriteLine(e.Data); }; p.BeginErrorReadLine();
+        for (string said; (said = p.StandardOutput.ReadLine()) != null;) { Console.WriteLine(said); Console.Out.Flush(); } p.WaitForExit(); return p.ExitCode;
+    }
+
+    static int FreePort() { var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); l.Start(); try { return ((System.Net.IPEndPoint)l.LocalEndpoint).Port; } finally { l.Stop(); } }
 
     static int Play(string[] args)
     {

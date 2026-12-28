@@ -69,6 +69,9 @@ public readonly record struct ScreenArea(int Left, int Top, int Right, int Botto
     public bool Contains(ScreenArea other) => Left <= other.Left && Top <= other.Top && Right >= other.Right && Bottom >= other.Bottom;
 }
 
+/// <summary>A monitor: all of it, and what the taskbar leaves free.</summary>
+public sealed record ScreenInfo(ScreenArea Whole, ScreenArea Work);
+
 /// <summary>What can be seen of the window of CS2 from outside.</summary>
 /// <param name="Framed">Whether it has a title bar.</param>
 /// <param name="InFront">Null while Windows changes from one program to another and none is in front.</param>

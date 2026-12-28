@@ -20,6 +20,7 @@ sealed class WatchWarning : Dialog
         foreach (string t in new[]
         {
             "CS2 starts with -insecure, so VAC is off and you cannot join a match. Close CS2 and start it again before you play.",
+            "It opens in Fullscreen Windowed, so that the overlay is visible above it, whatever you use in your matches. Your own CS2 settings stay as they are.",
             "The overlay shows latency, CPU and GPU load above the game. It is a window of its own, reads nothing out of CS2 and changes nothing in it. It only shows while you watch a demo from here, and never in a match.",
             "We cannot say how every anti-cheat sees an overlay. Close the demo and this app before you start FACEIT or another anti-cheat."
         }) { TextBlock line = Text(t, "Note", new Thickness(0, 0, 0, 10)); line.FontSize = 13.5; line.LineHeight = 20; parts.Children.Add(line); }

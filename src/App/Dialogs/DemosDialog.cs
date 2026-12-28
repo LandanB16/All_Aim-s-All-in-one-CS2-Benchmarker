@@ -135,7 +135,7 @@ sealed class DemosDialog : Dialog
 
     async Task ReadAll()
     {
-        DemoLibrary library = model.Demos; OwnTools tools = forVideo ? new() : model.Settings.Tools; // a video needs CS Demo Manager anyway
+        DemoLibrary library = model.Demos; OwnTools tools = forVideo ? library.ReaderForVideos(model.Settings.Tools) : model.Settings.Tools;
         try
         {
             Dictionary<string, double> drops = DemoDrops.Measured(model.Table(TestKind.Demo)); lines = await Task.Run(() => library.Files().Select(f => new DemoLine(f, drops.TryGetValue(f.Name, out double d) ? d : null)).ToList()); // a folder can be on a slow network
