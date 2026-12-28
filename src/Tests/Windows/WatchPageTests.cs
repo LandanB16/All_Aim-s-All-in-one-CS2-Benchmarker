@@ -76,7 +76,7 @@ public sealed class WatchPageTests : IDisposable
     [Fact]
     public async Task The_window_of_the_game_is_seen_from_outside()
     {
-        Assert.Null(GameWindow.Find()); using Process p = StandIns.Start(pc.At.Game, "demo 60", pc.Folder.Path); await Until(() => GameWindow.Find() != null, "the game"); GameWindow w = GameWindow.Find()!; await Until(() => w.InFront == true, "the front");
+        Assert.Null(GameWindow.Find()); using Process p = StandIns.Start(pc.At.Game, "demo 60", pc.Folder.Path); await Until(() => GameWindow.Find() != null, "the game"); GameWindow w = GameWindow.Find()!; w.BringToFront(); await Until(() => w.InFront == true, "the front");
         Assert.True(w.Exists && w.Framed); Assert.Equal((640, 400), (w.Bounds.Width, w.Bounds.Height)); Assert.Equal(Main, w.Monitor); Assert.False(w.CoversMonitor || w.Minimized);
         WindowTools.Minimize(w.Handle); await Until(() => w.Minimized, "the small window"); Assert.False(w.Look(IntPtr.Zero).CoversMonitor); w.BringToFront(); await Until(() => !w.Minimized && w.InFront == true, "the window again");
         Assert.True(await Task.Run(new DemoWatch(pc.At, demo, "", 1, 90000).CloseGame)); await Until(() => !w.Exists, "its end"); Assert.Null(GameWindow.Find());
@@ -94,7 +94,7 @@ public sealed class WatchPageTests : IDisposable
         pc.WithoutManager(); WindowHost.Run(async () =>
         {
             MainWindow w = WindowHost.Open(root); RecordPage r = await Open(w, () => w.Model.Use(new OwnTools { Demos = true })); r.Wide.Text = ""; Assert.True(r.Watch.IsEnabled); /* the size of a video has nothing to do with it */ r.Rounds.SelectedIndex = 4; int fifth = (int)r.Picker.Match!.Rounds[4].From; Click(r.Watch);
-            await Until(() => r.Beside?.Mark.IsEnabled == true || r.Problem.Text.Length > 0, "the demo"); Assert.Equal("", r.Problem.Text); Assert.Contains($"--from 1 --start {fifth} ", File.ReadAllText(pc.Folder["watched.txt"])); Assert.StartsWith($"Round {r.Picker.Match.Rounds[4].Number}, ", r.Beside!.Place.Text); GameWindow g = GameWindow.Find()!; Assert.True(g.CoversMonitor);
+            await Until(() => r.Beside?.Mark.IsEnabled == true || r.Problem.Text.Length > 0, "the demo"); Assert.Equal("", r.Problem.Text); Assert.Contains($"--from 1 --start {fifth} ", File.ReadAllText(pc.Folder["watched.txt"])); Assert.StartsWith($"Round {r.Picker.Match.Rounds[4].Number}, ", r.Beside!.Place.Text); GameWindow g = GameWindow.Find()!; Assert.True(g.CoversMonitor); g.BringToFront(); // Windows does not let every program do that itself while somebody works with another one
             await Until(() => r.Above?.IsVisible == true, "the overlay"); Overlay o = r.Above!; int style = GetWindowLong(o.Handle, -20); Assert.Equal(0x080000A8, style & 0x080000A8); // it takes no focus and no click, is no program of its own, and is on top
             Assert.Equal((Main.Left + Main.Width / 80, Main.Top + Main.Height * 45 / 100), (o.Bounds.Left, o.Bounds.Top)); Assert.False(g.IsAbove(o.Handle)); Assert.True(g.InFront); Assert.Equal("", o.Note.Text);
             // CS2 changes its mode: another place and size, and on top of everything
@@ -114,7 +114,7 @@ public sealed class WatchPageTests : IDisposable
         IReadOnlyList<ScreenInfo> all = GameWindow.Monitors(); if (all.Count < 2) return; ScreenArea second = all[1].Whole; File.WriteAllText(pc.VideoFile, Mode(1, 0, 0).Replace("\t\"setting.name\"", "\t\"setting.monitor_index\"\t\t\"1\"\r\n\t\"setting.name\""));
         WindowHost.Run(async () =>
         {
-            MainWindow w = WindowHost.Open(root); RecordPage r = await Open(w); Click(r.Watch); await Until(() => r.Above?.IsVisible == true, "the overlay"); GameWindow g = GameWindow.Find()!; Assert.Equal((second, true), (g.Monitor, g.CoversMonitor)); Assert.StartsWith($"Fullscreen Windowed {second.Width}x{second.Height}", File.ReadAllText(Display)); bool In(IntPtr window, ScreenArea of) { GetWindowRect(window, out ScreenArea b); return of.Contains(b); } IntPtr beside = new System.Windows.Interop.WindowInteropHelper(r.Beside!).Handle;
+            MainWindow w = WindowHost.Open(root); RecordPage r = await Open(w); Click(r.Watch); await Until(() => r.Above != null, "the demo"); GameWindow g = GameWindow.Find()!; g.BringToFront(); await Until(() => r.Above!.IsVisible, "the overlay"); Assert.Equal((second, true), (g.Monitor, g.CoversMonitor)); Assert.StartsWith($"Fullscreen Windowed {second.Width}x{second.Height}", File.ReadAllText(Display)); bool In(IntPtr window, ScreenArea of) { GetWindowRect(window, out ScreenArea b); return of.Contains(b); } IntPtr beside = new System.Windows.Interop.WindowInteropHelper(r.Beside!).Handle;
             await Until(() => In(r.Above!.Handle, second), "the overlay on the second monitor"); Assert.True(In(beside, Main)); SetWindowPos(g.Handle, IntPtr.Zero, Main.Left, Main.Top, Main.Width, Main.Height, 0x10); await Until(() => In(r.Above!.Handle, Main), "the overlay on the main monitor"); r.Beside!.Close(); await r.Recording; w.Close();
         });
     }
