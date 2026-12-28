@@ -103,6 +103,22 @@ public sealed class DemoPageTests : IDisposable
         Set(last with { File = Path.Combine(demos, "deleted.dem") }); WindowHost.Run(async () => { MainWindow w = WindowHost.Open(root); w.Test.Picker.File = file; await Until(() => w.Test.Picker.Match != null, "the demo"); Assert.EndsWith("This file is not there any more.", w.Test.LastUsedText.Text); Assert.False(w.Test.UseLast.IsVisible); await WindowHost.Shut(w); });
     }
 
+    /// <summary>The rounds of this demo were measured. Round 6 was the heaviest, which the prediction does not say.</summary>
+    [Fact]
+    public void Measured_rounds_take_the_place_of_the_prediction()
+    {
+        string file = Path.Combine(demos, "premier-mirage.dem"); DemoMatch m = DemoMatch.From((Json.Map)Json.Parse(File.ReadAllText(DemoTests.RealMatch))!); const string Player = "76561190000000001"; int order = 0; int[] numbers = m.Rounds.Select(r => r.Number).ToArray();
+        void Save(string game) => new RoundRanking(RoundTest.RecipeNow(pc.At, file, Player, "Player 1", _ => { })! with { Game = game }, "2026-12-28T10:00:00", true, numbers, 1, numbers.SelectMany(n => Enumerable.Range(0, 2).Select(_ => new RoundPass(n, ++order, RoundRole.Repeat, order, Enumerable.Range(0, 60).Select(s => new RoundSecond(s, 400, 2 + 0.1 * n % 0.65 + (s is >= 20 and < 30 ? 1 : 0), 4, 1, 0)).ToList()))).ToList()).Save(root);
+        string now = RoundTest.RecipeNow(pc.At, file, Player, "", _ => { })!.Game; Save(now); WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root); DemoPicker p = w.Test.Picker; w.Test.Demo.IsChecked = true; w.Test.Dust2.IsChecked = false; p.File = file; await Until(() => p.Match != null, "the demo to be read"); if (p.Player != Player) p.Views.SelectedItem = p.Views.Items.Cast<DemoPicker.PlayerItem>().Single(v => v.Text.StartsWith("Player 1") && !v.Text.StartsWith("Player 10"));
+            Assert.Equal(("Hardest round", 6, RoundBasis.Measured), (p.Parts.Text, p.Chosen!.Round.Number, p.Rounds!.Basis)); Assert.StartsWith("Round 6 is number 1 of 9 measured rounds: 3.60 ms of CPU time for a frame in its heaviest 10 s, which begin 20 s into it.", p.PartNote.Text); Assert.Contains("Measured on 28 December 2026.", (string)p.PartNote.ToolTip); Assert.Contains("Round 6, number 1, 3.60 ms", p.Parts.Items.Cast<DemoPicker.PartItem>().Select(i => i.Text)); Assert.Equal(0, p.Measures!.Into);
+            // CS2 was updated while the app was open. The round stays, and the page says so
+            Save("1.0"); p.Pause(); p.Resume(); await p.Done; Assert.Equal((6, RoundBasis.Old), (p.Chosen!.Round.Number, p.Rounds!.Basis)); Assert.Contains("This was measured before something changed.", p.PartNote.Text); Assert.Contains($"CS2 (1.0, now {now})", p.Rounds.Headline);
+            w.NavRecord.IsChecked = true; await Task.Delay(200); RecordPage r = Page(w); r.Picker.File = file; await Until(() => r.Picker.Match != null, "the demo on the Record page"); r.Picker.Views.SelectedItem = r.Picker.Views.Items.Cast<DemoPicker.PlayerItem>().First(v => v.Text.StartsWith("Player 1") && !v.Text.StartsWith("Player 10")); await Task.Delay(300); Assert.Equal((6, "3.60 ms", "1"), (((RoundLine)r.Rounds.SelectedItem).Number, ((RoundLine)r.Rounds.SelectedItem).Value, ((RoundLine)r.Rounds.SelectedItem).RankText)); await WindowHost.TablesFit(w); w.Close();
+        });
+    }
+
     /// <summary>The part can already be chosen while the demo is read. That is newer than what the last test measured.</summary>
     [Fact]
     public void What_is_chosen_while_the_demo_is_read_stays()
