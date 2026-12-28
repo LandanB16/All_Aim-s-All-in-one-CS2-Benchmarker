@@ -153,7 +153,7 @@ public sealed class DemoPageTests : IDisposable
     [Fact]
     public void What_changed_meanwhile_is_seen_when_the_user_comes_back()
     {
-        string analyzer = pc.At.DemoAnalyzer, away = analyzer + ".away", file = Path.Combine(demos, "mm-nuke.dem"); File.Move(analyzer, away);
+        string analyzer = pc.At.DemoAnalyzer, away = analyzer + ".away", file = Path.Combine(demos, "mm-nuke.dem"); File.Move(analyzer, away); File.Delete(pc.At.OwnDemo); /* our own program could read it too */
         WindowHost.Run(async () =>
         {
             MainWindow w = WindowHost.Open(root); w.NavRecord.IsChecked = true; await Task.Delay(300); RecordPage r = Page(w); DemoPicker p = r.Picker; p.File = file; await Task.Delay(800); Assert.Equal(DemoState.NoManager, p.State); Assert.Equal(("Get CS Demo Manager", "CS Demo Manager is missing"), (p.Suggest.Content, r.EmptyTitle.Text)); Assert.False(r.Start.IsEnabled); Save((FrameworkElement)w.Content, "6-record-no-manager");

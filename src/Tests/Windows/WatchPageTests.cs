@@ -30,6 +30,7 @@ public sealed class WatchPageTests : IDisposable
     public void Dispose() { Installation.InTests = null; pc.Dispose(); }
 
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out ScreenArea area);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
     static async Task Until(Func<bool> done, string what) { for (int i = 0; i < 300; i++) { if (done()) return; await Task.Delay(50); } Assert.Fail($"Waited too long: {what}"); }
     static void Click(ButtonBase b) => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -97,13 +98,25 @@ public sealed class WatchPageTests : IDisposable
             await Until(() => r.Above?.IsVisible == true, "the overlay"); Overlay o = r.Above!; int style = GetWindowLong(o.Handle, -20); Assert.Equal(0x080000A8, style & 0x080000A8); // it takes no focus and no click, is no program of its own, and is on top
             Assert.Equal((Main.Left + Main.Width / 80, Main.Top + Main.Height * 45 / 100), (o.Bounds.Left, o.Bounds.Top)); Assert.False(g.IsAbove(o.Handle)); Assert.True(g.InFront); Assert.Equal("", o.Note.Text);
             // CS2 changes its mode: another place and size, and on top of everything
-            SetWindowPos(g.Handle, (IntPtr)(-1), 200, 100, 800, 600, 0x10); await Until(() => o.Bounds.Left == 210 && o.Bounds.Top == 370 && !g.IsAbove(o.Handle), "the overlay in the small window"); await Until(() => o.Note.Text.StartsWith("CS2 does not fill the screen.") && r.Beside.Wrong.IsVisible, "the note");
+            SetWindowPos(g.Handle, (IntPtr)(-1), 200, 100, 800, 600, 0x10); await Until(() => o.Bounds.Left == 210 && o.Bounds.Top == 370 && !g.IsAbove(o.Handle), "the overlay in the small window"); await Until(() => !g.IsAbove(new System.Windows.Interop.WindowInteropHelper(r.Beside).Handle), "the window beside the game above it"); await Until(() => o.Note.Text.StartsWith("CS2 does not fill the screen.") && r.Beside.Wrong.IsVisible, "the note");
             SetWindowPos(g.Handle, (IntPtr)(-1), Main.Left, Main.Top, Main.Width, Main.Height, 0x10); await Until(() => o.Note.Text == "" && !o.Note.IsVisible && o.Bounds.Left == Main.Left + Main.Width / 80, "the overlay in the large window");
             WindowTools.Minimize(g.Handle); await Until(() => !o.IsVisible, "no overlay without the game"); g.BringToFront(); await Until(() => o.IsVisible && !g.IsAbove(o.Handle), "the overlay again");
             File.Copy(StandIns.Program, pc.Folder["someapp.exe"]); using (Process other = StandIns.Start(pc.Folder["someapp.exe"], "", pc.Folder.Path)) { await Until(() => WindowTools.MainWindow(other.Id) != IntPtr.Zero, "another program"); WindowTools.BringToFront(WindowTools.MainWindow(other.Id)); await Until(() => !o.IsVisible, "no overlay above another program"); other.Kill(); } g.BringToFront(); await Until(() => o.IsVisible, "the overlay above the game");
             r.Beside.Activate(); await Task.Delay(700); Assert.True(o.IsVisible); /* the window beside it belongs to the game */ r.Beside.Close(); await r.Recording; Assert.Null(r.Above); Assert.Equal("", r.Problem.Text); w.Close();
         });
         Assert.Equal(StandIns.Video, File.ReadAllText(pc.VideoFile));
+    }
+
+    /// <summary>For a PC with two monitors: CS2 opens on the one in its settings, in the size of that one, and the window beside it is on the other.</summary>
+    [Fact]
+    public void With_two_monitors_everything_is_where_cs2_is()
+    {
+        IReadOnlyList<ScreenInfo> all = GameWindow.Monitors(); if (all.Count < 2) return; ScreenArea second = all[1].Whole; File.WriteAllText(pc.VideoFile, Mode(1, 0, 0).Replace("\t\"setting.name\"", "\t\"setting.monitor_index\"\t\t\"1\"\r\n\t\"setting.name\""));
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root); RecordPage r = await Open(w); Click(r.Watch); await Until(() => r.Above?.IsVisible == true, "the overlay"); GameWindow g = GameWindow.Find()!; Assert.Equal((second, true), (g.Monitor, g.CoversMonitor)); Assert.StartsWith($"Fullscreen Windowed {second.Width}x{second.Height}", File.ReadAllText(Display)); bool In(IntPtr window, ScreenArea of) { GetWindowRect(window, out ScreenArea b); return of.Contains(b); } IntPtr beside = new System.Windows.Interop.WindowInteropHelper(r.Beside!).Handle;
+            await Until(() => In(r.Above!.Handle, second), "the overlay on the second monitor"); Assert.True(In(beside, Main)); SetWindowPos(g.Handle, IntPtr.Zero, Main.Left, Main.Top, Main.Width, Main.Height, 0x10); await Until(() => In(r.Above!.Handle, Main), "the overlay on the main monitor"); r.Beside!.Close(); await r.Recording; w.Close();
+        });
     }
 
     [Fact]
