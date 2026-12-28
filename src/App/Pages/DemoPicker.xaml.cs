@@ -82,7 +82,7 @@ partial class DemoPicker : UserControl
     /// <summary>Chooses what an earlier test measured.</summary>
     public void Restore(LastTest t) { FileBox.Text = t.File; wish = new Wish(t.Player, t.Part, VideoPart.Round, t.Round, true); if (Match != null) Fill(); else { typed.Stop(); Start(); } }
 
-    /// <summary>Chooses a round of a demo that another page shows. It is seen through nobody chosen, as there, so that its score is the same.</summary>
+    /// <summary>Chooses a round of a demo that another page shows. It is seen through nobody chosen, as there, so that its rank is the same.</summary>
     public void Choose(string file, int round) { FileBox.Text = file; wish = new Wish("", DemoPart.Utility, VideoPart.Round, round); if (Match != null) Fill(); else { typed.Stop(); Start(); } }
 
     /// <summary>The demo, the view or the part is another one now, or the demo was read.</summary>
@@ -103,11 +103,18 @@ partial class DemoPicker : UserControl
     /// <summary>Done when nothing is read any more.</summary>
     public Task Done { get; private set; } = Task.CompletedTask;
     public List<UtilityScore> Scores { get; private set; } = new();
+    /// <summary>The rounds with their rank, measured or predicted. Null while the demo is not read.</summary>
+    public RoundList? Rounds { get; private set; }
+    /// <summary>What was measured with this player, or null.</summary>
+    public RoundRanking? Ranking => Match == null ? null : RoundRanking.Choose(rankings, Match.Plays(Player) ? Player : "");
+    IReadOnlyList<RoundRanking> rankings = Array.Empty<RoundRanking>(); RoundRecipe? now;
+    /// <summary>The heaviest round: the first one of the measurement, or else the one that is predicted.</summary>
+    UtilityScore Heaviest => Ranking?.Heaviest is RankedRound top && Scores.FirstOrDefault(s => s.Plays && s.Round.Number == top.Round) is UtilityScore measured ? measured : UtilityScore.Best(Scores, Match!.TickRate, Measured, Tail);
     /// <summary>The round that is used, or null when it is more than one or not known yet.</summary>
-    public UtilityScore? Chosen => Match is DemoMatch m && Scores.Count > 0 && Part.Test == DemoPart.Utility && Part.Video == VideoPart.Round ? Part.Round == 0 ? UtilityScore.Best(Scores, m.TickRate, Measured, Tail) : Scores.First(s => s.Round.Number == Part.Round) : null;
+    public UtilityScore? Chosen => Match != null && Scores.Count > 0 && Part.Test == DemoPart.Utility && Part.Video == VideoPart.Round ? Part.Round == 0 ? Heaviest : Scores.First(s => s.Round.Number == Part.Round) : null;
 
     /// <summary>The part of the demo that a test measures, or null when it is not known here.</summary>
-    public DemoRound? Measures => Chosen is UtilityScore s ? DemoRound.SelectUtility(Match!, Player, Owner.Player == Player && Player.Length > 0, s.Round.Number, Measured, WarmUp, Tail) : null;
+    public DemoRound? Measures => Chosen is UtilityScore s ? DemoRound.SelectUtility(Match!, Player, Owner.Player == Player && Player.Length > 0, s.Round.Number, Measured, WarmUp, Tail, Ranking) : null;
 
     public void ChooseRound(int number) { if (Parts.Items.OfType<PartItem>().FirstOrDefault(p => p.Round == number && number > 0) is PartItem p) Parts.SelectedItem = p; }
 
@@ -115,7 +122,14 @@ partial class DemoPicker : UserControl
 
     /// <summary>Nothing may be read beside a test.</summary>
     public void Pause() { paused = true; Cancel(); }
-    public void Resume() { paused = false; Start(); }
+    public void Resume() { paused = false; Start(); if (Match != null && model != null) Done = ReadRankings(model, File); }
+
+    /// <summary>The rounds were measured, or CS2 or a setting has changed.</summary>
+    async Task ReadRankings(AppModel model, string file)
+    {
+        try { (IReadOnlyList<RoundRanking> all, RoundRecipe? pc) = await Task.Run(() => (RoundRanking.All(model.Root, file), EngineChecks.RecipeNow(model.Root))); if (Match == null || File != file) return; rankings = all; now = pc; FillParts(); }
+        catch (Exception e) when (Errors.OfFile(e)) { } // it stays as it is shown
+    }
 
     void Cancel() { reading?.Cancel(); reading = null; }
 
@@ -128,9 +142,9 @@ partial class DemoPicker : UserControl
         try
         {
             if (EngineChecks.DemoPathProblem(file) is string where) throw new NotSupportedException(where);
-            (DemoMatch match, DemoOwner owner) = await Task.Run(() => { DemoMatch m = model.Demos.Read(file, tools, stop.Token); return (m, model.Demos.OwnerOf(m)); });
+            (DemoMatch match, DemoOwner owner, IReadOnlyList<RoundRanking> all, RoundRecipe? pc) = await Task.Run(() => { DemoMatch m = model.Demos.Read(file, tools, stop.Token); return (m, model.Demos.OwnerOf(m), RoundRanking.All(model.Root, file), EngineChecks.RecipeNow(model.Root)); });
             if (stop.IsCancellationRequested) return;
-            reading = null; Match = match; Owner = owner; Fill();
+            reading = null; Match = match; Owner = owner; rankings = all; now = pc; Fill();
         }
         catch (OperationCanceledException) { } // another demo was chosen, or a test starts
         catch (Exception e) when (!stop.IsCancellationRequested) { reading = null; Problem = Why(e, tools); Describe(); }
@@ -157,13 +171,13 @@ partial class DemoPicker : UserControl
         var items = new List<PartItem> { new("Hardest round", DemoPart.Utility, VideoPart.Round, 0) };
         if (forVideo) { items.Add(new("All kills of this player", DemoPart.Utility, VideoPart.Kills, 0)); items.Add(new("All rounds until this player dies", DemoPart.Utility, VideoPart.Lives, 0)); items.Add(new("The whole match", DemoPart.Utility, VideoPart.Match, 0)); }
         else items.Add(new("Full buy, as in older tests", DemoPart.FullBuy, VideoPart.Round, 0));
-        items.AddRange(rated.Where(s => s.Plays).Select(s => new PartItem($"Round {s.Round.Number}, score {s.Score}", DemoPart.Utility, VideoPart.Round, s.Round.Number))); return items;
+        items.AddRange(rated.Where(s => s.Plays).Select(s => new PartItem($"Round {s.Round.Number}{(Rounds?.Of(s.Round.Number) is { Rank: int rank } f ? f.HeavyMs != null ? $", number {rank}, {f.Value}" : $", predicted number {rank}" : "")}", DemoPart.Utility, VideoPart.Round, s.Round.Number))); return items;
     }
 
     void FillParts()
     {
-        filling = true; PartItem before = Part; Wish w = Match != null && wish != null ? wish : new Wish(null, before.Test, before.Video, before.Round); if (Match != null) wish = null; Scores = Match == null ? new() : UtilityScore.Rate(Match, Player); Parts.Items.Clear(); foreach (PartItem p in Items(Scores)) Parts.Items.Add(p);
-        int round = w.Measured && Match != null && Scores.Any(s => s.Plays) && UtilityScore.Best(Scores, Match.TickRate, Measured, Tail).Round.Number == w.Round ? 0 : w.Round; Parts.SelectedItem = Parts.Items.OfType<PartItem>().FirstOrDefault(p => (p.Test, p.Video, p.Round) == (w.Test, w.Video, round)) ?? Parts.Items[0]; filling = false; Describe();
+        filling = true; PartItem before = Part; Wish w = Match != null && wish != null ? wish : new Wish(null, before.Test, before.Video, before.Round); if (Match != null) wish = null; Scores = Match == null ? new() : UtilityScore.Rate(Match, Player); Rounds = Match == null ? null : RoundList.Of(Match, Player, Ranking, now); Parts.Items.Clear(); foreach (PartItem p in Items(Scores)) Parts.Items.Add(p);
+        int round = w.Measured && Match != null && Scores.Any(s => s.Plays) && Heaviest.Round.Number == w.Round ? 0 : w.Round; Parts.SelectedItem = Parts.Items.OfType<PartItem>().FirstOrDefault(p => (p.Test, p.Video, p.Round) == (w.Test, w.Video, round)) ?? Parts.Items[0]; filling = false; Describe();
     }
 
     void Describe()
@@ -181,11 +195,11 @@ partial class DemoPicker : UserControl
         Changed?.Invoke();
     }
 
-    /// <summary>What makes this round heavy. The score and the buys are only the reason for it, so they are in the hint.</summary>
+    /// <summary>What makes this round heavy. How it is known and the buys are in the hint.</summary>
     string Sentence(UtilityScore s, out string more)
     {
-        DemoRound r = Measures!; string death = forVideo ? "" : r.DescribeDeath(Measured); string why = Part.Round > 0 ? "" : UtilityScore.WhyNotHighest(Scores, s, Match!.TickRate, Player == Owner.Player ? "" : Match.NameOf(Player));
-        more = $"{(forVideo ? "" : r.DescribeStart() + ". " + (death.Length > 0 ? "After a death CS2 shows another player. " : ""))}{r.DescribeScore()}."; return $"{r.DescribePeak(Match!.TickRate)}.{(death.Length > 0 ? $" {death}." : "")}{(why.Length > 0 ? $" {why}." : "")}{(Player.Length == 0 && !forVideo ? $" Seen from the view of {r.PlayerName}." : "")}";
+        DemoRound r = Measures!; string death = forVideo ? "" : r.DescribeDeath(Measured); string why = Part.Round > 0 || r.Ranked != null ? "" : UtilityScore.WhyNotHighest(Scores, s, Match!.TickRate, Player == Owner.Player ? "" : Match.NameOf(Player));
+        more = $"{(forVideo ? "" : r.DescribeStart() + ". " + (death.Length > 0 ? "After a death CS2 shows another player. " : ""))}{r.DescribeBuys()}.{(r.Ranked != null ? $" {Rounds?.Headline}" : "")}"; string state = r.Ranked == null ? "" : Rounds?.Basis switch { RoundBasis.Old => " This was measured before something changed.", RoundBasis.Unfinished => " The measurement was stopped, so other rounds can be heavier.", _ => "" }; return $"{(r.Ranked == null ? "Predicted: " : "")}{r.DescribeLoad(Match!.TickRate)}.{state}{(death.Length > 0 ? $" {death}." : "")}{(why.Length > 0 ? $" {why}." : "")}{(Player.Length == 0 && !forVideo ? $" Seen from the view of {r.PlayerName}." : "")}";
     }
 
     public void OpenSuggestions()

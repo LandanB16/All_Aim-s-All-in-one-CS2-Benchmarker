@@ -42,6 +42,7 @@ abstract class BenchTest
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { problems.Add($"{request.Results} is open in another program. Close it first"); }
         if (request.HighPower && new PowerPlan(at).Problem is string plan) problems.Add(plan);
         if (request.HwInfoOnly) problems.AddRange(request.Tools.Sensors ? OwnSensors.Problems(at) : HwInfo.Problems(at));
+        if (request.Ranking) { problems.AddRange(RoundTest.OwnProblems(at, request)); return problems; } // it has no name that could be used already
         if (request.HwInfoOnly ? File.Exists(Path.Combine(request.Folder, "hwinfo.csv")) : Directory.Exists(request.Folder)) problems.Add($"The name '{request.Label}' was already used. Choose another one");
         problems.AddRange(request.Test == TestKind.Dust2 ? Dust2Test.OwnProblems(at) : DemoTest.OwnProblems(at, request));
         return problems;
@@ -60,11 +61,14 @@ abstract class BenchTest
     /// <summary>The folder with the settings that CS2 gets in this test. Null when it is not known.</summary>
     protected virtual string? SettingsFolder => at.VideoSettings() is string file ? Path.GetDirectoryName(file) : null;
 
+    /// <summary>What this test does differently, so that a comparison can name it.</summary>
+    protected virtual void AddTo(PcState state) { }
+
     /// <summary>How the PC is set up, for the comparisons. A sensor run that was added later does not change what is known about the scored runs.</summary>
-    void SavePc()
+    protected virtual void SavePc()
     {
         if (File.Exists(InFolder(PcState.FileName))) return;
-        try { PcInfo.Read(SettingsFolder).Save(folder); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report.Say($"How this PC is set up could not be saved, so Compare cannot name it: {e.Message}"); } // the results are right without it
+        try { PcState state = PcInfo.Read(SettingsFolder); AddTo(state); state.Save(folder); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report.Say($"How this PC is set up could not be saved, so Compare cannot name it: {e.Message}"); } // the results are right without it
     }
 
     /// <summary>Says which of the scored runs does not fit to the others. It still counts, because only the user knows what happened.</summary>
@@ -136,7 +140,8 @@ abstract class BenchTest
     protected static string Clock() => DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", Numbers.Invariant);
 
     /// <summary>The version of CS2 and of the graphics driver. They are saved, because they can explain a change.</summary>
-    protected (string Game, string Driver) Versions()
+    protected (string Game, string Driver) Versions() => Versions(at, report.Say);
+    internal static (string Game, string Driver) Versions(Installation at, Action<string> say)
     {
         string info = Path.Combine(at.Csgo, "steam.inf"), game = File.Exists(info) ? Regex.Match(File.ReadAllText(info), @"PatchVersion=(\S+)").Groups[1].Value : "", driver = "";
         try
@@ -145,7 +150,7 @@ abstract class BenchTest
             foreach (ManagementBaseObject card in search.Get()) using (card) cards.Add(($"{card["Name"]}", $"{card["DriverVersion"]}", Convert.ToDouble(card["AdapterRAM"] ?? 0)));
             driver = DriverOf(cards);
         }
-        catch (Exception e) { report.Say($"The version of the graphics driver could not be read: {e.Message}"); } // the results are right without it
+        catch (Exception e) { say($"The version of the graphics driver could not be read: {e.Message}"); } // the results are right without it
         return (game, driver);
     }
 

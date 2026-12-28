@@ -43,7 +43,7 @@ public static class EngineMain
         {
             List<string> problems = BenchTest.Problems(at, request); // something can have changed since the window checked it
             if (problems.Count > 0) { report.Error(string.Join("\n", problems)); return EngineExit.Failed; }
-            BenchTest test = request.Test == TestKind.Dust2 ? new Dust2Test(at, request, report, stop) : new DemoTest(at, request, report, stop);
+            BenchTest test = request.Ranking ? new RoundTest(at, request, report, stop) : request.Test == TestKind.Dust2 ? new Dust2Test(at, request, report, stop) : new DemoTest(at, request, report, stop);
             return test.Run() ? EngineExit.Done : EngineExit.ExtraRunFailed;
         }
         catch (StoppedException) { return EngineExit.Stopped; }
@@ -84,6 +84,13 @@ public static class EngineChecks
         Step("ending the trace of an interrupted test", () => OwnLatency.EndOld(at));
         Step("deleting the settings of an interrupted demo playback", () => { if (!Programs.IsRunning("cs2")) DemoTest.DeleteSettings(at); return null; }); // while CS2 runs, it can still use them
         return said;
+    }
+
+    /// <summary>What the rounds of any demo would be measured with now, to see with <see cref="RoundRanking.Old"/> whether a ranking is old. Null when it cannot be read. It asks Windows for the driver, so never call it from the window's own thread.</summary>
+    public static RoundRecipe? RecipeNow(string root)
+    {
+        Installation at = Installation.For(root); try { if (at.VideoSettings() is not string video) return null; (string game, string driver) = BenchTest.Versions(at, _ => { }); return RoundRecipe.OfPc(File.ReadAllText(video), game, driver); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     public static string NewestDemo() => DemoManager.NewestDemo();

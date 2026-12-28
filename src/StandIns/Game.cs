@@ -38,6 +38,7 @@ sealed class Game : Form
             string cloud = Path.Combine(Program.Home, @"userdata\1\730\remote"); if (Program.Behaves("changes own")) foreach (string f in Directory.GetFiles(cloud)) File.WriteAllText(f, "volume 1"); // it saves them when it closes
             Close(); return;
         }
+        string hide = Path.Combine(Program.Home, "hide.txt"); if (File.Exists(hide)) { File.Delete(hide); WindowState = FormWindowState.Minimized; return; }
         if (!dust2) { if (seconds > 4.2 && WindowState != FormWindowState.Minimized && (Program.Once("hides in a demo") || Program.Behaves("hides in the second demo") && File.ReadAllLines(Path.Combine(Program.Home, "watched.txt")).Length == 2 && Program.Once("hides in the second demo"))) WindowState = FormWindowState.Minimized; return; }
         switch (step)
         {

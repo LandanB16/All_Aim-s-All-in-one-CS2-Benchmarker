@@ -30,9 +30,11 @@ public sealed record RoundRecipe
     /// <param name="video">The text of cs2_video.txt of the user, before anything is changed in it.</param>
     public static RoundRecipe For(string demo, string player, string playerName, string video, string game, string driver)
     {
-        var file = new FileInfo(demo); var state = new PcState(); state.AddVideoSettings(GameSettings.ForRounds(video));
-        return new() { Demo = file.Name, Key = KeyOf(demo), Size = file.Length, Date = file.LastWriteTime.ToString("yyyy-MM-ddTHH:mm:ss", Numbers.Invariant), Player = player, PlayerName = playerName, Settings = state.Values.ToDictionary(v => v.Key, v => v.Value), Game = game, Driver = driver };
+        var file = new FileInfo(demo); return OfPc(video, game, driver) with { Demo = file.Name, Key = KeyOf(demo), Size = file.Length, Date = file.LastWriteTime.ToString("yyyy-MM-ddTHH:mm:ss", Numbers.Invariant), Player = player, PlayerName = playerName };
     }
+
+    /// <summary>The same for any demo.</summary>
+    public static RoundRecipe OfPc(string video, string game, string driver) { var state = new PcState(); state.AddVideoSettings(GameSettings.ForRounds(video)); return new() { Settings = state.Values.ToDictionary(v => v.Key, v => v.Value), Game = game, Driver = driver }; }
 
     const int Piece = 65536;
     /// <summary>Made of the length and of three pieces of the file: its beginning, its middle and its end. A demo has hundreds of megabytes, and no two have the same of these.</summary>
@@ -44,9 +46,10 @@ public sealed record RoundRecipe
     }
 
     /// <summary>What is different now, or null. Something that is not known on one side is not named.</summary>
+    /// <param name="now">Without a key it stands for the PC alone, and then the demo and the player are not compared.</param>
     public string? Changed(RoundRecipe now)
     {
-        if (Key != now.Key) return "It belongs to another demo"; if (Player != now.Player) return "It was measured from the view of another player";
+        if (now.Key.Length > 0 && Key != now.Key) return "It belongs to another demo"; if (now.Key.Length > 0 && Player != now.Player) return "It was measured from the view of another player";
         var parts = new List<string>(); void Add(string what, string then, string today) { if (then.Length > 0 && today.Length > 0 && then != today) parts.Add($"{what} ({then}, now {today})"); }
         Add("CS2", Game, now.Game); Add("the graphics driver", Driver, now.Driver); Add("the resolution", $"{Width}x{Height}", $"{now.Width}x{now.Height}"); foreach (var s in Settings) if (now.Settings.TryGetValue(s.Key, out string? today)) Add(s.Key, s.Value, today);
         return parts.Count == 0 ? null : $"Changed since: {string.Join(", ", parts)}";

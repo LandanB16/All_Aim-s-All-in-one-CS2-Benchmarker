@@ -19,7 +19,7 @@ using Cs2Benchmark.Engine;
 namespace Cs2Benchmark.App.Pages;
 
 /// <summary>
-/// Professional CS2: the events with their matches and teams, and the demos of them. Each round of a demo has the same score as everywhere in the app, and can be
+/// Professional CS2: the events with their matches and teams, and the demos of them. Each round of a demo has the same rank as everywhere in the app, and can be
 /// tested or recorded from here. Everything only happens while this page can be seen, so nothing of it runs beside a test.
 /// </summary>
 partial class ProPage : UserControl
@@ -55,7 +55,7 @@ partial class ProPage : UserControl
     /// <param name="Name">The new name of a demo in it.</param>
     internal sealed record Awaited(string Id, string Title, Func<string, bool> Fits, Func<string, string> Name, DateTime Since);
     readonly List<Awaited> wanted = new(); readonly HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
-    List<ProEvent> events = new(); List<ProMatch> matches = new(); DemoMatch? read; List<UtilityScore> scores = new(); CancellationTokenSource? asking, reading, taking; bool filling, loaded; string trouble = "", taken = ""; int turn; (string File, Awaited? For)? unfinished; KeyForm key = null!; WebPane web = null!; bool large;
+    List<ProEvent> events = new(); List<ProMatch> matches = new(); DemoMatch? read; List<UtilityScore> scores = new(); RoundRanking? ranking, shownRanking; RoundRecipe? now; CancellationTokenSource? asking, reading, taking; bool filling, loaded; string trouble = "", taken = ""; int turn; (string File, Awaited? For)? unfinished; KeyForm key = null!; WebPane web = null!; bool large;
 
     /// <summary>Done when nothing is asked, read or taken in any more. For the tests.</summary>
     internal Task Asking { get; private set; } = Task.CompletedTask; internal Task Reading { get; private set; } = Task.CompletedTask; internal Task Taking { get; private set; } = Task.CompletedTask;
@@ -275,7 +275,7 @@ partial class ProPage : UserControl
         try
         {
             if (line == null) { ShowDemo(null, "No demo yet"); return; }
-            DemoMatch? known = await Task.Run(() => model.Demos.Known(file)); if (stop.IsCancellationRequested) return; if (known != null) { ShowDemo(known, ""); return; } // the list of what is known can be long
+            (DemoMatch? known, RoundRanking? before, RoundRecipe? pc) = await Task.Run(() => (model.Demos.Known(file), RoundRanking.Load(model.Root, file, ""), EngineChecks.RecipeNow(model.Root))); if (stop.IsCancellationRequested) return; ranking = before; now = pc; if (known != null) { ShowDemo(known, ""); return; } // the list of what is known can be long
             if (!model.Demos.CanRead(tools)) { ShowDemo(null, $"{tools.DemoProgram} is needed to read demos"); return; }
             ShowDemo(null, "Reading the demo ..."); DemoMatch match = await Task.Run(() => model.Demos.Read(file, tools, stop.Token)); if (!stop.IsCancellationRequested) ShowDemo(match, "");
         }
@@ -285,18 +285,18 @@ partial class ProPage : UserControl
         finally { if (reading == stop) reading = null; }
     }
 
-    /// <summary>The rounds have the score that the Test page shows for them when nobody is chosen there.</summary>
+    /// <summary>The rounds have the rank that the Test page shows for them when nobody is chosen there.</summary>
     void ShowDemo(DemoMatch? match, string note)
     {
-        if (match != null && match == read) { ShowRound(); return; } read = match; scores = match == null ? new() : UtilityScore.Rate(match, ""); UtilityScore? best = match == null ? null : UtilityScore.Best(scores, match.TickRate, 60, 3);
-        List<RoundLine> rounds = scores.Select(s => new RoundLine(s, match!.TickRate, false)).ToList(); filling = true; Tables.Refill(Rounds, rounds); Rounds.SelectedItem = rounds.FirstOrDefault(r => r.Rated == best); filling = false; if (Rounds.SelectedItem is object hardest) Rounds.ScrollIntoView(hardest);
+        if (match != null && match == read && ranking?.Measured == shownRanking?.Measured) { ShowRound(); return; } read = match; shownRanking = ranking; scores = match == null ? new() : UtilityScore.Rate(match, ""); UtilityScore? best = match == null ? null : ranking?.Heaviest is RankedRound top && scores.FirstOrDefault(s => s.Round.Number == top.Round) is UtilityScore measured ? measured : UtilityScore.Best(scores, match.TickRate, 60, 3);
+        List<RoundLine> rounds = match == null ? new() : RoundLine.Of(scores, RoundList.Of(match, "", ranking, now), match.TickRate, false); filling = true; Tables.Refill(Rounds, rounds); Rounds.SelectedItem = rounds.FirstOrDefault(r => r.Rated == best); filling = false; if (Rounds.SelectedItem is object hardest) Rounds.ScrollIntoView(hardest);
         Tables.Refill(Players, match == null ? new List<PlayerLine>() : ProPlayer.Of(match).Select(p => new PlayerLine(p)).ToList());
-        Look.Tell(DemoHead, match == null ? note : best!.Peak > 0 ? $"{DemoMatch.MapName(match.Map)}: hardest is round {best.Round.Number}, with {best.Grenades()} at once" : $"{DemoMatch.MapName(match.Map)}: no grenades"); DemoHead.ToolTip = DemoHead.Text; ShowRound();
+        Look.Tell(DemoHead, match == null ? note : best!.Peak > 0 ? $"{DemoMatch.MapName(match.Map)}: {(ranking?.Heaviest == null ? "predicted hardest" : "hardest")} is round {best.Round.Number}, with {best.Grenades()} at once" : $"{DemoMatch.MapName(match.Map)}: no grenades"); DemoHead.ToolTip = DemoHead.Text; ShowRound();
     }
 
     int Round => (Rounds.SelectedItem as RoundLine)?.Number ?? 0;
 
-    void ShowRound() { TestIt.IsEnabled = RecordIt.IsEnabled = Round > 0; TestIt.Content = Round > 0 ? $"Test round {Round}" : "Test this round"; RoundNote.Text = Round > 0 ? $"Score {((RoundLine)Rounds.SelectedItem).Score} of 100, compared with this match." : ""; }
+    void ShowRound() { TestIt.IsEnabled = RecordIt.IsEnabled = Round > 0; TestIt.Content = Round > 0 ? $"Test round {Round}" : "Test this round"; RoundNote.Text = Round > 0 ? ((RoundLine)Rounds.SelectedItem).Why : ""; }
 
     void Use(bool forVideo) { if (Round > 0 && Demos.SelectedItem is DemoLine l) model.UseDemo(l.File.FullName, Round, forVideo); }
 }

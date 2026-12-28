@@ -32,7 +32,7 @@ public static class Guide
 
         new("Demo.File", Demo, "Demo", "The .dem file of a match. Choose one yourself, or press \"Suggest a demo\": it looks through your demos for the hardest moment."),
         new("Demo.Player", Demo, "Player", "Through whose eyes the demo is seen. The app finds you by your Steam account. Another view shows other things on the screen, so it gives other FPS."),
-        new("Demo.Part", Demo, "Part", "Which part of the demo is played. The hardest round has the most smokes, fires and grenades at once. For a video you can also take all kills of the player, all rounds until death, or the whole match."),
+        new("Demo.Part", Demo, "Part", "Which part of the demo is played. The hardest round is the heaviest one for your CPU. Before the rounds of a demo were measured, it is only predicted from smokes, fires, shots and players. For a video you can also take all kills of the player, all rounds until death, or the whole match."),
 
         new("Record.Page", Record, "Record", "Makes a video of a demo with your own crosshair, viewmodel, HUD and graphics. CS Demo Manager plays the demo in CS2 and records it. This is not a test, and your results do not change. Do not use the PC until CS2 has closed."),
         new("Record.Watch", Record, "Watch in CS2", "Opens the demo in CS2 to look at it first. A second window beside the game goes to any round, pauses, and marks the parts you want. When you are done, CS2 closes and only these parts are recorded, with the settings of this page. Your own CS2 settings do not change."),
@@ -49,7 +49,7 @@ public static class Guide
 
         new("Pro.Page", Pro, "Pro events", "Professional CS2: which events run, what comes next, and all matches since the last Major. The pages of HLTV are shown here. Open a match, press its demo download, and the app unpacks the demo into C:\\Demos\\Pro and rates every round. Only HLTV and FACEIT can be opened. Ads are blocked through the DNS of AdGuard, and cookies are accepted unless Windows is set to block them. With a free key you get tables of the app instead."),
         new("Pro.Lan", Pro, "Only LAN events", "Shows only events that are played on site, at least in part. Without it, online leagues and cups are listed too. The very smallest cups are never listed."),
-        new("Pro.Score", Pro, "Rounds and players of a demo", "The same score as when you choose a demo for a test. It says how much CS2 has to draw in a round, compared with the other rounds of this match. \"Test\" takes the round to the Test page, so you can measure your PC with it. A score is no measure for how well somebody played. \"Players\" counts kills and deaths in this demo."),
+        new("Pro.Score", Pro, "Rounds and players of a demo", "The same rank as when you choose a demo for a test: 1 is the heaviest round for the CPU. \"predicted\" is a guess from smokes, fires, shots and players, and milliseconds were measured on this PC. \"Test\" takes the round to the Test page, so you can measure your PC with it. A rank says nothing about how well somebody played. \"Players\" counts kills and deaths in this demo."),
 
         new("Pro.Faceit", Pro, "Best players on FACEIT", "The ten best players of every region, from FACEIT's own ranking. \"Get demo\" looks for the last match of a player that has a demo and opens its page. Press \"Watch demo\" there, because FACEIT does not let programs download demos. The rest is done here. FACEIT keeps demos for about a month. Without a key, FACEIT's own pages are shown instead."),
 

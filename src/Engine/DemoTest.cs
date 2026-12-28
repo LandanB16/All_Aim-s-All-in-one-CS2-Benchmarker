@@ -15,7 +15,7 @@ namespace Cs2Benchmark.Engine;
 /// </summary>
 sealed class DemoTest : BenchTest
 {
-    readonly DemoManager manager; readonly RecordingSettings own, played; DemoRound pick = new(); string arguments = ""; (string Width, string Height) ownSize; bool copied;
+    readonly DemoManager manager; readonly RecordingSettings own, played; DemoRound pick = new(); string arguments = ""; (string Width, string Height) ownSize; bool copied, asRanked;
 
     public DemoTest(Installation at, EngineRequest request, Reporter report, StopSignal stop) : base(at, request, report, stop) { manager = new DemoManager(at); own = new RecordingSettings(at, true); played = new RecordingSettings(at); }
 
@@ -79,10 +79,10 @@ sealed class DemoTest : BenchTest
     /// </summary>
     bool RunWithOwnPlayer()
     {
-        string size = $"{ownSize.Width}x{ownSize.Height}"; (string from, string whose) = SettingsForDemos(at); bool profile = File.Exists(at.DemoProfile);
+        string size = $"{ownSize.Width}x{ownSize.Height}"; (string from, string whose) = asRanked ? (Path.GetDirectoryName(at.VideoSettings()!)!, "the settings of the measured rounds") : SettingsForDemos(at); bool profile = File.Exists(at.DemoProfile);
         try
         {
-            DeleteSettings(at); foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) SafeFile.WriteNew(Path.Combine(at.DemoSettings, "cfg", f.Substring(from.Length).TrimStart('\\', '/')), SafeFile.Read(f));
+            GiveSettings(at, from, asRanked);
             report.Say($"Playback: {size} fullscreen, with {whose}"); return RunDemo(size);
         }
         finally
@@ -93,13 +93,27 @@ sealed class DemoTest : BenchTest
         }
     }
 
+    /// <summary>Copies the settings for a CS2 that is only there to play a demo. What the user has is only read.</summary>
+    /// <param name="onlyCpu">The copy is changed so that CS2 waits for nothing but the CPU, as when the rounds are measured.</param>
+    internal static void GiveSettings(Installation at, string from, bool onlyCpu)
+    {
+        DeleteSettings(at);
+        foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+        {
+            byte[] content = SafeFile.Read(f); if (onlyCpu && Path.GetFileName(f).Equals("cs2_video.txt", StringComparison.OrdinalIgnoreCase)) content = new System.Text.UTF8Encoding(false).GetBytes(GameSettings.ForRounds(System.Text.Encoding.UTF8.GetString(content)));
+            SafeFile.WriteNew(Path.Combine(at.DemoSettings, "cfg", f.Substring(from.Length).TrimStart('\\', '/')), content);
+        }
+    }
+
+    protected override void AddTo(PcState state) { if (asRanked) state.Add("demo settings", "those of the measured rounds, 1280x720"); }
+
     /// <summary>
     /// CS Demo Manager's CS2 has settings of its own, with other graphics. All demo tests so far were measured with them, so our own program uses them too. Without them
     /// it takes those of the user.
     /// </summary>
     internal static (string Folder, string Whose) SettingsForDemos(Installation at) => File.Exists(Path.Combine(at.RecordingFolder, "cs2_video.txt")) ? (at.RecordingFolder, "the graphics settings that CS Demo Manager uses") : (Path.GetDirectoryName(at.VideoSettings()!)!, "your own graphics settings");
 
-    protected override string? SettingsFolder => at.VideoSettings() == null && !File.Exists(Path.Combine(at.RecordingFolder, "cs2_video.txt")) ? null : SettingsForDemos(at).Folder;
+    protected override string? SettingsFolder => asRanked ? Path.GetDirectoryName(at.VideoSettings()!) : at.VideoSettings() == null && !File.Exists(Path.Combine(at.RecordingFolder, "cs2_video.txt")) ? null : SettingsForDemos(at).Folder;
 
     /// <summary>The settings that our own program gives to CS2 are only a copy. It is also deleted at the next start of the window, when a test was interrupted.</summary>
     internal static void DeleteSettings(Installation at) { if (Directory.Exists(at.DemoSettings)) SafeFile.Discard(at.DemoSettings); }
@@ -111,13 +125,23 @@ sealed class DemoTest : BenchTest
         DemoOwner owner = choice.Decided ? new DemoOwner(choice.Why.Length > 0 ? choice.Player : "", choice.Why) : DemoOwner.Find(match, manager.Accounts(), new DemoLibrary(at).All); string player = choice.Player.Length > 0 ? choice.Player : owner.Player; bool isUser = player.Length > 0 && player == owner.Player;
         int warmUp = (int)Math.Ceiling(t.DemoWarmUp), tail = (int)Math.Ceiling(t.DemoTail), needed = warmUp + seconds + tail + 1;
         if (match.LastTick > 0 && match.LastTick < needed * match.TickRate) throw new InvalidDataException($"This demo is too short. A test needs {needed} s of it");
-        pick = choice.Part == DemoPart.FullBuy ? DemoRound.Select(data, player, seconds, warmUp, tail) : DemoRound.SelectUtility(match, player, isUser, choice.Round, seconds, warmUp, tail); if (!isUser) pick = pick with { Own = false }; // a player whom the user chose is not the user
+        RoundRanking? ranking = choice.Part == DemoPart.Utility ? RoundRanking.Load(request.Root, request.DemoFile, match.Plays(player) ? player : "") : null;
+        pick = choice.Part == DemoPart.FullBuy ? DemoRound.Select(data, player, seconds, warmUp, tail) : DemoRound.SelectUtility(match, player, isUser, choice.Round, seconds, warmUp, tail, ranking); if (!isUser) pick = pick with { Own = false }; // a player whom the user chose is not the user
         foreach (string line in pick.Describe(seconds, match.TickRate)) report.Say(line);
         if (pick.Own) report.Say($"  {match.NameOf(player)} is taken for you: {owner.Why}");
+        if (pick.Ranked != null) UseRanking(ranking!, choice);
         int quit = pick.StartTick + (int)((t.DemoWarmUp + t.DemoMeasured + t.DemoTail) * match.TickRate);
-        if (request.Tools.Demos) { ownSize = PlayerSize(at, request.OwnResolution) ?? throw new InvalidDataException("Could not read the resolution in cs2_video.txt"); arguments = OwnArguments(at, request.DemoFile, pick, data, match.TickRate, quit, ownSize); return; }
+        if (request.Tools.Demos) { ownSize = asRanked ? (Numbers.Write(ranking!.Recipe.Width), Numbers.Write(ranking.Recipe.Height)) : PlayerSize(at, request.OwnResolution) ?? throw new InvalidDataException("Could not read the resolution in cs2_video.txt"); arguments = OwnArguments(at, request.DemoFile, pick, data, match.TickRate, quit, ownSize); return; }
         arguments = Arguments(request.DemoFile, pick, data, quit);
         if (pick.Player.Length > 0) manager.AddDemo(request.DemoFile, stop);
+    }
+
+    /// <summary>The round is tested as it was measured. When something changed since then, it stays the same round: only the same part of a demo can show what a change does.</summary>
+    void UseRanking(RoundRanking ranking, DemoChoice choice)
+    {
+        asRanked = choice.AsRanked && request.Tools.Demos; if (!ranking.Finished) report.Say($"  The measurement of the rounds was stopped: {ranking.Progress}");
+        if (RoundTest.RecipeNow(at, request.DemoFile, ranking.Recipe.Player, ranking.Recipe.PlayerName, report.Say) is RoundRecipe now && ranking.Old(now) is string old) report.Say($"  The rounds were measured before. {old}. This test takes the same round, so it can be compared with earlier ones. Measure the rounds again to see whether it is still the heaviest");
+        if (choice.AsRanked && !request.Tools.Demos) report.Say("  CS Demo Manager plays with its own settings, so this test does not have those of the measured rounds. Our own demo player can use them"); else if (asRanked && request.OwnResolution) report.Say("  It is played at the size of the measured rounds, not at your own resolution");
     }
 
     internal static string Arguments(string demo, DemoRound pick, Json.Map data, int quit)
@@ -153,7 +177,7 @@ sealed class DemoTest : BenchTest
             SaveRow(new[]
             {
                 Cell("Label", request.Label), Cell("Run", Numbers.Write(i)), Cell("Date", Clock()), Cell("Demo", Path.GetFileName(request.DemoFile)), Cell("StartTick", Numbers.Write(pick.StartTick)), Cell("Seconds", Numbers.Write(t.DemoMeasured)),
-                Cell("OwnResolution", request.OwnResolution.ToString()), Cell("Resolution", size), Cell("Round", Numbers.Write(pick.Round)), Cell("Pov", pick.Own ? "own" : "other"), Cell("Player", pick.PlayerName), Cell(Comparison.Playback, request.Tools.DemoPlayer), Cell("SteamWindows", "closed"), Cell(Comparison.FpsMax, GameSettings.NoFpsLimitValue), Cell("Game", game), Cell("Driver", driver)
+                Cell("OwnResolution", (request.OwnResolution && !asRanked).ToString()), Cell("Resolution", size), Cell("Round", Numbers.Write(pick.Round)), Cell("Pov", pick.Own ? "own" : "other"), Cell("Player", pick.PlayerName), Cell(Comparison.Playback, request.Tools.DemoPlayer), Cell("SteamWindows", "closed"), Cell(Comparison.FpsMax, GameSettings.NoFpsLimitValue), Cell("Game", game), Cell("Driver", driver)
             }.Concat(s.ToAllCells().Where(c => c.Key != nameof(FrameStats.Seconds)))); // Seconds is the planned length
             report.Scored(Summary(s));
             stop.Wait((int)(1000 * t.BetweenRuns));

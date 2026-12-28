@@ -39,7 +39,7 @@ func TestAMatchIsCutDownToWhatTheAppNeeds(t *testing.T) {
 	m.Kills = []*api.Kill{{RoundNumber: 1, Tick: 3000, KillerSteamID64: me, VictimSteamID64: other}}
 	m.PlayerEconomies = []*api.PlayerEconomy{{RoundNumber: 1, SteamID64: me}, {RoundNumber: 1, SteamID64: other}, {RoundNumber: 2, SteamID64: me}}
 	for i := range 50 { // one is enough to see who was there
-		m.Shots = append(m.Shots, &api.Shot{RoundNumber: 1 + i/25, Tick: i, PlayerSteamID64: me})
+		m.Shots = append(m.Shots, &api.Shot{RoundNumber: 1 + i/25, Tick: 600 + 4*i, PlayerSteamID64: me}) // the first ten come before the players can move
 		m.Damages = append(m.Damages, &api.Damage{RoundNumber: 1, Tick: i, AttackerSteamID64: me + uint64(i%2), VictimSteamID64: other - uint64(i%2)})
 	}
 	m.PlayersBuy = []*api.PlayerBuy{{RoundNumber: 2, PlayerSteamID64: me}, {RoundNumber: 2, PlayerSteamID64: me}}
