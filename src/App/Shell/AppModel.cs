@@ -157,10 +157,17 @@ sealed class AppModel
         bool any = false; foreach (var demo in table.Rows.Where(r => r["Demo"].Length > 0).GroupBy(r => r["Demo"], StringComparer.OrdinalIgnoreCase).ToList()) if (ProRecords.NameNow(demo.Key) is string now) { any = true; foreach (CsvTable.Row r in demo) r["Demo"] = now; } return any;
     }
 
+    // ---------- the open demo ----------
+
+    /// <summary>The demo that is open in the app. The Benchmark page and the Demos page both use it, so it is opened only once. Each page keeps its own round.</summary>
+    public string Demo { get; private set; } = "";
+    public event Action? DemoOpened;
+    public void OpenDemo(string file) { if (Demo.Equals(file, StringComparison.OrdinalIgnoreCase)) return; Demo = file; DemoOpened?.Invoke(); }
+
     /// <summary>A demo has another name now. The settings, the results and all pages follow.</summary>
     internal void DemoIsNow(string from, string to)
     {
-        if (Settings.DemoMoved(from, to)) SaveSettings(); bool results = false; foreach (CsvTable t in tables.Values) results |= NameDemos(t); DemoMoved?.Invoke(from, to); if (results) ResultsChanged?.Invoke();
+        if (Demo.Equals(from, StringComparison.OrdinalIgnoreCase)) Demo = to; if (Settings.DemoMoved(from, to)) SaveSettings(); bool results = false; foreach (CsvTable t in tables.Values) results |= NameDemos(t); DemoMoved?.Invoke(from, to); if (results) ResultsChanged?.Invoke();
     }
 
     public void Reload() { foreach (TestKind test in tables.Keys.ToList()) Load(test); ResultsChanged?.Invoke(); PairChanged?.Invoke(); }

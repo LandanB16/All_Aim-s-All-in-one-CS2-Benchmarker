@@ -16,11 +16,12 @@ import (
 	"github.com/akiver/cs-demo-analyzer/pkg/api"
 )
 
-const help = `Reads a CS2 demo, plays a part of it in CS2, or opens it there to watch.
+const help = `Reads a CS2 demo, plays parts of it in CS2, or opens it there to watch.
 
   cs2-demo read --demo C:\Demos\match.dem --output C:\Demos\match.json
   cs2-demo play --demo C:\Demos\match.dem --from 64000 --to 68000 --player 8
   cs2-demo watch --demo C:\Demos\match.dem --from 64000 --to 180000
+  cs2-demo rounds --demo C:\Demos\match.dem --part 64000:68000:64192:8 --part 70000:74000
 
 read writes the teams, players, rounds, kills and grenades as JSON.
   --demo FILE        the demo
@@ -42,6 +43,16 @@ watch leaves the game open. It opens in the display mode of its settings, becaus
   --start TICK       where the demo begins to play. Everything from --from to --to can still be reached
 It takes these lines while it runs, and says "at TICK" after each jump: goto TICK, pause, resume, speed N, view (look for the
 player again), quit.
+
+rounds starts CS2 once and plays several parts, to measure them. It says "part N tick T clock C" when a part begins and
+"part N end tick T clock C" when it ends. C is the performance counter of Windows in milliseconds, which is also the time in
+the recordings of PresentMon. A part begins only when CS2 has reached its tick.
+  --part FROM:TO:VIEW:PLAYER  can be repeated. At the tick VIEW the player PLAYER is looked for again. The last two can be left out
+  --jump SECONDS              how long a jump in the demo may take, 60 without it
+  --to TICK                   the last tick that is needed. Without --part, each part is said while the game runs: the line
+                              "part FROM:TO:VIEW:PLAYER" jumps there and waits, it answers "part N ready tick T", and "go" plays it.
+                              "skip" ends it early, and "quit" closes the game
+The others are the same as those of play.
 `
 
 type player struct {
@@ -64,6 +75,7 @@ type round struct {
 	TeamBEquipmentValue int    `json:"teamBEquipmentValue"`
 	TeamAEconomyType    string `json:"teamAEconomyType"`
 	TeamBEconomyType    string `json:"teamBEconomyType"`
+	ShotsPerSecond      []int  `json:"shotsPerSecond,omitempty"` // from when the players can move until the last one
 }
 
 type kill struct {
@@ -145,8 +157,23 @@ func shorten(m *api.Match) match {
 	for steamID, p := range m.PlayersBySteamID {
 		s.Players[id(steamID)] = player{Name: p.Name, UserID: p.UserID}
 	}
+	shotsOf := map[int][]int{}
+	for _, e := range m.Shots {
+		shotsOf[e.RoundNumber] = append(shotsOf[e.RoundNumber], e.Tick)
+	}
 	for _, r := range m.Rounds {
-		s.Rounds = append(s.Rounds, round{r.Number, r.FreezeTimeEndTick, r.EndTick, int(r.TeamASide), r.TeamAEquipmentValue, r.TeamBEquipmentValue, string(r.TeamAEconomyType), string(r.TeamBEconomyType)})
+		var perSecond []int
+		for _, tick := range shotsOf[r.Number] {
+			if tick < r.FreezeTimeEndTick || tick >= r.EndTick || m.TickRate <= 0 {
+				continue
+			}
+			second := int(float64(tick-r.FreezeTimeEndTick) / m.TickRate)
+			for len(perSecond) <= second {
+				perSecond = append(perSecond, 0)
+			}
+			perSecond[second]++
+		}
+		s.Rounds = append(s.Rounds, round{r.Number, r.FreezeTimeEndTick, r.EndTick, int(r.TeamASide), r.TeamAEquipmentValue, r.TeamBEquipmentValue, string(r.TeamAEconomyType), string(r.TeamBEconomyType), perSecond})
 	}
 	for _, k := range m.Kills {
 		s.Kills = append(s.Kills, kill{k.RoundNumber, k.Tick, id(k.KillerSteamID64), id(k.VictimSteamID64), id(k.AssisterSteamID64)})
@@ -225,7 +252,7 @@ func readCommand(args []string) error {
 }
 
 func main() {
-	commands := map[string]func([]string) error{"read": readCommand, "play": playCommand, "watch": watchCommand}
+	commands := map[string]func([]string) error{"read": readCommand, "play": playCommand, "watch": watchCommand, "rounds": roundsCommand}
 	if len(os.Args) < 2 || os.Args[1] == "--help" || os.Args[1] == "-h" {
 		fmt.Print(help)
 		return

@@ -49,13 +49,15 @@ public sealed record LastTest
     public string Player { get; init; } = "";
     public string PlayerName { get; init; } = "";
     public bool OwnResolution { get; init; } = true;
+    /// <summary>It was played as when its rounds were measured.</summary>
+    public bool AsRanked { get; init; }
     /// <summary>The resolution of the last Dust2 test, and how many runs were scored.</summary>
     public int Width { get; init; } = 1280;
     public int Height { get; init; } = 720;
     public int Runs { get; init; } = 3;
     public bool WarmUp { get; init; }
 
-    public Json.Map ToMap() => new() { ["Dust2"] = Dust2, ["Demo"] = Demo, ["File"] = File, ["Part"] = Part.ToString(), ["Round"] = Round, ["Player"] = Player, ["PlayerName"] = PlayerName, ["OwnResolution"] = OwnResolution, ["Width"] = Width, ["Height"] = Height, ["Runs"] = Runs, ["WarmUp"] = WarmUp };
+    public Json.Map ToMap() => new() { ["Dust2"] = Dust2, ["Demo"] = Demo, ["File"] = File, ["Part"] = Part.ToString(), ["Round"] = Round, ["Player"] = Player, ["PlayerName"] = PlayerName, ["OwnResolution"] = OwnResolution, ["AsRanked"] = AsRanked, ["Width"] = Width, ["Height"] = Height, ["Runs"] = Runs, ["WarmUp"] = WarmUp };
 
     static int Whole(double? n, int least, int most, int usual) => n is double v && v >= least && v <= most ? (int)v : usual;
 
@@ -63,7 +65,7 @@ public sealed record LastTest
     {
         Width = Whole(m.Number("Width"), 1, 9999, 1280), Height = Whole(m.Number("Height"), 1, 9999, 720), Runs = Whole(m.Number("Runs"), 1, BenchPlan.MostRuns, 3),
         Dust2 = m.Flag("Dust2") ?? true, Demo = m.Flag("Demo") ?? false, File = m.Text("File") ?? "", Part = m.Text("Part") == nameof(DemoPart.FullBuy) ? DemoPart.FullBuy : DemoPart.Utility, Round = Whole(m.Number("Round"), 0, 999, 0),
-        Player = m.Text("Player") ?? "", PlayerName = m.Text("PlayerName") ?? "", OwnResolution = m.Flag("OwnResolution") ?? true, WarmUp = m.Flag("WarmUp") ?? false
+        Player = m.Text("Player") ?? "", PlayerName = m.Text("PlayerName") ?? "", OwnResolution = m.Flag("OwnResolution") ?? true, AsRanked = m.Flag("AsRanked") ?? false, WarmUp = m.Flag("WarmUp") ?? false
     };
 }
 

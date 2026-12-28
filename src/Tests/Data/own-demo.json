@@ -3,7 +3,7 @@
   "teamA": { "name": "FURIA", "score": 1 }, "teamB": { "name": "Natus Vincere", "score": 1 },
   "players": { "76561190000000201": { "name": "me", "userId": 4 }, "76561190000000202": { "name": "J\u00fcrgen <3", "userId": 0 } },
   "rounds": [
-    { "number": 1, "freezeTimeEndTick": 640, "endTick": 6400, "teamASide": 3, "teamAEquipmentValue": 4000, "teamBEquipmentValue": 27950, "teamAEconomyType": "pistol", "teamBEconomyType": "full" },
+    { "number": 1, "freezeTimeEndTick": 640, "endTick": 6400, "teamASide": 3, "teamAEquipmentValue": 4000, "teamBEquipmentValue": 27950, "teamAEconomyType": "pistol", "teamBEconomyType": "full", "shotsPerSecond": [15] },
     { "number": 2, "freezeTimeEndTick": 7000, "endTick": 13000, "teamASide": 2, "teamAEquipmentValue": 5, "teamBEquipmentValue": 6, "teamAEconomyType": "eco", "teamBEconomyType": "force-buy" }
   ],
   "kills": [{ "roundNumber": 1, "tick": 3000, "killerSteamId": "76561190000000201", "victimSteamId": "76561190000000202", "assisterSteamId": "0" }],

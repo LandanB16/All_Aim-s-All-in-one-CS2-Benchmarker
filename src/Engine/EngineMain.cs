@@ -43,7 +43,7 @@ public static class EngineMain
         {
             List<string> problems = BenchTest.Problems(at, request); // something can have changed since the window checked it
             if (problems.Count > 0) { report.Error(string.Join("\n", problems)); return EngineExit.Failed; }
-            BenchTest test = request.Test == TestKind.Dust2 ? new Dust2Test(at, request, report, stop) : new DemoTest(at, request, report, stop);
+            BenchTest test = request.Ranking ? new RoundTest(at, request, report, stop) : request.Test == TestKind.Dust2 ? new Dust2Test(at, request, report, stop) : new DemoTest(at, request, report, stop);
             return test.Run() ? EngineExit.Done : EngineExit.ExtraRunFailed;
         }
         catch (StoppedException) { return EngineExit.Stopped; }
@@ -57,7 +57,8 @@ public static class EngineChecks
     public static List<string> Problems(EngineRequest request) => BenchTest.Problems(Installation.For(request.Root), request);
 
     /// <summary>How the PC is set up at this moment, for <see cref="BaselineAge"/> and <see cref="Turns.Doubt"/>. It asks Windows and takes a moment, so do not call it on the thread of the window.</summary>
-    public static PcState Today(string root, TestKind test) => BenchTest.Today(Installation.For(root), test);
+    /// <param name="like">A state that was saved with a set, so that the same settings are read as for that one.</param>
+    public static PcState Today(string root, TestKind test, PcState? like = null) => BenchTest.Today(Installation.For(root), test, like);
 
     /// <summary>Puts back the settings of other programs when an earlier test was interrupted. Returns what was done.</summary>
     public static List<string> Repair(string root) => Repair(Installation.For(root), 60);
@@ -87,6 +88,13 @@ public static class EngineChecks
         Step("ending the trace of an interrupted test", () => OwnLatency.EndOld(at));
         Step("deleting the settings of an interrupted demo playback", () => { if (!Programs.IsRunning("cs2")) DemoTest.DeleteSettings(at); return null; }); // while CS2 runs, it can still use them
         return said;
+    }
+
+    /// <summary>What the rounds of any demo would be measured with now, to see with <see cref="RoundRanking.Old"/> whether a ranking is old. Null when it cannot be read. It asks Windows for the driver, so never call it from the window's own thread.</summary>
+    public static RoundRecipe? RecipeNow(string root)
+    {
+        Installation at = Installation.For(root); try { if (at.VideoSettings() is not string video) return null; (string game, string driver) = BenchTest.Versions(at, _ => { }); return RoundRecipe.OfPc(File.ReadAllText(video), game, driver); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     public static string NewestDemo() => DemoManager.NewestDemo();

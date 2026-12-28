@@ -92,9 +92,10 @@
                 <TextBlock x:Name="LastUsedText" Style="{StaticResource Note}" Margin="0,12,0,0"/>
                 <Button x:Name="UseLast" Content="Use it again" Margin="0,8,0,0" HorizontalAlignment="Left"/>
               </StackPanel>
+              <CheckBox x:Name="Ranked" theme:Help.Topic="Test.AsRanked" Content="Play it as when the rounds were measured" IsChecked="True" Margin="0,14,0,0" Visibility="Collapsed"/>
               <CheckBox x:Name="OwnRes" theme:Help.Topic="Test.OwnSize" Content="Play at my own CS2 resolution" IsChecked="True" Margin="0,14,0,0"/>
               <TextBlock x:Name="SizeNote" Style="{StaticResource Note}" Margin="28,2,0,0"/>
-              <Border x:Name="HeavyHost" Margin="0,20,0,0"/>
+              <parts:HeavyRounds x:Name="Heavy" Margin="0,22,0,8"/>
             </StackPanel>
           </ScrollViewer>
         </DockPanel>

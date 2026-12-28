@@ -54,7 +54,7 @@ public sealed class TurnsTests : IDisposable
     public void What_was_measured_decides_which_step_is_next()
     {
         Turns t = Begin(1); Assert.Equal(0, t.Advanced(tmp.Path).Done); Rows(("vsync off before", 2)); Assert.Equal(0, t.Advanced(tmp.Path).Done); Assert.Equal("vsync off before 1 more and latency, vsync off before sensors", Plan(t)); // stopped in the middle
-        Rows(("vsync off before", 3)); Assert.Equal(0, t.Advanced(tmp.Path).Done); Assert.Equal("vsync off before sensors", Plan(t)); // only the sensors are missing
+        Rows(("vsync off before", 3)); Assert.Equal(0, t.Advanced(tmp.Path).Done); Assert.Equal("vsync off before sensors", Plan(t)); /* only the sensors are missing */ Assert.Equal(1, t.Advanced(tmp.Path, false).Done); // they were tried and did not work, so the change can be made
         tmp.Write("dust2_vsync_off_before/hwinfo.csv", "x"); Assert.Equal(1, t.Advanced(tmp.Path).Done); Assert.True(t.Advanced(tmp.Path).NextIsAfter);
         Rows(("vsync off before", 3), ("vsync off", 3)); Assert.Equal(1, t.Advanced(tmp.Path).Done); tmp.Write("dust2_vsync_off/hwinfo.csv", "x"); Assert.True(t.Advanced(tmp.Path).Finished);
     }
@@ -167,8 +167,8 @@ public sealed class TurnsTests : IDisposable
     [Fact]
     public void A_step_that_waits_follows_a_demo_with_a_new_name()
     {
-        var s = new AppSettings { Turns = Turns.Begin(new BenchOptions { Demo = true, Label = "XMP on", DemoFile = @"C:\Demos\Pro\a-unverified.dem" }, Array.Empty<string>(), 1).Next() };
-        Assert.True(s.DemoMoved(@"c:\demos\pro\A-unverified.dem", @"C:\Demos\Pro\a.dem")); Assert.Equal(@"C:\Demos\Pro\a.dem", s.Turns!.NextOptions.DemoFile); Assert.True(s.Turns.NextIsAfter); Assert.False(s.DemoMoved(@"C:\other.dem", @"C:\new.dem"));
+        var s = new AppSettings { Turns = Turns.Begin(new BenchOptions { Demo = true, Label = "XMP on", DemoFile = @"C:\Demos\Pro\a-unverified.dem", DemoChoice = new() { AsRanked = false } }, Array.Empty<string>(), 1).Next() };
+        Assert.True(s.DemoMoved(@"c:\demos\pro\A-unverified.dem", @"C:\Demos\Pro\a.dem")); Assert.Equal(@"C:\Demos\Pro\a.dem", s.Turns!.NextOptions.DemoFile); Assert.True(s.Turns.NextIsAfter); Assert.False(BenchOptions.From(s.Turns.Options.ToMap()).DemoChoice.AsRanked); Assert.False(s.DemoMoved(@"C:\other.dem", @"C:\new.dem"));
         s.Marked.Set(@"C:\clips.dem", new[] { new DemoClip(100, 900, "Ace") }); Assert.True(s.DemoMoved(@"C:\CLIPS.dem", @"C:\ace.dem")); Assert.Empty(s.Marked.Of(@"C:\clips.dem")); Assert.Equal("Ace", Assert.Single(s.Marked.Of(@"C:\ace.dem")).Name);
     }
 }

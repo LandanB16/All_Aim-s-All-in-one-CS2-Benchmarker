@@ -42,6 +42,7 @@ abstract class BenchTest
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { problems.Add($"{request.Results} is open in another program. Close it first"); }
         if (request.HighPower && new PowerPlan(at).Problem is string plan) problems.Add(plan);
         if (request.HwInfoOnly) problems.AddRange(request.Tools.Sensors ? OwnSensors.Problems(at) : HwInfo.Problems(at));
+        if (request.Ranking) { problems.AddRange(RoundTest.OwnProblems(at, request)); return problems; } // it has no name that could be used already
         if (!request.HwInfoOnly && request.Append) { if (AppendProblem(request) is string other) problems.Add(other); }
         else if (request.HwInfoOnly ? File.Exists(Path.Combine(request.Folder, "hwinfo.csv")) : Directory.Exists(request.Folder)) problems.Add($"The name '{request.Label}' was already used. Choose another one");
         problems.AddRange(request.Test == TestKind.Dust2 ? Dust2Test.OwnProblems(at) : DemoTest.OwnProblems(at, request));
@@ -74,20 +75,25 @@ abstract class BenchTest
     }
 
     /// <summary>The folder with the settings that CS2 gets in this test. Null when it is not known.</summary>
-    string? SettingsFolder => SettingsFolderOf(at, request.Test);
-    static string? SettingsFolderOf(Installation at, TestKind test) => test == TestKind.Demo ? DemoTest.PlaybackSettings(at) : at.VideoSettings() is string file ? Path.GetDirectoryName(file) : null;
+    protected virtual string? SettingsFolder => SettingsFolderOf(at, request.Test, false);
+    /// <param name="ranked">A round that was measured is tested with the settings of the user, and not with those that demos are played with otherwise.</param>
+    protected static string? SettingsFolderOf(Installation at, TestKind test, bool ranked) => test == TestKind.Demo && !ranked ? DemoTest.PlaybackSettings(at) : at.VideoSettings() is string file ? Path.GetDirectoryName(file) : null;
 
     /// <summary>How the PC is set up now for this test, with the versions of the driver and of CS2, which the results have for each run.</summary>
-    internal static PcState Today(Installation at, TestKind test)
+    /// <param name="like">A state that was saved with a set. The same settings are read as for that one.</param>
+    internal static PcState Today(Installation at, TestKind test, PcState? like = null)
     {
-        PcState now = PcInfo.Read(SettingsFolderOf(at, test)); (string game, string driver) = Versions(at, _ => { }); now.Add(PcState.Driver, driver); now.Add(PcState.Game, game); return now;
+        PcState now = PcInfo.Read(SettingsFolderOf(at, test, like?.Of(PcState.DemoSettings) != null)); (string game, string driver) = Versions(at, _ => { }); now.Add(PcState.Driver, driver); now.Add(PcState.Game, game); return now;
     }
 
+    /// <summary>What this test does differently, so that a comparison can name it.</summary>
+    protected virtual void AddTo(PcState state) { }
+
     /// <summary>How the PC is set up, for the comparisons. A sensor run that was added later does not change what is known about the scored runs.</summary>
-    void SavePc()
+    protected virtual void SavePc()
     {
         bool more = request.Append && !request.HwInfoOnly; if (!more && File.Exists(InFolder(PcState.FileName))) return;
-        try { if (!more) PcInfo.Read(SettingsFolder).Save(folder); else if (PcState.Keep(folder, PcInfo.Read(SettingsFolder), First, RunCatalog.NumbersOf(earlier).ToList()) is string changed) report.Say($"  This PC is not set up as in the earlier runs: {changed}"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report.Say($"How this PC is set up could not be saved, so Compare cannot name it: {e.Message}"); } // the results are right without it
+        try { PcState state = PcInfo.Read(SettingsFolder); AddTo(state); if (!more) state.Save(folder); else if (PcState.Keep(folder, state, First, RunCatalog.NumbersOf(earlier).ToList()) is string changed) report.Say($"  This PC is not set up as in the earlier runs: {changed}"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report.Say($"How this PC is set up could not be saved, so Compare cannot name it: {e.Message}"); } // the results are right without it
     }
 
     /// <summary>Says which of the scored runs does not fit to the others. It still counts, because only the user knows what happened.</summary>
@@ -167,8 +173,7 @@ abstract class BenchTest
 
     /// <summary>The version of CS2 and of the graphics driver. They are saved, because they can explain a change.</summary>
     protected (string Game, string Driver) Versions() => Versions(at, report.Say);
-
-    static (string Game, string Driver) Versions(Installation at, Action<string> say)
+    internal static (string Game, string Driver) Versions(Installation at, Action<string> say)
     {
         string info = Path.Combine(at.Csgo, "steam.inf"), game = File.Exists(info) ? Regex.Match(File.ReadAllText(info), @"PatchVersion=(\S+)").Groups[1].Value : "", driver = "";
         try

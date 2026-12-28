@@ -73,10 +73,18 @@ public sealed class ProDemos
     public List<string> Import(string file, ProMatch? match, CancellationToken stop) => ImportAs(file, demo => ProFiles.Name(demo, match), stop);
 
     /// <param name="name">The new name of a demo, from its name in the download.</param>
-    public List<string> ImportAs(string file, Func<string, string> name, CancellationToken stop)
+    public List<string> ImportAs(string file, Func<string, string> name, CancellationToken stop) => ImportTo(Folder, file, name, stop);
+
+    /// <summary>Whether this file has to be unpacked before CS2 can play it.</summary>
+    public static bool NeedsUnpacking(string file) => IsPacked(file) || IsPressed(file);
+
+    /// <summary>Unpacks any demo that is no pro match into the folder beside them, under its own name. The packed file stays where it is.</summary>
+    public List<string> Unpack(string file, CancellationToken stop) => ImportTo(Path.GetDirectoryName(Folder)!, file, n => n, stop);
+
+    List<string> ImportTo(string folder, string file, Func<string, string> name, CancellationToken stop)
     {
         if (!File.Exists(file)) throw new InvalidOperationException($"{Path.GetFileName(file)} is not there any more"); if (!IsDemo(file)) throw new InvalidOperationException("Choose a .dem file, or the .rar, .zip, .7z, .zst or .gz file that you downloaded");
-        string own = Path.Combine(Folder, ".unpack-" + Guid.NewGuid().ToString("N"));
+        string own = Path.Combine(folder, ".unpack-" + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(own); var made = new List<string>();
@@ -84,11 +92,11 @@ public sealed class ProDemos
             // a link in a package could point anywhere, so only real files count
             FileInfo[] demos = new DirectoryInfo(own).GetFiles("*.dem", SearchOption.AllDirectories).Where(f => f.Length > 0 && (f.Attributes & FileAttributes.ReparsePoint) == 0).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToArray();
             if (demos.Length == 0) throw new InvalidOperationException($"There is no demo in {Path.GetFileName(file)}");
-            foreach (FileInfo d in demos) { stop.ThrowIfCancellationRequested(); made.Add(Keep(d, Path.Combine(Folder, name(d.Name)))); }
+            foreach (FileInfo d in demos) { stop.ThrowIfCancellationRequested(); made.Add(Keep(d, Path.Combine(folder, name(d.Name)))); }
             return made;
         }
         catch (Exception e) when (e is ZstdSharp.ZstdException or InvalidDataException or EndOfStreamException) { throw new InvalidOperationException($"{Path.GetFileName(file)} is damaged. Download it again"); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new InvalidOperationException($"{Path.GetFileName(file)} could not be put into {Folder}: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new InvalidOperationException($"{Path.GetFileName(file)} could not be put into {folder}: {e.Message}"); }
         finally { try { if (Directory.Exists(own)) Directory.Delete(own, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } } // a virus scanner can still look at it. The name says what it is
     }
 

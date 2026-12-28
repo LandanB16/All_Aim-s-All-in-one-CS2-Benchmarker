@@ -104,4 +104,32 @@ public class BenchmarkPageTests
     {
         byte[] Rim(RimLight light) { var p = new byte[4]; var b = SkyPainter.Eclipse(300, 76, 1, 1, light); b.CopyPixels(new Int32Rect(150 + 79, 150, 1, 1), p, 4, 0); return p; } byte[] fire = Rim(RimLight.Fire), moon = Rim(RimLight.Moon); Assert.True(fire[2] > fire[0] + 40, "fire is not warm"); Assert.True(moon[0] >= moon[2], "moonlight is not cold");
     });
+
+    /// <summary>Writes finished runs for the tests of a plan, as the engine does, but nothing is played.</summary>
+    static Task<SessionResult> Finish(string root, IReadOnlyList<PlanStep> plan, double speed)
+    {
+        foreach (PlanStep s in plan.Where(s => !s.Request.HwInfoOnly))
+        {
+            List<CsvTable.Row> like = CsvTable.Read(s.Request.Results).Rows.Where(r => r["Label"] == "baseline").ToList(); int first = s.Request.Append ? CsvTable.Read(s.Request.Results).Rows.Count(r => r["Label"] == s.Request.Label) : 0; Directory.CreateDirectory(s.Request.Folder);
+            for (int i = 0; i < s.Request.Runs; i++) ResultFile.AddRow(s.Request.Results, like[i % like.Count].Keys.Select(k => new KeyValuePair<string, string>(k, k switch { "Label" => s.Request.Label, "Run" => $"{first + i + 1}", "Date" => DateTime.Now.AddMinutes(i - 10).ToString("s"), "AvgFps" => Numbers.Write(Math.Round(like[i % like.Count].Number("AvgFps")!.Value * speed, 1)), _ => like[i % like.Count][k] })));
+        }
+        return Task.FromResult(new SessionResult(false, null, false, Array.Empty<string>(), Array.Empty<string>()));
+    }
+
+    [Fact]
+    public void Measuring_waits_for_the_change_and_then_answers() => With(async (w, t) =>
+    {
+        t.Pretend = plan => Finish(w.Model.Root, plan, t.Pending!.NextIsAfter ? 1.08 : 1); t.Label.Text = "XMP on"; (BenchOptions o, Turns? turns) = t.Planned; await t.RunTests(BenchPlan.Make(o, w.Model.Root), o, turns);
+        Assert.Equal(("Now make your change", true, true), (t.Ask.Text, t.Steps.IsVisible, t.GiveUp.IsVisible)); Assert.StartsWith("I made it, measure", $"{t.Start.Content}"); Assert.True(w.Model.Settings.Turns!.NextIsAfter); Assert.True(AppSettings.Load(w.Model.Root, out _).Turns!.NextIsAfter); /* a restart of Windows does not lose it */ Assert.False(t.Problem.IsVisible, t.Problem.Text);
+        // nothing was measured the second time, so this step is still the next one
+        t.Pretend = _ => Task.FromResult(new SessionResult(false, null, false, new[] { "Dust2" }, Array.Empty<string>())); (o, turns) = t.Planned; Assert.Equal("XMP on", o.Label); await t.RunTests(BenchPlan.Make(o, w.Model.Root), o, turns); Assert.Equal("Now make your change", t.Ask.Text); Assert.Contains("Press the button to do this step again", t.Problem.Text);
+        t.Pretend = plan => Finish(w.Model.Root, plan, 1.08); (o, turns) = t.Planned; await t.RunTests(BenchPlan.Make(o, w.Model.Root), o, turns); await Task.Delay(500);
+        Assert.Null(w.Model.Settings.Turns); var c = Assert.IsType<ComparePage>(w.Page); Assert.Equal(("XMP on before", "XMP on"), w.Model.Pair); Assert.Contains("8.0% faster", c.Headline.Text); w.NavBenchmark.IsChecked = true; Assert.Equal(("What are you changing?", ""), (t.Ask.Text, t.Label.Text));
+    });
+
+    [Fact]
+    public void A_test_that_measured_nothing_leaves_nothing_behind() => With(async (w, t) =>
+    {
+        t.Pretend = _ => Task.FromResult(new SessionResult(false, null, false, new[] { "Dust2" }, Array.Empty<string>())); t.Label.Text = "XMP on"; (BenchOptions o, Turns? turns) = t.Planned; await t.RunTests(BenchPlan.Make(o, w.Model.Root), o, turns); Assert.Null(w.Model.Settings.Turns); Assert.Equal(("What are you changing?", "XMP on"), (t.Ask.Text, t.Label.Text)); Assert.StartsWith("Finished, but this did not work", t.Problem.Text);
+    });
 }

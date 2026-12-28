@@ -46,7 +46,7 @@ partial class MainWindow : Window
             else { ShowTest(); Test.Demo.IsChecked = true; Test.Picker.Choose(file, round); }
         };
         model.ProChanged += () => Of<Sections>(NavDemos)?.Offer(Pro, model.Settings.Pro.Shown);
-        Restore(); UpdateMotion(); NavBenchmark.IsChecked = true;
+        FileDrop.Connect(this, OpenDropped); Restore(); UpdateMotion(); NavBenchmark.IsChecked = true;
         // the mark can only move to its place when the navigation has one
         Loaded += delegate { MovePill(pages.First(p => p.Button.IsChecked == true).Button, false); };
     }
@@ -94,6 +94,14 @@ partial class MainWindow : Window
     {
         if (NavBenchmark.IsChecked == true && Test.LogIsOpen) return;
         bool saved = text.StartsWith("Saved", StringComparison.Ordinal) || text.StartsWith("Copied", StringComparison.Ordinal); NoticeSign.Data = Look.Icon(saved ? "Info" : "Problem"); NoticeSign.Stroke = Look.Brush(saved ? "Muted" : "Alert"); NoticeText.Text = text; Notice.Visibility = Visibility.Visible; System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(NoticeText)?.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
+    }
+
+    /// <summary>A demo that is dropped on the window opens where the user is. On a page that needs none, the Demos page shows it.</summary>
+    internal void OpenDropped(IReadOnlyList<string> files)
+    {
+        if (files.FirstOrDefault(Engine.ProDemos.IsDemo) is not string demo) { Tell("Only a demo can be dropped here: a .dem file, or a packed one that ends with .zst, .gz, .rar, .zip or .7z."); return; }
+        if (Test.Session != null || model.Recording) { Tell("CS2 is playing now. Drop the demo again when it is done."); return; }
+        if (NavBenchmark.IsChecked == true) { Test.ShowDemo(); _ = Test.Picker.Open(demo); } else if (NavDemos.IsChecked == true && Page is ProPage pro) pro.TakeIn(demo); else _ = OpenRecord().Picker.Open(demo);
     }
 
     internal void ShowTest() => NavBenchmark.IsChecked = true;

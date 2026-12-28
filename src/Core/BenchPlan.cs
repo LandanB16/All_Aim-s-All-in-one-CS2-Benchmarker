@@ -42,7 +42,7 @@ public sealed record BenchOptions
     {
         [nameof(Dust2)] = Dust2, [nameof(Demo)] = Demo, [nameof(HwInfoOnly)] = HwInfoOnly, [nameof(HwInfoAtEnd)] = HwInfoAtEnd, [nameof(Details)] = Details, [nameof(LatencyRuns)] = LatencyRuns, [nameof(Tools)] = Tools.ToMap(), [nameof(HighPower)] = HighPower, [nameof(OwnResolution)] = OwnResolution, [nameof(WarmUp)] = WarmUp,
         [nameof(Label)] = Label, [nameof(Runs)] = Runs, [nameof(Width)] = Width, [nameof(Height)] = Height, [nameof(DemoFile)] = DemoFile, [nameof(Append)] = Append, [nameof(RunsInAll)] = RunsInAll,
-        [nameof(DemoChoice)] = new Json.Map { ["Part"] = DemoChoice.Part.ToString(), ["Round"] = DemoChoice.Round, ["Player"] = DemoChoice.Player, ["Why"] = DemoChoice.Why, ["Decided"] = DemoChoice.Decided }
+        [nameof(DemoChoice)] = new Json.Map { ["Part"] = DemoChoice.Part.ToString(), ["Round"] = DemoChoice.Round, ["Player"] = DemoChoice.Player, ["Why"] = DemoChoice.Why, ["Decided"] = DemoChoice.Decided, ["AsRanked"] = DemoChoice.AsRanked }
     };
 
     /// <summary>What is missing gets its normal value. <see cref="BenchPlan.Problems"/> names what does not make sense then.</summary>
@@ -53,7 +53,7 @@ public sealed record BenchOptions
         {
             Dust2 = Flag(nameof(Dust2)), Demo = Flag(nameof(Demo)), HwInfoOnly = Flag(nameof(HwInfoOnly)), HwInfoAtEnd = Flag(nameof(HwInfoAtEnd)), Details = Flag(nameof(Details)), LatencyRuns = BenchPlan.LatencyRuns(m.Number(nameof(LatencyRuns))), Tools = OwnTools.From(m.Child(nameof(Tools))), HighPower = Flag(nameof(HighPower)), OwnResolution = Flag(nameof(OwnResolution)), WarmUp = Flag(nameof(WarmUp)),
             Label = m.Text(nameof(Label)) ?? "", Runs = (int)(m.Number(nameof(Runs)) ?? 3), Width = m.Text(nameof(Width)) ?? "", Height = m.Text(nameof(Height)) ?? "", DemoFile = m.Text(nameof(DemoFile)) ?? "", Append = Flag(nameof(Append)), RunsInAll = (int)(m.Number(nameof(RunsInAll)) ?? 0),
-            DemoChoice = new DemoChoice { Part = Enum.TryParse(d.Text("Part"), out DemoPart part) && Enum.IsDefined(typeof(DemoPart), part) ? part : default, Round = (int)(d.Number("Round") ?? 0), Player = d.Text("Player") ?? "", Why = d.Text("Why") ?? "", Decided = d.Flag("Decided") ?? false }
+            DemoChoice = new DemoChoice { Part = Enum.TryParse(d.Text("Part"), out DemoPart part) && Enum.IsDefined(typeof(DemoPart), part) ? part : default, Round = (int)(d.Number("Round") ?? 0), Player = d.Text("Player") ?? "", Why = d.Text("Why") ?? "", Decided = d.Flag("Decided") ?? false, AsRanked = d.Flag("AsRanked") ?? true }
         };
     }
 }
@@ -78,15 +78,17 @@ public sealed record EngineRequest
     public DemoChoice DemoChoice { get; init; } = new();
     /// <summary>The set exists already. The new runs are numbered after its last one.</summary>
     public bool Append { get; init; }
+    /// <summary>No test: the rounds of the demo are measured, to find the heaviest ones. What is chosen for a test does not matter then.</summary>
+    public bool Ranking { get; init; }
 
-    public string Folder => BenchPlan.Folder(Root, Test, Label);
+    public string Folder => Ranking ? Path.Combine(Root, RoundRanking.FolderName) : BenchPlan.Folder(Root, Test, Label);
     public string Results => BenchPlan.ResultsFile(Root, Test);
 
     public string ToText() => new Json.Map
     {
         [nameof(Root)] = Root, [nameof(Test)] = Test.ToString(), [nameof(Label)] = Label, [nameof(Runs)] = Runs, [nameof(HwInfoOnly)] = HwInfoOnly, [nameof(Details)] = Details, [nameof(LatencyRuns)] = LatencyRuns, [nameof(Tools)] = Tools.ToMap(), [nameof(HighPower)] = HighPower, [nameof(WarmUp)] = WarmUp,
         [nameof(Width)] = Width, [nameof(Height)] = Height, [nameof(DemoFile)] = DemoFile, [nameof(OwnResolution)] = OwnResolution, [nameof(Append)] = Append,
-        ["DemoPart"] = DemoChoice.Part.ToString(), ["DemoRound"] = DemoChoice.Round, ["DemoPlayer"] = DemoChoice.Player, ["DemoWhy"] = DemoChoice.Why, ["DemoDecided"] = DemoChoice.Decided
+        ["DemoPart"] = DemoChoice.Part.ToString(), ["DemoRound"] = DemoChoice.Round, ["DemoPlayer"] = DemoChoice.Player, ["DemoWhy"] = DemoChoice.Why, ["DemoDecided"] = DemoChoice.Decided, ["DemoAsRanked"] = DemoChoice.AsRanked, [nameof(Ranking)] = Ranking
     }.ToText();
 
     public static EngineRequest Parse(string text)
@@ -102,7 +104,7 @@ public sealed record EngineRequest
         {
             Root = Text(nameof(Root)), Test = test, Label = Text(nameof(Label)), Runs = Number(nameof(Runs)), HwInfoOnly = Flag(nameof(HwInfoOnly)),
             Details = Flag(nameof(Details)), LatencyRuns = BenchPlan.LatencyRuns(m.Number(nameof(LatencyRuns))), Tools = OwnTools.From(m.Child(nameof(Tools))), HighPower = m.Flag(nameof(HighPower)) ?? false, WarmUp = m.Flag(nameof(WarmUp)) ?? false, Width = Number(nameof(Width)), Height = Number(nameof(Height)), DemoFile = Text(nameof(DemoFile)), OwnResolution = Flag(nameof(OwnResolution)), Append = m.Flag(nameof(Append)) ?? false,
-            DemoChoice = new DemoChoice { Part = part, Round = Number("DemoRound"), Player = Text("DemoPlayer"), Why = Text("DemoWhy"), Decided = Flag("DemoDecided") }
+            DemoChoice = new DemoChoice { Part = part, Round = Number("DemoRound"), Player = Text("DemoPlayer"), Why = Text("DemoWhy"), Decided = Flag("DemoDecided"), AsRanked = m.Flag("DemoAsRanked") ?? true }, Ranking = m.Flag(nameof(Ranking)) ?? false
         };
     }
 }
@@ -190,6 +192,17 @@ public static class BenchPlan
         foreach (TestKind test in Tests.Where(t => o.Includes(t) && o.HwInfoAtEnd && o.RunsInAll < 1 && HasSensors(root, t, o.Label))) yield return $"'{o.Label}' already has a sensor run for {test}. Turn that off";
     }
 
+    /// <summary>
+    /// Measures the rounds of the demo once, so that every test after it can take the heaviest one. It goes on with a measurement that was stopped. It is run like a test: with progress, stopped by
+    /// any input, and with everything put back. The results are read with <see cref="RoundRanking.Load"/>.
+    /// </summary>
+    /// <param name="o">The demo, the player and the tools count. Our own player of demos is always used.</param>
+    public static PlanStep MakeRanking(BenchOptions o, string root, DemoMatch match)
+    {
+        string player = match.Plays(o.DemoChoice.Player) ? o.DemoChoice.Player : ""; (int passes, double minutes) = RoundSchedule.Left(RoundSchedule.Lengths(match, player), RoundRanking.Unfinished(root, o.DemoFile, player)?.Passes ?? Array.Empty<RoundPass>());
+        return new PlanStep("Rounds of the demo", new EngineRequest { Root = root, Test = TestKind.Demo, Label = RoundRanking.FolderName, Runs = 1, Ranking = true, DemoFile = o.DemoFile, DemoChoice = o.DemoChoice, Tools = o.Tools, HighPower = o.HighPower }, passes, 60 * minutes);
+    }
+
     /// <summary>Everything that is already wrong before the first test starts.</summary>
     public static List<string> Problems(BenchOptions o, string root)
     {
@@ -240,7 +253,7 @@ public static class BenchPlan
 
     /// <summary>What is wrong with a name, or null.</summary>
     public static string? NameProblem(string label, bool demo) => !Regex.IsMatch(label, @"^\w[\w\- ]{0,59}\z") ? "The name must start with a letter or number and may only have letters, numbers, spaces, - and _"
-        : demo && label.StartsWith("dust2_", StringComparison.OrdinalIgnoreCase) ? "The name of a demo test must not start with dust2_, because the Dust2 results use that" : null;
+        : demo && label.StartsWith("dust2_", StringComparison.OrdinalIgnoreCase) ? "The name of a demo test must not start with dust2_, because the Dust2 results use that" : demo && label.Equals(RoundRanking.FolderName, StringComparison.OrdinalIgnoreCase) ? "This name is used for the measured rounds of your demos. Choose another one" : null;
 
     static bool InRange(string text, int low, int high) => Regex.IsMatch(text, @"^[0-9]{3,4}\z") && int.Parse(text, Numbers.Invariant) is int n && n >= low && n <= high;
 }

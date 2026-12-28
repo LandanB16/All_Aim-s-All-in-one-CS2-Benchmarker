@@ -15,6 +15,8 @@ public sealed class PcState
     public const string FileName = "pc.json";
     /// <summary>Names of values. The driver and the version of CS2 are in the results of each run and not in the file, so they are only here when the state of now was asked for.</summary>
     public const string Windows = "Windows build", Driver = "graphics driver", Game = "CS2 version";
+    /// <summary>Only there when a measured round was tested with the settings of that measurement.</summary>
+    public const string DemoSettings = "demo settings";
     readonly List<KeyValuePair<string, string>> values = new();
     public IReadOnlyList<KeyValuePair<string, string>> Values => values;
 

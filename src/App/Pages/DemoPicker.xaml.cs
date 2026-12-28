@@ -44,7 +44,7 @@ partial class DemoPicker : UserControl
         FileBox.TextChanged += delegate { ShowName(); typed.Stop(); if (File != shown) { Cancel(); wish = null; Match = null; Problem = shown = ""; Fill(); typed.Start(); } else Describe(); };
         Views.SelectionChanged += delegate { if (!filling) FillParts(); };
         Parts.SelectionChanged += delegate { if (filling) return; if (Match == null && wish != null) wish = wish with { Test = Part.Test, Video = Part.Video, Round = Part.Round, Measured = false }; Describe(); }; // what is chosen while the demo is read is newer than the wish
-        Browse.Click += delegate { var d = new Microsoft.Win32.OpenFileDialog { Filter = "CS2 demo (*.dem)|*.dem" }; if (d.ShowDialog(Window.GetWindow(this)) == true) { if (d.FileName == File) ReadAgain(); else FileBox.Text = d.FileName; } };
+        Browse.Click += delegate { var d = new Microsoft.Win32.OpenFileDialog { Filter = Filter }; if (d.ShowDialog(Window.GetWindow(this)) == true) _ = Open(d.FileName); };
         ShowPlace.Click += delegate { Help(); }; Suggest.Click += delegate { if (ManagerMissing) Help(); else OpenSuggestions(); }; IsVisibleChanged += delegate { ShowOrRest(); }; FileBox.GotKeyboardFocus += delegate { ShowName(); }; FileBox.LostKeyboardFocus += delegate { ShowName(); };
         Loaded += delegate { if (at != null) at.Activated -= LookAgain; at = Window.GetWindow(this); if (at != null) at.Activated += LookAgain; }; Unloaded += delegate { if (at != null) at.Activated -= LookAgain; at = null; };
     }
@@ -56,8 +56,27 @@ partial class DemoPicker : UserControl
         {
             if (!File.Equals(from, StringComparison.OrdinalIgnoreCase)) return; if (Match != null) shown = to; FileBox.Text = to; // it is the same demo, so what was read and chosen stays
         };
+        model.DemoOpened += Adopt; Adopt();
         if (!forVideo) model.ToolsChanged += delegate { if (Match == null) ReadAgain(); }; // the other program can be there, or read what this one could not. What was read stays, because both find the same
     }
+
+    internal const string Filter = "Demos and packed demos|*.dem;*.zst;*.gz;*.rar;*.zip;*.7z";
+
+    /// <summary>Another page opened a demo. This one uses it too, but never while CS2 is playing the one before it.</summary>
+    void Adopt() { if (model == null || model.Demo == adopted || forVideo && model.Recording) return; adopted = model.Demo; if (!File.Equals(adopted, StringComparison.OrdinalIgnoreCase)) FileBox.Text = adopted; }
+    string adopted = "";
+    void Announce(string file) { adopted = file; model?.OpenDemo(file); }
+
+    /// <summary>Opens a demo that the user gave. A packed one is unpacked first, and of several demos in it the first one is taken.</summary>
+    public async Task Open(string file)
+    {
+        if (model == null || unpacking) return; if (!ProDemos.NeedsUnpacking(file)) { if (file == File) ReadAgain(); else FileBox.Text = file; return; }
+        unpacking = true; Look.Tell(PartNote, $"Unpacking {Path.GetFileName(file)} ..."); PartNote.Foreground = Look.Brush("Muted"); PartNote.Visibility = Visibility.Visible; Browse.IsEnabled = Suggest.IsEnabled = false; List<string> made = new(); string problem = "";
+        try { AppModel m = model; made = await Task.Run(() => m.ProDemos.Unpack(file, CancellationToken.None)); } catch (InvalidOperationException e) { problem = $"{e.Message}."; } finally { unpacking = false; Browse.IsEnabled = Suggest.IsEnabled = true; }
+        if (problem.Length > 0) { Describe(); PartNote.Foreground = Look.Brush("Alert"); Look.Tell(PartNote, problem); PartNote.Visibility = Visibility.Visible; return; }
+        if (made[0] == File) ReadAgain(); else FileBox.Text = made[0]; if (made.Count > 1) model.Say($"There were {made.Count} demos in {Path.GetFileName(file)}. They are all in {Path.GetDirectoryName(made[0])}, and the first one is open.");
+    }
+    bool unpacking;
 
     /// <summary>The program that reads the demos.</summary>
     OwnTools Tools => forVideo ? model!.Demos.ReaderForVideos(model.Settings.Tools) : model!.Settings.Tools;
@@ -78,7 +97,7 @@ partial class DemoPicker : UserControl
     bool Needed => IsVisible || wanted; bool wanted;
     /// <summary>The page is about this demo although the picker itself is folded away. Without it a demo is only read while somebody can see the picker.</summary>
     public bool Wanted { get => wanted; set { if (wanted == value) return; wanted = value; ShowOrRest(); } }
-    void ShowOrRest() { if (Needed) { ShowName(); LookAgain(null, EventArgs.Empty); Start(); } else Cancel(); }
+    void ShowOrRest() { Adopt(); if (Needed) { ShowName(); LookAgain(null, EventArgs.Empty); Start(); } else Cancel(); }
     void ReadAgain() { if (Match != null) wish ??= new Wish(((PlayerItem?)Views.SelectedItem)?.Id, Part.Test, Part.Video, Part.Round); Cancel(); Match = null; Problem = ""; shown = ""; Fill(); Start(); }
 
     /// <summary>Another file with the same name has another one.</summary>
@@ -88,10 +107,10 @@ partial class DemoPicker : UserControl
     public void Help() { if (model == null) return; if (ManagerMissing) Links.Open(ManagerPage, model); else if (State == DemoState.WrongPlace) Links.ShowFile(File, model); else OpenSuggestions(); }
 
     /// <summary>Chooses what an earlier test measured.</summary>
-    public void Restore(LastTest t) { FileBox.Text = t.File; wish = new Wish(t.Player, t.Part, VideoPart.Round, t.Round, true); if (Match != null) Fill(); else { typed.Stop(); Start(); } }
+    public void Restore(LastTest t) { FileBox.Text = t.File; if (System.IO.File.Exists(t.File)) Announce(t.File); wish = new Wish(t.Player, t.Part, VideoPart.Round, t.Round, true); if (Match != null) Fill(); else { typed.Stop(); Start(); } }
 
-    /// <summary>Chooses a round of a demo that another page shows. It is seen through nobody chosen, as there, so that its score is the same.</summary>
-    public void Choose(string file, int round) { FileBox.Text = file; wish = new Wish("", DemoPart.Utility, VideoPart.Round, round); if (Match != null) Fill(); else { typed.Stop(); Start(); } }
+    /// <summary>Chooses a round of a demo that another page shows. It is seen through nobody chosen, as there, so that its rank is the same.</summary>
+    public void Choose(string file, int round) { FileBox.Text = file; Announce(file); wish = new Wish("", DemoPart.Utility, VideoPart.Round, round); if (Match != null) Fill(); else { typed.Stop(); Start(); } }
 
     /// <summary>The demo, the view or the part is another one now, or the demo was read.</summary>
     public event Action? Changed;
@@ -111,11 +130,18 @@ partial class DemoPicker : UserControl
     /// <summary>Done when nothing is read any more.</summary>
     public Task Done { get; private set; } = Task.CompletedTask;
     public List<UtilityScore> Scores { get; private set; } = new();
+    /// <summary>The rounds with their rank, measured or predicted. Null while the demo is not read.</summary>
+    public RoundList? Rounds { get; private set; }
+    /// <summary>What was measured with this player, or null.</summary>
+    public RoundRanking? Ranking => Match == null ? null : RoundRanking.Choose(rankings, Match.Plays(Player) ? Player : "");
+    IReadOnlyList<RoundRanking> rankings = Array.Empty<RoundRanking>(); RoundRecipe? now;
+    /// <summary>The heaviest round: the first one of the measurement, or else the one that is predicted.</summary>
+    UtilityScore Heaviest => Ranking?.Heaviest is RankedRound top && Scores.FirstOrDefault(s => s.Plays && s.Round.Number == top.Round) is UtilityScore measured ? measured : UtilityScore.Best(Scores, Match!.TickRate, Measured, Tail);
     /// <summary>The round that is used, or null when it is more than one or not known yet.</summary>
-    public UtilityScore? Chosen => Match is DemoMatch m && Scores.Count > 0 && Part.Test == DemoPart.Utility && Part.Video == VideoPart.Round ? Part.Round == 0 ? UtilityScore.Best(Scores, m.TickRate, Measured, Tail) : Scores.First(s => s.Round.Number == Part.Round) : null;
+    public UtilityScore? Chosen => Match != null && Scores.Count > 0 && Part.Test == DemoPart.Utility && Part.Video == VideoPart.Round ? Part.Round == 0 ? Heaviest : Scores.First(s => s.Round.Number == Part.Round) : null;
 
     /// <summary>The part of the demo that a test measures, or null when it is not known here.</summary>
-    public DemoRound? Measures => Chosen is UtilityScore s ? DemoRound.SelectUtility(Match!, Player, Owner.Player == Player && Player.Length > 0, s.Round.Number, Measured, WarmUp, Tail) : null;
+    public DemoRound? Measures => Chosen is UtilityScore s ? DemoRound.SelectUtility(Match!, Player, Owner.Player == Player && Player.Length > 0, s.Round.Number, Measured, WarmUp, Tail, Ranking) : null;
 
     public void ChooseRound(int number) { if (Parts.Items.OfType<PartItem>().FirstOrDefault(p => p.Round == number && number > 0) is PartItem p) Parts.SelectedItem = p; }
 
@@ -123,7 +149,14 @@ partial class DemoPicker : UserControl
 
     /// <summary>Nothing may be read beside a test.</summary>
     public void Pause() { paused = true; Cancel(); }
-    public void Resume() { paused = false; Start(); }
+    public void Resume() { paused = false; Start(); if (Match != null && model != null) Done = ReadRankings(model, File); }
+
+    /// <summary>The rounds were measured, or CS2 or a setting has changed.</summary>
+    async Task ReadRankings(AppModel model, string file)
+    {
+        try { (IReadOnlyList<RoundRanking> all, RoundRecipe? pc) = await Task.Run(() => (RoundRanking.All(model.Root, file), EngineChecks.RecipeNow(model.Root))); if (Match == null || File != file) return; rankings = all; now = pc; FillParts(); }
+        catch (Exception e) when (Errors.OfFile(e)) { } // it stays as it is shown
+    }
 
     void Cancel() { reading?.Cancel(); reading = null; }
 
@@ -132,13 +165,13 @@ partial class DemoPicker : UserControl
     async Task Read(AppModel model)
     {
         string file = File; if (file.Length == 0 || !System.IO.File.Exists(file) || !model.Demos.CanRead(Tools)) { Problem = ""; Describe(); return; }
-        using var stop = new CancellationTokenSource(); reading = stop; shown = file; OwnTools tools = Tools; version = Version(file); Problem = ""; Describe();
+        Announce(file); using var stop = new CancellationTokenSource(); reading = stop; shown = file; OwnTools tools = Tools; version = Version(file); Problem = ""; Describe();
         try
         {
             if (EngineChecks.DemoPathProblem(file) is string where) throw new NotSupportedException(where);
-            (DemoMatch match, DemoOwner owner) = await Task.Run(() => { DemoMatch m = model.Demos.Read(file, tools, stop.Token); return (m, model.Demos.OwnerOf(m)); });
+            (DemoMatch match, DemoOwner owner, IReadOnlyList<RoundRanking> all, RoundRecipe? pc) = await Task.Run(() => { DemoMatch m = model.Demos.Read(file, tools, stop.Token); return (m, model.Demos.OwnerOf(m), RoundRanking.All(model.Root, file), EngineChecks.RecipeNow(model.Root)); });
             if (stop.IsCancellationRequested) return;
-            reading = null; Match = match; Owner = owner; Fill();
+            reading = null; Match = match; Owner = owner; rankings = all; now = pc; Fill();
         }
         catch (OperationCanceledException) { } // another demo was chosen, or a test starts
         catch (Exception e) when (!stop.IsCancellationRequested) { reading = null; Problem = Why(e, tools); Describe(); }
@@ -165,13 +198,13 @@ partial class DemoPicker : UserControl
         var items = new List<PartItem> { new("Hardest round", DemoPart.Utility, VideoPart.Round, 0) };
         if (forVideo) { items.Add(new("All kills of this player", DemoPart.Utility, VideoPart.Kills, 0)); items.Add(new("All rounds until this player dies", DemoPart.Utility, VideoPart.Lives, 0)); items.Add(new("The whole match", DemoPart.Utility, VideoPart.Match, 0)); }
         else items.Add(new("Full buy, as in older tests", DemoPart.FullBuy, VideoPart.Round, 0));
-        items.AddRange(rated.Where(s => s.Plays).Select(s => new PartItem($"Round {s.Round.Number}, score {s.Score}", DemoPart.Utility, VideoPart.Round, s.Round.Number))); return items;
+        items.AddRange(rated.Where(s => s.Plays).Select(s => new PartItem($"Round {s.Round.Number}{(Rounds?.Of(s.Round.Number) is { Rank: int rank } f ? f.HeavyMs != null ? $", number {rank}, {f.Value}" : $", predicted number {rank}" : "")}", DemoPart.Utility, VideoPart.Round, s.Round.Number))); return items;
     }
 
     void FillParts()
     {
-        filling = true; PartItem before = Part; Wish w = Match != null && wish != null ? wish : new Wish(null, before.Test, before.Video, before.Round); if (Match != null) wish = null; Scores = Match == null ? new() : UtilityScore.Rate(Match, Player); Parts.Items.Clear(); foreach (PartItem p in Items(Scores)) Parts.Items.Add(p);
-        int round = w.Measured && Match != null && Scores.Any(s => s.Plays) && UtilityScore.Best(Scores, Match.TickRate, Measured, Tail).Round.Number == w.Round ? 0 : w.Round; Parts.SelectedItem = Parts.Items.OfType<PartItem>().FirstOrDefault(p => (p.Test, p.Video, p.Round) == (w.Test, w.Video, round)) ?? Parts.Items[0]; filling = false; Describe();
+        filling = true; PartItem before = Part; Wish w = Match != null && wish != null ? wish : new Wish(null, before.Test, before.Video, before.Round); if (Match != null) wish = null; Scores = Match == null ? new() : UtilityScore.Rate(Match, Player); Rounds = Match == null ? null : RoundList.Of(Match, Player, Ranking, now); Parts.Items.Clear(); foreach (PartItem p in Items(Scores)) Parts.Items.Add(p);
+        int round = w.Measured && Match != null && Scores.Any(s => s.Plays) && Heaviest.Round.Number == w.Round ? 0 : w.Round; Parts.SelectedItem = Parts.Items.OfType<PartItem>().FirstOrDefault(p => (p.Test, p.Video, p.Round) == (w.Test, w.Video, round)) ?? Parts.Items[0]; filling = false; Describe();
     }
 
     void Describe()
@@ -189,11 +222,11 @@ partial class DemoPicker : UserControl
         Changed?.Invoke();
     }
 
-    /// <summary>What makes this round heavy. The score and the buys are only the reason for it, so they are in the hint.</summary>
+    /// <summary>What makes this round heavy. How it is known and the buys are in the hint.</summary>
     string Sentence(UtilityScore s, out string more)
     {
-        DemoRound r = Measures!; string death = forVideo ? "" : r.DescribeDeath(Measured); string why = Part.Round > 0 ? "" : UtilityScore.WhyNotHighest(Scores, s, Match!.TickRate, Player == Owner.Player ? "" : Match.NameOf(Player));
-        more = $"{(forVideo ? "" : r.DescribeStart() + ". " + (death.Length > 0 ? "After a death CS2 shows another player. " : ""))}{r.DescribeScore()}."; return $"{r.DescribePeak(Match!.TickRate)}.{(death.Length > 0 ? $" {death}." : "")}{(why.Length > 0 ? $" {why}." : "")}{(Player.Length == 0 && !forVideo ? $" Seen from the view of {r.PlayerName}." : "")}";
+        DemoRound r = Measures!; string death = forVideo ? "" : r.DescribeDeath(Measured); string why = Part.Round > 0 || r.Ranked != null ? "" : UtilityScore.WhyNotHighest(Scores, s, Match!.TickRate, Player == Owner.Player ? "" : Match.NameOf(Player));
+        more = $"{(forVideo ? "" : r.DescribeStart() + ". " + (death.Length > 0 ? "After a death CS2 shows another player. " : ""))}{r.DescribeBuys()}.{(r.Ranked != null ? $" {Rounds?.Headline}" : "")}"; string state = r.Ranked == null ? "" : Rounds?.Basis switch { RoundBasis.Old => " This was measured before something changed.", RoundBasis.Unfinished => " The measurement was stopped, so other rounds can be heavier.", _ => "" }; return $"{(r.Ranked == null ? "Predicted: " : "")}{r.DescribeLoad(Match!.TickRate)}.{state}{(death.Length > 0 ? $" {death}." : "")}{(why.Length > 0 ? $" {why}." : "")}{(Player.Length == 0 && !forVideo ? $" Seen from the view of {r.PlayerName}." : "")}";
     }
 
     public void OpenSuggestions()

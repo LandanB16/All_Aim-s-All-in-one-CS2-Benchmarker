@@ -1,8 +1,10 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Windows.Forms;
 
 namespace Cs2Benchmark.StandIns;
 
@@ -14,7 +16,7 @@ static class DemoPlayer
 {
     static int Fail(string why) { Console.Error.WriteLine(why); return 1; }
 
-    public static int Run(string[] args) => args[0] == "read" ? Read(Program.Value(args, "--demo"), Program.Value(args, "--output")) : args[0] == "play" ? Play(args) : args[0] == "watch" ? Watch(args) : 2;
+    public static int Run(string[] args) => args[0] == "read" ? Read(Program.Value(args, "--demo"), Program.Value(args, "--output")) : args[0] == "play" ? Play(args) : args[0] == "watch" ? Watch(args) : args[0] == "rounds" ? Rounds(args) : 2;
 
     static int Read(string demo, string output)
     {
@@ -45,6 +47,37 @@ static class DemoPlayer
     }
 
     static int FreePort() { var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); l.Start(); try { return ((System.Net.IPEndPoint)l.LocalEndpoint).Port; } finally { l.Stop(); } }
+
+    /// <summary>
+    /// One game for many parts. It waits before each one until it is told to play it. The clock it says runs as in a real game, but nobody has to wait so long: the recorder looks into
+    /// the file "playing.txt" for the ticks and times of the part, and writes all of its frames.
+    /// </summary>
+    static int Rounds(string[] args)
+    {
+        string settings = Path.Combine(Program.Value(args, "--settings"), "cfg"), profile = Path.Combine(Program.Home, @"steamapps\common\Counter-Strike Global Offensive\game\csgo\timedemo_profile.csv"), playing = Path.Combine(Program.Home, "playing.txt"); bool there = File.Exists(profile); double rate = double.Parse(Program.Value(args, "--rate"), CultureInfo.InvariantCulture); int part = 0;
+        void Say(string line) { Console.WriteLine(line); Console.Out.Flush(); }
+        File.AppendAllText(Path.Combine(Program.Home, "watched.txt"), string.Join(" ", args) + "\r\n"); File.AppendAllText(Path.Combine(Program.Home, "settings-in-use.txt"), string.Concat(Directory.GetFiles(settings).OrderBy(f => f, StringComparer.Ordinal).Select(f => $"{Path.GetFileName(f)}: {File.ReadAllText(f)}\n")));
+        using Process game = Process.Start(new ProcessStartInfo(Program.Value(args, "--game"), "demo 600") { UseShellExecute = false }); Say("started"); File.WriteAllText(profile, "frames"); foreach (string f in Directory.GetFiles(settings)) File.WriteAllText(f, "saved by CS2"); Thread.Sleep(700); string[] now = new string[0]; bool quit = false;
+        new Thread(() => { game.WaitForExit(); if (quit) return; Thread.Sleep(200); if (!there) File.Delete(profile); Console.Error.WriteLine("CS2 was closed before part " + part + " had ended: Host_Error"); Environment.Exit(1); }) { IsBackground = true }.Start();
+        for (string line; (line = Console.In.ReadLine()) != null && line != "quit";)
+        {
+            File.AppendAllText(Path.Combine(Program.Home, "remote.txt"), line + "\n");
+            if (line.StartsWith("part ")) { now = line.Substring(5).Split(':'); part++; if (part > 1 && Program.Behaves("jump never arrives")) { quit = true; game.Kill(); game.WaitForExit(); if (!there) File.Delete(profile); return Fail($"CS2 did not get to tick {now[0]} of the demo within 60 s: Host_Error"); } Say($"part {part} ready tick {now[0]}"); }
+            else if (line == "go")
+            {
+                double from = double.Parse(now[0], CultureInfo.InvariantCulture), to = double.Parse(now[1], CultureInfo.InvariantCulture), clock = Program.Counter, end = clock + (to - from) / rate * 1000; Say(string.Format(CultureInfo.InvariantCulture, "part {0} tick {1} clock {2:0.0000}", part, from, clock));
+                bool hidden = part == 6 && Program.Once("hides in a round"); if (hidden) { File.WriteAllText(Path.Combine(Program.Home, "hide.txt"), ""); InFront(1500); }
+                Thread.Sleep(300); if (part == 2 && Program.Once("records nothing")) File.Delete(playing); else File.WriteAllText(playing, string.Format(CultureInfo.InvariantCulture, "{0} {1:R} {2:R} {3:R}", from, rate, clock, end)); Say(string.Format(CultureInfo.InvariantCulture, "part {0} end tick {1} clock {2:0.0000}", part, to, end));
+            }
+        }
+        quit = true; try { game.Kill(); } catch (InvalidOperationException) { } game.WaitForExit(); if (!there) File.Delete(profile); Say("Counter-Strike closed"); return 0;
+    }
+
+    /// <summary>Another window takes the place of the game. The game also hides itself, because Windows does not let every program come to the front.</summary>
+    static void InFront(int milliseconds)
+    {
+        var t = new Thread(() => { using var f = new Form { Text = "Another window", TopMost = true }; var close = new System.Windows.Forms.Timer { Interval = milliseconds }; close.Tick += delegate { f.Close(); }; f.Shown += delegate { f.Activate(); close.Start(); }; Application.Run(f); }); t.SetApartmentState(ApartmentState.STA); t.Start(); t.Join();
+    }
 
     static int Play(string[] args)
     {

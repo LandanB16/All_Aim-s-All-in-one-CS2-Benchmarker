@@ -73,9 +73,10 @@ public sealed record Turns
     /// The same with all steps that the results show as finished. When the app or the PC crashed after the last run of "before" and before that was saved here, the user has probably
     /// made the change already, and it would be measured as the baseline. A latency run that failed does not hold a step back, as in every other test.
     /// </summary>
-    public Turns Advanced(string root)
+    /// <param name="sensors">A sensor run that is missing is still made. Off when it was tried and did not work: it is not needed for the answer, and nobody should have to repeat a step for ever.</param>
+    public Turns Advanced(string root, bool sensors = true)
     {
-        Turns t = this; while (!t.Finished && BenchPlan.Make(t.NextOptions, root).Count == 0) t = t.Next();
+        Turns t = this; while (!t.Finished && BenchPlan.Make(t.NextOptions, root).All(s => !sensors && s.Request.HwInfoOnly) && (sensors || t == this)) t = t.Next(); // the steps after this one were not tried
         return t;
     }
 

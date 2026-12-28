@@ -37,7 +37,7 @@ partial class RecordPage : UserControl
         // autoexec.cfg already ran when CS2 started, but another file can have changed the settings since then
         string usual = DemoVideo.UsualConfig(model.Root), wanted = saved.Text("ConfigFile") ?? usual; Config.Text = wanted == "autoexec.cfg" ? usual : wanted; filling = false;
 
-        Picker.Connect(model, true); Picker.File = EngineChecks.NewestDemo(); Picker.Changed += Update;
+        Picker.Connect(model, true); if (model.Demo.Length == 0) Picker.File = EngineChecks.NewestDemo(); Picker.Changed += Update;
         foreach (TextBox b in new[] { Wide, High, Folder, Commands, Config }) b.TextChanged += delegate { Update(); }; Fps.SelectionChanged += delegate { Update(); }; Pieces.SelectionChanged += delegate { if (filling || Pieces.SelectedIndex < 0) return; options.Set(VideoOptions.RoundsPerPiece, $"{(Pieces.SelectedItem as ComboBoxItem)?.Tag ?? 0}"); Update(); }; BrowseConfig.Click += delegate { AskForConfig(); }; MoreOptions.Click += delegate { AskForOptions(); }; Recorder.SelectionChanged += delegate { Update(); };
         Rounds.SelectionChanged += delegate { if (!filling && Rounds.SelectedItem is RoundLine l) { Picker.ChooseRound(l.Number); if (Picker.Part.Round != l.Number) ShowRounds(); } }; // a round without this player cannot be chosen
         BrowseFolder.Click += delegate { try { if (FolderDialog.Ask(window, "Where should the videos be saved?", Folder.Text) is string chosen) Folder.Text = chosen; } catch (System.Runtime.InteropServices.COMException e) { ShowProblem($"Windows could not show its folder dialog: {e.Message}. Type the folder instead"); } };
@@ -119,14 +119,14 @@ partial class RecordPage : UserControl
         (EmptyTitle.Text, EmptyText.Text, EmptyHelp.Content) = Picker.State switch
         {
             DemoState.Reading => ("Reading the demo", "This takes a few seconds.", ""), DemoState.Broken => ("The demo could not be read", Picker.Problem, "Suggest a demo"), DemoState.WrongPlace => (EngineChecks.DemoPathHelp(Picker.File), Picker.Problem, "Show in folder"), DemoState.NotThere => ("This file does not exist", "Choose another demo.", "Suggest a demo"),
-            DemoState.NoManager => ("CS Demo Manager is missing", "This program reads and records demos. Install it in its default folder and open it once.", "Get CS Demo Manager"), _ => ("No demo yet", "Its rounds show here with their score.", "Suggest a demo")
+            DemoState.NoManager => ("CS Demo Manager is missing", "This program reads and records demos. Install it in its default folder and open it once.", "Get CS Demo Manager"), _ => ("No demo yet", "Its rounds show here with their rank.", "Suggest a demo")
         };
         EmptyHelp.Visibility = Picker.State == DemoState.Reading ? Visibility.Collapsed : Visibility.Visible;
         if (m == null) { Hint.Text = "Makes a video of your demo with your own CS2 settings. This is not a test and does not change your results."; return; }
-        filling = true; if (Picker.Scores != shown) { shown = Picker.Scores; Tables.Refill(Rounds, shown.Select(s => new RoundLine(s, m.TickRate, Picker.Player.Length > 0)).ToList()); } // else the rows stay, and with them the place of the keyboard
+        filling = true; if (Picker.Scores != shown) { shown = Picker.Scores; Tables.Refill(Rounds, RoundLine.Of(shown, Picker.Rounds, m.TickRate, Picker.Player.Length > 0)); } // else the rows stay, and with them the place of the keyboard
         Rounds.SelectedItem = Rounds.Items.OfType<RoundLine>().FirstOrDefault(l => l.Number == chosen?.Round.Number); if (Rounds.SelectedItem != null) Rounds.ScrollIntoView(Rounds.SelectedItem); filling = false;
         bool own = Picker.Player == Picker.Owner.Player; RoundLine.SetView(Rounds, own); Strip.Show(chosen, m.TickRate, own); StripBox.Visibility = chosen != null ? Visibility.Visible : Visibility.Collapsed; StripHead.Text = $"Grenades over time in round {chosen?.Round.Number}, weighted by how much CS2 has to draw";
-        Hint.Text = $"{DemoMatch.MapName(m.Map)}, {m.Rounds.Count} rounds. Score: mostly the grenades at once, partly what both teams bought. Choose a round, then press Record video.";
+        Hint.Text = $"{DemoMatch.MapName(m.Map)}, {m.Rounds.Count} rounds. {Picker.Rounds?.Headline} Choose a round, then press Record video.";
     }
 
     void ShowProblem(string text) { Problem.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Look.Tell(Problem, text); }

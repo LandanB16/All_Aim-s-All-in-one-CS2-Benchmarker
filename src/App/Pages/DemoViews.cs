@@ -24,7 +24,7 @@ sealed class ShareBar : FrameworkElement
     protected override void OnRender(DrawingContext d)
     {
         double y = Math.Round((ActualHeight - 6) / 2); d.DrawRoundedRectangle(Look.Brush("Edge"), null, new Rect(0, y, ActualWidth, 6), 3, 3);
-        if (Share > 0) d.DrawRoundedRectangle(Look.Brush("Fire"), null, new Rect(0, y, Math.Max(6, Math.Min(1, Share) * ActualWidth), 6), 3, 3);
+        if (Share > 0) d.DrawRoundedRectangle(Look.Brush("Rim"), null, new Rect(0, y, Math.Max(6, Math.Min(1, Share) * ActualWidth), 6), 3, 3);
     }
 
     public static DataGridTemplateColumn Column(string head, string property, double width, string sort)
@@ -37,16 +37,23 @@ sealed class ShareBar : FrameworkElement
 /// <summary>A round in the table of rounds.</summary>
 sealed class RoundLine
 {
-    readonly UtilityScore score; readonly double rate; readonly bool someone;
-    public RoundLine(UtilityScore score, double rate, bool someone) { this.score = score; this.rate = rate; this.someone = someone; }
+    readonly UtilityScore score; readonly RoundFacts facts; readonly double rate; readonly bool someone;
+    public RoundLine(UtilityScore score, RoundFacts facts, double rate, bool someone) { this.score = score; this.facts = facts; this.rate = rate; this.someone = someone; }
+
+    /// <summary>The lines of a table, in the order of the demo.</summary>
+    public static List<RoundLine> Of(IEnumerable<UtilityScore> scores, RoundList? list, double rate, bool someone) => scores.Select(s => new RoundLine(s, list?.Of(s.Round.Number) ?? new RoundFacts { Round = s.Round.Number }, rate, someone)).ToList();
+    /// <summary>What is known about how heavy this round is.</summary>
+    public RoundFacts Facts => facts;
 
     public UtilityScore Rated => score;
     public int Number => score.Round.Number;
-    public int Score => score.Score;
-    public string ScoreText => score.Plays ? $"{Score}" : "-";
+    public string RankText => facts.RankText;
+    public int RankOrder => facts.Rank is int r ? -r : int.MinValue; // the first click on a head sorts the largest one to the top
+    public string Value => facts.Value;
+    public string Why => facts.Why;
     /// <summary>The watched player is not in this round, so it cannot be chosen.</summary>
     public bool Absent => !score.Plays;
-    public double Share => score.Score / 100.0;
+    public double Share => facts.Share;
     public double Peak => score.Peak;
     public string AtOnce => score.Plays ? score.Grenades() : "Not in this round";
     public double PeakAt => score.PeakSeconds(rate);
@@ -57,7 +64,7 @@ sealed class RoundLine
     public string Ct => Buy(BuyCt, score.Round.EconomyCt);
     public double Lives => !score.Plays ? -1 : score.Survives ? double.MaxValue : (score.Dies - score.Round.From) / rate;
     public string Dies => !someone || !score.Plays ? "-" : score.Survives ? "no" : $"{Numbers.Show(Lives, "0")} s";
-    public override string ToString() => score.Plays ? $"Round {Number}, score {Score}, {AtOnce}" : $"Round {Number}, not in this round"; // what a screen reader says
+    public override string ToString() => score.Plays ? $"Round {Number}, {(facts.Rank is int r ? $"number {r}, " : "")}{(Value == "-" ? "no rank" : Value)}, {AtOnce}" : $"Round {Number}, not in this round"; // what a screen reader says
     static string Buy(int money, string kind) => $"${Numbers.Show(money, "#,0")} {UtilityScore.Economy(kind).Split(' ')[0]}"; // such as "$27,950 full"
 
     /// <summary>Says whose death the last column shows.</summary>
@@ -66,15 +73,15 @@ sealed class RoundLine
     /// <summary>Fills a table with the columns of the rounds.</summary>
     public static void Prepare(DataGrid table)
     {
-        AutomationProperties.SetName(table, "Rounds of the demo"); DataGridColumn bar = ShareBar.Column("", nameof(Share), 84, nameof(Score)), when = Tables.Column("When", nameof(When), 60, true, nameof(PeakAt)), t = Tables.Column("T buy", nameof(T), 118, sort: nameof(BuyT)), ct = Tables.Column("CT buy", nameof(Ct), 118, sort: nameof(BuyCt)), grenades = Tables.Column("Most grenades at once", nameof(AtOnce), 0, sort: nameof(Peak), tip: true);
-        DataGridColumn dies = Tables.Column("You die", nameof(Dies), 74, sort: nameof(Lives)); grenades.MinWidth = 150; Tables.Choices(table); var row = new Style(typeof(DataGridRow), table.RowStyle); var absent = new DataTrigger { Binding = new Binding(nameof(Absent)), Value = true }; absent.Setters.Add(new Setter(UIElement.OpacityProperty, 0.5)); row.Triggers.Add(absent); table.RowStyle = row; foreach (DataGridColumn c in new[] { Tables.Column("Round", nameof(Number), 74, first: true), Tables.Hint(Tables.Column("Score", nameof(ScoreText), 62, true, nameof(Score)), "0 to 100: how much CS2 has to draw, compared with the other rounds"), bar, grenades, when, t, ct, dies }) table.Columns.Add(c);
-        // in a narrow window the score and what was thrown matter most. The longest text for the grenades needs about 230
-        Tables.OnWidth(table, wide => { bar.Visibility = wide > 830 ? Visibility.Visible : Visibility.Collapsed; when.Visibility = wide > 745 ? Visibility.Visible : Visibility.Collapsed; t.Visibility = ct.Visibility = wide > 680 ? Visibility.Visible : Visibility.Collapsed; dies.Visibility = wide > 460 ? Visibility.Visible : Visibility.Collapsed; });
+        AutomationProperties.SetName(table, "Rounds of the demo"); DataGridColumn bar = ShareBar.Column("", nameof(Share), 84, nameof(RankOrder)), when = Tables.Column("When", nameof(When), 60, true, nameof(PeakAt)), t = Tables.Column("T buy", nameof(T), 118, sort: nameof(BuyT)), ct = Tables.Column("CT buy", nameof(Ct), 118, sort: nameof(BuyCt)), grenades = Tables.Column("Most grenades at once", nameof(AtOnce), 0, sort: nameof(Peak), tip: true);
+        DataGridColumn dies = Tables.Column("You die", nameof(Dies), 74, sort: nameof(Lives)); grenades.MinWidth = 138; Tables.Choices(table); var row = new Style(typeof(DataGridRow), table.RowStyle); var absent = new DataTrigger { Binding = new Binding(nameof(Absent)), Value = true }; absent.Setters.Add(new Setter(UIElement.OpacityProperty, 0.5)); row.Triggers.Add(absent); table.RowStyle = row; foreach (DataGridColumn c in new[] { Tables.Column("Round", nameof(Number), 74, first: true), Tables.Hint(Tables.Column("Rank", nameof(RankText), 62, true, nameof(RankOrder)), "1 is the heaviest round for the CPU"), Tables.Hint(Tables.Column("CPU time", nameof(Value), 92, true, nameof(RankOrder)), "For a frame in the heaviest 10 seconds of the round. \"predicted\" was not measured: it is a guess from smokes, fires, shots and players"), bar, grenades, when, t, ct, dies }) table.Columns.Add(c);
+        // in a narrow window the rank and what was thrown matter most. The longest text for the grenades needs about 230
+        Tables.OnWidth(table, wide => { bar.Visibility = wide > 920 ? Visibility.Visible : Visibility.Collapsed; when.Visibility = wide > 835 ? Visibility.Visible : Visibility.Collapsed; t.Visibility = ct.Visibility = wide > 770 ? Visibility.Visible : Visibility.Collapsed; dies.Visibility = wide > 550 ? Visibility.Visible : Visibility.Collapsed; });
     }
 }
 
 /// <summary>
-/// How many grenades had to be drawn in each second of a round, weighted as in the score. The line is the moment with
+/// How many grenades had to be drawn in each second of a round, weighted as in the prediction. The line is the moment with
 /// the most.
 /// </summary>
 sealed class LoadStrip : FrameworkElement

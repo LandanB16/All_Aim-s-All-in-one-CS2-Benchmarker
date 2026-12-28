@@ -16,7 +16,7 @@ namespace Cs2Benchmark.App.Parts;
 sealed class TestRows : Panel
 {
     const double RowHeight = 40, HeadHeight = 30, FpsWidth = 96, LinkWidth = 78; const int Most = 12;
-    double NameWidth => narrow ? 150 : 210; double SaysWidth => narrow ? 184 : 232; bool narrow;
+    double NameWidth => narrow ? 150 : 210; double SaysWidth => narrow ? 184 : 232; bool narrow, tight; // tight: no room for the dots, so only the words stay
     AppModel? model;
 
     /// <summary>The user wants to see this test beside its baseline.</summary>
@@ -29,7 +29,7 @@ sealed class TestRows : Panel
         Children.Clear(); if (model == null) return; TestKind test = model.PairTest; IReadOnlyList<RunSet> sets = model.Sets(test); if (sets.Count == 0) return; CsvTable table = model.Table(test); string baseline = (model.PairOf(test) is (string b, _) ? model.SetOf(test, b) : null)?.Label ?? sets[sets.Count - 1].Label;
         List<PairAnswer?> values = sets.Take(Most).Select(s => s.Label == baseline ? null : PairAnswer.Of(table, baseline, s.Label)).ToList(); /* the same answer as on Compare */ double span = RunDots.SpanFor(values.Where(v => v != null).Select(v => v!.Value == "Average FPS" ? v.Percent : 0)), middle = Average(table, baseline) ?? 0;
         var head = new Grid(); foreach ((string text, HorizontalAlignment at) in new[] { ($"{Numbers.Show(span, "0")}% slower", HorizontalAlignment.Left), (baseline, HorizontalAlignment.Center), ($"{Numbers.Show(span, "0")}% faster", HorizontalAlignment.Right) }) head.Children.Add(new TextBlock { Text = text, HorizontalAlignment = at, VerticalAlignment = VerticalAlignment.Center, Style = Look.Style("Caption"), Foreground = Look.Brush("Quiet"), MaxWidth = 150 }); Children.Add(head);
-        narrow = false; InvalidateMeasure(); for (int i = 0; i < Math.Min(Most, sets.Count); i++) Children.Add(Row(test, table, sets[i], baseline, middle, values[i], span));
+        narrow = tight = false; InvalidateMeasure(); for (int i = 0; i < Math.Min(Most, sets.Count); i++) Children.Add(Row(test, table, sets[i], baseline, middle, values[i], span));
     }
 
     static double? Average(CsvTable table, string label) => ResultFile.Runs(table, label).Select(r => r.Number("AvgFps")).OfType<double>().DefaultIfEmpty(double.NaN).Average() is double v && !double.IsNaN(v) ? v : null;
@@ -59,13 +59,13 @@ sealed class TestRows : Panel
     protected override Size MeasureOverride(Size room)
     {
         double w = double.IsInfinity(room.Width) ? 1000 : room.Width; if (Children.Count == 0) return new Size(0, 0);
-        if (w < 860 != narrow) { narrow = w < 860; foreach (Grid row in Children.OfType<Grid>().Skip(1)) { row.ColumnDefinitions[0].Width = new GridLength(NameWidth); row.ColumnDefinitions[3].Width = new GridLength(SaysWidth); } foreach (TextBlock end in new[] { 0, 2 }.Select(i => (TextBlock)((Grid)Children[0]).Children[i])) end.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible; } Children[0].Measure(new Size(Math.Max(0, w - NameWidth - FpsWidth - SaysWidth - LinkWidth - 26), HeadHeight));
+        if (w < 860 != narrow || w < 640 != tight) { narrow = w < 860; tight = w < 640; foreach (Grid row in Children.OfType<Grid>().Skip(1)) { row.ColumnDefinitions[0].Width = tight ? new GridLength(1, GridUnitType.Star) : new GridLength(NameWidth); row.ColumnDefinitions[1].Width = tight ? new GridLength(0) : new GridLength(1, GridUnitType.Star); row.ColumnDefinitions[3].Width = new GridLength(SaysWidth); } foreach (TextBlock end in new[] { 0, 2 }.Select(i => (TextBlock)((Grid)Children[0]).Children[i])) end.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible; } Children[0].Measure(new Size(Math.Max(0, w - NameWidth - FpsWidth - SaysWidth - LinkWidth - 26), HeadHeight));
         for (int i = 1; i < Children.Count; i++) Children[i].Measure(new Size(w, RowHeight)); return new Size(w, Math.Min(double.IsInfinity(room.Height) ? 1e6 : room.Height, HeadHeight + RowHeight * (Children.Count - 1)));
     }
     protected override Size ArrangeOverride(Size size)
     {
         if (Children.Count == 0) return size; Children[0].Arrange(new Rect(NameWidth, 0, Math.Max(0, size.Width - NameWidth - FpsWidth - SaysWidth - LinkWidth - 26), HeadHeight));
         for (int i = 1; i < Children.Count; i++) { double y = HeadHeight + RowHeight * (i - 1); bool room = y + RowHeight <= size.Height + 0.5; Children[i].Arrange(room ? new Rect(0, y, size.Width, RowHeight) : new Rect(0, 0, 0, 0)); Children[i].Visibility = room ? Visibility.Visible : Visibility.Hidden; } // a row that is cut in half says nothing
-        Children[0].Visibility = size.Height >= HeadHeight + RowHeight ? Visibility.Visible : Visibility.Hidden; return size;
+        Children[0].Visibility = !tight && size.Height >= HeadHeight + RowHeight ? Visibility.Visible : Visibility.Hidden; return size;
     }
 }
