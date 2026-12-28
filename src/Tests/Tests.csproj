@@ -45,6 +45,10 @@
     <Compile Remove="Windows/**" />
   </ItemGroup>
   <ItemGroup><None Include="Data\*.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <!-- Two real sets of one PC and one day, with no known change between them -->
+  <ItemGroup><None Include="..\..\xme\Cs2 Benchmark backup before the update\dust2_results.csv" Link="Data\25-december.csv" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <!-- our own player of demos, for the tests that go the whole way to the window of the game. Without it they are skipped -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48' And Exists('../Demos/bin/cs2-demo.exe')"><None Include="../Demos/bin/cs2-demo.exe" Link="own/cs2-demo.exe" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <!-- Only the compiler sees cs2-sensors.exe and its main library. When a test runs, SensorTests.cs loads them from the folder "sensors" -->
   <Target Name="SensorsForCompiler" BeforeTargets="CoreCompile" Condition="'$(TargetFramework)' == 'net48'">
     <ItemGroup><ReferencePathWithRefAssemblies Include="@(SensorProgram);@(SensorProgram->'%(RootDir)%(Directory)LibreHardwareMonitorLib.dll')" /></ItemGroup>

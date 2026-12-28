@@ -49,13 +49,19 @@ public sealed record LastTest
     public string Player { get; init; } = "";
     public string PlayerName { get; init; } = "";
     public bool OwnResolution { get; init; } = true;
+    /// <summary>It was played as when its rounds were measured.</summary>
+    public bool AsRanked { get; init; }
+    /// <summary>The user did not want that, although the rounds were measured.</summary>
+    public bool RankedOff { get; init; }
+    /// <summary>The tick at which its playback began, or 0.</summary>
+    public int Start { get; init; }
     /// <summary>The resolution of the last Dust2 test, and how many runs were scored.</summary>
     public int Width { get; init; } = 1280;
     public int Height { get; init; } = 720;
     public int Runs { get; init; } = 3;
     public bool WarmUp { get; init; }
 
-    public Json.Map ToMap() => new() { ["Dust2"] = Dust2, ["Demo"] = Demo, ["File"] = File, ["Part"] = Part.ToString(), ["Round"] = Round, ["Player"] = Player, ["PlayerName"] = PlayerName, ["OwnResolution"] = OwnResolution, ["Width"] = Width, ["Height"] = Height, ["Runs"] = Runs, ["WarmUp"] = WarmUp };
+    public Json.Map ToMap() => new() { ["Dust2"] = Dust2, ["Demo"] = Demo, ["File"] = File, ["Part"] = Part.ToString(), ["Round"] = Round, ["Player"] = Player, ["PlayerName"] = PlayerName, ["OwnResolution"] = OwnResolution, ["AsRanked"] = AsRanked, ["RankedOff"] = RankedOff, ["Start"] = Start, ["Width"] = Width, ["Height"] = Height, ["Runs"] = Runs, ["WarmUp"] = WarmUp };
 
     static int Whole(double? n, int least, int most, int usual) => n is double v && v >= least && v <= most ? (int)v : usual;
 
@@ -63,7 +69,7 @@ public sealed record LastTest
     {
         Width = Whole(m.Number("Width"), 1, 9999, 1280), Height = Whole(m.Number("Height"), 1, 9999, 720), Runs = Whole(m.Number("Runs"), 1, BenchPlan.MostRuns, 3),
         Dust2 = m.Flag("Dust2") ?? true, Demo = m.Flag("Demo") ?? false, File = m.Text("File") ?? "", Part = m.Text("Part") == nameof(DemoPart.FullBuy) ? DemoPart.FullBuy : DemoPart.Utility, Round = Whole(m.Number("Round"), 0, 999, 0),
-        Player = m.Text("Player") ?? "", PlayerName = m.Text("PlayerName") ?? "", OwnResolution = m.Flag("OwnResolution") ?? true, WarmUp = m.Flag("WarmUp") ?? false
+        Player = m.Text("Player") ?? "", PlayerName = m.Text("PlayerName") ?? "", OwnResolution = m.Flag("OwnResolution") ?? true, AsRanked = m.Flag("AsRanked") ?? false, RankedOff = m.Flag("RankedOff") ?? false, Start = Whole(m.Number("Start"), 0, int.MaxValue, 0), WarmUp = m.Flag("WarmUp") ?? false
     };
 }
 
@@ -110,8 +116,14 @@ public sealed class AppSettings
     public bool UseLeetify { get; set; } = true;
     /// <summary>What was chosen on the Record page.</summary>
     public Json.Map? Recording { get; set; }
+    /// <summary>Settings of a video that the user has saved under a name.</summary>
+    public VideoPresets Presets { get; private set; } = new();
+    /// <summary>How the players of the last demos are shown in a video.</summary>
+    public PlayerLooks Looks { get; private set; } = new();
     /// <summary>What the last test was made with, so that the next one measures the same.</summary>
     public LastTest Testing { get; set; } = new();
+    /// <summary>A change that is being measured before and after. Null when there is none, and to drop it: the runs that were made stay in the results. Save it after each step, because Windows can be started again between them.</summary>
+    public Turns? Turns { get; set; }
     /// <summary>Our own programs that are used instead of the outside ones.</summary>
     public OwnTools Tools { get; set; } = new();
     /// <summary>Whether our own demo player and latency monitor were turned on once. After that only the user changes them.</summary>
@@ -128,6 +140,8 @@ public sealed class AppSettings
     public bool EndSound { get; set; } = true;
     /// <summary>How a demo is watched in CS2.</summary>
     public WatchChoice Watching { get; set; } = new();
+    /// <summary>What was marked in demos and is not a video yet.</summary>
+    public MarkedParts Marked { get; private set; } = new();
     /// <summary>What was chosen the last time background apps were closed.</summary>
     public AppChoice Background { get; set; } = new();
     /// <summary>The file could not be opened. It is left alone then, because saving would replace good settings with the normal ones.</summary>
@@ -148,6 +162,15 @@ public sealed class AppSettings
     {
         string from = ColorKey(test, old), to = ColorKey(test, name); if (Colors.TryGetValue(from, out string? color)) { Colors.Remove(from); Colors[to] = color; }
         for (int i = 0; i < Views.Count; i++) Views[i] = Views[i] with { Runs = Views[i].Runs.Select(r => r.StartsWith(from + "|", StringComparison.OrdinalIgnoreCase) ? to + r.Substring(from.Length) : r).ToList() };
+        if (Turns is Turns t && t.Options.Includes(test) && !(t.Options.Dust2 && t.Options.Demo)) Turns = t with { Before = ResultFile.SameLabel(t.Before, old) ? name : t.Before, After = ResultFile.SameLabel(t.After, old) ? name : t.After }; // with both tests the other set still has the old name
+    }
+
+    /// <summary>A demo has another name now. Everything here that names it follows. Returns whether there was anything.</summary>
+    public bool DemoMoved(string from, string to)
+    {
+        bool Is(string? file) => string.Equals(file, from, StringComparison.OrdinalIgnoreCase); bool any = false; if (Is(Testing.File)) { Testing = Testing with { File = to }; any = true; } if (Turns is Turns t && Is(t.Options.DemoFile)) { Turns = t with { Options = t.Options with { DemoFile = to, FormerNames = string.Join("|", t.Options.FormerNames.Split('|').Append(from.Substring(from.LastIndexOfAny(new[] { '\\', '/' }) + 1)).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)) } }; any = true; }
+        void Look(Json.Map m) { foreach (string key in m.Keys.ToList()) if (Is(m.Text(key))) { m[key] = to; any = true; } else if (m.Child(key) is Json.Map below) Look(below); }
+        if (Recording != null) Look(Recording); if (Marked.Of(from).Count > 0) { Marked.Moved(from, to); any = true; } any |= Looks.Moved(from, to); return any;
     }
 
     // ---------- file ----------
@@ -186,7 +209,7 @@ public sealed class AppSettings
     {
         if (Untouchable) return false;
         string file = Path.Combine(root, FileName), fresh = file + ".new";
-        File.WriteAllText(fresh, ToText());
+        using (var s = new FileStream(fresh, FileMode.Create, FileAccess.Write, FileShare.Read)) using (var w = new StreamWriter(s)) { w.Write(ToText()); w.Flush(); s.Flush(true); } // on the drive, because a PC with a new overclock can crash in the next moment
         ResultFile.Replace(fresh, file); return true;
     }
 
@@ -199,7 +222,8 @@ public sealed class AppSettings
             ["AnimatedSky"] = AnimatedSky, ["WindowWidth"] = WindowWidth, ["WindowHeight"] = WindowHeight, ["Maximized"] = Maximized, ["LeetifyKey"] = LeetifyKey, ["UseLeetify"] = UseLeetify, ["Recording"] = Recording, ["Testing"] = Testing.ToMap(), ["Tools"] = Tools.ToMap(), ["OwnToolsOffered"] = OwnToolsOffered, ["HighPower"] = HighPower, ["Paces"] = paces, ["LatencyRuns"] = LatencyRuns, ["Forgiven"] = Forgiven, ["EndSound"] = EndSound, ["Watching"] = Watching.ToMap(), ["Background"] = Background.ToMap(), ["Graphs"] = Write(Graphs), ["Colors"] = colors,
             ["Views"] = new Json.List(Views.Select(v => (object?)new Json.Map { ["Name"] = v.Name, ["Test"] = v.Test.ToString(), ["Runs"] = new Json.List(v.Runs), ["Setup"] = Write(v.Setup) }))
         };
-        all["PandaScoreKey"] = PandaScoreKey; all["FaceitKey"] = FaceitKey; all["FaceitPage"] = FaceitPage; all["Pro"] = Pro.ToMap(); return all.ToText();
+        all["Presets"] = Presets.ToList(); all["Looks"] = Looks.ToList();
+        all["PandaScoreKey"] = PandaScoreKey; all["FaceitKey"] = FaceitKey; all["FaceitPage"] = FaceitPage; all["Pro"] = Pro.ToMap(); if (Turns != null) all["Turns"] = Turns.ToMap(); all["Marked"] = Marked.ToList(); return all.ToText();
     }
 
     static Json.Map Write(GraphSetup s) => new()
@@ -218,9 +242,10 @@ public sealed class AppSettings
             WindowWidth = Between(m.Number("WindowWidth"), 200, 20000), WindowHeight = Between(m.Number("WindowHeight"), 200, 20000), Graphs = ReadSetup(m.Child("Graphs")),
             LeetifyKey = m.Text("LeetifyKey") ?? "", UseLeetify = m.Flag("UseLeetify") ?? true, Recording = m.Child("Recording"), Testing = LastTest.From(m.Child("Testing")), Tools = OwnTools.From(m.Child("Tools")), OwnToolsOffered = m.Flag("OwnToolsOffered") ?? false, HighPower = m.Flag("HighPower") ?? false, LatencyRuns = BenchPlan.LatencyRuns(m.Number("LatencyRuns")), Forgiven = m.Number("Forgiven") is double n && InputCounter.Choices.Any(c => c == n) ? (int)n : 1, EndSound = m.Flag("EndSound") ?? true, Watching = WatchChoice.From(m.Child("Watching")), Background = AppChoice.From(m.Child("Background"))
         };
+        s.Presets = VideoPresets.From(m.Items("Presets")); s.Looks = PlayerLooks.From(m.Items("Looks"));
         if (m.Child("Paces") is Json.Map paces) foreach (string key in paces.Keys) if (paces.Number(key) is > 0 and double p) s.Paces[key] = p;
         if (m.Child("Colors") is Json.Map colors) foreach (string key in colors.Keys) if (colors.Text(key) is string c && IsColor(c)) s.Colors[key] = c;
-        s.PandaScoreKey = m.Text("PandaScoreKey") ?? ""; s.FaceitKey = m.Text("FaceitKey") ?? ""; s.FaceitPage = m.Text("FaceitPage") ?? ""; s.Pro = ProChoice.From(m.Child("Pro"));
+        s.PandaScoreKey = m.Text("PandaScoreKey") ?? ""; s.FaceitKey = m.Text("FaceitKey") ?? ""; s.FaceitPage = m.Text("FaceitPage") ?? ""; s.Pro = ProChoice.From(m.Child("Pro")); s.Turns = Turns.From(m.Child("Turns")); s.Marked = MarkedParts.From(m.Items("Marked"));
         foreach (Json.Map v in m.Items("Views").Maps)
             if (v.Text("Name") is { Length: > 0 } name)
                 s.Views.Add(new SavedView(name, ReadSetup(v.Child("Setup")), Read(v.Text("Test"), TestKind.Dust2), v.Items("Runs").Texts.ToList()));

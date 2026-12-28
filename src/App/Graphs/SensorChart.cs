@@ -50,7 +50,7 @@ sealed class SensorChart : Chart
             else if (h > l) second = Array.ConvertAll(other, v => b > a ? l + (v - a) / (b - a) * (h - l) : (l + h) / 2 + (v - v)); // a missing value stays missing
             else second = Array.ConvertAll(other, v => b > a ? l + ((v - a) / (b - a) - 0.5) * Math.Max(0.5, Math.Abs(l) * 0.1) : l + (v - v));
         }
-        Plot.Clear(); if (x.Length > 0) { if (second != null) Plot.PlottableList.Add(new RunLine(x, second, Look.Color(OtherColor), 0)); Plot.PlottableList.Add(new RunLine(x, y, Look.Color("Fire"), 0)); }
+        Plot.Clear(); if (x.Length > 0) { if (second != null) Plot.PlottableList.Add(new RunLine(x, second, Look.Color(OtherColor), 0)); Plot.PlottableList.Add(new RunLine(x, y, Look.Color("Before"), 0)); }
         if (low > high) { low = 0; high = 1; } double room = high > low ? (high - low) * 0.12 : Math.Max(0.5, Math.Abs(high) * 0.1); SetAxes(from, to, low >= 0 ? Math.Max(0, low - room) : low - room, high + room);
     }
 
@@ -58,7 +58,7 @@ sealed class SensorChart : Chart
     {
         if (x.Length == 0 || p.X < Area.Left || p.X > Area.Right) { HideGuide(); return; }
         double at = ValueX(p.X); int i = Array.BinarySearch(x, at); if (i < 0) i = ~i; i = Math.Min(x.Length - 1, i); if (i > 0 && at - x[i - 1] < x[i] - at) i--;
-        ShowGuide(PixelX(x[i])); string Text(double v, string unit) => double.IsNaN(v) ? "-" : $"{Numbers.ShowValue(v, unit)} {unit}"; var rows = new List<TipRow> { new(Look.Color("Fire"), name, Text(y[i], unit)) }; if (other != null) rows.Add(new(Look.Color(OtherColor), otherName, Text(other[i], otherUnit)));
+        ShowGuide(PixelX(x[i])); string Text(double v, string unit) => double.IsNaN(v) ? "-" : $"{Numbers.ShowValue(v, unit)} {unit}"; var rows = new List<TipRow> { new(Look.Color("Before"), name, Text(y[i], unit)) }; if (other != null) rows.Add(new(Look.Color(OtherColor), otherName, Text(other[i], otherUnit)));
         ShowTip(p, Units.Seconds(x[i]), rows);
     }
 }

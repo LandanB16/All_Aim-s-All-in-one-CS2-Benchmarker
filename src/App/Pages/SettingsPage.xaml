@@ -1,23 +1,18 @@
-<UserControl x:Class="Cs2Benchmark.App.Pages.SettingsPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:theme="clr-namespace:Cs2Benchmark.App.Theme">
+<UserControl x:Class="Cs2Benchmark.App.Pages.SettingsPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:theme="clr-namespace:Cs2Benchmark.App.Theme" xmlns:parts="clr-namespace:Cs2Benchmark.App.Parts">
   <UserControl.Resources>
-    <Style x:Key="Row" TargetType="Border" BasedOn="{StaticResource Card}"><Setter Property="Padding" Value="20,14"/><Setter Property="Margin" Value="0,0,0,6"/><Setter Property="MinHeight" Value="68"/></Style>
-    <Style x:Key="Name" TargetType="TextBlock" BasedOn="{StaticResource Plain}"/>
+    <Style x:Key="Row" TargetType="Border"><Setter Property="BorderBrush" Value="{StaticResource Line}"/><Setter Property="BorderThickness" Value="0,1,0,0"/><Setter Property="Padding" Value="0,14"/><Setter Property="MinHeight" Value="66"/></Style>
+    <Style x:Key="Group" TargetType="TextBlock" BasedOn="{StaticResource Title}"><Setter Property="Margin" Value="0,34,0,10"/></Style>
+    <Style x:Key="Name" TargetType="TextBlock" BasedOn="{StaticResource Plain}"><Setter Property="FontWeight" Value="Medium"/></Style>
   </UserControl.Resources>
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <Grid><Grid.ColumnDefinitions><ColumnDefinition MaxWidth="900"/></Grid.ColumnDefinitions>
-    <StackPanel Margin="0,0,14,18">
-      <Border Height="34" Margin="0,0,0,18"><TextBlock Text="Settings" Style="{StaticResource PageTitle}"/></Border>
-      <TextBlock Text="Look" Style="{StaticResource Head}" Margin="0,0,0,8"/>
-      <Border Style="{StaticResource Row}"><DockPanel>
-        <CheckBox x:Name="Sky" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Moving sky"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Moving sky" Style="{StaticResource Name}" theme:Help.Topic="Settings.Sky"/><TextBlock x:Name="SkyNote" Style="{StaticResource Note}"/></StackPanel>
-      </DockPanel></Border>
-      <Border Style="{StaticResource Row}"><DockPanel>
-        <Button x:Name="ResetColors" DockPanel.Dock="Right" Content="Reset" VerticalAlignment="Center" AutomationProperties.Name="Reset the colors of all sets"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Colors of the sets" Style="{StaticResource Name}" theme:Help.Topic="Settings.Colors"/><TextBlock Style="{StaticResource Note}" Text="Each set of runs keeps its color in all graphs. A click on the colored dot of a run changes it."/></StackPanel>
-      </DockPanel></Border>
-
-      <TextBlock Text="During tests" Style="{StaticResource Head}" Margin="0,18,0,8"/>
+  <Grid Margin="0,14,0,0">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition MaxWidth="800"/></Grid.ColumnDefinitions>
+    <parts:Veil Grid.RowSpan="2" Grid.ColumnSpan="2"/>
+    <TextBlock x:Name="Heading" Grid.ColumnSpan="2" Text="Settings" Style="{StaticResource PageTitle}" Margin="0,0,0,18"/>
+    <!-- the groups, to jump to one of them -->
+    <ListBox x:Name="Groups" Grid.Row="1" Width="170" Background="Transparent" BorderThickness="0" Margin="0,0,30,18" VerticalAlignment="Top" KeyboardNavigation.DirectionalNavigation="Cycle" FocusVisualStyle="{x:Null}" ItemContainerStyle="{StaticResource GroupItem}" AutomationProperties.Name="Groups"/>
+    <ScrollViewer x:Name="Scroll" Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+    <StackPanel x:Name="List" Margin="0,0,18,18">
+      <TextBlock Text="During tests" Style="{StaticResource Group}" Margin="0,0,0,10"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <CheckBox x:Name="HighPower" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="High performance during tests"/>
         <StackPanel VerticalAlignment="Center"><TextBlock Text="High performance during tests" Style="{StaticResource Name}" theme:Help.Topic="Settings.Power"/><TextBlock Style="{StaticResource Note}" Text="Windows uses its power plan &quot;High performance&quot; while a test runs, and yours again afterwards, also after a crash. It is not faster on every PC. Compare a set with it and one without it to find out."/></StackPanel>
@@ -25,7 +20,7 @@
 
       <Border Style="{StaticResource Row}"><DockPanel>
         <ComboBox x:Name="LatencyRuns" DockPanel.Dock="Right" Width="230" Margin="20,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Latency runs"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Latency runs" Style="{StaticResource Name}" theme:Help.Topic="Settings.LatencyRuns"/><TextBlock Style="{StaticResource Note}" Text="How often the latency monitor measures after the scored runs, when it is ticked on the Test page. Compare uses the averages."/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Latency runs" Style="{StaticResource Name}" theme:Help.Topic="Settings.LatencyRuns"/><TextBlock Style="{StaticResource Note}" Text="How often the latency monitor measures after the scored runs, when Driver delays is ticked on the Benchmark page. Compare uses the averages."/></StackPanel>
       </DockPanel></Border>
       <Border Style="{StaticResource Row}"><DockPanel>
         <ComboBox x:Name="Forgiven" DockPanel.Dock="Right" Width="230" Margin="20,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="What stops a test"/>
@@ -36,25 +31,7 @@
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Sound at the end" Style="{StaticResource Name}" theme:Help.Topic="Settings.Sound"/><TextBlock Style="{StaticResource Note}" Text="Windows plays a sound when all tests have ended, so you do not have to watch. It is another one when something went wrong."/></StackPanel>
       </DockPanel></Border>
 
-      <TextBlock Text="Watching demos" Style="{StaticResource Head}" Margin="0,18,0,8"/>
-      <Border Style="{StaticResource Row}"><DockPanel>
-        <CheckBox x:Name="WatchOffered" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Watch in CS2"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Watch in CS2" Style="{StaticResource Name}" theme:Help.Topic="Settings.Watch"/><TextBlock Style="{StaticResource Note}" Text="The button on the Record page that opens a demo in CS2, with a second window for marking what to record."/></StackPanel>
-      </DockPanel></Border>
-      <Border Style="{StaticResource Row}"><DockPanel>
-        <CheckBox x:Name="WatchOverlay" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Overlay in CS2"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Overlay in CS2" Style="{StaticResource Name}" theme:Help.Topic="Settings.Overlay"/><TextBlock Style="{StaticResource Note}" Text="Shows latency, CPU load, GPU load and FPS above the game while you watch a demo. Never in a match or a test."/></StackPanel>
-      </DockPanel></Border>
-      <Border Style="{StaticResource Row}"><DockPanel>
-        <StackPanel x:Name="OverlayValues" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><CheckBox x:Name="ShowLatency" Content="Latency" Margin="16,0,0,0"/><CheckBox x:Name="ShowCPU" Content="CPU" Margin="16,0,0,0"/><CheckBox x:Name="ShowGPU" Content="GPU" Margin="16,0,0,0"/><CheckBox x:Name="ShowFPS" Content="FPS" Margin="16,0,0,0"/></StackPanel>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Values in the overlay" Style="{StaticResource Name}" theme:Help.Topic="Settings.OverlayValues"/><TextBlock Style="{StaticResource Note}" Text="Only the ticked ones are shown."/></StackPanel>
-      </DockPanel></Border>
-      <Border Style="{StaticResource Row}"><DockPanel>
-        <CheckBox x:Name="WatchWarn" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Warning before a demo opens"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Warning before a demo opens" Style="{StaticResource Name}" theme:Help.Topic="Settings.WatchWarning"/><TextBlock Style="{StaticResource Note}" Text="Says that CS2 runs without VAC then, and what the overlay does."/></StackPanel>
-      </DockPanel></Border>
-
-      <TextBlock Text="Tools" Style="{StaticResource Head}" Margin="0,18,0,8"/>
+      <TextBlock Text="Tools" Style="{StaticResource Group}"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <CheckBox x:Name="OwnLatency" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Use our own latency monitor"/>
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Use our own latency monitor" Style="{StaticResource Name}" theme:Help.Topic="Settings.Latency"/><TextBlock x:Name="OwnLatencyNote" Style="{StaticResource Note}" Text="It replaces LatencyMon in the run after the scored ones. The results of the two cannot be compared."/></StackPanel>
@@ -77,7 +54,7 @@
         <StackPanel x:Name="Needed" Margin="0,4,0,0"/>
       </StackPanel></Border>
 
-      <TextBlock Text="Files" Style="{StaticResource Head}" Margin="0,18,0,8"/>
+      <TextBlock Text="Files" Style="{StaticResource Group}"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="20,0,0,0"><Button x:Name="ChangeFolder" Content="Change"/><Button x:Name="Open" Content="Open folder" Margin="8,0,0,0"/></StackPanel>
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Results and recordings" Style="{StaticResource Name}" theme:Help.Topic="Settings.Folder"/><TextBlock x:Name="Where" Style="{StaticResource Note}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/></StackPanel>
@@ -87,7 +64,35 @@
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Your settings" Style="{StaticResource Name}" theme:Help.Topic="Settings.File"/><TextBlock x:Name="FileNote" Style="{StaticResource Note}" Text="Take them to another PC or keep a copy. Keys and folders are not in the file." AutomationProperties.LiveSetting="Polite"/></StackPanel>
       </DockPanel></Border>
 
-      <TextBlock Text="Leetify" Style="{StaticResource Head}" Margin="0,18,0,8"/>
+      <TextBlock Text="Look" Style="{StaticResource Group}"/>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="Sky" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Moving sky"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Moving sky" Style="{StaticResource Name}" theme:Help.Topic="Settings.Sky"/><TextBlock x:Name="SkyNote" Style="{StaticResource Note}"/></StackPanel>
+      </DockPanel></Border>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <Button x:Name="ResetColors" DockPanel.Dock="Right" Content="Reset" VerticalAlignment="Center" AutomationProperties.Name="Reset the colors of all sets"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Colors of the sets" Style="{StaticResource Name}" theme:Help.Topic="Settings.Colors"/><TextBlock Style="{StaticResource Note}" Text="Each set of runs keeps its color in all graphs. A click on the colored dot of a run changes it."/></StackPanel>
+      </DockPanel></Border>
+
+      <TextBlock Text="Watching demos" Style="{StaticResource Group}"/>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="WatchOffered" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Watch in CS2"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Watch in CS2" Style="{StaticResource Name}" theme:Help.Topic="Settings.Watch"/><TextBlock Style="{StaticResource Note}" Text="The button on the Demos page that opens a demo in CS2, with a second window for marking what to record."/></StackPanel>
+      </DockPanel></Border>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="WatchOverlay" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Overlay in CS2"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Overlay in CS2" Style="{StaticResource Name}" theme:Help.Topic="Settings.Overlay"/><TextBlock Style="{StaticResource Note}" Text="Shows latency, CPU load, GPU load and FPS above the game while you watch a demo. Never in a match or a test."/></StackPanel>
+      </DockPanel></Border>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <StackPanel x:Name="OverlayValues" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><CheckBox x:Name="ShowLatency" Content="Latency" Margin="16,0,0,0"/><CheckBox x:Name="ShowCPU" Content="CPU" Margin="16,0,0,0"/><CheckBox x:Name="ShowGPU" Content="GPU" Margin="16,0,0,0"/><CheckBox x:Name="ShowFPS" Content="FPS" Margin="16,0,0,0"/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Values in the overlay" Style="{StaticResource Name}" theme:Help.Topic="Settings.OverlayValues"/><TextBlock Style="{StaticResource Note}" Text="Only the ticked ones are shown."/></StackPanel>
+      </DockPanel></Border>
+      <Border Style="{StaticResource Row}"><DockPanel>
+        <CheckBox x:Name="WatchWarn" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Warning before a demo opens"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Warning before a demo opens" Style="{StaticResource Name}" theme:Help.Topic="Settings.WatchWarning"/><TextBlock Style="{StaticResource Note}" Text="Says that CS2 runs without VAC then, and what the overlay does."/></StackPanel>
+      </DockPanel></Border>
+
+      <TextBlock Text="Leetify" Style="{StaticResource Group}"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <CheckBox x:Name="UseLeetify" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Ask Leetify"/>
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Ask Leetify" Style="{StaticResource Name}" theme:Help.Topic="Settings.UseLeetify"/><TextBlock Style="{StaticResource Note}" Text="Only with your key below. Off keeps the key, but nothing is sent to Leetify."/></StackPanel>
@@ -105,10 +110,10 @@
         <TextBlock x:Name="LeetifyNote" Style="{StaticResource Note}" Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
       </StackPanel></Border>
 
-      <TextBlock Text="Pro events" Style="{StaticResource Head}" Margin="0,18,0,8"/>
+      <TextBlock Text="Pro matches" Style="{StaticResource Group}"/>
       <Border Style="{StaticResource Row}"><DockPanel>
-        <CheckBox x:Name="ProShown" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Pro events page"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Pro events page" Style="{StaticResource Name}" theme:Help.Topic="Settings.Pro"/><TextBlock Style="{StaticResource Note}" Text="The page below Record with matches, events, FACEIT and pro demos. Off takes it out of the navigation, and nothing of it runs."/></StackPanel>
+        <CheckBox x:Name="ProShown" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Pro matches"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Pro matches" Style="{StaticResource Name}" theme:Help.Topic="Settings.Pro"/><TextBlock Style="{StaticResource Note}" Text="The part of Demos with matches, events, FACEIT and pro demos. Off takes it away, and nothing of it runs."/></StackPanel>
       </DockPanel></Border>
       <Border Style="{StaticResource Row}"><DockPanel>
         <CheckBox x:Name="ProWeb" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Browser on the page"/>
@@ -127,7 +132,7 @@
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Tables with your own keys" Style="{StaticResource Name}" theme:Help.Topic="Settings.ProTables"/><TextBlock Style="{StaticResource Note}" Text="Uses PandaScore and FACEIT with your keys instead of the web pages. Off keeps the keys, but asks nothing."/></StackPanel>
       </DockPanel></Border>
 
-      <TextBlock Text="About" Style="{StaticResource Head}" Margin="0,18,0,8"/>
+      <TextBlock Text="About" Style="{StaticResource Group}"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><Button x:Name="LookForUpdate" Content="Look for a new version"/><Button x:Name="GetUpdate" Content="Open download page" Margin="8,0,0,0" Visibility="Collapsed"/></StackPanel>
         <StackPanel VerticalAlignment="Center"><TextBlock Text="Updates" Style="{StaticResource Name}" theme:Help.Topic="Settings.Updates"/><TextBlock x:Name="UpdateNote" Style="{StaticResource Note}" Text="Asks GitHub only when you press the button. Nothing about you or your PC is sent." AutomationProperties.LiveSetting="Polite"/></StackPanel>
@@ -142,6 +147,7 @@
         <TextBlock Style="{StaticResource Note}" Text="Our own demo player uses cs-demo-analyzer and demoinfocs-golang (MIT)."/>
         <TextBlock Style="{StaticResource Note}" Text="Our own sensor log uses LibreHardwareMonitor (MPL 2.0) with modules of PawnIO (LGPL 2.1). All notices are in the folder bin\licenses."/>
       </StackPanel></Border>
-    </StackPanel></Grid>
-  </ScrollViewer>
+    </StackPanel>
+    </ScrollViewer>
+  </Grid>
 </UserControl>

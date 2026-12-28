@@ -36,6 +36,10 @@ public sealed record DemoRound
     public bool? Dies { get; init; }
     /// <summary>Why this round was chosen, when it was chosen for its grenades.</summary>
     public UtilityScore? Utility { get; init; }
+    /// <summary>What was measured of this round. Then the test is around its heaviest seconds, and no longer around the most grenades.</summary>
+    public RankedRound? Ranked { get; init; }
+    /// <summary>How many rounds were measured with it.</summary>
+    public int OfRounds { get; init; }
 
     /// <summary>
     /// Chooses the round, the tick at which the playback starts and the player to watch. The measured part begins in the middle of the round,
@@ -73,35 +77,49 @@ public sealed record DemoRound
     }
 
     /// <summary>
-    /// Chooses the round with the most grenades at once that the player sees, or takes the one that the user chose. Without a player, it is seen
+    /// Chooses the round that is the heaviest for the CPU, or takes the one that the user chose. With a measurement that is the first one of its ranking, and the measured part is
+    /// around its heaviest seconds. Without one it is only predicted, and the part is around the most grenades at once. Without a player, it is seen
     /// through the eyes of the one who lives longest in it.
     /// </summary>
-    public static DemoRound SelectUtility(DemoMatch match, string player, bool own, int round, int seconds, int warmUp, int tail)
+    /// <param name="start">The tick at which an earlier playback of this round began, so that the same part is measured again. 0 looks for the best part.</param>
+    /// <param name="ranking">One of another player is not used, because the view decides what CS2 has to do. An old one is: only the same part of a demo can be compared.</param>
+    public static DemoRound SelectUtility(DemoMatch match, string player, bool own, int round, int seconds, int warmUp, int tail, RoundRanking? ranking = null, int start = 0)
     {
         double rate = match.TickRate; bool listed = match.Players.ContainsKey(player);
-        List<UtilityScore> all = UtilityScore.Rate(match, player);
+        List<UtilityScore> all = UtilityScore.Rate(match, player); if (ranking != null && ranking.Recipe.Player != (match.Plays(player) ? player : "")) ranking = null; if (round == 0 && ranking?.Heaviest is RankedRound top && all.Any(s => s.Plays && s.Round.Number == top.Round)) round = top.Round;
         UtilityScore best = round == 0 ? UtilityScore.Best(all, rate, seconds, tail) : all.FirstOrDefault(s => s.Round.Number == round) ?? throw new InvalidDataException($"The demo has no complete round {round}");
         bool known = listed && best.Round.Has(player); string missing = listed && !known ? match.NameOf(player) : "";
         double from = best.Round.From, end = best.Round.To; double Until(string id) => best.Round.Deaths.TryGetValue(id, out double t) ? t : double.PositiveInfinity; // who dies at the end of the round is shown until then
-        string who = known ? player : match.Players.Keys.Where(best.Round.Has).OrderByDescending(Until).ThenBy(id => id, StringComparer.Ordinal).FirstOrDefault() ?? "";
-        double at = Math.Max(best.Window(rate, seconds, tail), 1 + warmUp * rate); /* the playback cannot begin before the demo */ if (match.LastTick > 0) at = Math.Min(at, match.LastTick - (seconds + tail + 0.5) * rate); /* the command to quit has to come before the demo is over, and CS2 can jump over some ticks */ double begin = Math.Max(1, at - warmUp * rate), again = from - ViewLead * rate;
+        string who = Eyes(match, best.Round, player); RankedRound? ranked = best.Plays ? ranking?.Of(best.Round.Number) : null;
+        double at = Math.Max(start > 0 ? start + warmUp * rate : ranked != null ? Around(best.Round, ranked, rate, seconds, tail) : best.Window(rate, seconds, tail), 1 + warmUp * rate); /* the playback cannot begin before the demo */ if (match.LastTick > 0) at = Math.Min(at, match.LastTick - (seconds + tail + 0.5) * rate); /* the command to quit has to come before the demo is over, and CS2 can jump over some ticks */ double begin = Math.Max(1, at - warmUp * rate), again = from - ViewLead * rate;
         return new DemoRound
         {
-            ViewTicks = again > begin ? new[] { at, again }.Where(t => t <= again).Select(t => (int)Math.Round(t)).Distinct().ToArray() : Array.Empty<int>(), Round = best.Round.Number, FullBuy = best.Round.EconomyT == "full" && best.Round.EconomyCt == "full", Live = Math.Round((end - from) / rate, 1), Utility = best,
+            ViewTicks = again > begin ? new[] { at, again }.Where(t => t <= again).Select(t => (int)Math.Round(t)).Distinct().ToArray() : Array.Empty<int>(), Round = best.Round.Number, FullBuy = best.Round.EconomyT == "full" && best.Round.EconomyCt == "full", Live = Math.Round((end - from) / rate, 1), Utility = best, Ranked = ranked, OfRounds = ranking?.Numbers.Count ?? 0,
             Alive = Math.Round(Math.Max(0, (Math.Min(Until(who), at + seconds * rate) - at) / rate), 1), Over = Math.Round(Math.Max(0, at + seconds * rate - end) / rate, 1), Dies = Until(who) < at + seconds * rate,
             Into = Math.Round((at - from) / rate, 1), StartTick = (int)Math.Round(begin), Player = who, PlayerName = match.NameOf(who), Own = known && own, Chosen = known, Missing = missing
         };
     }
 
-    /// <summary>Such as "5 smokes and 2 fires at once, 22 s into round 9. Score 95: 1.7 times a normal round of this match; T full buy $27,950, CT half buy $16,000".</summary>
-    public string DescribeUtility(double rate) => Utility == null ? "" : $"{DescribePeak(rate)}. {DescribeScore()}";
+    /// <summary>Whose eyes a round is seen through: the player, or who lives longest in it. Who dies at the end of the round is shown until then.</summary>
+    public static string Eyes(DemoMatch match, MatchRound round, string player) => match.Players.ContainsKey(player) && round.Has(player) ? player
+        : match.Players.Keys.Where(round.Has).OrderByDescending(id => round.Deaths.TryGetValue(id, out double t) ? t : double.PositiveInfinity).ThenBy(id => id, StringComparer.Ordinal).FirstOrDefault() ?? "";
+
+    /// <summary>The heaviest seconds are in the middle of the measured part, or as near to it as the round allows.</summary>
+    static double Around(MatchRound round, RankedRound ranked, double rate, int seconds, int tail) =>
+        Math.Max(round.From, Math.Min(round.From + (ranked.HeavyFrom + (RoundRanker.HeavySeconds - seconds) / 2.0) * rate, Math.Max(round.To - (seconds + tail) * rate, round.From + (ranked.HeavyFrom + RoundRanker.HeavySeconds - seconds) * rate)));
+
+    /// <summary>Such as "5 smokes and 2 fires at once, 22 s into round 9. Predicted, not measured; T full buy $27,950, CT half buy $16,000".</summary>
+    public string DescribeUtility(double rate) => Utility == null ? "" : $"{DescribeLoad(rate)}. {DescribeBuys()}";
+
+    /// <summary>What makes this round heavy: what was measured, or else the most grenades at once.</summary>
+    public string DescribeLoad(double rate) => Ranked is not RankedRound r ? DescribePeak(rate) : $"{(r.Rank is int n ? $"Round {Round} is number {n} of {OfRounds} measured rounds" : $"Round {Round} was measured, but has no rank")}: {Numbers.Show(r.HeavyMs, "0.00")} ms of CPU time for a frame in its heaviest {RoundRanker.HeavySeconds} s, which begin {r.HeavyFrom} s into it";
 
     /// <summary>Such as "5 smokes and 2 fires at once, 21 s into round 9".</summary>
     public string DescribePeak(double rate) => Utility is not UtilityScore u ? "" : u.Peak > 0 ? $"{u.Grenades()} at once, {Numbers.Show(u.PeakSeconds(rate), "0")} s into round {Round}" : $"No grenades to be seen in round {Round}";
 
-    /// <summary>The score, how it compares, and what both sides bought.</summary>
-    public string DescribeScore() => Utility is not UtilityScore u ? "" :
-        $"Score {u.Score}{(u.Peak > 0 && u.TimesNormal is double x ? $": {Numbers.Show(x, "0.0")} times a normal round of this match" : "")}; T {UtilityScore.Economy(u.Round.EconomyT)} ${Numbers.Show(u.Round.BuyT, "#,0")}, CT {UtilityScore.Economy(u.Round.EconomyCt)} ${Numbers.Show(u.Round.BuyCt, "#,0")}";
+    /// <summary>How it is known, and what both sides bought.</summary>
+    public string DescribeBuys() => Utility is not UtilityScore u ? "" :
+        $"{(Ranked is RankedRound r ? $"Measured {(r.Passes == 1 ? "once" : $"{r.Passes} times")}, exact to about {Numbers.Show(r.ErrorMs, "0.00")} ms" : "Predicted, not measured")}{(Ranked == null && u.Peak > 0 && u.TimesNormal is double x ? $". That is {Numbers.Show(x, "0.0")} times the grenades of a normal round of this match" : "")}; T {UtilityScore.Economy(u.Round.EconomyT)} ${Numbers.Show(u.Round.BuyT, "#,0")}, CT {UtilityScore.Economy(u.Round.EconomyCt)} ${Numbers.Show(u.Round.BuyCt, "#,0")}";
 
     bool DiesInPart(int seconds) => Dies ?? Alive < seconds - Over;
 

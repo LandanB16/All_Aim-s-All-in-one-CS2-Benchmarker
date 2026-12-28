@@ -24,6 +24,8 @@ public sealed class ProDemos
     internal ProDemos(Installation at) => this.at = at;
 
     public string Folder => at.ProDemos;
+    /// <summary>The file that had this name before, or null.</summary>
+    internal Func<string, string?>? NowCalled { get; set; }
 
     /// <summary>All pro demos, the newest match first.</summary>
     public List<FileInfo> Files()
@@ -71,10 +73,18 @@ public sealed class ProDemos
     public List<string> Import(string file, ProMatch? match, CancellationToken stop) => ImportAs(file, demo => ProFiles.Name(demo, match), stop);
 
     /// <param name="name">The new name of a demo, from its name in the download.</param>
-    public List<string> ImportAs(string file, Func<string, string> name, CancellationToken stop)
+    public List<string> ImportAs(string file, Func<string, string> name, CancellationToken stop) => ImportTo(Folder, file, name, stop);
+
+    /// <summary>Whether this file has to be unpacked before CS2 can play it.</summary>
+    public static bool NeedsUnpacking(string file) => IsPacked(file) || IsPressed(file);
+
+    /// <summary>Unpacks any demo that is no pro match into the folder beside them, under its own name. The packed file stays where it is.</summary>
+    public List<string> Unpack(string file, CancellationToken stop) => ImportTo(Path.GetDirectoryName(Folder)!, file, n => n, stop);
+
+    List<string> ImportTo(string folder, string file, Func<string, string> name, CancellationToken stop)
     {
         if (!File.Exists(file)) throw new InvalidOperationException($"{Path.GetFileName(file)} is not there any more"); if (!IsDemo(file)) throw new InvalidOperationException("Choose a .dem file, or the .rar, .zip, .7z, .zst or .gz file that you downloaded");
-        string own = Path.Combine(Folder, ".unpack-" + Guid.NewGuid().ToString("N"));
+        string own = Path.Combine(folder, ".unpack-" + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(own); var made = new List<string>();
@@ -82,17 +92,18 @@ public sealed class ProDemos
             // a link in a package could point anywhere, so only real files count
             FileInfo[] demos = new DirectoryInfo(own).GetFiles("*.dem", SearchOption.AllDirectories).Where(f => f.Length > 0 && (f.Attributes & FileAttributes.ReparsePoint) == 0).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToArray();
             if (demos.Length == 0) throw new InvalidOperationException($"There is no demo in {Path.GetFileName(file)}");
-            foreach (FileInfo d in demos) { stop.ThrowIfCancellationRequested(); made.Add(Keep(d, Path.Combine(Folder, name(d.Name)))); }
+            foreach (FileInfo d in demos) { stop.ThrowIfCancellationRequested(); made.Add(Keep(d, Path.Combine(folder, name(d.Name)))); }
             return made;
         }
         catch (Exception e) when (e is ZstdSharp.ZstdException or InvalidDataException or EndOfStreamException) { throw new InvalidOperationException($"{Path.GetFileName(file)} is damaged. Download it again"); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new InvalidOperationException($"{Path.GetFileName(file)} could not be put into {Folder}: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new InvalidOperationException($"{Path.GetFileName(file)} could not be put into {folder}: {e.Message}"); }
         finally { try { if (Directory.Exists(own)) Directory.Delete(own, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } } // a virus scanner can still look at it. The name says what it is
     }
 
     /// <summary>The same demo is not kept twice, and another one never replaces it.</summary>
-    static string Keep(FileInfo demo, string to)
+    string Keep(FileInfo demo, string to)
     {
+        if (NowCalled?.Invoke(Path.GetFileName(to)) is string now && File.Exists(now) && new FileInfo(now).Length == demo.Length) return now; // it was here before, and has lost the word "unverified" since then
         string name = to; for (int i = 2; File.Exists(name); i++) { if (new FileInfo(name).Length == demo.Length) return name; name = Path.Combine(Path.GetDirectoryName(to)!, $"{Path.GetFileNameWithoutExtension(to)}-{i}.dem"); }
         demo.MoveTo(name); return name;
     }
@@ -101,8 +112,12 @@ public sealed class ProDemos
     static void Copy(string from, string to, CancellationToken stop)
     {
         using var file = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read); using Stream r = from.EndsWith(".zst", StringComparison.OrdinalIgnoreCase) ? new ZstdSharp.DecompressionStream(file) : from.EndsWith(".gz", StringComparison.OrdinalIgnoreCase) ? new GZipStream(file, CompressionMode.Decompress) : file;
-        using var w = new FileStream(to, FileMode.CreateNew); var part = new byte[1 << 20]; long all = 0;
-        for (int n; (n = r.Read(part, 0, part.Length)) > 0;) { stop.ThrowIfCancellationRequested(); if ((all += n) > Largest) throw new InvalidDataException("It is too large"); w.Write(part, 0, n); }
+        using (var w = new FileStream(to, FileMode.CreateNew))
+        {
+            var part = new byte[1 << 20]; long all = 0;
+            for (int n; (n = r.Read(part, 0, part.Length)) > 0;) { stop.ThrowIfCancellationRequested(); if ((all += n) > Largest) throw new InvalidDataException("It is too large"); w.Write(part, 0, n); }
+        }
+        File.SetLastWriteTimeUtc(to, File.GetLastWriteTimeUtc(from)); // it can say when the match was, as the time in a package does
     }
 
     /// <summary>Windows 10 and 11 have a program for that. It also reads .rar files, which HLTV uses. Some of them need 7-Zip.</summary>

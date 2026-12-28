@@ -1,97 +1,136 @@
-<UserControl x:Class="Cs2Benchmark.App.Pages.TestPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:theme="clr-namespace:Cs2Benchmark.App.Theme" xmlns:pages="clr-namespace:Cs2Benchmark.App.Pages">
-  <Grid Margin="0,0,0,18">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="348"/><ColumnDefinition Width="28"/><ColumnDefinition/></Grid.ColumnDefinitions>
+<UserControl x:Class="Cs2Benchmark.App.Pages.TestPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:theme="clr-namespace:Cs2Benchmark.App.Theme" xmlns:pages="clr-namespace:Cs2Benchmark.App.Pages" xmlns:parts="clr-namespace:Cs2Benchmark.App.Parts">
+  <!-- On a very wide screen the page keeps a width that can be taken in at one glance -->
+  <Grid><Grid.ColumnDefinitions><ColumnDefinition MaxWidth="1480"/></Grid.ColumnDefinitions>
+  <Grid x:Name="Everything" Margin="0,14,0,16">
+    <Grid.RowDefinitions><RowDefinition x:Name="MainRow" Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition x:Name="Asks" Width="1.15*"/><ColumnDefinition Width="40"/><ColumnDefinition x:Name="Shows" Width="*"/></Grid.ColumnDefinitions>
 
-    <!-- what to run -->
-    <Border Style="{StaticResource Card}">
-      <DockPanel KeyboardNavigation.TabNavigation="Local">
-        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="20,14,20,20" KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Local">
-          <StackPanel>
-            <TextBlock x:Name="Problem" Foreground="{StaticResource Alert}" TextWrapping="Wrap" Margin="0,0,0,10" FontSize="13" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
-            <TextBlock x:Name="Estimate" Style="{StaticResource Note}" Margin="0,0,0,12" AutomationProperties.LiveSetting="Polite"/>
-            <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <Button x:Name="Start" Style="{StaticResource Primary}" Content="Start" Height="44" FontSize="15"/>
-              <Button x:Name="Stop" Grid.Column="1" Content="Stop" Height="44" Width="88" Margin="10,0,0,0" Visibility="Collapsed"/>
-            </Grid>
-            <Button x:Name="Apps" theme:Help.Topic="Test.Apps" Margin="0,10,0,0" ToolTip="Shows what is running. You choose what to close."/>
+    <!-- the question, and what is needed to answer it -->
+    <Grid x:Name="AskHost">
+      <parts:Veil/>
+      <DockPanel>
+        <TextBlock x:Name="Ask" DockPanel.Dock="Top" Style="{StaticResource Headline}" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock x:Name="Lead" DockPanel.Dock="Top" Style="{StaticResource Lead}" Margin="0,8,0,0"/>
+        <parts:FirstYields KeyboardNavigation.TabNavigation="Local">
+          <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" Focusable="False" KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Local">
+            <StackPanel x:Name="Options" Margin="0,16,0,0">
+              <StackPanel x:Name="NameBox">
+                <TextBlock Text="Name of this test" Style="{StaticResource Note}" FontSize="14" theme:Help.Topic="Test.Name"/>
+                <Grid>
+                  <TextBox x:Name="Label" MaxLength="60" FontSize="24" FontWeight="Medium" MinHeight="42" Padding="0" AutomationProperties.Name="Name of this test"/>
+                  <TextBlock x:Name="LabelHint" Text="for example new driver, or XMP on" Style="{StaticResource Plain}" Foreground="{StaticResource Quiet}" FontSize="18" VerticalAlignment="Center" Margin="2,0,0,0" IsHitTestVisible="False" Visibility="Collapsed"/>
+                </Grid>
+                <StackPanel x:Name="Baseline" Margin="0,12,0,0">
+                  <TextBlock x:Name="BaselineText" Style="{StaticResource Plain}" TextWrapping="Wrap" LineHeight="21"/>
+                  <CheckBox x:Name="Already" theme:Help.Topic="Test.Already" Content="I already made the change" Margin="0,8,0,0"/>
+                </StackPanel>
+              </StackPanel>
+
+              <parts:TurnSteps x:Name="Steps" Visibility="Collapsed" Margin="0,4,0,14"/>
+              <StackPanel x:Name="Choices">
+              <WrapPanel x:Name="WithHead" Margin="0,18,0,6"><TextBlock Text="Measure with" Style="{StaticResource Plain}" FontWeight="SemiBold"/><TextBlock Text="one or both" Style="{StaticResource Note}" Foreground="{StaticResource Quiet}" VerticalAlignment="Bottom" Margin="10,0,0,0"/></WrapPanel>
+              <CheckBox x:Name="Dust2" theme:Help.Topic="Test.Dust2" IsChecked="True" AutomationProperties.Name="Dust2 flight"><DockPanel><TextBlock Text="Dust2 flight" FontWeight="Medium"/><TextBlock x:Name="Dust2Size" Style="{StaticResource Note}" Foreground="{StaticResource Quiet}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/></DockPanel></CheckBox>
+              <TextBlock x:Name="Dust2Why" Text="The same camera flight every time." Style="{StaticResource Note}" Margin="28,-2,0,6"/>
+              <DockPanel>
+                <Button x:Name="ChangeDemo" DockPanel.Dock="Right" Style="{StaticResource Link}" Content="Choose" Margin="12,0,0,0" AutomationProperties.Name="Choose the demo and the round"/>
+                <CheckBox x:Name="Demo" theme:Help.Topic="Test.Demo" AutomationProperties.Name="A heavy round of a demo"><DockPanel><TextBlock Text="A heavy round of a demo" FontWeight="Medium"/><TextBlock x:Name="DemoWhat" Style="{StaticResource Note}" Foreground="{StaticResource Quiet}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/></DockPanel></CheckBox>
+              </DockPanel>
+              <TextBlock x:Name="DemoWhy" Text="Closer to a real match, and harder on the CPU." Style="{StaticResource Note}" Margin="28,-2,0,0"/>
+
+              <StackPanel x:Name="Beside">
+                <TextBlock x:Name="AlsoHead" Text="Also record" Style="{StaticResource Plain}" FontWeight="SemiBold" Margin="0,18,0,6"/>
+                <UniformGrid Columns="2" Margin="0,0,-24,0">
+                  <CheckBox x:Name="Details" theme:Help.Topic="Test.Details" Margin="0,5,24,5" IsChecked="True" AutomationProperties.Name="Driver delays"><DockPanel><TextBlock Text="Driver delays" FontWeight="Medium"/><TextBlock x:Name="DetailsTime" Style="{StaticResource Note}" Foreground="{StaticResource Quiet}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/></DockPanel></CheckBox>
+                  <CheckBox x:Name="HwEnd" theme:Help.Topic="Test.HwEnd" Margin="0,5,24,5" IsChecked="True" AutomationProperties.Name="Heat and clocks"><DockPanel><TextBlock Text="Heat and clocks" FontWeight="Medium"/><TextBlock x:Name="HwTime" Style="{StaticResource Note}" Foreground="{StaticResource Quiet}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/></DockPanel></CheckBox>
+                </UniformGrid>
+              </StackPanel>
+              </StackPanel>
+              <WrapPanel x:Name="AppsRow" Margin="0,8,0,0"><TextBlock x:Name="AppsText" Text="Other programs can disturb a test." Style="{StaticResource Note}" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0"/><Button x:Name="Apps" Style="{StaticResource Link}" theme:Help.Topic="Test.Apps" ToolTip="Shows what is running. You choose what to close."/></WrapPanel>
+            </StackPanel>
+          </ScrollViewer>
+          <StackPanel x:Name="StartRow" Margin="0,18,0,0" KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Local">
+            <TextBlock x:Name="Problem" Foreground="{StaticResource Alert}" TextWrapping="Wrap" Margin="0,0,0,12" FontSize="14" LineHeight="21" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button x:Name="Start" Style="{StaticResource Primary}" Content="Start"/>
+                <Button x:Name="Stop" Style="{StaticResource Primary}" Content="Stop" Visibility="Collapsed"/>
+                <Button x:Name="GiveUp" Content="Stop here" Height="46" Margin="12,0,0,0" Visibility="Collapsed" ToolTip="Keeps what was measured, and ends this comparison"/>
+              </StackPanel>
+              <StackPanel Margin="22,0,0,0" VerticalAlignment="Center">
+                <TextBlock x:Name="Estimate" Style="{StaticResource Note}" FontSize="14" LineHeight="20" AutomationProperties.LiveSetting="Polite"/>
+                <WrapPanel><Button x:Name="MoreOptions" Style="{StaticResource Link}" Content="More options" Margin="0,2,18,0"/></WrapPanel>
+              </StackPanel>
+            </DockPanel>
           </StackPanel>
-        </Border>
-        <ScrollViewer VerticalScrollBarVisibility="Auto" KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Local">
-          <StackPanel x:Name="Options" Margin="20,4,20,18">
-            <TextBlock Text="Tests" Style="{StaticResource Head}"/>
-            <CheckBox x:Name="Dust2" theme:Help.Topic="Test.Dust2" Content="Dust2 benchmark map" IsChecked="True"/>
-            <CheckBox x:Name="Demo" theme:Help.Topic="Test.Demo" Content="Demo playback"/>
+        </parts:FirstYields>
+      </DockPanel>
+    </Grid>
 
-            <TextBlock Text="What to run" Style="{StaticResource Head}"/>
-            <RadioButton x:Name="Full" theme:Help.Topic="Test.Full" Content="Benchmark" IsChecked="True"/>
-            <StackPanel x:Name="FullOptions" Margin="28,0,0,0">
-              <StackPanel theme:Help.Topic="Test.Runs" Orientation="Horizontal" Margin="0,3">
-                <TextBlock Text="Scored runs per test" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <ComboBox x:Name="Runs" Width="64" AutomationProperties.Name="Scored runs per test"/>
-              </StackPanel>
-              <CheckBox x:Name="Details" theme:Help.Topic="Test.Details" IsChecked="True"/>
-              <CheckBox x:Name="HwEnd" theme:Help.Topic="Test.HwEnd" IsChecked="True"/>
+    <!-- The eclipse: how the last test went, or how far this one is. What has to be chosen in detail takes its place for a moment. -->
+    <Grid Grid.Column="2" x:Name="SideHost">
+      <Grid x:Name="SunSide" VerticalAlignment="Top">
+        <StackPanel>
+          <parts:Eclipse x:Name="Sun" Margin="-60,-66,-60,-58"/>
+          <Grid HorizontalAlignment="Center">
+            <parts:Veil/>
+            <StackPanel>
+              <TextBlock x:Name="LastTitle" Style="{StaticResource Plain}" FontSize="15" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,10"/>
+              <UniformGrid x:Name="LastStats" Rows="1" HorizontalAlignment="Center"/>
             </StackPanel>
-            <RadioButton x:Name="HwOnly" theme:Help.Topic="Test.HwOnly"/>
-            <TextBlock x:Name="HwNote" Style="{StaticResource Note}" Margin="28,0,0,0"/>
+          </Grid>
+        </StackPanel>
+      </Grid>
 
-            <TextBlock Text="Name" Style="{StaticResource Head}" theme:Help.Topic="Test.Name"/>
-            <TextBox x:Name="Label" MaxLength="60" AutomationProperties.Name="Name"/>
-
-            <StackPanel x:Name="Dust2Options">
-              <TextBlock Text="Dust2 resolution" Style="{StaticResource Head}" theme:Help.Topic="Test.Size"/>
-              <StackPanel Orientation="Horizontal">
-                <TextBox x:Name="Wide" Width="76" Text="1280" MaxLength="4" AutomationProperties.Name="Width"/>
-                <TextBlock Text="x" Style="{StaticResource Plain}" Margin="9,0" VerticalAlignment="Center"/>
-                <TextBox x:Name="High" Width="76" Text="720" MaxLength="4" AutomationProperties.Name="Height"/>
-              </StackPanel>
-              <CheckBox x:Name="WarmUp" theme:Help.Topic="Test.WarmUp" Content="Warm-up run first (not scored)" Margin="0,10,0,0" ToolTip="The first run after a break often begins with a colder PC than the others. This plays the map once before anything counts. It takes about 3 more minutes."/>
-            </StackPanel>
-
-            <StackPanel x:Name="DemoOptions">
+      <Grid x:Name="DemoSide" Visibility="Collapsed">
+        <parts:Veil/>
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4"><Button x:Name="DemoDone" DockPanel.Dock="Right" Content="Done"/><TextBlock Text="The demo round" Style="{StaticResource Title}" VerticalAlignment="Center"/></DockPanel>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-14,0">
+            <StackPanel x:Name="DemoOptions" Margin="0,0,14,0">
               <pages:DemoPicker x:Name="Picker"/>
               <StackPanel x:Name="LastUsed" Visibility="Collapsed">
-                <TextBlock x:Name="LastUsedText" Style="{StaticResource Note}" Margin="0,8,0,0"/>
-                <Button x:Name="UseLast" Content="Use it again" Height="32" Margin="0,8,0,0" HorizontalAlignment="Left"/>
+                <TextBlock x:Name="LastUsedText" Style="{StaticResource Note}" Margin="0,12,0,0"/>
+                <Button x:Name="UseLast" Content="Use it again" Margin="0,8,0,0" HorizontalAlignment="Left"/>
               </StackPanel>
-              <CheckBox x:Name="OwnRes" theme:Help.Topic="Test.OwnSize" Content="Play at my own CS2 resolution" IsChecked="True" Margin="0,10,0,0"/>
-              <TextBlock x:Name="SizeNote" Style="{StaticResource Note}" Margin="29,2,0,0"/>
+              <CheckBox x:Name="Ranked" theme:Help.Topic="Test.AsRanked" Content="Play it as when the rounds were measured" IsChecked="True" Margin="0,14,0,0" Visibility="Collapsed"/>
+              <CheckBox x:Name="OwnRes" theme:Help.Topic="Test.OwnSize" Content="Play at my own CS2 resolution" IsChecked="True" Margin="0,14,0,0"/>
+              <TextBlock x:Name="SizeNote" Style="{StaticResource Note}" Margin="28,2,0,0"/>
+              <parts:HeavyRounds x:Name="Heavy" Margin="0,22,0,8"/>
             </StackPanel>
-          </StackPanel>
-        </ScrollViewer>
-      </DockPanel>
-    </Border>
+          </ScrollViewer>
+        </DockPanel>
+      </Grid>
 
-    <!-- The eclipse shows the progress. It stands alone until there is something in the log. -->
-    <Grid x:Name="Stage" Grid.Column="2">
-      <Grid.RowDefinitions><RowDefinition x:Name="HeroRow"/><RowDefinition x:Name="LogRow" Height="0"/></Grid.RowDefinitions>
-      <DockPanel x:Name="Hero" VerticalAlignment="Center">
-        <!-- The same picture twice: the second one only makes the light around the moon stronger, and its opacity comes and goes. -->
-        <Grid x:Name="MoonBox" DockPanel.Dock="Top" IsHitTestVisible="False">
-          <Image x:Name="Moon" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
-          <Image x:Name="MoonGlowImage" Source="{Binding Source, ElementName=Moon}" Opacity="0" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
-        </Grid>
-        <StackPanel x:Name="HeroText" VerticalAlignment="Center">
-          <TextBlock x:Name="Status" Style="{StaticResource Title}" Text="Ready" FontSize="30" TextWrapping="Wrap" Margin="0,0,0,16" AutomationProperties.LiveSetting="Polite"/>
-          <Border Style="{StaticResource Card}" Padding="22,18">
-            <StackPanel>
-              <DockPanel x:Name="BarRow" Margin="0,0,0,14" Visibility="Collapsed">
-                <TextBlock x:Name="Percent" DockPanel.Dock="Right" Margin="14,0,0,0" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
-                <ProgressBar x:Name="Bar" Height="4" Maximum="1" AutomationProperties.Name="Progress of all tests"/>
-              </DockPanel>
-              <StackPanel x:Name="Last" Margin="0,0,0,16">
-                <UniformGrid x:Name="LastStats" Rows="1"/>
-                <TextBlock x:Name="LastTitle" Style="{StaticResource Note}" Margin="0,10,0,0"/>
-              </StackPanel>
-              <TextBlock x:Name="Hint" Style="{StaticResource Note}" Text="The window hides during a test. Any input stops it."/>
-            </StackPanel>
-          </Border>
+      <Grid x:Name="MoreSide" Visibility="Collapsed" VerticalAlignment="Top">
+        <parts:Veil/>
+        <StackPanel x:Name="MorePanel">
+          <DockPanel Margin="0,0,0,12"><Button x:Name="MoreDone" DockPanel.Dock="Right" Content="Done"/><TextBlock Text="More options" Style="{StaticResource Title}" VerticalAlignment="Center"/></DockPanel>
+          <StackPanel theme:Help.Topic="Test.Runs" Orientation="Horizontal" Margin="0,6"><TextBlock Text="Scored runs of each side" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,0,14,0"/><ComboBox x:Name="Runs" Width="64" AutomationProperties.Name="Scored runs of each side"/></StackPanel>
+          <StackPanel x:Name="Dust2Options">
+            <StackPanel theme:Help.Topic="Test.Size" Orientation="Horizontal" Margin="0,6"><TextBlock Text="Resolution of Dust2" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,0,14,0"/><TextBox x:Name="Wide" Width="60" Text="1280" MaxLength="4" AutomationProperties.Name="Width"/><TextBlock Text="x" Style="{StaticResource Plain}" Margin="9,0" VerticalAlignment="Center"/><TextBox x:Name="High" Width="60" Text="720" MaxLength="4" AutomationProperties.Name="Height"/></StackPanel>
+            <CheckBox x:Name="WarmUp" theme:Help.Topic="Test.WarmUp" Content="Warm-up run first (not scored)" Margin="0,10,0,0" ToolTip="The first run after a break often begins with a colder PC than the others. This plays the map once before anything counts. It takes about 3 more minutes."/>
+          </StackPanel>
+          <CheckBox x:Name="HwOnly" theme:Help.Topic="Test.HwOnly" Margin="0,12,0,0"/>
+          <TextBlock x:Name="HwNote" Style="{StaticResource Note}" Margin="28,0,0,0"/>
         </StackPanel>
-      </DockPanel>
-      <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,18,0,0" Padding="18,14,6,14">
-        <TextBox x:Name="Log" Style="{StaticResource LogText}" AutomationProperties.Name="Log"/>
-      </Border>
+      </Grid>
     </Grid>
+
+    <!-- what was measured, and what the last test said -->
+    <Grid Grid.Row="1" Grid.ColumnSpan="3" x:Name="Lower" Margin="0,26,0,0">
+      <parts:Veil/>
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Top">
+          <Button x:Name="AllResults" DockPanel.Dock="Right" Style="{StaticResource Link}" Content="All results" VerticalAlignment="Center"/>
+          <ListBox x:Name="LowerView" Style="{StaticResource Segments}" HorizontalAlignment="Left" AutomationProperties.Name="Below"><ListBoxItem x:Name="TestsTab" Content="Your tests"/><ListBoxItem x:Name="LogTab" Content="Log"/></ListBox>
+        </DockPanel>
+        <Grid>
+          <parts:TestRows x:Name="Rows"/>
+          <TextBlock x:Name="NoTests" Text="Every test stands here on one line with its baseline, so you see at once what helped." Style="{StaticResource Note}" FontSize="14" Margin="0,14,0,0" Visibility="Collapsed"/>
+          <TextBox x:Name="Log" Style="{StaticResource LogText}" Margin="0,10,0,0" Visibility="Collapsed" AutomationProperties.Name="Log"/>
+        </Grid>
+      </DockPanel>
+    </Grid>
+  </Grid>
   </Grid>
 </UserControl>

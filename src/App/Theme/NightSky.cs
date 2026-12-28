@@ -71,15 +71,14 @@ sealed class NightSky : FrameworkElement
     public static readonly DependencyProperty SecondsProperty = DependencyProperty.Register(nameof(Seconds), typeof(double), typeof(NightSky), new PropertyMetadata(0.0, (o, e) => { var n = (NightSky)o; if (!n.stopping) n.Place((double)e.NewValue); }));
     public double Seconds { get => (double)GetValue(SecondsProperty); set => SetValue(SecondsProperty, value); }
 
-    readonly Window window; readonly UIElement glow; readonly VisualCollection layers; readonly List<Drift> drifts = new();
+    readonly Window window; UIElement? breath; readonly VisualCollection layers; readonly List<Drift> drifts = new();
     AnimationClock? clock; DrawingVisual? mist, haze; ContainerVisual? ground;
     bool motion, testing, stopping, front = true; double shown, width, height; int painting;
 
     /// <param name="window">The sky only moves while this window can be seen.</param>
-    /// <param name="glow">What breathes.</param>
-    public NightSky(Window window, UIElement glow)
+    public NightSky(Window window)
     {
-        this.window = window; this.glow = glow; layers = new VisualCollection(this); IsHitTestVisible = false; ClipToBounds = true;
+        this.window = window; layers = new VisualCollection(this); IsHitTestVisible = false; ClipToBounds = true;
         window.IsVisibleChanged += delegate { Check(); }; window.StateChanged += delegate { Check(); };
         window.SourceInitialized += delegate { HwndSource.FromHwnd(new WindowInteropHelper(window).Handle)!.AddHook(Hook); };
     }
@@ -132,9 +131,11 @@ sealed class NightSky : FrameworkElement
     {
         shown = seconds; if (haze != null) haze.Opacity = 1;
         foreach (Drift d in drifts) { d.At.X = -(d.X * seconds + d.Late) % d.Wide; d.At.Y = -d.Y * seconds % d.High; }
-        glow.Opacity = 0.35 - 0.35 * Math.Cos(seconds * Math.PI / 3);
+        if (breath != null) breath.Opacity = 0.35 - 0.35 * Math.Cos(seconds * Math.PI / 3);
     }
 
+    /// <summary>What breathes: the light around the eclipse of the page that is shown.</summary>
+    public UIElement? Breath { get => breath; set { breath = value; Place(shown); } }
     /// <summary>Whether anything should move at all.</summary>
     public bool Motion { get => motion; set { motion = value; Check(); } }
     /// <summary>While a test runs nothing moves, even if the window can be seen.</summary>

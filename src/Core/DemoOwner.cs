@@ -34,7 +34,7 @@ public sealed record DemoOwner(string Player, string Why)
 
 public enum DemoPart
 {
-    /// <summary>The round with the most grenades at once, or the one that was chosen.</summary>
+    /// <summary>The heaviest round, measured or predicted, or the one that was chosen.</summary>
     Utility,
     /// <summary>A long round in which both sides could buy everything, if possible one that the own player lives through. The tests did this before.</summary>
     FullBuy
@@ -46,10 +46,14 @@ public sealed record DemoChoice
     public DemoPart Part { get; init; }
     /// <summary>A round, or 0 for the best one.</summary>
     public int Round { get; init; }
+    /// <summary>The tick at which the playback begins, or 0 when the test finds it. A round that is measured later would move the part, and then before and after could not be compared.</summary>
+    public int Start { get; init; }
     /// <summary>The Steam ID of the player, or nothing for the owner of the demo.</summary>
     public string Player { get; init; } = "";
     /// <summary>How it is known that this player is the user. Empty when it is somebody else.</summary>
     public string Why { get; init; } = "";
     /// <summary>The window has read the demo and shows the user this player and this round. So the test takes just these and does not look for the owner again.</summary>
     public bool Decided { get; init; }
+    /// <summary>A round that was measured is tested with the settings and the size of that measurement. Off takes those of a normal demo test. Without a measurement it changes nothing.</summary>
+    public bool AsRanked { get; init; } = true;
 }

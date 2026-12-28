@@ -46,7 +46,7 @@ public class MouseTests
             MainWindow w = WindowHost.Open(tmp.Path, 1000, 720, false); w.Left = 0; w.Top = 0; w.ShowActivated = true; w.Topmost = true; w.Show(); w.Activate();
             try
             {
-                w.NavGraphs.IsChecked = true; var g = (GraphsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await g.Loading; await Task.Delay(400);
+                w.OpenGraphs(); var g = (GraphsPage)w.Page; await g.Loading; await Task.Delay(400);
                 var chart = (TimeChart)g.Panels.Panels.First(p => p.Setting.Kind == PanelKind.FrameTime).Graph; await test(g, chart, new Hand(chart));
             }
             finally { keybd_event(Shift, 0, KeyUp, IntPtr.Zero); mouse_event(LeftUp, 0, 0, 0, IntPtr.Zero); SetCursorPos(1, 1); w.Close(); }

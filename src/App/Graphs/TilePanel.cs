@@ -7,7 +7,7 @@ namespace Cs2Benchmark.App.Graphs;
 /// <summary>Tiles of the same width next to each other. When there is not enough room for their numbers, they go into another row.</summary>
 sealed class TilePanel : Panel
 {
-    const double Gap = 10, Least = 144;
+    const double Gap = 10, Least = 138;
 
     static int Columns(double width, int count)
     {

@@ -61,6 +61,9 @@ public static class ResultFile
         }
     }
 
+    /// <summary>The results with a row that still waits beside them. An empty table when there are none.</summary>
+    public static CsvTable ReadWhole(string file) { CsvTable table = CsvTable.ReadIfThere(file); AddLeftBehind(table, file + ".new"); return table; }
+
     /// <summary>When a results file stayed open for too long, its new row is still in the file beside it.</summary>
     static void AddLeftBehind(CsvTable table, string fresh)
     {
@@ -83,6 +86,9 @@ public static class ResultFile
         table.Rows.GroupBy(r => r["Label"], StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(g => g.Max(r => r["Date"], StringComparer.Ordinal), StringComparer.Ordinal)
             .Select(g => g.First()["Label"]).ToList();
+
+    /// <summary>When a run was finished, or null when there is no date, or one that another program wrote in its own way.</summary>
+    public static DateTime? DateOf(CsvTable.Row row) => DateTime.TryParseExact(row["Date"], "yyyy-MM-ddTHH:mm:ss", Numbers.Invariant, System.Globalization.DateTimeStyles.None, out DateTime date) ? date : null;
 
     public static List<CsvTable.Row> Runs(CsvTable table, string label) => table.Rows.Where(r => SameLabel(r["Label"], label)).ToList();
 

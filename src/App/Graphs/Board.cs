@@ -90,7 +90,7 @@ sealed class Board : Panel
         if (!dragging)
         {
             Point start = places[p].TopLeft + (Vector)grab; if ((at - start).Length < 6) return;
-            dragging = true; scroll = ScrollerOf(this); edge.Start(); SetZIndex(p, 5); p.Opacity = 0.92; p.BorderBrush = Look.Brush("Fire");
+            dragging = true; scroll = ScrollerOf(this); edge.Start(); SetZIndex(p, 5); p.Opacity = 0.92; p.BorderBrush = Look.Brush("Rim");
         }
         // the graph whose middle is closest to the dragged one gives up its place
         Point middle = at - (Vector)grab + new Vector(p.ActualWidth / 2, p.ActualHeight / 2); int from = Children.IndexOf(p), to = from; double nearest = (Center(places[p]) - middle).Length;

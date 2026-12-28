@@ -46,10 +46,16 @@ public static class Certainty
         if (a.Count < 3 || b.Count < 3 || middle <= 0 || Between(a, b) is not (double from, double to)) return null;
         from = 100 * from / middle; to = 100 * to / middle; string range = $"between {Numbers.ShowPercent(from)} and {Numbers.ShowPercent(to)}";
         if (from > 0 || to < 0) return new($"The single runs overlap, but the averages do differ: the average FPS changed by {range}.", Math.Max(Math.Abs(from), Math.Abs(to)) < Noticed ? "The change is real, but too small to notice. Decide by something else." : $"The change is probably real. {(from > 0 ? "Keep it" : "Undo it")}, unless other values say otherwise.");
-        int? runs = RunsFor(a, b); string have = a.Count == b.Count ? $"{a.Count}" : $"{a.Count} and {b.Count}";
         return new($"No clear difference: the real change of the average FPS is {range}.",
-            Math.Max(Math.Abs(from), Math.Abs(to)) < Noticed ? "Nobody would notice so little, so more runs are not worth it. Decide by something else."
+            Settle(a, b));
+    }
+
+    /// <summary>What would settle a difference whose range has zero in it. Both sets need at least 2 runs.</summary>
+    internal static string Settle(IReadOnlyList<double> a, IReadOnlyList<double> b)
+    {
+        double middle = a.Average(); (double from, double to) = Between(a, b)!.Value; int? runs = RunsFor(a, b); string have = a.Count == b.Count ? $"{a.Count}" : $"{a.Count} and {b.Count}";
+        return Math.Max(Math.Abs(from), Math.Abs(to)) * 100 / middle < Noticed ? "Nobody would notice so little, so more runs are not worth it. Decide by something else."
             : runs <= Worth && runs > Math.Min(a.Count, b.Count) ? $"About {runs} runs of each set would settle it. You have {have}."
-            : $"The runs of one set differ too much from each other for so small a change. Close background apps and let the PC cool down, then repeat both sets. More runs alone would take {(runs is int n && n > Worth ? $"about {n}" : runs == null ? $"over {Most}" : "a few more")} of each.");
+            : $"The runs of one set differ too much from each other for so small a change. Close background apps and let the PC cool down, then repeat both sets. More runs alone would take {(runs is int n && n > Worth ? $"about {n}" : runs == null ? $"over {Most}" : "a few more")} of each.";
     }
 }

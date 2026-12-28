@@ -6,10 +6,10 @@
       <Grid>
         <TextBox x:Name="FileBox" TabIndex="1" AutomationProperties.Name="Demo file"/>
         <!-- The path is too long for the box, so only the name of the demo shows until somebody types in it. -->
-        <TextBlock x:Name="FileName" IsHitTestVisible="False" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Ink}"/><Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{StaticResource Quiet}"/></Trigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+        <TextBlock x:Name="FileName" IsHitTestVisible="False" Margin="4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Ink}"/><Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{StaticResource Quiet}"/></Trigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
       </Grid>
     </DockPanel>
-    <Button x:Name="Suggest" Height="32"/>
+    <Button x:Name="Suggest" Style="{StaticResource Link}" Margin="0,2,0,4"/>
     <Grid Margin="0,12,0,0">
       <Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <TextBlock Text="Player" Style="{StaticResource Plain}" VerticalAlignment="Center"/>
@@ -17,6 +17,18 @@
       <TextBlock x:Name="ViewNote" Grid.Row="1" Grid.Column="1" Style="{StaticResource Note}" Margin="0,5,0,0" Visibility="Collapsed"/>
       <TextBlock x:Name="PartHead" Grid.Row="2" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,8,0,0"/>
       <ComboBox x:Name="Parts" theme:Help.Topic="Demo.Part" Grid.Row="2" Grid.Column="1" Margin="0,8,0,0"/>
+    </Grid>
+    <!-- only for the parts of a video that are taken from many rounds -->
+    <Grid x:Name="More" Visibility="Collapsed">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <TextBlock Text="Rounds" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,8,0,0"/>
+      <Grid theme:Help.Topic="Demo.Rounds" Grid.Column="1" Margin="0,8,0,0">
+        <TextBox x:Name="Only" MaxLength="80" AutomationProperties.Name="Only these rounds" AutomationProperties.HelpText="Such as 3, 7, 12-15. Empty for all rounds."/>
+        <TextBlock x:Name="OnlyHint" Text="All, or such as 3, 7, 12-15" Foreground="{StaticResource Quiet}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="4,0,0,0"/>
+      </Grid>
+      <TextBlock x:Name="OnlyNote" Grid.Row="1" Grid.Column="1" Style="{StaticResource Note}" Foreground="{StaticResource Alert}" Margin="0,5,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock x:Name="SeenHead" Grid.Row="2" Text="Seen from" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,8,0,0"/>
+      <ComboBox x:Name="SeenFrom" theme:Help.Topic="Demo.SeenFrom" Grid.Row="2" Grid.Column="1" Margin="0,8,0,0" AutomationProperties.Name="Seen from"/>
     </Grid>
     <TextBlock x:Name="PartNote" Style="{StaticResource Note}" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
     <Button x:Name="ShowPlace" Content="Show in folder" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed"/>

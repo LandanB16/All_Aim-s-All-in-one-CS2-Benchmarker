@@ -19,20 +19,19 @@ public class LookTests
     [Fact]
     public void Text_and_marks_can_be_seen() => WindowHost.Run(() =>
     {
-        foreach ((string text, string back) in new[] { ("Ink", "Panel"), ("Ink", "Line"), ("Ink", "Hover"), ("Muted", "Raised"), ("Muted", "Card"), ("Muted", "Panel"), ("Quiet", "Card"), ("Alert", "Card"), ("Alert", "Panel"), ("Win", "Panel"), ("Void", "Fire"), ("Void", "Glow"), ("Void", "Coal") }) Assert.True(Look.Contrast(Look.Color(text), Look.Color(back)) >= 4.5, $"{text} on {back}");
-        foreach (string mark in new[] { "Fire", "Light", "Win", "Loss", "Quiet", "Set1", "Set2", "Set3", "Set4", "Set5", "Set6" }) Assert.True(Look.Contrast(Look.Color(mark), Look.Color("Card")) >= 3, mark);
+        foreach ((string text, string back) in new[] { ("Ink", "Panel"), ("Ink", "Line"), ("Ink", "Hover"), ("Muted", "Raised"), ("Muted", "Card"), ("Muted", "Panel"), ("Quiet", "Card"), ("Alert", "Card"), ("Alert", "Panel"), ("Win", "Panel"), ("Rim", "Raised"), ("After", "Card"), ("Quiet", "Raised"), ("Void", "Fire"), ("Void", "Glow"), ("Void", "Coal") }) Assert.True(Look.Contrast(Look.Color(text), Look.Color(back)) >= 4.5, $"{text} on {back}");
+        foreach (string mark in new[] { "Fire", "Light", "Win", "Loss", "Quiet", "Strong", "Rim", "Before", "Set1", "Set2", "Set3", "Set4", "Set5", "Set6" }) Assert.True(Look.Contrast(Look.Color(mark), Look.Color("Card")) >= 3, mark);
         for (int i = 1; i <= AppModel.SetColors; i++) foreach (double shade in App.Pages.GraphsPage.Shades) Assert.True(Look.Contrast(Look.Shade(Look.Color($"Set{i}"), shade), Look.Color("Card")) >= 3, $"run with shade {shade} of set {i}");
         for (int i = 1; i <= AppModel.SetColors; i++) foreach (var b in App.Graphs.AveragesView.Bars) Assert.True(Look.Contrast(Look.Shade(Look.Color($"Set{i}"), b.Shade), Look.Color("Card")) >= 3, $"{b.Name} of set {i}");
         Assert.Equal("#ff4b00", Look.ToHex(Look.Color("Fire"))); Assert.Equal(Look.Color("Fire"), Look.Shade(Look.Color("Fire"), 0)); Assert.Equal(System.Windows.Media.Colors.White, Look.Shade(Look.Color("Fire"), 1));
     });
 
-    /// <summary>The colors are those of the PowerShell version.</summary>
+    /// <summary>Ember is for the one main action of a page and for the fire, so it says "press here" everywhere.</summary>
     [Fact]
-    public void The_theme_is_the_same() => WindowHost.Run(() =>
+    public void Ember_is_only_for_the_main_action()
     {
-        if (ParityTests.Repository() is not string repo) return; MatchCollection old = Regex.Matches(Regex.Match(File.ReadAllText(Path.Combine(repo, "lib", "BenchTheme.psm1")), @"\$script:Colors = @\{(.*?)\n\}", RegexOptions.Singleline).Value, @"(\w+) = '(#\w{6})'"); Assert.True(old.Count >= 18);
-        foreach (Match m in old) Assert.Equal(m.Groups[2].Value, Look.ToHex(Look.Color(m.Groups[1].Value)));
-    });
+        foreach (string f in Layouts().Where(f => !f.EndsWith("Colors.xaml"))) foreach (Match m in Regex.Matches(File.ReadAllText(f), @"[^\n]*StaticResource (Fire|Glow|Coal)(Color)?\}[^\n]*")) Assert.True(m.Value.Contains("Value=\"{StaticResource Fire}\"/><Setter Property=\"Foreground\" Value=\"{StaticResource Void}\"") || m.Value.Contains("CornerRadius=\"23\"") || m.Value.Contains("PART_Indicator") || m.Value.Contains("Ellipse.Fill"), $"{Path.GetFileName(f)}: {m.Value.Trim()}");
+    }
 
     static IEnumerable<string> Layouts() => ParityTests.Repository() is string repo ? Directory.GetFiles(Path.Combine(repo, "src", "App"), "*.xaml", SearchOption.AllDirectories).Where(f => !f.Contains(@"\obj\") && !f.Contains(@"\bin\")) : Array.Empty<string>();
 
@@ -102,7 +101,7 @@ public class LookTests
     [Fact]
     public void The_sky_moves_only_when_it_can_be_seen() => WindowHost.Run(async () =>
     {
-        var w = new Window { Left = -20000, WindowStartupLocation = WindowStartupLocation.Manual, Width = 300, Height = 200, ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None }; var glow = new Border(); var sky = new NightSky(w, glow); w.Content = sky;
+        var w = new Window { Left = -20000, WindowStartupLocation = WindowStartupLocation.Manual, Width = 300, Height = 200, ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None }; var sky = new NightSky(w) { Breath = new Border() }; w.Content = sky;
         sky.Show(SkyPictures.Paint(1920, 1080, 1)); sky.Arrange(new Rect(0, 0, 300, 200)); int still = BrightDots(sky); sky.Seconds = 0.02; int moved = BrightDots(sky); Assert.True(still > 300 && Math.Abs((double)moved / still - 1) < 0.05, $"{still} {moved}"); sky.Seconds = 0; // the dots stay sharp between two pixels
         sky.Motion = true; Assert.False(sky.Moving); w.Show(); Assert.True(sky.Moving); await Task.Delay(600); Assert.True(sky.Seconds > 0.1); Assert.True(WillDraw()); Assert.Equal(Math.Min(90, FrameRate.For(FrameRate.RefreshRate())), sky.Rate);
         sky.Testing = true; double at = sky.Seconds; await Task.Delay(300); Assert.False(sky.Moving); Assert.False(sky.HasAnimatedProperties); Assert.Equal(at, sky.Seconds); Assert.False(WillDraw(), "a test runs, but WPF wants to draw");
@@ -115,7 +114,7 @@ public class LookTests
         using var tmp = new TempFolder(); Samples.Few(tmp.Path);
         WindowHost.Run(async () =>
         {
-            MainWindow w = WindowHost.Open(tmp.Path); await Task.Delay(1500); w.NavGraphs.IsChecked = true; await Task.Delay(1000);
+            MainWindow w = WindowHost.Open(tmp.Path); await Task.Delay(1500); w.OpenGraphs(); await Task.Delay(1000);
             w.Night.Testing = true; w.Hide(); await Task.Delay(1500); using var self = System.Diagnostics.Process.GetCurrentProcess(); TimeSpan before = self.TotalProcessorTime; for (int i = 0; i < 20; i++) w.Test.Say("a line that the test writes");
             await Task.Delay(5000); self.Refresh(); double used = (self.TotalProcessorTime - before).TotalMilliseconds; string measured = $"{used:0} ms of processor time in 5 seconds while hidden"; Keep(measured);
             Assert.False(WillDraw()); Assert.True(used < 60, measured); Assert.DoesNotContain("a line", w.Test.Log.Text); // nothing is laid out until the window can be seen again

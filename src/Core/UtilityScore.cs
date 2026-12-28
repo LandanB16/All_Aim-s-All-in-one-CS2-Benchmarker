@@ -4,12 +4,11 @@ using System.Linq;
 
 namespace Cs2Benchmark.Core;
 
-/// <summary>How hard a round is for the PC: the most grenades at once, compared with the other rounds, and the buys of both sides.</summary>
+/// <summary>What can be seen of a round in the demo: the most grenades at once, how long the player lives, and how heavy it is predicted to be. Nothing of it was measured on this PC.</summary>
 public sealed record UtilityScore
 {
     /// <summary>What CS2 has to draw for each grenade, compared with a smoke. This is an estimate: smokes and fire cover much of the screen for long, a flash is over at once.</summary>
     public static double Weight(Grenade kind) => kind switch { Grenade.Smoke => 1, Grenade.Fire => 1, Grenade.He => 0.5, Grenade.Flash => 0.3, _ => 0.1 };
-    const double PeakShare = 0.75;
 
     public MatchRound Round { get; init; } = new();
     /// <summary>The sum of the weights at the hardest moment while the player lives, and the tick at which it begins.</summary>
@@ -19,14 +18,14 @@ public sealed record UtilityScore
     public IReadOnlyDictionary<Grenade, int> AtOnce { get; init; } = new Dictionary<Grenade, int>();
     /// <summary>The peak compared with the middle one of all other rounds. Null when there is nothing to compare it with.</summary>
     public double? TimesNormal { get; init; }
-    /// <summary>0 to 100.</summary>
-    public int Score { get; init; }
+    /// <summary>The prediction for this round. It is only good for an order.</summary>
+    public ForecastRound Forecast { get; init; } = new();
     /// <summary>The tick at which the view of the player ends: the player dies, or the round is over.</summary>
     public double ViewEnds { get; init; }
     /// <summary>The tick at which the player dies. The kill that ends a round has the same tick as its end, and some die even later. Without a death, it never comes.</summary>
     public double Dies { get; init; } = double.PositiveInfinity;
     public bool Survives => Plays && double.IsInfinity(Dies);
-    /// <summary>Whether the player is in this round. Without that, there is nothing to see and no score.</summary>
+    /// <summary>Whether the player is in this round. Without that, there is nothing to see.</summary>
     public bool Plays { get; init; } = true;
     public double PeakSeconds(double rate) => (PeakTick - Round.From) / rate;
 
@@ -34,21 +33,18 @@ public sealed record UtilityScore
     public static List<UtilityScore> Rate(DemoMatch match, string player)
     {
         if (!match.Plays(player)) player = "";
-        double mostT = match.Rounds.Max(r => r.BuyT), mostCt = match.Rounds.Max(r => r.BuyCt);
+        Dictionary<int, ForecastRound> forecast = RoundForecast.Of(match, player).GroupBy(f => f.Round).ToDictionary(g => g.Key, g => g.First());
         List<UtilityScore> all = match.Rounds.Select(r =>
         {
-            if (player.Length > 0 && !r.Has(player)) return new UtilityScore { Round = r, PeakTick = r.From, ViewEnds = r.From, Plays = false };
+            if (player.Length > 0 && !r.Has(player)) return new UtilityScore { Round = r, PeakTick = r.From, ViewEnds = r.From, Plays = false, Forecast = forecast[r.Number] };
             double dies = r.Deaths.TryGetValue(player, out double died) ? died : double.PositiveInfinity, ends = Math.Min(r.To, dies); (double peak, double tick) = Hardest(r, ends);
-            return new UtilityScore { Round = r, Peak = peak, PeakTick = tick, ViewEnds = ends, Dies = dies, AtOnce = r.Effects.Where(e => peak > 0 && e.From <= tick && e.To > tick).GroupBy(e => e.Kind).OrderBy(g => g.Key).ToDictionary(g => g.Key, g => g.Count()) };
+            return new UtilityScore { Round = r, Peak = peak, PeakTick = tick, ViewEnds = ends, Dies = dies, Forecast = forecast[r.Number], AtOnce = r.Effects.Where(e => peak > 0 && e.From <= tick && e.To > tick).GroupBy(e => e.Kind).OrderBy(g => g.Key).ToDictionary(g => g.Key, g => g.Count()) };
         }).ToList();
-        double most = all.Max(s => s.Peak);
-        double Share(double value, double best) => best > 0 ? value / best : 0;
         return all.Select(s =>
         {
             if (!s.Plays) return s;
             double[] others = all.Where(o => o != s && o.Plays).Select(o => o.Peak).OrderBy(v => v).ToArray(); double normal = others.Length == 0 ? 0 : (others[(others.Length - 1) / 2] + others[others.Length / 2]) / 2;
-            double buys = (Share(s.Round.BuyT, mostT) + Share(s.Round.BuyCt, mostCt)) / 2;
-            return s with { Score = (int)Math.Round(100 * (PeakShare * Share(s.Peak, most) + (1 - PeakShare) * buys)), TimesNormal = normal > 0 ? s.Peak / normal : null };
+            return s with { TimesNormal = normal > 0 ? s.Peak / normal : null };
         }).ToList();
     }
 
@@ -85,23 +81,23 @@ public sealed record UtilityScore
     }
 
     /// <summary>
-    /// For the automatic choice: the score, up to a fifth less when the player does not see the whole measured part. After a death CS2 shows somebody else, and after
+    /// For the automatic choice before anything was measured: the predicted load, up to a fifth less when the player does not see the whole measured part. After a death CS2 shows somebody else, and after
     /// the round not much happens. When the player sees less than half of the part, it costs much more.
     /// </summary>
     double Worth(double rate, int seconds, int tail)
     {
         double at = Window(rate, seconds, tail), end = at + seconds * rate, seen = Math.Max(0, Math.Min(ViewEnds, end) - at) / (seconds * rate);
-        return Score * (0.8 + 0.2 * seen - Math.Max(0, 0.5 - seen));
+        return Forecast.Load * (0.8 + 0.2 * seen - Math.Max(0, 0.5 - seen));
     }
 
     public static UtilityScore Best(IEnumerable<UtilityScore> rounds, double rate, int seconds, int tail) => rounds.OrderByDescending(s => s.Plays).ThenByDescending(s => s.Worth(rate, seconds, tail)).ThenByDescending(s => s.Peak).ThenBy(s => s.Round.Number).First();
 
-    /// <summary>Why the best round is not the one with the highest score, such as "Round 8 has a higher score, but you die 22 s into it". Empty when it is.</summary>
+    /// <summary>Why the chosen round is not the one that is predicted to be the heaviest, such as "Round 8 is predicted to be heavier, but you die 22 s into it". Empty when it is.</summary>
     /// <param name="name">The player, or nothing for the user.</param>
     public static string WhyNotHighest(IEnumerable<UtilityScore> all, UtilityScore best, double rate, string name)
     {
-        UtilityScore? top = all.Where(s => s.Plays && s.Score > best.Score).OrderByDescending(s => s.Score).ThenBy(s => s.Round.Number).FirstOrDefault(); if (top == null) return "";
-        return $"Round {top.Round.Number} has a higher score, but {(top.Dies <= top.Round.To ? $"{(name.Length > 0 ? $"{name} dies" : "you die")} {Numbers.Show((top.Dies - top.Round.From) / rate, "0")} s into it" : $"it is over after {Numbers.Show((top.Round.To - top.Round.From) / rate, "0")} s")}";
+        UtilityScore? top = all.Where(s => s.Plays && s.Forecast.Load > best.Forecast.Load + 1e-9).OrderByDescending(s => s.Forecast.Load).ThenBy(s => s.Round.Number).FirstOrDefault(); if (top == null) return "";
+        return $"Round {top.Round.Number} is predicted to be heavier, but {(top.Dies <= top.Round.To ? $"{(name.Length > 0 ? $"{name} dies" : "you die")} {Numbers.Show((top.Dies - top.Round.From) / rate, "0")} s into it" : $"it is over after {Numbers.Show((top.Round.To - top.Round.From) / rate, "0")} s")}";
     }
 
     /// <summary>Such as "5 smokes, 3 fires and 1 HE".</summary>

@@ -17,6 +17,8 @@ public sealed record VideoOption(string Key, string Group, string Name, OptionKi
     public string Unit { get; init; } = "";
     /// <summary>A number can be empty, and a choice can be something that is not in the list.</summary>
     public bool Free { get; init; }
+    /// <summary>A number of things, so half of one makes no sense.</summary>
+    public bool Whole { get; init; }
 }
 
 /// <summary>How one player is shown in a video. Only HLAE can do the first three.</summary>
@@ -37,25 +39,25 @@ public sealed record PlayerLook(string SteamId, string Original)
 /// </summary>
 public sealed class VideoOptions
 {
-    public const string File = "Video file", Sound = "Sound", Made = "What is made", Seen = "What is seen", Length = "How much is recorded", Hlae = "HLAE", Program = "FFmpeg";
+    public const string File = "Video file", Sound = "Sound", Made = "What is made", Seen = "What is seen", Length = "How much is recorded", Recorder = "Recorder", Program = "FFmpeg";
     public const string Container = "videoContainer", Shape = "shape", Codec = "videoCodec", Rate = "rate", Quality = "constantRateFactor", Bitrate = "bitrate", Preset = "preset", Tune = "tune", Pixels = "pixelFormat", Keyframes = "keyframes", BFrames = "bFrames",
         AudioCodec = "audioCodec", AudioBitrate = "audioBitrate", Output = "recordingOutput", Encoder = "encoderSoftware", Join = "concatenateSequences", KeepRaw = "keepRawFilesOnGameError", TrueView = "trueView", Assists = "showAssists", NoticeSeconds = "deathNoticesDuration",
-        Lead = "lead", BeforeKill = "beforeKill", AfterKill = "afterKill", RoundsPerPiece = "roundsPerPiece", HlaeFile = "hlaeFile", HlaeFolder = "hlaeFolder", HlaeParameters = "hlaeParameters", FfmpegFile = "customExecutableLocation", Input = "inputParameters", Extra = "outputParameters";
+        Lead = "lead", AfterRound = "afterRound", BeforeKill = "beforeKill", AfterKill = "afterKill", RoundsPerPiece = "roundsPerPiece", HlaeFile = "hlaeFile", HlaeFolder = "hlaeFolder", HlaeParameters = "hlaeParameters", Launch = "launchParameters", FfmpegFile = "customExecutableLocation", Input = "inputParameters", Extra = "outputParameters";
     const string Stretched = "stretch", Bars = "bars", Recorded = "recorded", Yes = "true", No = "false", ByQuality = "quality", ByBitrate = "bitrate";
 
     public static readonly IReadOnlyList<VideoOption> All = new VideoOption[]
     {
-        new(Container, File, "File type", OptionKind.Choice, "The kind of file. MP4 plays everywhere and every site takes it. MKV takes every codec, and a file that was cut off can still be played. MOV is for video editors, mostly with ProRes. AVI is old and large."),
+        new(Container, File, "File type", OptionKind.Choice, "The kind of file. MP4 plays everywhere and every site takes it. MKV takes every codec, and a file that was cut off can still be played. MOV is for video editors, mostly with ProRes. AVI is old and large. CS Demo Manager begins with AVI and MP3 sound. This app makes MP4 with AAC of that, because many programs and sites take nothing else."),
         new(Shape, File, "Shape of the picture", OptionKind.Choice, "Screens and video sites are 16:9. A narrower picture, such as 1280 x 960, is stretched to 16:9 at first, as CS2 looks on your screen with stretched scaling. Or it keeps its shape between black bars, or the file stays as it was recorded. A picture wider than 16:9 gets bars above and below instead of being stretched."),
         new(Codec, File, "Video codec", OptionKind.Choice, "What packs the pictures. H.264 plays everywhere. H.265 and AV1 need about a third less space for the same picture, but older programs cannot open them. The ones with NVIDIA, AMD or Intel in their name run on the graphics card: much faster, and a little larger for the same quality. They only work with such a card.") { Free = true },
         new(Rate, File, "Size follows", OptionKind.Choice, "Quality: every scene looks equally good, and the file gets as large as it needs to be. Bitrate: the file size is known before, but hectic scenes with many smokes can get blurry."),
-        new(Quality, File, "Quality", OptionKind.Number, "A lower number looks better and makes a larger file. About 18 looks like the game, 23 is good for sending, above 28 you see blocks. 6 less doubles the file. For AV1 and VP9 the same picture has a higher number: about 30 instead of 23.") { Max = 63, Unit = "lower is better" },
+        new(Quality, File, "Quality", OptionKind.Number, "A lower number looks better and makes a larger file. About 18 looks like the game, 23 is good for sending, above 28 you see blocks. 6 less doubles the file. For AV1 and VP9 the same picture has a higher number: about 30 instead of 23, and they go up to 63. All others end at 51.") { Max = 63, Unit = "lower is better" },
         new(Bitrate, File, "Bitrate", OptionKind.Number, "How many megabits each second of video may have. For 1080p at 60 FPS, YouTube recommends 12, for 1440p 24 and for 2160p 53 to 68.") { Min = 0.5, Max = 800, Unit = "Mbit/s" },
         new(Preset, File, "Speed of the encoder", OptionKind.Choice, "A slower one makes a smaller file of the same quality and takes longer. With HLAE the video is packed while CS2 plays, so a slow one also slows the recording down. The video itself never stutters from it.") { Free = true },
         new(Tune, File, "Tuned for", OptionKind.Choice, "Makes the encoder pay more attention to one kind of picture. Most videos do not need it.") { Free = true },
         new(Pixels, File, "Colors", OptionKind.Choice, "How exactly colors are saved. 4:2:0 with 8 bits plays everywhere. 4:4:4 keeps thin colored lines sharp, such as a crosshair, and 10 bits make smooth gradients of smoke and sky, but many players and sites cannot show them.") { Free = true },
         new(Keyframes, File, "Full picture every", OptionKind.Number, "Only a full picture can be jumped to or cut at. Fewer seconds make cutting easier and the file larger. Empty leaves it to the encoder.") { Min = 0.1, Max = 60, Unit = "seconds", Free = true },
-        new(BFrames, File, "B-frames in a row", OptionKind.Number, "Pictures that are worked out from the one before and the one after. More make the file smaller. Some editors work better with 0. Empty leaves it to the encoder.") { Max = 16, Free = true },
+        new(BFrames, File, "B-frames in a row", OptionKind.Number, "Pictures that are worked out from the one before and the one after. More make the file smaller. Some editors work better with 0. Empty leaves it to the encoder.") { Max = 16, Free = true, Whole = true },
 
         new(AudioCodec, Sound, "Sound codec", OptionKind.Choice, "What packs the sound. AAC plays everywhere. Opus sounds better at the same size. FLAC, ALAC and PCM lose nothing and are larger, which is good for editing.") { Free = true },
         new(AudioBitrate, Sound, "Sound bitrate", OptionKind.Number, "How many kilobits each second of sound may have. 192 is good, above 320 nobody hears a difference. It does nothing for codecs without loss.") { Min = 32, Max = 1000, Unit = "kbit/s" },
@@ -69,18 +71,20 @@ public sealed class VideoOptions
         new(Assists, Seen, "Assists in the kill feed", OptionKind.Switch, "Shows who helped, such as \"A + B killed C\". Off shows only who made the kill."),
         new(NoticeSeconds, Seen, "Kills stay in the feed for", OptionKind.Number, "How long a kill can be read at the top right. CS2 itself shows it for about 5 seconds. Only HLAE can change it.") { Min = 1, Max = 60, Unit = "seconds" },
 
-        new(Lead, Length, "Before and after a round", OptionKind.Number, "How much is recorded before the players can move and after the round or the death of the player.") { Max = 30, Unit = "seconds" },
-        new(BeforeKill, Length, "Before a kill", OptionKind.Number, "How much of the time before each kill is in a video of the kills. Two kills that are close together are one part.") { Min = 1, Max = 60, Unit = "seconds" },
-        new(AfterKill, Length, "After a kill", OptionKind.Number, "How much of the time after each kill is in a video of the kills.") { Min = 1, Max = 60, Unit = "seconds" },
+        new(Lead, Length, "Before a round", OptionKind.Number, "How much is recorded before the players can move, also when a whole round is marked while you watch.") { Max = 30, Unit = "seconds" },
+        new(AfterRound, Length, "After a round", OptionKind.Number, "How much is recorded after the round is decided, or after the death of the player when only that long is recorded. It is the same as before a round until you change it.") { Max = 30, Unit = "seconds" },
+        new(BeforeKill, Length, "Before a kill or death", OptionKind.Number, "How much of the time before each kill or death is in a video of them. Two that are close together are one part.") { Max = 60, Unit = "seconds" },
+        new(AfterKill, Length, "After a kill or death", OptionKind.Number, "How much of the time after each kill or death is in a video of them. Before and after together are always at least 1 second.") { Max = 60, Unit = "seconds" },
 
-        new(RoundsPerPiece, Length, "Restart CS2 after", OptionKind.Number, "Only when CS2 records itself. It then writes every picture as a file, and a long recording can fill the drive. So CS2 is closed after this many rounds, the video of them is made, the pictures are deleted, and CS2 starts again at the next round. At the end the pieces are joined to one video. 0 records everything at once.") { Max = 60, Unit = "rounds" },
+        new(RoundsPerPiece, Recorder, "Restart CS2 after", OptionKind.Number, "Only when CS2 records itself. It then writes every picture as a file, and a long recording can fill the drive. So CS2 is closed after this many rounds, the video of them is made, the pictures are deleted, and CS2 starts again at the next round. At the end the pieces are joined to one video. 0 records everything at once.") { Max = 60, Unit = "rounds, 0 is never", Whole = true },
 
-        new(HlaeFile, Hlae, "Own HLAE", OptionKind.File, "The HLAE.exe that is used instead of the one that CS Demo Manager has downloaded. It helps when CS2 was updated and only a newer HLAE works. Empty uses that of CS Demo Manager."),
-        new(HlaeFolder, Hlae, "Own settings folder", OptionKind.Folder, "A folder from which CS2 takes its settings when HLAE starts it. CS2 looks in the folder \"cfg\" in it. Your graphics settings are still put there for the video, and the folder is as before afterwards. Empty uses that of CS Demo Manager."),
-        new(HlaeParameters, Hlae, "More start options for CS2", OptionKind.Text, "They are added when HLAE starts CS2, such as -novid. A wrong one can keep CS2 from starting."),
+        new(HlaeFile, Recorder, "Own HLAE", OptionKind.File, "The HLAE.exe that is used instead of the one that CS Demo Manager has downloaded. It helps when CS2 was updated and only a newer HLAE works. Empty uses that of CS Demo Manager."),
+        new(HlaeFolder, Recorder, "Own settings folder for HLAE", OptionKind.Folder, "A folder from which CS2 takes its settings when HLAE starts it. CS2 looks in the folder \"cfg\" in it. Your graphics settings are still put there for the video, and the folder is as before afterwards. Empty uses that of CS Demo Manager."),
+        new(Launch, Recorder, "More start options for CS2", OptionKind.Text, "They are added when CS2 starts for the video, with both recorders, such as -high. CS Demo Manager always adds -insecure and -novid itself. A wrong one can keep CS2 from starting."),
+        new(HlaeParameters, Recorder, "More options for HLAE", OptionKind.Text, "They go to HLAE.exe itself and not to CS2. Only for those who know HLAE. A wrong one can keep CS2 from starting."),
 
         new(FfmpegFile, Program, "Own FFmpeg", OptionKind.File, "The ffmpeg.exe that is used instead of the one that CS Demo Manager has downloaded, for example a newer one or one with more codecs. Empty uses that of CS Demo Manager."),
-        new(Input, Program, "More input parameters", OptionKind.Text, "They stand before the pictures in the command of FFmpeg. Only for those who know FFmpeg. They only count when CS2 itself records."),
+        new(Input, Program, "More input parameters", OptionKind.Text, "They stand before the pictures in the command of FFmpeg. Only for those who know FFmpeg. With HLAE they count when picture and sound are put together, or when the video is made of single pictures."),
         new(Extra, Program, "More output parameters", OptionKind.Text, "They stand at the end of the command of FFmpeg and win over everything above, such as -vf eq=saturation=1.2 or -maxrate 30M -bufsize 60M. A wrong one makes the video fail. Quotation marks are not possible.")
     };
     public static VideoOption Of(string key) => All.First(o => o.Key == key);
@@ -93,17 +97,25 @@ public sealed class VideoOptions
     /// <param name="manager">The settings file of CS Demo Manager.</param>
     public static VideoOptions From(Json.Map? saved, Json.Map? manager)
     {
-        var all = new VideoOptions(manager); if (saved != null) foreach (string key in saved.Keys) if (saved.Text(key) is string value && All.Any(o => o.Key == key)) all.Set(key, value);
+        var all = new VideoOptions(manager); if (saved == null) return all; foreach (VideoOption o in All) if (saved.Text(o.Key) is string value) all.Set(o, value, false); // a quality that is too high now stays, so that it is named
+        // the codec follows CS Demo Manager and can be another one by now. A speed of the one from before would make the video fail
+        if (saved.Text(Codec) == null) foreach (string key in new[] { Preset, Tune }) if (all.IsOfAnother(key)) all.changed.Remove(key);
         return all;
     }
 
     public Json.Map ToJson() { var m = new Json.Map(); foreach (VideoOption o in All) if (changed.TryGetValue(o.Key, out string? v)) m[o.Key] = v; return m; }
+    /// <summary>The value of each option, whether it was changed or not. This is what stays the same when CS Demo Manager is changed.</summary>
+    public Json.Map Values() { var m = new Json.Map(); foreach (VideoOption o in All) m[o.Key] = this[o.Key]; return m; }
     public VideoOptions Copy() => With(manager);
     /// <summary>The same choices with other settings of CS Demo Manager.</summary>
-    public VideoOptions With(Json.Map? other) => new(new Dictionary<string, string>(changed), other);
+    public VideoOptions With(Json.Map? other) { var all = new VideoOptions(new Dictionary<string, string>(changed), other); if (all.Now != Now) { all.changed.Remove(Preset); all.changed.Remove(Tune); } return all; }
+    /// <summary>Other saved choices with the same settings of CS Demo Manager.</summary>
+    public VideoOptions Like(Json.Map? saved) => From(saved, manager);
     public bool IsChanged(string key) => changed.ContainsKey(key);
     public int Changes => changed.Count;
     public void Reset() => changed.Clear();
+    /// <summary>Puts one of them back.</summary>
+    public void Reset(string key) { if (key == Codec && FamilyOf(Standard(key)) != Now) { changed.Remove(Preset); changed.Remove(Tune); } changed.Remove(key); }
 
     public string this[string key] => changed.TryGetValue(key, out string? v) ? v : Standard(key);
     public bool On(string key) => this[key] == Yes;
@@ -112,7 +124,15 @@ public sealed class VideoOptions
     /// <summary>Takes a value, or says what is wrong with it. The standard value is not kept, so that it still follows CS Demo Manager.</summary>
     public string? Set(string key, string value)
     {
-        VideoOption o = Of(key); value = value.Trim(); if (Wrong(o, ref value) is string wrong) return wrong;
+        return Set(Of(key), value, true);
+    }
+
+    /// <summary>What is wrong with a value, without taking it. For a name that is still being typed.</summary>
+    public static string? Check(string key, string value) { value = value.Trim(); return Wrong(Of(key), ref value); }
+
+    string? Set(VideoOption o, string value, bool strict)
+    {
+        string key = o.Key; value = value.Trim(); if (Wrong(o, ref value) is string wrong) return key == Quality ? QualityProblem : wrong; if (strict && key == Quality && Numbers.Read(value) > MostQuality) return QualityProblem;
         if (key == Codec && FamilyOf(value) != Now) { changed.Remove(Preset); changed.Remove(Tune); } // the other codec does not know them
         if (value == Standard(key)) changed.Remove(key); else changed[key] = value; return null;
     }
@@ -124,9 +144,10 @@ public sealed class VideoOptions
             case OptionKind.Switch: return value is Yes or No ? null : $"{o.Name} can only be on or off";
             case OptionKind.Number:
                 if (value.Length == 0 && o.Free) return null;
-                if (Numbers.Read(value.Replace(',', '.')) is not double n || n < o.Min || n > o.Max) return $"{o.Name}: enter a number from {Numbers.Write(o.Min)} to {Numbers.Write(o.Max)}";
+                if (Numbers.Read(value.Replace(',', '.')) is not double n || n < o.Min || n > o.Max) return $"{o.Name}: enter a {(o.Whole ? "whole " : "")}number from {Numbers.Write(o.Min)} to {Numbers.Write(o.Max)}"; if (o.Whole && n != Math.Floor(n)) return $"{o.Name}: enter a whole number from {Numbers.Write(o.Min)} to {Numbers.Write(o.Max)}";
                 value = Numbers.Write(n); return null;
             case OptionKind.Choice when !o.Free: string v = value; return Fixed(o.Key).Any(c => c.Value == v) ? null : $"{o.Name}: choose one of the list";
+            case OptionKind.Choice when value.Length == 0 && o.Key is Codec or AudioCodec: return $"{o.Name}: enter the name that FFmpeg uses"; // nothing is only an answer where the encoder can choose itself
             case OptionKind.Choice: return Regex.IsMatch(value, @"^[\w\-]*\z") ? null : $"{o.Name}: only letters, numbers, - and _ are possible";
             case OptionKind.Text: return value.IndexOfAny(new[] { '"', '\'', '\r', '\n', '{', '}', ';', '|', '&', '<', '>', '^', '%' }) >= 0 ? $"{o.Name}: quotation marks, brackets and the signs ; | & < > ^ % are not possible" : null; // they would end the text in the console of CS2 or in the one of Windows
             default: return value.IndexOf('"') >= 0 ? $"{o.Name}: this is not a path" : null;
@@ -163,41 +184,66 @@ public sealed class VideoOptions
     };
     Family Now => FamilyOf(this[Codec]);
 
+    /// <summary>The highest number for the quality. FFmpeg refuses a higher one, and only after CS2 has played the demo. For a codec that is not known here nothing is refused.</summary>
+    double MostQuality => Now is Family.Svt or Family.Aom or Family.Vp9 or Family.Other ? 63 : 51;
+    string QualityProblem => $"Quality: enter a number from 0 to {MostQuality}";
+
+    static IEnumerable<(string Value, string Name)> SpeedsOf(Family f) => f switch
+    {
+        Family.X264 or Family.X265 => Speeds, Family.Svt => Steps(13, "high"), Family.Aom => Steps(8, "high"), Family.Vp9 => Steps(5, "high"), Family.Nvenc => new[] { ("p1", "p1 (fastest)"), ("p2", "p2"), ("p3", "p3"), ("p4", "p4"), ("p5", "p5"), ("p6", "p6"), ("p7", "p7 (slowest)") },
+        Family.Amf => new[] { ("speed", "speed"), ("balanced", "balanced"), ("quality", "quality") }, Family.Qsv => Speeds.Skip(2), Family.ProRes => new[] { ("0", "Proxy"), ("1", "LT"), ("2", "Standard"), ("3", "HQ"), ("4", "4444"), ("5", "4444 XQ") }, _ => Array.Empty<(string, string)>()
+    };
+    static IEnumerable<(string Value, string Name)> TunesOf(Family f) => f switch
+    {
+        Family.X264 => new[] { "film", "animation", "grain", "fastdecode", "zerolatency" }.Select(t => (t, t)), Family.X265 => new[] { "animation", "grain", "fastdecode", "zerolatency" }.Select(t => (t, t)),
+        Family.Nvenc => new[] { ("hq", "high quality"), ("ll", "low latency"), ("ull", "very low latency"), ("lossless", "without loss") }, _ => Array.Empty<(string, string)>()
+    };
+
+    /// <summary>Whether a speed or tuning is one of another codec. What no codec has in its list was typed by the user and is left alone.</summary>
+    bool IsOfAnother(string key)
+    {
+        bool In(Family f) => (key == Preset ? SpeedsOf(f) : TunesOf(f)).Any(c => c.Value == this[key]); return IsChanged(key) && !In(Now) && Enum.GetValues(typeof(Family)).Cast<Family>().Any(In);
+    }
+
     /// <summary>What can be chosen now. The speeds are other ones for each codec. An empty value leaves it to the encoder.</summary>
     public IReadOnlyList<(string Value, string Name)> Choices(string key)
     {
         IEnumerable<(string Value, string Name)> own = key switch
         {
-            Preset => Now switch
-            {
-                Family.X264 or Family.X265 => Speeds, Family.Svt => Steps(13, "high"), Family.Aom => Steps(8, "high"), Family.Vp9 => Steps(5, "high"), Family.Nvenc => new[] { ("p1", "p1 (fastest)"), ("p2", "p2"), ("p3", "p3"), ("p4", "p4"), ("p5", "p5"), ("p6", "p6"), ("p7", "p7 (slowest)") },
-                Family.Amf => new[] { ("speed", "speed"), ("balanced", "balanced"), ("quality", "quality") }, Family.Qsv => Speeds.Skip(2), Family.ProRes => new[] { ("0", "Proxy"), ("1", "LT"), ("2", "Standard"), ("3", "HQ"), ("4", "4444"), ("5", "4444 XQ") }, _ => Array.Empty<(string, string)>()
-            },
-            Tune => Now switch
-            {
-                Family.X264 => new[] { "film", "animation", "grain", "fastdecode", "zerolatency" }.Select(t => (t, t)), Family.X265 => new[] { "animation", "grain", "fastdecode", "zerolatency" }.Select(t => (t, t)),
-                Family.Nvenc => new[] { ("hq", "high quality"), ("ll", "low latency"), ("ull", "very low latency"), ("lossless", "without loss") }, _ => Array.Empty<(string, string)>()
-            },
-            _ => Fixed(key)
+            Preset => SpeedsOf(Now), Tune => TunesOf(Now), _ => Fixed(key)
         };
         List<(string, string)> all = own.ToList(); if (key is Preset or Tune) all.Insert(0, ("", "Standard"));
         string now = this[key]; if (all.All(c => c.Item1 != now)) all.Add((now, now)); return all; // something of the user
     }
 
     /// <summary>The standard value: that of CS Demo Manager, except where this app always had its own.</summary>
-    string Standard(string key)
+    public string Standard(string key)
     {
         Json.Map? video = manager?.Child("video"), hlae = video?.Child("hlae"); string Path(Json.Map? m, string on, string path) => m?.Flag(on) == true ? m.Text(path) ?? "" : "";
         switch (key)
         {
-            case Shape: return Stretched; case Rate: return ByQuality; case Bitrate: return "20"; case Output: return "video"; case Encoder: return "FFmpeg"; case Join: case Assists: return Yes; case KeepRaw: return No; case NoticeSeconds: case BeforeKill: return "5"; case AfterKill: case Lead: case RoundsPerPiece: return "3";
+            case Shape: return Stretched; case Rate: return ByQuality; case Bitrate: return "20"; case Output: return "video"; case Encoder: return "FFmpeg"; case Join: case Assists: return Yes; case KeepRaw: return No; case NoticeSeconds: case BeforeKill: return "5"; case AfterKill: case Lead: case RoundsPerPiece: return "3"; case AfterRound: return this[Lead]; // it was one number for both in older versions
             case TrueView: return video?.Flag(TrueView) == true ? Yes : No;
-            case HlaeFile: return Path(hlae, "customLocationEnabled", "customExecutableLocation"); case HlaeFolder: return Path(hlae, "configFolderEnabled", "configFolderPath"); case HlaeParameters: return hlae?.Text("parameters") ?? "";
+            case HlaeFile: return Path(hlae, "customLocationEnabled", "customExecutableLocation"); case HlaeFolder: return Path(hlae, "configFolderEnabled", "configFolderPath"); case HlaeParameters: return hlae?.Text("parameters") ?? ""; case Launch: return manager?.Child("playback")?.Text("launchParameters") ?? "";
             case FfmpegFile: return Path(video?.Child("ffmpegSettings"), "customLocationEnabled", "customExecutableLocation");
             case Container: case Codec: case AudioCodec: case Input: case Extra: return VideoRequest.FileSettingsOf(manager).Text(key) ?? "";
             case Quality: case AudioBitrate: return VideoRequest.FileSettingsOf(manager).Number(key) is double n ? Numbers.Write(n) : "";
             default: return "";
         }
+    }
+
+    static readonly string[] OfManager = { TrueView, HlaeFile, HlaeFolder, HlaeParameters, Launch, FfmpegFile, Container, Codec, AudioCodec, Input, Extra, Quality, AudioBitrate };
+    /// <summary>Whether the standard value is what is set in CS Demo Manager. Its AVI with MP3 becomes MP4 with AAC here, so these two are not always.</summary>
+    public bool IsOfManager(string key)
+    {
+        if (key is not (Container or AudioCodec)) return OfManager.Contains(key); return Standard(key) == (manager?.Child("video")?.Child("ffmpegSettings")?.Text(key) ?? (key == Container ? "avi" : "libmp3lame"));
+    }
+
+    /// <summary>The standard value for people.</summary>
+    public string StandardText(string key)
+    {
+        VideoOption o = Of(key); string value = Standard(key); if (o.Kind == OptionKind.Choice) return Fixed(key).Where(c => c.Value == value).Select(c => c.Name).FirstOrDefault() ?? (value.Length > 0 ? value : "Standard");
+        return o.Kind == OptionKind.Switch ? value == Yes ? "on" : "off" : value.Length == 0 ? "nothing" : o.Unit is "" or "lower is better" ? value : $"{value} {o.Unit.Split(',')[0]}";
     }
 
     // ---------- what fits together ----------
@@ -208,24 +254,36 @@ public sealed class VideoOptions
         bool video = this[Output] != "images", packed = video && this[Encoder] == "FFmpeg", rated = Now is not (Family.ProRes or Family.Lossless);
         return key switch
         {
-            Shape or Container or Codec or AudioCodec or AudioBitrate or FfmpegFile or Extra => packed, Input => packed && recorder == VideoRecorder.Game, Encoder or Join => video,
+            Shape or Container or Codec or AudioCodec or AudioBitrate or FfmpegFile or Extra or Input => packed, Encoder or Join => video,
             Rate => packed && rated && Now != Family.Other, Quality => packed && rated && this[Rate] == ByQuality, Bitrate => packed && rated && this[Rate] == ByBitrate, Preset => packed && Choices(Preset).Count > 1, Tune => packed && Choices(Tune).Count > 1, Pixels => packed,
             Keyframes => packed && rated, BFrames => packed && Now is Family.X264 or Family.X265 or Family.Nvenc or Family.Amf or Family.Qsv, NoticeSeconds or HlaeFile or HlaeFolder or HlaeParameters => recorder == VideoRecorder.Hlae, RoundsPerPiece => recorder == VideoRecorder.Game, _ => true
         };
     }
 
-    /// <summary>What cannot work together, or null. It was tried with FFmpeg which file takes which codec.</summary>
-    public string? Problem
+    /// <summary>Why an option does nothing with the others as they are, or null when it does something.</summary>
+    public string? Idle(string key, VideoRecorder recorder)
+    {
+        if (Counts(key, recorder)) return null; if (key is NoticeSeconds or HlaeFile or HlaeFolder or HlaeParameters) return "Only HLAE can do this."; if (key == RoundsPerPiece) return "Only when CS2 itself records.";
+        if (this[Output] == "images") return "Only pictures are saved, and no video."; if (this[Encoder] != "FFmpeg") return "VirtualDub does not pack the video.";
+        if (key == Quality && Counts(Bitrate, recorder)) return "The size follows the bitrate."; if (key == Bitrate && Counts(Quality, recorder)) return "The size follows the quality.";
+        return $"{Choices(Codec).First(c => c.Value == this[Codec]).Name} does not have this.";
+    }
+
+    /// <summary>What cannot work together, or null.</summary>
+    public string? Problem => Unfit?.Text;
+
+    /// <summary>The same with the option that has to be changed. It was tried with FFmpeg which file takes which codec.</summary>
+    public (string Key, string Text)? Unfit
     {
         get
         {
-            if (this[Output] == "images" || this[Encoder] != "FFmpeg") return null;
+            if (this[Output] == "images" || this[Encoder] != "FFmpeg") return null; if (Counts(Quality, VideoRecorder.Hlae) && Number(Quality) > MostQuality) return (Quality, QualityProblem);
             string type = this[Container], codec = this[Codec], sound = this[AudioCodec]; bool av1 = codec.Contains("av1"), h265 = codec.Contains("265") || codec.Contains("hevc");
             string Name(string key, string value) => Fixed(key).Where(c => c.Value == value).Select(c => c.Name).DefaultIfEmpty(value).First(); string? no = type switch
             {
                 "mp4" when Now is Family.ProRes or Family.Lossless => codec, "mov" when av1 || Now == Family.Vp9 => codec, "avi" when h265 => codec, "mov" when sound is "libopus" or "flac" => sound, "avi" when sound is "libopus" or "alac" => sound, _ => null
             };
-            return no == null ? null : $"{Name(Container, type)} files cannot hold {Name(no == codec ? Codec : AudioCodec, no)}. Choose the file type MKV{(no == codec && Now is Family.ProRes or Family.Lossless ? " or MOV" : no == codec && (h265 || av1) || no == sound ? " or MP4" : "")}, or another codec";
+            return no == null ? null : (Container, $"{Name(Container, type)} files cannot hold {Name(no == codec ? Codec : AudioCodec, no)}. Choose the file type MKV{(no == codec && Now is Family.ProRes or Family.Lossless ? " or MOV" : no == codec && (h265 || av1) || no == sound ? " or MP4" : "")}, or another codec");
         }
     }
 
@@ -295,21 +353,21 @@ public sealed class VideoOptions
     /// </summary>
     public Json.Map? ManagerSettings()
     {
-        string[] keys = { HlaeFile, HlaeFolder, HlaeParameters, FfmpegFile }; if (!keys.Any(IsChanged)) return null;
+        string[] keys = { HlaeFile, HlaeFolder, HlaeParameters, Launch, FfmpegFile }; if (!keys.Any(IsChanged)) return null;
         var all = (Json.Map)Json.Parse((manager ?? new Json.Map()).ToText())!; Json.Map In(Json.Map m, string key) { if (m.Child(key) is Json.Map there) return there; var made = new Json.Map(); m[key] = made; return made; }
         Json.Map video = In(all, "video"), hlae = In(video, "hlae"); void Path(Json.Map m, string key, string on, string name) { if (!IsChanged(key)) return; m[on] = this[key].Length > 0; m[name] = this[key]; }
-        Path(hlae, HlaeFile, "customLocationEnabled", "customExecutableLocation"); Path(hlae, HlaeFolder, "configFolderEnabled", "configFolderPath"); if (IsChanged(HlaeParameters)) hlae["parameters"] = this[HlaeParameters];
+        Path(hlae, HlaeFile, "customLocationEnabled", "customExecutableLocation"); Path(hlae, HlaeFolder, "configFolderEnabled", "configFolderPath"); if (IsChanged(HlaeParameters)) hlae["parameters"] = this[HlaeParameters]; if (IsChanged(Launch)) In(all, "playback")["launchParameters"] = this[Launch];
         Path(In(video, "ffmpegSettings"), FfmpegFile, "customLocationEnabled", "customExecutableLocation"); return all;
     }
 
-    /// <summary>Such as "MP4, H.264, quality 23, AAC", for the page.</summary>
+    /// <summary>Such as "MP4, H.264, quality 23, sound AAC", for the page.</summary>
     public string Summary
     {
         get
         {
-            string Name(string key) => Choices(key).First(c => c.Value == this[key]).Name; if (this[Output] == "images") return "Every picture as a file, and no video."; if (this[Encoder] != "FFmpeg") return "AVI, not packed, by VirtualDub.";
+            string Name(string key) => Choices(key).First(c => c.Value == this[key]).Name; if (this[Output] == "images") return "Every picture as a file and no video"; if (this[Encoder] != "FFmpeg") return "AVI, not packed, by VirtualDub";
             string rate = Counts(Quality, VideoRecorder.Hlae) ? $", quality {this[Quality]}" : Counts(Bitrate, VideoRecorder.Hlae) ? $", {this[Bitrate]} Mbit/s" : "";
-            return $"{Name(Container)}, {Name(Codec)}{rate}, sound {Name(AudioCodec)}{(this[Output] == "video" ? "" : ", and every picture as a file")}.{(Changes == 0 ? " Nothing is changed." : $" {Changes} {(Changes == 1 ? "option" : "options")} changed.")}";
+            return $"{Name(Container)}, {Name(Codec)}{rate}, sound {Name(AudioCodec)}{(this[Output] == "video" ? "" : ", and every picture as a file")}";
         }
     }
 }

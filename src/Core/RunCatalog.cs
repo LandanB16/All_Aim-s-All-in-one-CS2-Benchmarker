@@ -21,16 +21,16 @@ public sealed record RunSet(TestKind Test, string Label, IReadOnlyList<SavedRun>
 
 public static class RunCatalog
 {
+    /// <summary>The number of each run of a set. A row without one, for example after somebody edited the file, counts by its place.</summary>
+    public static IEnumerable<int> NumbersOf(IEnumerable<CsvTable.Row> rows) => rows.Select((row, i) => (int)(row.Number("Run") ?? i + 1));
+
     /// <summary>All sets of a test, newest first.</summary>
     public static List<RunSet> Load(string root, TestKind test) => From(CsvTable.ReadIfThere(BenchPlan.ResultsFile(root, test)), root, test);
 
     public static List<RunSet> From(CsvTable table, string root, TestKind test) => ResultFile.Labels(table).Select(label =>
     {
         string folder = BenchPlan.Folder(root, test, label);
-        return new RunSet(test, label, ResultFile.Runs(table, label).Select((row, i) =>
-        {
-            int number = (int)(row.Number("Run") ?? i + 1);
-            return new SavedRun(test, label, number, row, Path.Combine(folder, $"run{number}.csv"));
-        }).ToList());
+        List<CsvTable.Row> rows = ResultFile.Runs(table, label);
+        return new RunSet(test, label, rows.Zip(NumbersOf(rows), (row, number) => new SavedRun(test, label, number, row, Path.Combine(folder, $"run{number}.csv"))).ToList());
     }).ToList();
 }

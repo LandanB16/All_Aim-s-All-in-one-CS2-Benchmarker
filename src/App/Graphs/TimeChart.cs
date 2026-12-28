@@ -94,7 +94,7 @@ sealed class RunLine : IPlottable
 sealed class StutterDots : IPlottable
 {
     readonly (double X, double Y)[] at; readonly SKColor color, ring;
-    public StutterDots(IEnumerable<(double, double)> at, Color color) { this.at = at.ToArray(); this.color = color.ToSKColor(); ring = Look.Color("Card").ToSKColor(); }
+    public StutterDots(IEnumerable<(double, double)> at, Color color) { this.at = at.ToArray(); this.color = color.ToSKColor(); ring = Look.Color("Void").ToSKColor(); }
     public bool IsVisible { get; set; } = true;
     public IAxes Axes { get; set; } = new Axes();
     public IEnumerable<LegendItem> LegendItems => Array.Empty<LegendItem>();
@@ -355,7 +355,7 @@ sealed class LimitLine
     public LimitLine(Canvas canvas)
     {
         line = new Line { Stroke = Look.Brush("Muted"), StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 4, 3 }, SnapsToDevicePixels = true }; name = new TextBlock { FontSize = 12, Foreground = Look.Brush("Ink") };
-        back = new Border { Background = Look.Brush("CardFill"), Padding = new Thickness(5, 0, 5, 1), CornerRadius = new CornerRadius(3), Child = name }; canvas.Children.Add(line); canvas.Children.Add(back); Hide();
+        back = new Border { Background = Look.Brush("Void"), Padding = new Thickness(5, 0, 5, 1), CornerRadius = new CornerRadius(3), Child = name }; canvas.Children.Add(line); canvas.Children.Add(back); Hide();
     }
     public double At { get; private set; }
     public bool Dragging { get; set; }

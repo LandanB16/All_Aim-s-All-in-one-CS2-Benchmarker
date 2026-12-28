@@ -67,7 +67,7 @@ static class Help
         text.Children.Add(new TextBlock { Text = entry.Title, FontWeight = FontWeights.SemiBold, FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) }); text.Children.Add(new TextBlock { Text = entry.Text, TextWrapping = TextWrapping.Wrap, LineHeight = 19 });
         if (window is not (null or GuideDialog))
         {
-            var more = new Hyperlink(new Run("Open the whole guide")) { Foreground = Look.Brush("Glow"), TextDecorations = null }; more.Click += delegate { popup.IsOpen = false; new GuideDialog(window, entry.Page).ShowDialog(); };
+            var more = new Hyperlink(new Run("Open the whole guide")) { Foreground = Look.Brush("Ink") }; more.Click += delegate { popup.IsOpen = false; new GuideDialog(window, entry.Page).ShowDialog(); };
             text.Children.Add(new TextBlock(more) { Margin = new Thickness(0, 10, 0, 0) });
         }
         var box = new Border { Style = Look.Style("Flyout"), Padding = new Thickness(16, 13, 16, 14), Child = text }; box.KeyDown += (_, k) => { if (k.Key == Key.Escape) { k.Handled = true; popup.IsOpen = false; } };

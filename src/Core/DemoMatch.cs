@@ -26,6 +26,12 @@ public sealed record MatchRound
     public IReadOnlyDictionary<string, double> Deaths { get; init; } = new Dictionary<string, double>();
     /// <summary>Who killed whom, and when.</summary>
     public IReadOnlyList<(string Killer, double Tick)> Kills { get; init; } = Array.Empty<(string, double)>();
+    /// <summary>How many shots were fired in each second, from when the players can move. Empty when that is not known.</summary>
+    public IReadOnlyList<int> Shots { get; init; } = Array.Empty<int>();
+    /// <summary>Who died in each of <see cref="Kills"/>. A demo that was read by an older version has none.</summary>
+    public IReadOnlyList<string> Victims { get; init; } = Array.Empty<string>();
+    /// <summary>Who died in the kill at this place.</summary>
+    public string VictimOf(int kill) => Victims.Count == Kills.Count ? Victims[kill] : Deaths.Where(d => d.Value == Kills[kill].Tick).Select(d => d.Key).FirstOrDefault() ?? "";
     /// <summary>Who was in this round. Empty when that is not known.</summary>
     public IReadOnlyCollection<string> Present { get; init; } = Array.Empty<string>();
     /// <summary>Whether a player was in this round. Somebody who has left never dies any more, and must not count as one who lives long.</summary>
@@ -46,6 +52,13 @@ public sealed record DemoMatch
     public int LastTick { get; init; }
     /// <summary>Who recorded it, if it was a player and not the server.</summary>
     public string Recorder { get; init; } = "";
+    /// <summary>The names that the server gave the teams. Empty when it gave none, and TeamsKnown says whether that was looked at: earlier versions of the app did not.</summary>
+    public string TeamA { get; init; } = "";
+    public string TeamB { get; init; } = "";
+    /// <summary>The rounds that each team won in this demo.</summary>
+    public int ScoreA { get; init; }
+    public int ScoreB { get; init; }
+    public bool TeamsKnown { get; init; }
     public IReadOnlyDictionary<string, string> Players { get; init; } = new Dictionary<string, string>();
     public IReadOnlyList<MatchRound> Rounds { get; init; } = Array.Empty<MatchRound>();
 
@@ -66,7 +79,7 @@ public sealed record DemoMatch
         double rate = data.Number("tickrate") is double r && r > 0 ? r : 64;
         Json.Map names = data.Child("players") ?? new Json.Map();
         ILookup<int, Json.Map> At(string list) => data.Items(list).Maps.ToLookup(x => (int)(x.Number("roundNumber") ?? 0));
-        ILookup<int, Json.Map> smokes = At("smokesStart"), gone = At("grenadeProjectilesDestroy"), he = At("heGrenadesExplode"), flashes = At("flashbangsExplode"), decoys = At("decoysStart"), kills = At("kills"), economies = At("playerEconomies");
+        ILookup<int, Json.Map> smokes = At("smokesStart"), gone = At("grenadeProjectilesDestroy"), he = At("heGrenadesExplode"), flashes = At("flashbangsExplode"), decoys = At("decoysStart"), kills = At("kills"), economies = At("playerEconomies"), shots = At("shots");
         // who takes part in a round leaves some trace in it. These lists are only used for that
         (string List, string[] Who)[] traces = { ("shots", new[] { "playerSteamId" }), ("damages", new[] { "attackerSteamId", "victimSteamId" }), ("playersBuy", new[] { "playerSteamId" }), ("playersFlashed", new[] { "flashedSteamId", "flasherSteamId" }), ("grenadeProjectilesDestroy", new[] { "throwerSteamId" }), ("kills", new[] { "killerSteamId", "victimSteamId", "assisterSteamId" }) };
         bool traced = data.Items("shots").Maps.Any() && data.Items("damages").Maps.Any(); var active = traces.SelectMany(t => data.Items(t.List).Maps.SelectMany(x => t.Who.Select(w => ((int)(x.Number("roundNumber") ?? 0), x.Id(w))))).ToLookup(x => x.Item1, x => x.Item2);
@@ -75,12 +88,12 @@ public sealed record DemoMatch
         foreach (Json.Map round in data.Items("rounds").Maps.Where(x => x.Number("endTick") > x.Number("freezeTimeEndTick")))
         {
             int n = (int)(round.Number("number") ?? 0); bool aIsT = round.Number("teamASide") != 3; // 2 is T, 3 is CT
-            var deaths = new Dictionary<string, double>(); var killed = new List<(string, double)>();
+            var deaths = new Dictionary<string, double>(); var killed = new List<(string, double)>(); var victims = new List<string>();
             foreach (Json.Map k in kills[n])
                 if (k.Number("tick") is double tick)
                 {
                     string victim = k.Id("victimSteamId"), killer = k.Id("killerSteamId"); deaths[victim] = deaths.TryGetValue(victim, out double before) ? Math.Min(before, tick) : tick; // who takes over a bot can die twice
-                    if (killer.Length > 0 && killer != "0" && killer != victim) killed.Add((killer, tick));
+                    if (killer.Length > 0 && killer != "0" && killer != victim) { killed.Add((killer, tick)); victims.Add(victim); }
                 }
             // the list of buys is not always complete, but who kills or dies was there too
             var present = new HashSet<string>(economies[n].Select(e => e.Id("steamId")));
@@ -90,17 +103,28 @@ public sealed record DemoMatch
             int Buy(string team) => (int)(round.Number($"{team}EquipmentValue") ?? 0); string Kind(string team) => round.Text($"{team}EconomyType") ?? "";
             rounds.Add(new MatchRound
             {
-                Number = n, From = round.Number("freezeTimeEndTick")!.Value, To = round.Number("endTick")!.Value, Deaths = deaths, Kills = killed, Present = present,
+                Number = n, From = round.Number("freezeTimeEndTick")!.Value, To = round.Number("endTick")!.Value, Deaths = deaths, Kills = killed, Victims = victims, Present = present,
                 BuyT = Buy(aIsT ? "teamA" : "teamB"), BuyCt = Buy(aIsT ? "teamB" : "teamA"), EconomyT = Kind(aIsT ? "teamA" : "teamB"), EconomyCt = Kind(aIsT ? "teamB" : "teamA"),
-                Effects = Effects(rate, smokes[n], gone[n], he[n], flashes[n], decoys[n])
+                Effects = Effects(rate, smokes[n], gone[n], he[n], flashes[n], decoys[n]), Shots = Shots(round, shots[n], rate)
             });
         }
         if (rounds.Count == 0) throw new InvalidDataException("The demo has no complete round");
+        // "Team A" and "Team B" are the names that the analyzer gives teams without one
+        string Team(string team, string none) => data.Child(team)?.Text("name")?.Trim() is { Length: > 0 } name && name != none ? name : ""; int Won(string team) => (int)(data.Child(team)?.Number("score") ?? 0);
         return new DemoMatch
         {
             Map = data.Text("mapName") ?? "", TickRate = rate, LastTick = (int)(data.Number("tickCount") ?? 0), Recorder = data.Text("type") == "POV" ? data.Text("clientName") ?? "" : "",
+            TeamA = Team("teamA", "Team A"), TeamB = Team("teamB", "Team B"), ScoreA = Won("teamA"), ScoreB = Won("teamB"), TeamsKnown = true,
             Players = names.Keys.ToDictionary(id => id, id => names.Child(id)?.Text("name") ?? id), Rounds = rounds
         };
+    }
+
+    /// <summary>Our own program has counted them. CS Demo Manager lists each shot with its tick.</summary>
+    static int[] Shots(Json.Map round, IEnumerable<Json.Map> shots, double rate)
+    {
+        if (round.Has("shotsPerSecond")) return round.Items("shotsPerSecond").Select(n => n is double d ? (int)d : 0).ToArray();
+        double from = round.Number("freezeTimeEndTick")!.Value, to = round.Number("endTick")!.Value; double[] ticks = shots.Select(s => s.Number("tick")).Where(t => t >= from && t < to).Select(t => t!.Value).ToArray(); if (ticks.Length == 0) return Array.Empty<int>();
+        var count = new int[(int)Math.Ceiling((to - from) / rate)]; foreach (double t in ticks) count[Math.Min(count.Length - 1, (int)((t - from) / rate))]++; return count;
     }
 
     static List<Effect> Effects(double rate, IEnumerable<Json.Map> smokes, IEnumerable<Json.Map> gone, IEnumerable<Json.Map> he, IEnumerable<Json.Map> flashes, IEnumerable<Json.Map> decoys)
@@ -132,15 +156,16 @@ public sealed record DemoMatch
     {
         static Json.Map Texts(IEnumerable<KeyValuePair<string, string>> all) { var m = new Json.Map(); foreach (var p in all) m[p.Key] = p.Value; return m; }
         static Json.Map Numbers(IEnumerable<KeyValuePair<string, double>> all) { var m = new Json.Map(); foreach (var p in all) m[p.Key] = p.Value; return m; }
-        return new Json.Map
+        var all = new Json.Map
         {
             ["Map"] = Map, ["TickRate"] = TickRate, ["LastTick"] = LastTick, ["Recorder"] = Recorder, ["Players"] = Texts(Players),
             ["Rounds"] = new Json.List(Rounds.Select(r => (object?)new Json.Map
             {
-                ["Number"] = r.Number, ["From"] = r.From, ["To"] = r.To, ["BuyT"] = r.BuyT, ["BuyCt"] = r.BuyCt, ["EconomyT"] = r.EconomyT, ["EconomyCt"] = r.EconomyCt, ["Deaths"] = Numbers(r.Deaths), ["Present"] = new Json.List(r.Present),
-                ["Effects"] = new Json.List(r.Effects.SelectMany(e => new object?[] { e.Kind.ToString(), e.From, e.To })), ["Kills"] = new Json.List(r.Kills.SelectMany(k => new object?[] { k.Killer, k.Tick }))
+                ["Number"] = r.Number, ["From"] = r.From, ["To"] = r.To, ["BuyT"] = r.BuyT, ["BuyCt"] = r.BuyCt, ["EconomyT"] = r.EconomyT, ["EconomyCt"] = r.EconomyCt, ["Deaths"] = Numbers(r.Deaths), ["Present"] = new Json.List(r.Present), ["Shots"] = new Json.List(r.Shots.Select(n => (object?)n)),
+                ["Effects"] = new Json.List(r.Effects.SelectMany(e => new object?[] { e.Kind.ToString(), e.From, e.To })), ["Kills"] = new Json.List(r.Kills.SelectMany(k => new object?[] { k.Killer, k.Tick })), ["Victims"] = new Json.List(r.Victims)
             }))
         };
+        if (TeamsKnown) { all["TeamA"] = TeamA; all["TeamB"] = TeamB; all["ScoreA"] = ScoreA; all["ScoreB"] = ScoreB; } return all;
     }
 
     /// <summary>Reads what <see cref="ToJson"/> wrote. Anything else is a <see cref="FormatException"/>.</summary>
@@ -152,6 +177,7 @@ public sealed record DemoMatch
         if (m.Items("Rounds").Count == 0) throw new FormatException("A match without rounds");
         return new DemoMatch
         {
+            TeamsKnown = m.Text("TeamA") != null && m.Text("TeamB") != null, TeamA = m.Text("TeamA") ?? "", TeamB = m.Text("TeamB") ?? "", ScoreA = (int)(m.Number("ScoreA") ?? 0), ScoreB = (int)(m.Number("ScoreB") ?? 0),
             LastTick = (int)Number(m["LastTick"]), Map = Text(m["Map"]), TickRate = Number(m["TickRate"]), Recorder = Text(m["Recorder"]), Players = Pairs(m.Child("Players"), Text),
             Rounds = m.Items("Rounds").Maps.Select(r =>
             {
@@ -160,7 +186,7 @@ public sealed record DemoMatch
                 return new MatchRound
                 {
                     Number = (int)Number(r["Number"]), From = Number(r["From"]), To = Number(r["To"]), BuyT = (int)Number(r["BuyT"]), BuyCt = (int)Number(r["BuyCt"]), EconomyT = Text(r["EconomyT"]), EconomyCt = Text(r["EconomyCt"]),
-                    Present = new HashSet<string>(r.Items("Present").Select(Text)), Deaths = Pairs(r.Child("Deaths"), Number), Kills = Enumerable.Range(0, kills.Count / 2).Select(i => (Text(kills[2 * i]), Number(kills[2 * i + 1]))).ToList(),
+                    Present = new HashSet<string>(r.Items("Present").Select(Text)), Shots = r.Items("Shots").Select(n => (int)Number(n)).ToList(), Deaths = Pairs(r.Child("Deaths"), Number), Kills = Enumerable.Range(0, kills.Count / 2).Select(i => (Text(kills[2 * i]), Number(kills[2 * i + 1]))).ToList(), Victims = r.Items("Victims").Select(Text).ToList(),
                     Effects = Enumerable.Range(0, effects.Count / 3).Select(i => new Effect(Enum.TryParse(Text(effects[3 * i]), out Grenade kind) ? kind : throw new FormatException("An unknown grenade"), Number(effects[3 * i + 1]), Number(effects[3 * i + 2]))).ToList()
                 };
             }).ToList()

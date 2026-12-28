@@ -37,6 +37,12 @@ static class WindowHost
     }
 
     /// <summary>
+    /// Closes a window and waits until it is really closed. A window that is still busy with its start closes later, and saves its settings then. That would replace what a
+    /// test has written for the next window.
+    /// </summary>
+    public static Task Shut(Window w) { var closed = new TaskCompletionSource<bool>(); w.Closed += delegate { closed.TrySetResult(true); }; w.Close(); return closed.Task; }
+
+    /// <summary>
     /// Every column has the room it asks for, no table is wider than its place, so nothing has to be scrolled sideways, and the columns fill it. The columns
     /// find their widths after a window was drawn, which takes a while on a busy computer.
     /// </summary>

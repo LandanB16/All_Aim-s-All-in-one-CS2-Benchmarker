@@ -13,17 +13,18 @@ import (
 	"time"
 )
 
+// watchOptions are the launch options for watching: none about the display. Another window can only be seen above the game in Fullscreen
+// Windowed, for that CS2 has no option, and a size on the command line opens a plain window. So the caller writes the mode and the
+// size into the settings that it gives to CS2.
+var watchOptions []string
+
 // watch starts CS2 with a demo and leaves it open. What to do comes in as lines, and what happens goes out as lines, so that a
 // window beside the game can be the remote control. Without anybody at the other end, the game is closed.
 func watch(p playback, in io.Reader, out io.Writer) error {
 	if p.to <= p.from {
 		return errors.New("--demo, --from and --to are needed, and the part has to end after it begins")
 	}
-	args := []string{"-windowed", "-noborder"} // another window can only be seen above the game when it is no real fullscreen
-	if p.width > 0 && p.height > 0 {
-		args = append(args, "-width", strconv.Itoa(p.width), "-height", strconv.Itoa(p.height))
-	}
-	g, err := launch(&p, args)
+	g, err := launch(&p, watchOptions)
 	if err != nil {
 		return err
 	}
@@ -70,11 +71,25 @@ func control(p playback, port int, gone <-chan struct{}, in io.Reader, out io.Wr
 		}
 		return 0
 	}
-	line, ok := c.wait(next, func(l string) bool { n := at(l); return n > 0 && n >= begin-lead && n <= begin+lead }, limit)
-	if !ok {
-		return fmt.Errorf("CS2 did not get to tick %d of the demo: %s", begin, c.last(3))
+	arrive := func(tick int) (int, error) {
+		line, ok := c.wait(next, func(l string) bool { n := at(l); return n > 0 && n >= tick-lead && n <= tick+lead }, limit)
+		if !ok {
+			return 0, fmt.Errorf("CS2 did not get to tick %d of the demo: %s", tick, c.last(3))
+		}
+		next = c.mark()
+		return at(line), nil
 	}
-	next = c.mark()
+	there, err := arrive(begin)
+	if err != nil {
+		return err
+	}
+	if p.start > begin { // a jump and not another start of the demo, so that everything before it stays in reach
+		c.send(fmt.Sprintf("demo_gototick %d", min(p.start, p.to-1)))
+		if there, err = arrive(min(p.start, p.to-1)); err != nil {
+			return err
+		}
+		c.send("demo_resume") // a jump can stop the demo
+	}
 	view := func() {
 		if p.player >= 0 {
 			c.send("spec_mode 1")
@@ -82,7 +97,7 @@ func control(p playback, port int, gone <-chan struct{}, in io.Reader, out io.Wr
 		}
 	}
 	view()
-	fmt.Fprintf(out, "at %d\n", at(line))
+	fmt.Fprintf(out, "at %d\n", there)
 
 	told := make(chan string)
 	done := make(chan struct{})
@@ -155,9 +170,8 @@ func watchCommand(args []string) error {
 	flags.StringVar(&p.settings, "settings", "", "")
 	flags.IntVar(&p.from, "from", 1, "")
 	flags.IntVar(&p.to, "to", 0, "")
+	flags.IntVar(&p.start, "start", 0, "")
 	flags.IntVar(&p.player, "player", -1, "")
-	flags.IntVar(&p.width, "width", 0, "")
-	flags.IntVar(&p.height, "height", 0, "")
 	flags.IntVar(&p.loadIn, "load", 120, "")
 	flags.Parse(args)
 	if err := watch(p, os.Stdin, os.Stdout); err != nil {

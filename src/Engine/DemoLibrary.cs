@@ -13,7 +13,7 @@ namespace Cs2Benchmark.Engine;
 /// <summary>The demos on this PC, and what was found in those that were already read. It can be used by several threads.</summary>
 public sealed class DemoLibrary
 {
-    const int Version = 4, MostKept = 1000, Many = 200;
+    const int Version = 5, MostKept = 1000, Many = 200;
     sealed record Entry(long Size, long Changed, DemoMatch Match);
 
     readonly Installation at; readonly DemoManager manager; readonly object gate = new(); Dictionary<string, Entry>? kept; int unsaved;
@@ -25,6 +25,10 @@ public sealed class DemoLibrary
 
     /// <summary>Whether the program that reads demos is there: the analyzer of CS Demo Manager or our own one.</summary>
     public bool CanRead(OwnTools tools) => File.Exists(at.DemoReader(tools));
+    /// <summary>Who reads a demo that is watched or recorded: the chosen program, else our own one, so that a demo can be watched without CS Demo Manager. Only a video needs that.</summary>
+    public OwnTools ReaderForVideos(OwnTools chosen) => CanRead(chosen) ? chosen : new OwnTools { Demos = true } is var own && CanRead(own) ? own : new();
+    /// <summary>Whether CS Demo Manager is there, without which no video can be made.</summary>
+    public bool CanRecord => CanRead(new OwnTools());
 
     // ---------- the files ----------
 
@@ -100,10 +104,19 @@ public sealed class DemoLibrary
     public IReadOnlyList<DemoMatch> All { get { lock (gate) return Kept().Where(p => !p.Key.StartsWith(at.ProDemos + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).Select(p => p.Value.Match).ToList(); } }
 
     /// <summary>Reads a demo at low priority, or returns what is already known. Takes a few seconds, so never call it from the window's own thread.</summary>
-    public DemoMatch Read(string file, OwnTools tools, CancellationToken stop)
+    /// <param name="teams">The names of the teams are needed. An earlier version of the app did not keep them, so such a demo is read once more.</param>
+    public DemoMatch Read(string file, OwnTools tools, CancellationToken stop, bool teams = false)
     {
-        stop.ThrowIfCancellationRequested(); if (Known(file) is DemoMatch known) return known;
+        stop.ThrowIfCancellationRequested(); if (Known(file) is DemoMatch known && (known.TeamsKnown || !teams)) return known;
         var f = new FileInfo(file); if (!f.Exists) throw new FileNotFoundException($"Not found: {file}"); if (HeadOf(file, 8).StartsWith("HL2DEMO", StringComparison.Ordinal)) throw new NotSupportedException("This is a demo of CS:GO, which CS2 cannot play"); // the analyzer would read all of it first
+        object own = reading.GetOrAdd(f.FullName, _ => new object()); // two parts of the app can want the same demo at the same time. The second one waits and finds it known
+        while (!Monitor.TryEnter(own, 100)) stop.ThrowIfCancellationRequested();
+        try { return Known(file) is DemoMatch now && (now.TeamsKnown || !teams) ? now : ReadNow(f, tools, stop); } finally { Monitor.Exit(own); }
+    }
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> reading = new(StringComparer.OrdinalIgnoreCase);
+
+    DemoMatch ReadNow(FileInfo f, OwnTools tools, CancellationToken stop)
+    {
         using var signal = new StopSignal("CS2Benchmark-demo-" + Guid.NewGuid().ToString("N")); DemoMatch match;
         using (stop.Register(() => signal.Stop(false)))
         {
@@ -113,6 +126,9 @@ public sealed class DemoLibrary
         lock (gate) { Kept()[f.FullName] = new Entry(f.Length, f.LastWriteTimeUtc.Ticks, match); if (Kept().Count < Many || ++unsaved % 10 == 0) Save(); } // the file of very many demos is large, so it is not written after each one
         return match;
     }
+
+    /// <summary>A demo has another name now. What was found in it stays known.</summary>
+    public void Moved(string from, string to) { lock (gate) if (Kept().TryGetValue(from, out Entry? e)) { Kept().Remove(from); Kept()[to] = e; Save(); } }
 
     void Save()
     {

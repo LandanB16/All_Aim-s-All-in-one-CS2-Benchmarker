@@ -68,16 +68,16 @@ The owner allows own drivers and changed settings of existing ones, when the ori
 | Is a recording with missing frames named? | yes | 10 | `CheckLost`, whole-run test |
 | Is the length long enough for a steady 0.1% low? | partly | 5 | 110 s; three real runs differ by 1.6% |
 | Can the order of two setups be mixed, so that slow drift of the PC does not look like a change? | no | 0 | Missing. The README shows 6.3% between a morning and an evening set |
-| Is a warm-up run offered, so that run 1 is not colder than the others? | yes | 10 | A switch on the Test page, off at first, tests |
+| Is a warm-up run offered, so that run 1 is not colder than the others? | yes | 10 | A switch under "More options", off at first, tests |
 | Is the user told when one run does not fit to the others? | yes | 10 | `RunCheck` |
 | Does it work on other PCs than the owner's (Intel, AMD graphics)? | not verified | 0 | Not tested |
 
-## Demo test: 75
+## Demo test: 70
 
 | Question | Answer | Points | Evidence |
 |---|---|--:|---|
 | Is exactly the same part measured each time? | yes | 10 | Counted back from a fixed tick, tests |
-| Is the hardest moment of the demo found? | yes | 10 | Checked against 19 real demos (scores.md) |
+| Is the hardest moment of the demo found? | partly | 5 | It is measured now and no guess any more. Steady with made-up matches (docs/rounds.md), not yet tried in the real CS2 |
 | Does it show the user's own view? | yes | 10 | Owner search, tests |
 | Does it say when another part than last time is chosen? | yes | 10 | `ShowLastUsed`, tests |
 | Is a demo that CS2 cannot play refused with a way out? | yes | 10 | `PathProblem`, tests |

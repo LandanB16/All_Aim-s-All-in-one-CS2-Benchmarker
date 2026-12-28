@@ -27,10 +27,17 @@ public sealed class ComparedValue
     public double? Difference => After - Before;
     /// <summary>A change from zero has no percentage.</summary>
     public double? Percent => Before is double b && After is double a ? a == b ? 0 : b == 0 ? null : (a - b) / Math.Abs(b) * 100 : null;
+    /// <summary>Between which values the real difference is, in 95 of 100 cases. Null with one run only, and for what is no value of the results.</summary>
+    public (double From, double To)? Real { get; init; }
+    /// <summary>The same in percent. Null too when there is no percentage.</summary>
+    public (double From, double To)? Range => Real is (double from, double to) && Before is double b && b != 0 ? (100 * from / Math.Abs(b), 100 * to / Math.Abs(b)) : null;
+    /// <summary>The single runs are apart, both sets have at least 3, and the range leaves out zero.</summary>
+    public bool Certain { get; init; }
+    bool CanBeNone => Real is (double from, double to) && from <= 0 && to >= 0;
     /// <summary>A clear change of an FPS value or a time that is still too small to notice while playing.</summary>
     public bool Tiny => Tone != Tone.None && Unit is "FPS" or "ms" && Percent is double p && Math.Abs(p) < Certainty.Noticed;
     /// <summary>The verdict as it is shown. The verdict itself stays the same as in the PowerShell version.</summary>
-    public string Shown => Tiny ? $"{Verdict}, but tiny" : Verdict;
+    public string Shown => Tone != Tone.None && CanBeNone ? $"{Verdict}, not certain" : Tiny ? $"{Verdict}, but tiny" : Verdict;
     public Tone Tone => Verdict.StartsWith("Better", StringComparison.Ordinal) ? Tone.Win : Verdict.StartsWith("Worse", StringComparison.Ordinal) ? Tone.Loss : Tone.None;
 }
 
@@ -68,6 +75,8 @@ public static class Comparison
         ("Resolution", "resolution"), ("Game", "CS2 version"), ("Driver", "graphics driver"), ("Map", "map version"), ("Demo", "demo"), ("StartTick", "start of the demo part"),
         ("Round", "demo round"), ("Pov", "point of view"), ("Player", "watched player"), (Playback, "demo player"), ("SteamWindows", "Steam windows"), ("Seconds", "length"), ("PresentMode", "present mode"), (FpsMax, "fps_max")
     };
+    internal static IEnumerable<string> ConditionColumns => Conditions.Select(c => c.Column);
+    internal static string ConditionName(string column) => Conditions.First(c => c.Column.Equals(column, StringComparison.OrdinalIgnoreCase)).Name;
     /// <summary>The values that most people look for first.</summary>
     public static bool IsMainSensor(string name) => MainSensors.Contains(name, StringComparer.OrdinalIgnoreCase);
     static readonly string[] MainSensors =
@@ -97,7 +106,8 @@ public static class Comparison
             : stat.HigherIsBetter is not bool higher ? "Changed"
             : (mb > ma) == higher ? "Better" : "Worse";
         if (verdict is "Better" or "Worse" && Math.Min(va.Count, vb.Count) < 2) verdict += " (one run only)";
-        return new ComparedValue(stat.Name, stat.Unit, ma, mb, verdict);
+        (double From, double To)? real = Certainty.Between(va, vb);
+        return new ComparedValue(stat.Name, stat.Unit, ma, mb, verdict) { Real = real, Certain = verdict is "Better" or "Worse" or "Changed" && Math.Min(va.Count, vb.Count) >= 3 && real is (double from, double to) && (from > 0 || to < 0) };
     }
 
     internal static List<double> Values(IEnumerable<CsvTable.Row> rows, string column) => rows.Select(r => ValueOf(r, column)).Where(v => v != null).Select(v => v!.Value).ToList();
@@ -213,15 +223,19 @@ public static class Comparison
         return devices ? result : result.Where(r => seen[r.Item1.Substring(0, r.Item1.LastIndexOf('|'))] == 1).ToList();
     }
 
-    /// <summary>What to compare first: the newest set with "baseline", or with the one before it. The names have the newest set first.</summary>
+    /// <summary>What to compare first: the newest set with its own "before", with "baseline", or with the one before it. The names have the newest set first.</summary>
     public static (string Before, string After)? DefaultPair(IReadOnlyList<string> names)
     {
         if (names.Count == 0) return null;
+        // both sides of a change that was measured before and after belong together
+        foreach (string after in names) if (names.FirstOrDefault(n => IsBefore(n, after)) is string side && (names[0] == after || names[0] == side)) return (side, after);
         List<string> others = names.Where(n => !ResultFile.SameLabel(n, "baseline")).ToList();
         string? baseline = names.FirstOrDefault(n => ResultFile.SameLabel(n, "baseline"));
         if (baseline != null && others.Count > 0) return (baseline, others[0]);
         return others.Count > 1 ? (others[1], others[0]) : (names[0], names[0]);
     }
+
+    static bool IsBefore(string name, string after) => name.StartsWith(after + " before", StringComparison.OrdinalIgnoreCase) && name.Substring(after.Length + " before".Length) is string end && (end.Length == 0 || end[0] == ' ' && int.TryParse(end.Substring(1), out _));
 
     // ---------- bars ----------
 

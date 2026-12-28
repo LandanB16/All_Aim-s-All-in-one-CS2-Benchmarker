@@ -70,8 +70,8 @@ public static class ResultsHome
 /// <summary>Settings in a file of their own, to take them to another PC.</summary>
 public static class SettingsFile
 {
-    /// <summary>What only fits to this PC and its user: the window, keys that Windows has encrypted for this user, the demo and player of the last test, and how fast it makes videos.</summary>
-    static bool Stays(string key) => key.EndsWith("Key", StringComparison.Ordinal) || key is "WindowWidth" or "WindowHeight" or "Maximized" or "Testing" or "Paces";
+    /// <summary>What only fits to this PC and its user: the window, keys that Windows has encrypted for this user, the demo and player of the last test, a change that is being measured, the players of the last videos, and how fast it makes videos.</summary>
+    static bool Stays(string key) => key.EndsWith("Key", StringComparison.Ordinal) || key is "WindowWidth" or "WindowHeight" or "Maximized" or "Testing" or "Paces" or "Turns" or "Looks";
 
     public static string Export(AppSettings s)
     {

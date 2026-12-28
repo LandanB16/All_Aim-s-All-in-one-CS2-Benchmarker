@@ -52,7 +52,7 @@ abstract class Chart : Grid
 {
     protected static readonly Thickness Inset = new(48, 12, 16, 26); // all graphs have the same, so that their time axes stand exactly below each other
     protected readonly Plot Plot = new(); protected readonly Canvas Over = new() { ClipToBounds = false, IsHitTestVisible = false };
-    readonly SKElement drawing = new(); readonly Color back = Look.Color("Card"); readonly Line guide; readonly Border tip; readonly StackPanel tipRows = new();
+    readonly SKElement drawing = new(); readonly Color back = Look.Color("Void"); readonly Line guide; readonly Border tip; readonly StackPanel tipRows = new();
     double left, right = 1, bottom, top = 1;
 
     protected Chart()

@@ -36,7 +36,7 @@ public sealed record ProMatch
 }
 
 /// <summary>What a team did at an event.</summary>
-public sealed record ProRecord(ProTeam Team, int Won, int Lost, int MapsWon, int MapsLost);
+public sealed record ProTeamRecord(ProTeam Team, int Won, int Lost, int MapsWon, int MapsLost);
 
 public enum ProTime { Now, Upcoming, Over }
 
@@ -92,14 +92,14 @@ public sealed record ProEvent
     }).ToList();
 
     /// <summary>The teams of an event, the most successful first. Matches that were never played count, because the event counts them too.</summary>
-    public List<ProRecord> Records(IReadOnlyCollection<ProMatch> matches)
+    public List<ProTeamRecord> Records(IReadOnlyCollection<ProMatch> matches)
     {
         var teams = Teams.ToDictionary(t => t.Id); foreach (ProTeam t in matches.SelectMany(m => new[] { m.A, m.B }).OfType<ProTeam>()) if (!teams.ContainsKey(t.Id)) teams[t.Id] = t;
         return teams.Values.Select(t =>
         {
             ProMatch[] own = matches.Where(m => m.Finished && m.Winner != 0 && (m.A?.Id == t.Id || m.B?.Id == t.Id)).ToArray(), maps = own.Where(m => m.BestOf > 1).ToArray(); // the score of a single map can be its rounds
             int Maps(bool mine) => maps.Sum(m => (m.A?.Id == t.Id) == mine ? m.ScoreA : m.ScoreB) + own.Count(m => m.BestOf <= 1 && (m.Winner == t.Id) == mine);
-            return new ProRecord(t, own.Count(m => m.Winner == t.Id), own.Count(m => m.Winner != t.Id), Maps(true), Maps(false));
+            return new ProTeamRecord(t, own.Count(m => m.Winner == t.Id), own.Count(m => m.Winner != t.Id), Maps(true), Maps(false));
         }).OrderByDescending(r => r.Won).ThenBy(r => r.Lost).ThenByDescending(r => r.MapsWon - r.MapsLost).ThenBy(r => r.Team.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
@@ -173,6 +173,18 @@ public static class ProFiles
     {
         if (Regex.Match(address, "/room/(1-[0-9a-f-]{36})", RegexOptions.IgnoreCase) is { Success: true } room) return new FaceitMatch { Id = room.Groups[1].Value }.Fits;
         if (Regex.Match(address, @"/matches/\d+/([a-z0-9-]+?-vs-[a-z0-9]+)", RegexOptions.IgnoreCase) is { Success: true } teams) return file => file.IndexOf(teams.Groups[1].Value, StringComparison.OrdinalIgnoreCase) >= 0; return null;
+    }
+
+    /// <summary>
+    /// Some downloads have "(Unverified)" in their name, and it became a part of the names here. Who adds it is not known. It goes when a source has confirmed the match, and only then.
+    /// </summary>
+    static readonly Regex Mark = new(@"(?<![A-Za-z0-9])[\(\[]?unverified[\)\]]?(?![A-Za-z0-9])", RegexOptions.IgnoreCase);
+    public static bool HasMark(string name) => Mark.IsMatch(name);
+    /// <summary>The name of a file without this word.</summary>
+    public static string WithoutMark(string file)
+    {
+        if (!HasMark(file)) return file; string end = Regex.Match(file, @"\.dem$", RegexOptions.IgnoreCase).Value, name = Mark.Replace(file.Substring(0, file.Length - end.Length), "\0");
+        name = Regex.Replace(name, @"([\s_-]*)(?:\0[\s_-]*)+", m => m.Index == 0 || m.Index + m.Length == name.Length ? "" : m.Groups[1].Value.Length > 0 ? m.Groups[1].Value.Substring(0, 1) : ""); return (name.Length > 0 ? name : "demo") + end;
     }
 
     /// <summary>Searches the web for the page of the match on HLTV, where a person can download the demo.</summary>

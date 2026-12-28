@@ -10,6 +10,9 @@ namespace Cs2Benchmark.App.Theme;
 /// those of the PowerShell version. What is new is "density": how many dots there are for each unit of WPF. With it, a dot is always a whole
 /// number of pixels, also on an enlarged screen. Before, Windows stretched the picture there, and the dots became uneven.
 /// </summary>
+/// <summary>What the rim of the eclipse says: the fire of a test or of something worse, moonlight blue for better, and pale light when nothing is certain.</summary>
+enum RimLight { Fire, Moon, Pale }
+
 static class SkyPainter
 {
     static double Rand(int x, int y, int seed)
@@ -152,9 +155,9 @@ static class SkyPainter
     /// The moon in front of a burning sun. "progress" from 0 to 1 is the part of the rim that burns, clockwise from the top. The rest of the rim has cold
     /// moonlight. Size and radius are in dots.
     /// </summary>
-    public static BitmapSource Eclipse(int size, double radius, double progress, double density = 1)
+    public static BitmapSource Eclipse(int size, double radius, double progress, double density = 1, RimLight light = RimLight.Fire)
     {
-        byte[] p = new byte[size * size * 4]; double c = (size - 1) / 2.0, edge = 0.035;
+        byte[] p = new byte[size * size * 4]; double c = (size - 1) / 2.0, edge = 0.035; bool blue = light == RimLight.Moon; if (light == RimLight.Pale) progress = 0;
         Parallel.For(0, size, y =>
         {
             for (int x = 0; x < size; x++)
@@ -163,7 +166,7 @@ static class SkyPainter
                 double turn = Math.Atan2(dx, -dy) / (2 * Math.PI); if (turn < 0) turn += 1; // 0 is the top, clockwise
                 double fire = progress >= 1 ? 1 : Smooth(-edge, edge, progress - turn) * Smooth(0, 0.02, progress);
                 if (progress < 1) { double start = turn > 0.5 ? turn - 1 : turn; fire = Math.Max(turn > 0.5 ? fire : fire * Smooth(-edge, edge, start), turn > 0.5 ? Smooth(-edge, edge, start) * Smooth(0, 0.02, progress) : 0); } // soft beginning at the top
-                double bead = Math.Min(turn, 1 - turn) * 2 * Math.PI; bead = Math.Exp(-bead * bead * 11 - Math.Max(0, r - 1) * 1.6); fire = Math.Max(fire, bead);
+                double bead = Math.Min(turn, 1 - turn) * 2 * Math.PI; bead = Math.Exp(-bead * bead * 11 - Math.Max(0, r - 1) * 1.6); if (light == RimLight.Fire) fire = Math.Max(fire, bead);
                 double fade = 1 - Smooth(0.52, 1.0, Math.Sqrt((x - c) * (x - c) + (y - c) * (y - c)) / c * (0.86 + 0.30 * Fbm(dx * 1.7 + 6, dy * 1.7 + 3, 33, 3))); // never cut off at the edge of the picture
                 if (r >= 1)
                 {
@@ -175,15 +178,16 @@ static class SkyPainter
                     double glow = Math.Exp(-far / 0.62);
                     double heat = Math.Min(1, hot) * fire, moon = Math.Min(1, cold) * (1 - fire);
                     Put(p, at, 205, 214, 235, 0.20 * glow * glow * (1 - fire) * fade); // soft light
-                    Put(p, at, 255, 75, 0, (0.36 * glow + 0.42 * Math.Exp(-far / 0.12)) * fire * fade);
+                    double shine = (0.36 * glow + 0.42 * Math.Exp(-far / 0.12)) * fire * fade; if (blue) Put(p, at, 52, 104, 214, shine); else Put(p, at, 255, 75, 0, shine);
                     if (Rand(x, y, 9) < moon * 0.9 * fade) Put(p, at, 241, 241, 241, 0.40 + 0.6 * moon);
                     if (Rand(x, y, 10) < heat * fade)
                     {
                         double t = heat; // hot is nearly white, then amber, orange and crimson
                         double rr = t > 0.35 ? 255 : 154 + (255 - 154) * t / 0.35, gg = t > 0.35 ? 75 + (238 - 75) * Smooth(0.35, 0.95, t) : 35 + 40 * t / 0.35, bb = t > 0.6 ? 190 * Smooth(0.6, 1, t) : (t < 0.35 ? 71 * (1 - t / 0.35) : 0);
+                        if (blue) { double w = Smooth(0.35, 0.95, t); (rr, gg, bb) = t > 0.35 ? (84 + 146 * w, 140 + 102 * w, 255) : (26 + 58 * t / 0.35, 42 + 98 * t / 0.35, 96 + 159 * t / 0.35); }
                         Put(p, at, rr, gg, bb, 0.55 + 0.45 * t);
                     }
-                    double line = Math.Exp(-far * radius / (1.1 * density)); Put(p, at, 255, 255 - 20 * fire, 255 - 75 * fire, line * (0.35 + 0.65 * fire));
+                    double line = Math.Exp(-far * radius / (1.1 * density)); Put(p, at, blue ? 255 - 45 * fire : 255, 255 - 20 * fire, blue ? 255 : 255 - 75 * fire, line * (0.35 + 0.65 * fire));
                 }
                 else
                 {
@@ -192,7 +196,7 @@ static class SkyPainter
                     double crater = Fbm(dx * 4 + 2, dy * 4 + 7, 95, 4);
                     double light = Math.Pow(Math.Max(0, lit), 0.75) * 1.25 * (0.6 + 0.8 * crater) + 0.030 * crater * z;
                     if (Rand(x, y, 12) < light) Put(p, at, 241, 241, 241, 0.45 + 0.55 * Math.Min(1, light));
-                    double rim = Math.Exp(-(1 - r) * radius / (1.6 * density)); Put(p, at, 255, 120, 40, 0.55 * rim * fire);
+                    double rim = Math.Exp(-(1 - r) * radius / (1.6 * density)); if (blue) Put(p, at, 90, 140, 255, 0.55 * rim * fire); else Put(p, at, 255, 120, 40, 0.55 * rim * fire);
                 }
             }
         });

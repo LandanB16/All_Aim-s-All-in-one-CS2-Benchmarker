@@ -18,9 +18,10 @@ public static class WindowTools
 
     // ---------- finding ----------
 
+    public static IntPtr Foreground() => GetForegroundWindow();
     public static int ForegroundProcess() => ProcessOf(GetForegroundWindow());
 
-    static int ProcessOf(IntPtr window) { GetWindowThreadProcessId(window, out uint p); return (int)p; }
+    internal static int ProcessOf(IntPtr window) { GetWindowThreadProcessId(window, out uint p); return (int)p; }
 
     static string ClassOf(IntPtr window) { var s = new StringBuilder(256); GetClassName(window, s, s.Capacity); return s.ToString(); }
 

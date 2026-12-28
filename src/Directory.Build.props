@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version>3.2.0</Version> <!-- the number of the next release. The one in App/app.manifest has to be the same -->
+    <Version>4.0.0</Version> <!-- the number of the next release. The one in App/app.manifest has to be the same -->
     <Product>CS2 Benchmark</Product>
     <Company>All_Aim</Company>
     <Copyright>MIT License</Copyright>

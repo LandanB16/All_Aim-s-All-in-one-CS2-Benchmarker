@@ -2,7 +2,7 @@
   <img src="docs/readme/hero.png" width="1000" alt="CS2 Benchmark. Measure your PC in Counter-Strike 2, change one thing, and see if it helped.">
 </p>
 
-CS2 Benchmark starts Counter-Strike 2 for you, plays the same scene several times, records every frame, and compares two setups: a driver, a Windows setting, an undervolt. You press Start once and take your hands off the mouse. It also finds the heaviest moment in your own demos, and can record them as a video.
+CS2 Benchmark starts Counter-Strike 2 for you, plays the same scene several times, records every frame, and compares two setups: a driver, a Windows setting, an undervolt. You press Start once and take your hands off the mouse. It also measures which round of your own demos is hardest on your processor, and can record demos as a video.
 
 **[Download](https://github.com/LandanB16/All_Aim-s-All-in-one-CS2-Benchmarker/releases)** · [Step by step](#step-by-step) · [Graphs](#graphs) · [Your demos](#your-demos) · [What it can do](#what-it-can-do) · [The Dust2 benchmark](#the-dust2-benchmark) · [Known limits](#known-limits) · [About me](#about-me)
 
@@ -41,18 +41,19 @@ The app is not signed, so Windows can warn you about an unknown publisher the fi
 
 **You had the older version?** Put `CS2 Benchmark.exe` and `bin` into its folder. The app finds your results there.
 
-### 3. Choose the test and name it
+### 3. Say what you want to change
 
-Start Steam. Close CS2, LatencyMon and HWiNFO64. Then set up the left side of the window:
+Start Steam. Close CS2, LatencyMon and HWiNFO64. The very first time, the app only measures your PC as it is. After that, its first page asks what you are changing:
 
-<p><img src="docs/readme/step-setup.png" width="1000" alt="The Test page with six numbered settings: the tests, the number of scored runs, the name, the resolution, close background apps, and Start."></p>
+<p><img src="docs/readme/step-setup.png" width="1000" alt="The Benchmark page with numbered marks: the name of the change, what is measured, what is recorded beside it, closing background apps, and Start."></p>
 
-1. **Tests.** The Dust2 benchmark map, the same part of one of your demos, or both.
-2. **Scored runs.** Three or more, because two runs of the same setup are never exactly equal.
-3. **Name.** Call the first one `baseline`.
-4. **Resolution.** The one you play at.
-5. **Close background apps.** You choose what to close, and the same button brings it all back. The app remembers your choice. "Hide" is off at first. Save your work before you tick it, because an app whose window cannot be hidden is then closed by force.
-6. **Start.**
+1. **Name.** What you are about to change, such as `XMP on`.
+2. **Measure with.** The Dust2 flight, a heavy round of one of your demos, or both.
+3. **Also record.** Driver delays and sensors, in runs of their own that never count.
+4. **Background apps.** You choose what to close, and the same button brings it all back. The app remembers your choice. "Hide" is off at first. Save your work before you tick it, because an app whose window cannot be hidden is then closed by force.
+5. **Start.**
+
+The app measures your PC first, says "Now make your change", and measures again when you have made it. Both sides are then from the same hour, because a baseline of last week says little about today. You can restart Windows in between. Did you make the change already? Tick "I already made the change", and only one side is measured. The number of runs and the resolution are under "More options".
 
 ### 4. Take your hands off
 
@@ -60,7 +61,17 @@ Start Steam. Close CS2, LatencyMon and HWiNFO64. Then set up the left side of th
 
 The window hides itself while CS2 runs. One small mouse movement is forgiven. A second one, or any key, click or turn of the wheel, stops all tests and puts your settings back. That is also how you stop early: press any key. Settings can forgive more or fewer movements.
 
-### 5. Read the result
+### 5. Read the answer
+
+Compare opens by itself with the answer in one sentence.
+
+<p><img src="docs/readme/step-compare.png" width="1000" alt="The Compare page with the answer in one sentence, every run as a dot, and the change of the main values."></p>
+
+Every dot is one run. Blue is better, orange is worse. **Too close to call** means the runs of both sides overlap, so the difference may be chance. With three runs each, about 1 in 10 values would still be called better or worse without any real change, so look at several of them together; five runs each make that 1 in 126. When the answer is not certain, "Test both in turns" measures both again, alternating. The lines below it say what stands out and what to try next.
+
+The example compares two real sets from the same day. The evening set averaged 6.3% fewer FPS than the morning one, and nothing that is known had changed. That is why the app measures both sides in one go.
+
+**Results** keeps every run of every test. A test that you choose there is also the one on Compare and Graphs.
 
 <p><img src="docs/readme/step-results.png" width="1000" alt="The Results page with every run in a table and the average of each set in a graph."></p>
 
@@ -71,19 +82,9 @@ The window hides itself while CS2 runs. One small mouse movement is forgiven. A 
 | Longest frame | The worst single hitch |
 | Latency | The PC latency PresentMon measures. The table shows the median |
 
-### 6. Change one thing and compare
-
-Change **one** setting, run the test again under a new name, and open Compare.
-
-<p><img src="docs/readme/step-compare.png" width="1000" alt="The Compare page with the change of every value in percent, colored by better, worse or too close to call, and suggestions in plain words."></p>
-
-Green is better, red is worse. **Too close to call** means the single runs of both sets overlap, so the difference may be chance. With three runs each, about 1 in 10 values would still be called better or worse without any real change, so look at several of them together; five runs each make that 1 in 126. The box above the table says in plain words what stands out and what to try next.
-
-The example compares two real sets from the same day. The evening set averaged 6.3% fewer FPS than the morning baseline. The results do not say why, so record a new baseline right before you test a change.
-
 ## Graphs
 
-Every run keeps all of its frames, so you can look at any moment of it: frame time, FPS, latency, CPU and GPU time, how the frames are spread, and more. Drag to zoom in, choose which graphs you see and where they are, and lay several runs over each other.
+Every run keeps all of its frames, so you can look at any moment of it: frame time, FPS, latency, CPU and GPU time, how the frames are spread, and more. Drag to move, hold Shift and drag to zoom in, turn the wheel for both. Choose which graphs you see and where they are, and lay several runs over each other. "Heat and clocks" beside the frames shows the sensors.
 
 <p><img src="docs/readme/graphs.png" width="1000" alt="The Graphs page with the averages, frame times and spread of two runs."></p>
 
@@ -93,23 +94,25 @@ Rings mark the stutters. A click on one, or on a row of the slowest frames, goes
 
 ## Your demos
 
-Choose a demo of a match you played, and the app reads it in a few seconds. It finds out which player is you, from the Steam accounts on this PC, and shows your view.
+Open a demo once, or drop it on the window, and every page uses it. Packed ones (`.zst`, `.gz`, `.rar`, `.zip`, `.7z`) are unpacked for you. The app reads it in a few seconds. It finds out which player is you, from the Steam accounts on this PC, and shows your view.
 
-<p><img src="docs/readme/demo-test.png" width="1000" alt="The demo options on the Test page: the demo, whose view, and the round with the most grenades at once."></p>
+<p><img src="docs/readme/demo-test.png" width="1000" alt="The demo round on the Benchmark page: the demo, whose view, and the rounds with their measured processor time."></p>
 
-**The hardest round.** CS2 has the most to draw when many smokes, fires and explosions are there at once. The app looks for that moment in every round and measures the part of the demo around it. Each round gets a score up to 100: three quarters of it is the heaviest moment, compared with the heaviest one of the match, and one quarter is what both teams spent on weapons and grenades. How much each grenade counts is an estimate of mine, not a measurement. You can also pick any other round or player yourself. When you die early in the hardest round, or when it is over quickly, another one that is nearly as hard can be taken instead, because CS2 shows somebody else after a death. The app then says why.
+**The heaviest round is measured.** CS2 opens once and plays every round of the demo, and the heaviest ones again. The rank is the processor time of a frame in the heaviest 10 seconds in a row, so a round does not win by being long, and one bad moment does not decide. Warming up, loading, other programs and frames that waited for the graphics card are kept out. For a match with 22 rounds that takes about 45 to 55 minutes, once for each demo. You can stop and go on later. For each round you see it second by second, with the smokes, fires and shots below, and how exact its number is. Until then the order is a guess from smokes, fires, shots and players, and the app calls it "predicted". How it works, and what is not known yet, is in [docs/rounds.md](docs/rounds.md).
+
+**Then it is a test like Dust2.** The heaviest round is played at 1280x720 with little work for the graphics card, as when it was measured. You can pick any other round, player or your own resolution instead.
 
 **Which demo to test?** "Suggest a demo" looks at all demos on your PC and puts the heaviest one first. For a demo that you have tested before, it also shows how far the 1% low was below the average.
 
 **Before and after.** Only the same part of the same demo can be compared. So the app remembers what your last demo test measured, also after a restart, and tells you when something else is chosen.
 
-<p><img src="docs/readme/demo-suggest.png" width="1000" alt="The dialog Suggest a demo, with all demos sorted by their hardest round, and the rounds of the chosen demo with their scores."></p>
+<p><img src="docs/readme/demo-suggest.png" width="1000" alt="The dialog Suggest a demo, with all demos sorted by their hardest round, and the rounds of the chosen demo."></p>
 
 **Leetify (optional).** With your own Leetify key in Settings, the app also names your recent match with the most grenades per round, even when its demo is not on your PC. Without a key, or with "Ask Leetify" switched off in Settings, nothing is sent to Leetify. The key is encrypted on your PC.
 
-### Pro events and their demos
+### Pro matches
 
-The page **Pro events** shows professional CS2: the LAN events that run now, what comes next, and every event since the last Major, with its matches, results, teams and players. At the end of 2026 that is the PGL Major Singapore 2026.
+**Pro matches**, on the Demos page, shows professional CS2: the LAN events that run now, what comes next, and every event since the last Major, with its matches, results, teams and players. At the end of 2026 that is the PGL Major Singapore 2026.
 
 **No key is needed.** The page shows HLTV's matches, events and results and FACEIT's website in a Chromium view inside the app (Microsoft WebView2). You move around with the app's own buttons. The view is locked to those two sites, opens no popups and hides the buttons for signing in.
 
@@ -117,7 +120,9 @@ The page **Pro events** shows professional CS2: the LAN events that run now, wha
 
 **Getting a demo.** Open a match and press its demo download. The app saves the file, unpacks it into `C:\Demos\Pro` and reads it. If FACEIT wants you to sign in for a demo, "Open in browser" shows the page in your own browser, and the app still finds the finished download. "Add file" takes in demos that you already have.
 
-**Testing with it.** Each round gets the same score as your own demos: how much CS2 has to draw, compared with the other rounds of that match. "Test round" takes the round to the Test page, and "Record it" to the Record page. "Players" counts kills and deaths in the demo.
+**Is it a real match?** The name of a file proves nothing. The app reads the teams, the map and the score out of the demo and asks a source for a finished match that fits to them: PandaScore, FACEIT, or the HLTV page from which you downloaded it in the app. Only then "-unverified" leaves its name. Else it says why, and asks again by itself after 1 and 6 hours, then every day. Demos that you had before are checked too. PandaScore and FACEIT need a free key for that.
+
+**Testing with it.** "Test round" takes a round to the Benchmark page, and "Record it" to "Watch and record". "Players" counts kills and deaths in the demo.
 
 **With free keys** you get the app's own tables instead of the web pages. "Key" asks for them:
 
@@ -126,21 +131,25 @@ The page **Pro events** shows professional CS2: the LAN events that run now, wha
 
 Both keys are encrypted on your PC.
 
-**Switches.** Under Settings, "Pro events", you can turn off the whole page, its browser, the ad filter, the answers to cookie banners and the tables.
+**Switches.** Under Settings, "Pro matches", you can turn off the whole page, its browser, the ad filter, the answers to cookie banners and the tables.
 
 ### Record a video
 
-The Record page makes a video of a round, of all your kills, of all your rounds or of the whole match. CS2 opens, plays the demo and closes by itself, with your own graphics, crosshair, viewmodel and HUD. You can choose any cfg file and add console commands. This is no test: nothing is measured, and your results stay as they are.
+The Demos page makes a video of a round, of all your kills or deaths, of all your rounds or of the whole match. Kills, deaths and rounds can be limited to some rounds, such as 3, 7, 12-15, and a kill can be seen through the eyes of the enemy. CS2 opens, plays the demo and closes by itself, with your own graphics, crosshair, viewmodel and HUD. You can choose any cfg file and add console commands. This is no test: nothing is measured, and your results stay as they are.
 
-**Watch first, then record.** "Watch in CS2" opens the demo in the game, with a second window beside it, on your second screen if you have one. It goes to any round, pauses, changes the speed and marks the parts you want: whole rounds, or from "Start here" to "End here" (Ctrl+Alt+R in the game). Then CS2 closes and only these parts are recorded. Settings turns all of this off, or only the overlay or some of its values. An overlay above the game shows latency, CPU load, GPU load and FPS. Settings turns it off. It is not in the video, and it never shows in a match or a test.
+**Watch first, then record.** "Watch in CS2" opens the demo in the game, with a second window beside it, on your second screen if you have one. It goes to any round, pauses, changes the speed and marks the parts you want: whole rounds, or from "Start here" to "End here" (Ctrl+Alt+R in the game). Then CS2 closes and only these parts are recorded. What you marked is kept until its video is made. CS2 opens in Fullscreen Windowed for this, whatever you use otherwise, so that the overlay is visible. Only the copy of the settings that this CS2 gets is changed, not your own. The overlay is a window of its own: nothing is put into the game, and its memory is not read. It shows latency, CPU load, GPU load and FPS. Settings turns all of this off, or only the overlay or some of its values. It is not in the video, and it never shows in a match or a test.
 
-<p><img src="docs/readme/record.png" width="1000" alt="The Record page with the options for the video on the left and the rounds of the demo on the right."></p>
+<p><img src="docs/readme/record.png" width="1000" alt="The Demos page with the demo and the video on the left and the rounds of the demo on the right."></p>
 
 CS Demo Manager does the recording. The first time, it downloads the tools HLAE and FFmpeg for that.
 
-**A size that is not 16:9**, such as 1280x960, is stretched to 16:9 in the finished video, as it looks on your screen. Black bars or the size as it was recorded can be chosen under "Shape of the picture" in the recording options.
+**A size that is not 16:9**, such as 1280x960, is stretched to 16:9 in the finished video, as it looks on your screen. Black bars or the size as it was recorded can be chosen under "Shape of the picture" in the video settings.
 
-**All recording options** opens a window with everything else that CS Demo Manager, HLAE and FFmpeg can be told: file type, codec (also on the graphics card), quality or bitrate, sound, single pictures, one video or one for each part, names and kills of each player, the seconds around a kill, and your own parameters for FFmpeg. What you do not change is as in CS Demo Manager. Only its fixed cameras are missing, because they are saved in its own database.
+**All video settings are on the page.** "Video settings", beside "Rounds", lists everything that CS2, CS Demo Manager, HLAE and FFmpeg can be told: your cfg file and console commands, file type, codec (also on the graphics card), quality or bitrate, sound, single pictures, one video or one for each part, names and kills of each player, the seconds around a kill, the recorder, and your own parameters for FFmpeg. A search finds a setting by its name or by what it does. A change counts at once, is marked, and can be put back alone or with all others. A setting that does nothing with your other choices is gray and says why. What you do not change is as in CS Demo Manager. Only its fixed cameras are missing, because they are saved in its own database.
+
+**Presets.** Save all video settings under a name, such as "Montage 4K" or "Discord", and bring them back with one press. A preset keeps every value, so it makes the same video when CS Demo Manager is set up in another way. The folder, the places of HLAE and FFmpeg and the players of a demo are not in it. "Save to a file" in Settings takes your presets to another PC.
+
+**Your own file names.** Without one, a video is named after the map, what is recorded and the time. You can write another name and put {map}, {player}, {round}, {date}, {time}, {demo}, {size} or {fps} into it. A video that is already there is never replaced: the new one gets a number behind its name.
 
 **Recording with CS2 itself** writes every picture as a file first. So that the drive does not fill up, CS2 is closed after 3 rounds, the video of them is made, the pictures are deleted, and CS2 starts again at the next round. At the end the pieces are joined to one video. You can choose the number of rounds.
 
@@ -148,12 +157,13 @@ CS Demo Manager does the recording. The first time, it downloads the tools HLAE 
 
 ## What it can do
 
-- **Two tests.** A fixed camera flight over Dust2, or the hardest part of your own demo, seen by you.
+- **Before and after in one go.** It measures, waits for your change, and measures again. A restart, a crash or a stop in between loses nothing.
+- **Two tests.** A fixed camera flight over Dust2, or the heaviest round of your own demo, seen by you.
 - **Numbers you can trust.** If another window takes over or CS2 freezes, that run is thrown away and repeated once.
 - **Six comparisons.** Overview, Latency, CPU and frame pacing, Core stretching, DPC and cores, and all sensor values.
 - **Clock stretching.** It checks how much of its reported clock each core really reached, corrected for the time the core slept.
 - **It notices what else changed.** Each set also saves how the PC and CS2 were set up: CS2's video settings, the power plan, Windows, the processor, the memory and more. Compare names every difference. The file `pc.json` stays in the folder of the set, and has no name of you or your PC in it.
-- **A warm-up run when you want one.** Tick it on the Test page, and Dust2 plays once before anything counts.
+- **A warm-up run when you want one.** Tick it under "More options", and Dust2 plays once before anything counts.
 - **Notes and a search.** On the Results page, write what you changed before a set, and find it again later.
 - **It names a run that stands out.** One disturbed run can decide a comparison, so Results and Compare point at it.
 - **It says when to stop testing.** For a close result, Compare gives the range of the real change and how many runs would settle it. For a loss, it looks in the sensor logs for heat, a power limit or a lower clock.
@@ -284,7 +294,8 @@ The 1% low is about frames of 2 to 3 ms that come in step with the game tick. CS
 - CS2 cannot play a demo from a folder with letters like ü or é in its path. The app tells you which demo to move.
 - A CS2 update can break demo playback and videos until CS Demo Manager is updated (made for 3.21.1). `cs2-demo` uses only what CS2 itself has for demos, and installs nothing into it.
 - CS Demo Manager starts CS2 with graphics settings of its own. A demo test uses your resolution, but probably not your other graphics settings. `cs2-demo` uses the same settings, so that old and new results fit together. The Dust2 test uses all of yours.
-- Which grenades are heavy is an estimate. The hardest round of a demo is not always the one with the lowest FPS.
+- The measuring of rounds was tried with made-up matches and with a stand-in for CS2. How steady it is in the real game is not known yet. An FPS limit or V-Sync that is set in the control panel of the graphics driver cannot be noticed.
+- Some demos do not name their teams. A pro match in such a demo can only be confirmed by FACEIT, which knows the players.
 
 ## About me
 
