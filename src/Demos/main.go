@@ -38,8 +38,10 @@ play starts CS2 with -insecure, plays the part and closes the game. Steam has to
   --load SECONDS     how long CS2 may take to start and to load the demo, 120 without it
   --game FILE        where cs2.exe is. Without it, Steam is asked
 
-watch does the same in a window without a frame and leaves the game open. It takes these lines while it runs, and says "at TICK"
-after each jump: goto TICK, pause, resume, speed N, view (look for the player again), quit.
+watch leaves the game open. It opens in the display mode of its settings, because CS2 has no option for Fullscreen Windowed.
+  --start TICK       where the demo begins to play. Everything from --from to --to can still be reached
+It takes these lines while it runs, and says "at TICK" after each jump: goto TICK, pause, resume, speed N, view (look for the
+player again), quit.
 `
 
 type player struct {
