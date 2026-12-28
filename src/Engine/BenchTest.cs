@@ -74,7 +74,14 @@ abstract class BenchTest
     }
 
     /// <summary>The folder with the settings that CS2 gets in this test. Null when it is not known.</summary>
-    protected virtual string? SettingsFolder => at.VideoSettings() is string file ? Path.GetDirectoryName(file) : null;
+    string? SettingsFolder => SettingsFolderOf(at, request.Test);
+    static string? SettingsFolderOf(Installation at, TestKind test) => test == TestKind.Demo ? DemoTest.PlaybackSettings(at) : at.VideoSettings() is string file ? Path.GetDirectoryName(file) : null;
+
+    /// <summary>How the PC is set up now for this test, with the versions of the driver and of CS2, which the results have for each run.</summary>
+    internal static PcState Today(Installation at, TestKind test)
+    {
+        PcState now = PcInfo.Read(SettingsFolderOf(at, test)); (string game, string driver) = Versions(at, _ => { }); now.Add(PcState.Driver, driver); now.Add(PcState.Game, game); return now;
+    }
 
     /// <summary>How the PC is set up, for the comparisons. A sensor run that was added later does not change what is known about the scored runs.</summary>
     void SavePc()
@@ -159,7 +166,9 @@ abstract class BenchTest
     protected static string Clock() => DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", Numbers.Invariant);
 
     /// <summary>The version of CS2 and of the graphics driver. They are saved, because they can explain a change.</summary>
-    protected (string Game, string Driver) Versions()
+    protected (string Game, string Driver) Versions() => Versions(at, report.Say);
+
+    static (string Game, string Driver) Versions(Installation at, Action<string> say)
     {
         string info = Path.Combine(at.Csgo, "steam.inf"), game = File.Exists(info) ? Regex.Match(File.ReadAllText(info), @"PatchVersion=(\S+)").Groups[1].Value : "", driver = "";
         try
@@ -168,7 +177,7 @@ abstract class BenchTest
             foreach (ManagementBaseObject card in search.Get()) using (card) cards.Add(($"{card["Name"]}", $"{card["DriverVersion"]}", Convert.ToDouble(card["AdapterRAM"] ?? 0)));
             driver = DriverOf(cards);
         }
-        catch (Exception e) { report.Say($"The version of the graphics driver could not be read: {e.Message}"); } // the results are right without it
+        catch (Exception e) { say($"The version of the graphics driver could not be read: {e.Message}"); } // the results are right without it
         return (game, driver);
     }
 

@@ -41,4 +41,20 @@ public class MoreRunsEngineTests
         Assert.True(pc.Run(request, 1500) == EngineExit.Stopped, pc.Log); Assert.Equal("1 4 5", Of(Rows(pc, TestKind.Dust2), "Run")); int left = Directory.GetFiles(request.Folder, "run6.csv").Length;
         Assert.True(pc.Run(request) == EngineExit.Done, pc.Log); Assert.Equal($"1 4 5 {6 + left}", Of(Rows(pc, TestKind.Dust2), "Run")); pc.AssertCleanedUp();
     }
+
+    /// <summary>All four steps of a change that is measured in turns. The second one is stopped, as before a restart of the app.</summary>
+    [Fact]
+    public void A_change_is_measured_in_turns()
+    {
+        using var pc = new StandIns(); string root = pc.Request(TestKind.Dust2).Root; Turns t = Turns.Begin(new BenchOptions { Dust2 = true, Label = "tuned", Runs = 1, Width = "1280", Height = "720", HwInfoAtEnd = true, Tools = new() { Sensors = true } }, root, 2);
+        EngineExit Step(int? stopAfter = null)
+        {
+            EngineExit exit = EngineExit.Done; Assert.Empty(BenchPlan.Problems(t.NextOptions, root)); foreach (PlanStep s in BenchPlan.Make(t.NextOptions, root)) { Assert.Empty(BenchTest.Problems(pc.At, s.Request)); exit = pc.Run(s.Request, stopAfter); }
+            t = AppSettings.Parse(new AppSettings { Turns = t.Advanced(root) }.ToText()).Turns!; return exit;
+        }
+        Assert.True(Step() == EngineExit.Done, pc.Log); Assert.Equal((1, "tuned"), (t.Done, t.NextLabel)); Assert.Equal(EngineExit.Stopped, Step(500)); Assert.Equal(1, t.Done); Assert.True(Step() == EngineExit.Done, pc.Log); Assert.Equal((2, "tuned before"), (t.Done, t.NextLabel));
+        Assert.True(Step() == EngineExit.Done, pc.Log); Assert.True(Step() == EngineExit.Done, pc.Log); Assert.True(t.Finished); List<CsvTable.Row> rows = Rows(pc, TestKind.Dust2); Assert.Equal("tuned before,tuned,tuned before,tuned", string.Join(",", rows.Select(r => r["Label"])));
+        foreach (string label in new[] { t.Before, t.After }) Assert.True(File.Exists(Path.Combine(BenchPlan.Folder(root, TestKind.Dust2, label), "hwinfo-summary.csv"))); PairAnswer a = PairAnswer.Of(CsvTable.Read(pc.Result("dust2_results.csv")), t.Before, t.After, root, TestKind.Dust2)!; Assert.True(a.InTurns); Assert.False(a.Certain); Assert.Equal("", a.NotRecorded.Replace("Not recorded, so a change there would not be shown: graphics driver.", "")); pc.AssertCleanedUp();
+        PcState today = BenchTest.Today(pc.At, TestKind.Dust2); Assert.Equal("1.42.0.2", today.Of(PcState.Game)); Assert.NotNull(today.Of(PcState.Windows)); Assert.Null(BaselineAge.Of(RunCatalog.Load(root, TestKind.Dust2)[0], DateTime.Now, PcState.Read(BenchPlan.Folder(root, TestKind.Dust2, t.Before)), today).Weaker);
+    }
 }

@@ -99,7 +99,7 @@ sealed class DemoTest : BenchTest
     /// </summary>
     internal static (string Folder, string Whose) SettingsForDemos(Installation at) => File.Exists(Path.Combine(at.RecordingFolder, "cs2_video.txt")) ? (at.RecordingFolder, "the graphics settings that CS Demo Manager uses") : (Path.GetDirectoryName(at.VideoSettings()!)!, "your own graphics settings");
 
-    protected override string? SettingsFolder => at.VideoSettings() == null && !File.Exists(Path.Combine(at.RecordingFolder, "cs2_video.txt")) ? null : SettingsForDemos(at).Folder;
+    internal static string? PlaybackSettings(Installation at) => at.VideoSettings() == null && !File.Exists(Path.Combine(at.RecordingFolder, "cs2_video.txt")) ? null : SettingsForDemos(at).Folder;
 
     /// <summary>The settings that our own program gives to CS2 are only a copy. It is also deleted at the next start of the window, when a test was interrupted.</summary>
     internal static void DeleteSettings(Installation at) { if (Directory.Exists(at.DemoSettings)) SafeFile.Discard(at.DemoSettings); }
