@@ -19,6 +19,9 @@
         <StackPanel Margin="0,0,14,18">
           <TextBlock x:Name="TilesNote" Style="{StaticResource Caption}" Margin="0,0,0,6"/>
           <graphs:TilePanel x:Name="Tiles" Margin="0,0,0,12"/>
+          <!-- The numbers of the part that is shown or measured, and the whole run with a frame around that part -->
+          <Border x:Name="PartHost" Margin="0,0,0,12"/>
+          <Border x:Name="OverviewHost" Style="{StaticResource Card}" CornerRadius="8" Margin="0,0,0,12" AutomationProperties.Name="Overview"/>
           <Border x:Name="BoardHost"/>
         </StackPanel>
       </ScrollViewer>

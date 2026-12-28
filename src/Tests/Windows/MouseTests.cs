@@ -18,7 +18,7 @@ public class MouseTests
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
     [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
-    const uint LeftDown = 2, LeftUp = 4, WheelTurn = 0x800, KeyUp = 2; const byte Shift = 0xA0; // the left one, because WPF does not know "one of the two"
+    const uint LeftDown = 2, LeftUp = 4, WheelTurn = 0x800, KeyUp = 2; const byte Shift = 0xA0, Ctrl = 0xA2; // the left ones, because WPF does not know "one of the two"
 
     sealed class Hand
     {
@@ -29,6 +29,7 @@ public class MouseTests
         public async Task Down() { mouse_event(LeftDown, 0, 0, 0, IntPtr.Zero); await Task.Delay(45); }
         /// <summary>Shift is pressed right before the button, because Wine forgets a key of a program when the mouse moves.</summary>
         public async Task ShiftDown() { keybd_event(Shift, 0, 0, IntPtr.Zero); await Down(); }
+        public async Task CtrlDown() { keybd_event(Ctrl, 0, 0, IntPtr.Zero); await Down(); }
         public async Task Up() { mouse_event(LeftUp, 0, 0, 0, IntPtr.Zero); await Task.Delay(60); }
         public async Task Click(Point at) { await Task.Delay(600); await Move(at); await Down(); await Up(); } // the wait keeps two clicks from being a double-click
         public async Task DoubleClick(Point at) { await Task.Delay(600); await Move(at); for (int i = 0; i < 2; i++) { mouse_event(LeftDown, 0, 0, 0, IntPtr.Zero); mouse_event(LeftUp, 0, 0, 0, IntPtr.Zero); await Task.Delay(180); } }
@@ -40,7 +41,7 @@ public class MouseTests
 
     static void WithMouse(Func<GraphsPage, TimeChart, Hand, Task> test)
     {
-        using var tmp = new TempFolder(); Samples.Few(tmp.Path);
+        using var tmp = new TempFolder(); Samples.Few(tmp.Path); new AppSettings { Graphs = new GraphSetup { Overview = false, PartNumbers = false } }.Save(tmp.Path); // the screen of the checks is 768 pixels high, and with them the lower half of the first graph is below it
         WindowHost.Run(async () =>
         {
             MainWindow w = WindowHost.Open(tmp.Path, 1000, 720, false); w.Left = 0; w.Top = 0; w.ShowActivated = true; w.Topmost = true; w.Show(); w.Activate();
@@ -49,7 +50,7 @@ public class MouseTests
                 w.NavGraphs.IsChecked = true; var g = (GraphsPage)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; await g.Loading; await Task.Delay(400);
                 var chart = (TimeChart)g.Panels.Panels.First(p => p.Setting.Kind == PanelKind.FrameTime).Graph; await test(g, chart, new Hand(chart));
             }
-            finally { keybd_event(Shift, 0, KeyUp, IntPtr.Zero); mouse_event(LeftUp, 0, 0, 0, IntPtr.Zero); SetCursorPos(1, 1); w.Close(); }
+            finally { keybd_event(Shift, 0, KeyUp, IntPtr.Zero); keybd_event(Ctrl, 0, KeyUp, IntPtr.Zero); mouse_event(LeftUp, 0, 0, 0, IntPtr.Zero); SetCursorPos(1, 1); w.Close(); }
         });
     }
 
@@ -60,6 +61,14 @@ public class MouseTests
     {
         (ShownRun run, int index, double second, double ms) = Longest(g.State); Assert.True(ms > g.State.StutterMs); await hand.Move(chart.PointOf(second, ms / 2)); Assert.Contains(Units.Ms(ms), hand.Told); Assert.Contains("average", hand.Told); // far away: the longest frame here, not any
         await hand.Move(chart.PointOf(second, ms)); Assert.Contains("Stutter at", hand.Told); Assert.Contains(Units.Ms(ms), hand.Told); await hand.Click(chart.PointOf(second, ms)); Assert.True(chart.ShowsRing); await Task.Delay(700); Assert.Equal(new PickedFrame(run, index), g.State.Picked); Assert.True(chart.ShowsRing); // the ring at once, the details when it is no double-click
+    });
+
+    [WindowsFact]
+    public void Ctrl_and_drag_measures_a_part_and_moves_nothing() => WithMouse(async (g, chart, hand) =>
+    {
+        g.State.SetView(4, 6); await Task.Delay(100); await hand.Move(chart.PointOf(4.5, 1)); await hand.CtrlDown(); await hand.Glide(120, 0); await hand.Up(); keybd_event(Ctrl, 0, KeyUp, IntPtr.Zero); await Task.Delay(80);
+        Assert.Equal((4, 6), (g.State.From, g.State.To)); Assert.NotNull(g.State.Selection); (double from, double to) = g.State.Selection!.Value; Assert.InRange(from, 4.45, 4.55); Assert.InRange(to, from + 0.1, 6); Assert.True(chart.ShowsMeasured);
+        await Task.Delay(700); Assert.Null(g.State.Picked); /* it was no click */ await Hand.Key(Key.Escape); Assert.Null(g.State.Selection); Assert.False(chart.ShowsMeasured);
     });
 
     [WindowsFact]

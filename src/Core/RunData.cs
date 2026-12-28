@@ -29,6 +29,9 @@ public sealed record FrameDetails(int Index, double Seconds, double FrameMs, dou
     };
 }
 
+/// <summary>The numbers of a part of a run, from its frames. NaN where the part has no frames.</summary>
+public sealed record PartStats(int Frames, double Seconds, double AvgFps, double Low1, double Low01, double MedianMs, double LongestMs, int Stutters);
+
 /// <summary>The measured part of one run, ready to be drawn. Times are in seconds from its beginning.</summary>
 public sealed class RunData
 {
@@ -95,6 +98,25 @@ public sealed class RunData
         for (int i = FirstFrom(from); i < Seconds.Length && Seconds[i] <= to; i++) { double v = values[i]; if (double.IsNaN(v)) continue; sum += v; n++; if (!(v <= high)) high = v; }
         return n == 0 ? (double.NaN, double.NaN, 0) : (sum / n, high, n);
     }
+
+    /// <summary>The frame times between two moments, shortest first. For the whole run this is <see cref="Sorted"/> itself.</summary>
+    public double[] SortedBetween(double from, double to)
+    {
+        int first = FirstFrom(from), after = AfterLast(to); if (first <= 0 && after >= FrameMs.Length) return Sorted;
+        var part = new double[Math.Max(0, after - first)]; Array.Copy(FrameMs, first, part, 0, part.Length); Array.Sort(part); return part;
+    }
+
+    /// <summary>The numbers of the frames between two moments, calculated like those of a whole run. Stutters are counted like <see cref="Stutters"/> counts them.</summary>
+    public PartStats Part(double from, double to, double stutterMs)
+    {
+        double[] sorted = SortedBetween(from, to); int n = sorted.Length; if (n == 0) return new PartStats(0, 0, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, 0);
+        double sum = 0; foreach (double v in sorted) sum += v;
+        int stutters = 0; foreach (int i in Stutters(stutterMs, int.MaxValue)) if (Seconds[i] >= from && Seconds[i] <= to) stutters++;
+        return new PartStats(n, sum / 1000, 1000 * n / sum, FrameStats.LowFps(sorted, 0.01), FrameStats.LowFps(sorted, 0.001), FrameStats.Percentile(sorted, 0.5), sorted[n - 1], stutters);
+    }
+
+    /// <summary>The first frame after a moment.</summary>
+    int AfterLast(double second) { int i = FirstFrom(second); while (i < Seconds.Length && Seconds[i] <= second) i++; return i; }
 
     int FirstFrom(double second) { int i = Array.BinarySearch(Seconds, second); return i >= 0 ? i : ~i; }
 

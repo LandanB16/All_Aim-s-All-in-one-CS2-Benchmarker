@@ -35,6 +35,25 @@ public class GraphPageTests
     }
 
     [Fact]
+    public void A_measured_part_is_what_the_numbers_are_about()
+    {
+        var s = new GraphState(); int parts = 0, marks = 0; s.PartChanged += () => parts++; s.SelectionChanged += () => marks++; s.Show(new[] { Run(1) }); double all = s.Length; Assert.Equal((0, all), s.Part); Assert.True(s.PartIsAll);
+        s.SetView(2, 4); Assert.Equal((2, 4), s.Part); Assert.Equal((1, 0), (parts, marks)); Assert.False(s.PartIsAll);
+        s.Select(5, 3); Assert.Equal((3, 5), s.Selection); Assert.Equal((3, 5), s.Part); Assert.Equal((2, 1), (parts, marks)); s.Select(3, 5); Assert.Equal((2, 1), (parts, marks)); // either way round, and the same part is no news
+        s.SetView(1, 2); Assert.Equal((3, 5), s.Part); Assert.Equal(2, parts); /* what is shown does not matter while a part is marked */ s.ShowSelection(); Assert.Equal((3, 5), (s.From, s.To));
+        s.Select(-5, 1e9); Assert.Equal((0, all), s.Selection); s.ShowAll(); Assert.False(s.PartIsAll); s.Select(3, 3); Assert.Null(s.Selection); Assert.True(s.PartIsAll); s.Select(3, null); Assert.Null(s.Selection);
+        s.Select(3, 9); s.Show(new[] { Run(2, 5) }); Assert.Equal((3, s.Length), s.Selection); s.Select(7.5, 8); Assert.NotNull(s.Selection); s.Show(new[] { Run(3, 3) }); Assert.True(s.Length < 7.5); Assert.Null(s.Selection); // a shorter run has less of it, or nothing
+    }
+
+    [Fact]
+    public void One_run_can_stand_out()
+    {
+        var s = new GraphState(); int changed = 0; s.HighlightChanged += () => changed++; ShownRun a = Run(1), b = Run(2); s.Show(new[] { a, b }); Assert.False(s.IsPale(a) || s.IsPale(b));
+        s.Highlight(a.Data); s.Highlight(a.Data); Assert.Equal(1, changed); Assert.False(s.IsPale(a)); Assert.True(s.IsPale(b)); Assert.False(s.IsPale(a with { Color = System.Windows.Media.Colors.Blue })); // another color is still the same run
+        s.Show(new[] { b }); Assert.Null(s.Highlighted); Assert.False(s.IsPale(b)); s.Highlight(b.Data); s.Highlight(null); Assert.Equal(3, changed); // a run that is gone cannot make the others pale
+    }
+
+    [Fact]
     public void A_run_keeps_its_shade_and_the_keyboard_its_place()
     {
         using var tmp = new TempFolder(); Samples.Make(tmp.Path);
@@ -86,6 +105,38 @@ public class GraphPageTests
     {
         GraphPanel first = g.Panels.Panels.First(); g.Panels.Move(first, 2); await Task.Delay(300); Assert.Equal(PanelKind.FrameTime, g.Panels.Panels.ElementAt(2).Setting.Kind); Assert.Equal(PanelKind.FrameTime, Saved(root).Graphs.Panels[2].Kind); g.Panels.Move(first, -99); Assert.Same(first, g.Panels.Panels.First());
         g.UpdateLayout(); foreach (GraphPanel p in g.Panels.Panels) { Assert.True(p.ActualWidth > 100 && p.ActualHeight > 100); } GraphPanel[] half = g.Panels.Panels.Where(p => !p.Setting.Wide).ToArray(); Assert.Equal(half[0].TranslatePoint(default, g.Panels).Y, half[1].TranslatePoint(default, g.Panels).Y, 3); Assert.True(half[1].TranslatePoint(default, g.Panels).X > half[0].ActualWidth);
+    });
+
+    [Fact]
+    public void A_hidden_run_stays_chosen_and_keeps_its_color() => OnPage(null, async (w, g, root) =>
+    {
+        (string first, string second) = (g.State.Runs[0].Name, g.State.Runs[1].Name); System.Windows.Media.Color color = g.State.Runs[1].Color; Button Name(int chip) => (Button)((StackPanel)((Border)g.Chips.Children[chip]).Child).Children[1];
+        void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); string Said(Button b) => System.Windows.Automation.AutomationProperties.GetName(b);
+        Assert.Equal($"Hide {first}", Said(Name(0))); Click(Name(0)); await Task.Delay(300); ShownRun left = Assert.Single(g.State.Runs); Assert.Equal((second, color), (left.Name, left.Color)); Assert.Equal(2, g.Chips.Children.OfType<Border>().Count()); Assert.Equal($"Show {first}", Said(Name(0)));
+        Assert.NotNull(((TextBlock)Name(0).Content).TextDecorations); Assert.Single(g.Part!.Rows); Assert.Null(g.EmptyHost.Child); // not the color alone says that it is hidden
+        Click(Name(1)); await Task.Delay(300); Assert.Empty(g.State.Runs); Assert.Null(g.EmptyHost.Child); /* nothing is drawn, but the runs are still there to be shown */ Click(Name(0)); Click(Name(1)); await Task.Delay(300); Assert.Equal(new[] { first, second }, g.State.Runs.Select(r => r.Name)); Assert.Equal(color, g.State.Runs[1].Color);
+        Click(Name(0)); SavedRun other = RunCatalog.Load(root, TestKind.Dust2).First(s => s.Label == "baseline").Runs[0]; g.Show(TestKind.Dust2, new[] { other }); await g.Loading; Assert.Equal(new[] { other.Name }, g.State.Runs.Select(r => r.Name)); // other runs are not hidden because one was
+    });
+
+    [Fact]
+    public void The_numbers_the_spread_and_the_overview_follow_the_part() => OnPage(null, async (w, g, root) =>
+    {
+        GraphState s = g.State; ShownRun run = s.Runs[0]; PartView part = g.Part!; Overview strip = g.Strip!; var spread = (ShapeChart)g.Panels.Panels.First(p => p.Setting.Kind == PanelKind.Spread).Graph; var time = (TimeChart)g.Panels.Panels.First(p => p.Setting.Kind == PanelKind.FrameTime).Graph;
+        string[] Of(double from, double to) { PartStats p = run.Data.Part(from, to, s.StutterMs); return new[] { Units.Fps(p.AvgFps), Units.Fps(p.Low1), Units.Fps(p.Low01), Units.Ms(p.MedianMs), Units.Ms(p.LongestMs), Numbers.Show(p.Stutters, "#,0") }; }
+        Assert.Equal("Whole run", part.Title); Assert.Equal(2, part.Rows.Count); Assert.Equal(Of(0, s.Length), part.Rows[0]); Assert.Equal(PartView.Heads.Length, part.Rows[0].Length); Assert.False(part.CanStop); Assert.Equal("", spread.PartNote); Assert.Null(strip.Frame); Assert.False(time.ShowsMeasured);
+        s.SetView(2, 4); await Task.Delay(500); Assert.StartsWith("Shown part: 2.00 s to 4.00 s", part.Title); Assert.Equal(Of(2, 4), part.Rows[0]); Assert.NotEqual(Of(0, s.Length), part.Rows[0]); Assert.Equal("Shown part: 2.00 s to 4.00 s", spread.PartNote);
+        (double left, double right) = strip.Frame!.Value; Assert.Equal(2 / s.Length, (right - left) / (strip.ActualWidth - 64), 2); Assert.InRange(left, 48 + 2 / s.Length * (strip.ActualWidth - 64) - 2, 48 + 2 / s.Length * (strip.ActualWidth - 64) + 2); // the frame is around what the graphs show
+        s.Select(2.5, 3); await Task.Delay(500); Assert.StartsWith("Measured part: 2.50 s to 3.00 s (0.50 s)", part.Title); Assert.Equal(Of(2.5, 3), part.Rows[0]); Assert.True(part.CanStop); Assert.Equal("Measured part: 2.50 s to 3.00 s", spread.PartNote); Assert.True(time.ShowsMeasured && strip.ShowsMeasured);
+        s.SetView(6, 7); await Task.Delay(500); Assert.Equal(Of(2.5, 3), part.Rows[0]); Assert.False(time.ShowsMeasured); Assert.True(strip.ShowsMeasured); /* measured is measured, wherever the graphs are */ s.ShowSelection(); Assert.Equal((2.5, 3), (s.From, s.To)); Assert.True(time.ShowsMeasured);
+        s.Select(null, null); s.ShowAll(); await Task.Delay(500); Assert.Equal("Whole run", part.Title); Assert.Equal(Of(0, s.Length), part.Rows[0]); Assert.Equal("", spread.PartNote); Assert.Null(strip.Frame); Assert.False(strip.ShowsMeasured);
+    });
+
+    [Fact]
+    public void The_overview_and_the_numbers_of_the_part_can_be_left_out() => OnPage(null, async (w, g, root) =>
+    {
+        Assert.NotNull(g.Part); Assert.NotNull(g.Strip); Assert.Equal(Visibility.Visible, g.OverviewHost.Visibility); g.UseView(new SavedView("plain", new GraphSetup { Overview = false, PartNumbers = false }, TestKind.Dust2, new[] { "gone" })); await Task.Delay(300);
+        Assert.Null(g.Part); Assert.Null(g.Strip); Assert.Equal((Visibility.Collapsed, Visibility.Collapsed), (g.PartHost.Visibility, g.OverviewHost.Visibility)); Assert.Equal((false, false), (Saved(root).Graphs.Overview, Saved(root).Graphs.PartNumbers));
+        g.Panels.Move(g.Panels.Panels.First(), 1); await Task.Delay(300); Assert.False(Saved(root).Graphs.Overview); /* arranging the graphs does not bring them back */ g.UseView(new SavedView("all", new GraphSetup(), TestKind.Dust2, new[] { "gone" })); await Task.Delay(300); Assert.NotNull(g.Part); Assert.NotNull(g.Strip); Assert.Equal(2, g.Part!.Rows.Count);
     });
 
     [Fact]

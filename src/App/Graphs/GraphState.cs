@@ -18,7 +18,8 @@ sealed record PickedFrame(ShownRun Run, int Index);
 sealed class GraphState
 {
     public const double MinStutter = 0.1, MaxStutter = 1000, MinTarget = 1, MaxTarget = 10000;
-    const double Shortest = 0.02; // seconds, about twenty frames
+    /// <summary>The shortest part that can be shown, in seconds. That is about twenty frames.</summary>
+    public const double Shortest = 0.02;
 
     public IReadOnlyList<ShownRun> Runs { get; private set; } = Array.Empty<ShownRun>();
     /// <summary>The longest run in seconds.</summary>
@@ -36,7 +37,21 @@ sealed class GraphState
     public double StutterMs => ChosenStutterMs ?? automatic;
     public double? FpsTarget { get; private set; }
 
+    /// <summary>The part that the user has marked to be measured, or nothing.</summary>
+    public (double From, double To)? Selection { get; private set; }
+    /// <summary>The part that numbers are about: the measured one, or else what can be seen.</summary>
+    public (double From, double To) Part => Selection ?? (From, To);
+    public bool PartIsAll => Selection == null && ShowsAll;
+    /// <summary>The run that stands out at the moment, because the mouse is on its name. The others are drawn pale.</summary>
+    public RunData? Highlighted { get; private set; }
+    public bool IsPale(ShownRun run) => Highlighted != null && run.Data != Highlighted;
+
     public event Action? RunsChanged, ViewChanged, CursorChanged, PickedChanged, LimitsChanged;
+    /// <summary>The measured part is another one, or there is none any more.</summary>
+    public event Action? SelectionChanged;
+    /// <summary><see cref="Part"/> is another one.</summary>
+    public event Action? PartChanged;
+    public event Action? HighlightChanged;
     /// <summary>The user is finished with moving a limit, so it can be saved.</summary>
     public event Action? LimitsChosen;
 
@@ -46,6 +61,8 @@ sealed class GraphState
         foreach (ShownRun r in runs) Length = Math.Max(Length, r.Data.Length);
         if (all || From >= Length) { From = 0; To = Length; } else To = Math.Min(To, Length);
         if (Picked != null && !Contains(Picked.Run)) Pick(null);
+        if (Selection is var (a, b)) Selection = a >= Length ? null : (a, Math.Min(b, Length));
+        if (Highlighted != null) { bool there = false; foreach (ShownRun r in runs) there |= r.Data == Highlighted; if (!there) Highlighted = null; }
         RunsChanged?.Invoke();
     }
 
@@ -58,8 +75,22 @@ sealed class GraphState
         double wide = Math.Min(Length, Math.Max(Shortest, to - from)), middle = (from + to) / 2;
         from = Math.Max(0, Math.Min(Length - wide, to - from < Shortest ? middle - wide / 2 : from));
         if (from == From && from + wide == To) return;
-        From = from; To = from + wide; ViewChanged?.Invoke();
+        From = from; To = from + wide; ViewChanged?.Invoke(); if (Selection == null) PartChanged?.Invoke();
     }
+
+    /// <summary>Marks a part to be measured. Nothing, or a part without any length, takes the mark away.</summary>
+    public void Select(double? from, double? to)
+    {
+        (double, double)? now = null;
+        if (from is double a && to is double b) { double low = Math.Max(0, Math.Min(a, b)), high = Math.Min(Length, Math.Max(a, b)); if (high > low) now = (low, high); }
+        if (now == Selection) return;
+        Selection = now; SelectionChanged?.Invoke(); PartChanged?.Invoke();
+    }
+
+    /// <summary>Shows the measured part in every time graph.</summary>
+    public void ShowSelection() { if (Selection is var (a, b)) SetView(a, b); }
+
+    public void Highlight(RunData? run) { if (Highlighted == run) return; Highlighted = run; HighlightChanged?.Invoke(); }
 
     /// <summary>Shows everything again, in time and in height.</summary>
     public void ShowAll() { SetView(0, Length); WholeShown?.Invoke(); }
