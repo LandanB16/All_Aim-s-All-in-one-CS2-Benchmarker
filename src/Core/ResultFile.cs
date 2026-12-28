@@ -61,6 +61,9 @@ public static class ResultFile
         }
     }
 
+    /// <summary>The results with a row that still waits beside them. An empty table when there are none.</summary>
+    public static CsvTable ReadWhole(string file) { CsvTable table = CsvTable.ReadIfThere(file); AddLeftBehind(table, file + ".new"); return table; }
+
     /// <summary>When a results file stayed open for too long, its new row is still in the file beside it.</summary>
     static void AddLeftBehind(CsvTable table, string fresh)
     {

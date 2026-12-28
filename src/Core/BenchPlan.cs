@@ -31,6 +31,10 @@ public sealed record BenchOptions
     public string Height { get; init; } = "";
     public string DemoFile { get; init; } = "";
     public DemoChoice DemoChoice { get; init; } = new();
+    /// <summary>The runs are added to the set with this name. Without it a used name is a problem.</summary>
+    public bool Append { get; init; }
+    /// <summary>How many runs the set has in the end, or 0 for just <see cref="Runs"/> of them. What is there already is not measured again, so a test that was interrupted goes on where it was.</summary>
+    public int RunsInAll { get; init; }
 
     public bool Includes(TestKind test) => test == TestKind.Dust2 ? Dust2 : Demo;
 }
@@ -53,6 +57,8 @@ public sealed record EngineRequest
     public string DemoFile { get; init; } = "";
     public bool OwnResolution { get; init; }
     public DemoChoice DemoChoice { get; init; } = new();
+    /// <summary>The set exists already. The new runs are numbered after its last one.</summary>
+    public bool Append { get; init; }
 
     public string Folder => BenchPlan.Folder(Root, Test, Label);
     public string Results => BenchPlan.ResultsFile(Root, Test);
@@ -60,7 +66,7 @@ public sealed record EngineRequest
     public string ToText() => new Json.Map
     {
         [nameof(Root)] = Root, [nameof(Test)] = Test.ToString(), [nameof(Label)] = Label, [nameof(Runs)] = Runs, [nameof(HwInfoOnly)] = HwInfoOnly, [nameof(Details)] = Details, [nameof(LatencyRuns)] = LatencyRuns, [nameof(Tools)] = Tools.ToMap(), [nameof(HighPower)] = HighPower, [nameof(WarmUp)] = WarmUp,
-        [nameof(Width)] = Width, [nameof(Height)] = Height, [nameof(DemoFile)] = DemoFile, [nameof(OwnResolution)] = OwnResolution,
+        [nameof(Width)] = Width, [nameof(Height)] = Height, [nameof(DemoFile)] = DemoFile, [nameof(OwnResolution)] = OwnResolution, [nameof(Append)] = Append,
         ["DemoPart"] = DemoChoice.Part.ToString(), ["DemoRound"] = DemoChoice.Round, ["DemoPlayer"] = DemoChoice.Player, ["DemoWhy"] = DemoChoice.Why, ["DemoDecided"] = DemoChoice.Decided
     }.ToText();
 
@@ -76,7 +82,7 @@ public sealed record EngineRequest
         return new EngineRequest
         {
             Root = Text(nameof(Root)), Test = test, Label = Text(nameof(Label)), Runs = Number(nameof(Runs)), HwInfoOnly = Flag(nameof(HwInfoOnly)),
-            Details = Flag(nameof(Details)), LatencyRuns = BenchPlan.LatencyRuns(m.Number(nameof(LatencyRuns))), Tools = OwnTools.From(m.Child(nameof(Tools))), HighPower = m.Flag(nameof(HighPower)) ?? false, WarmUp = m.Flag(nameof(WarmUp)) ?? false, Width = Number(nameof(Width)), Height = Number(nameof(Height)), DemoFile = Text(nameof(DemoFile)), OwnResolution = Flag(nameof(OwnResolution)),
+            Details = Flag(nameof(Details)), LatencyRuns = BenchPlan.LatencyRuns(m.Number(nameof(LatencyRuns))), Tools = OwnTools.From(m.Child(nameof(Tools))), HighPower = m.Flag(nameof(HighPower)) ?? false, WarmUp = m.Flag(nameof(WarmUp)) ?? false, Width = Number(nameof(Width)), Height = Number(nameof(Height)), DemoFile = Text(nameof(DemoFile)), OwnResolution = Flag(nameof(OwnResolution)), Append = m.Flag(nameof(Append)) ?? false,
             DemoChoice = new DemoChoice { Part = part, Round = Number("DemoRound"), Player = Text("DemoPlayer"), Why = Text("DemoWhy"), Decided = Flag("DemoDecided") }
         };
     }
@@ -114,11 +120,12 @@ public static class BenchPlan
             if (hwinfo ? !(o.HwInfoOnly || o.HwInfoAtEnd) : o.HwInfoOnly) continue;
             foreach (TestKind test in Tests.Where(o.Includes))
             {
-                bool warm = o.WarmUp && test == TestKind.Dust2 && !hwinfo; int units = hwinfo ? 1 : o.Runs + (o.Details ? o.LatencyRuns : 0) + (warm ? 1 : 0);
+                (int runs, bool more) = hwinfo ? (o.Runs, false) : Missing(o, root, test); if (runs < 1 || hwinfo && o.RunsInAll > 0 && HasSensors(root, test, o.Label)) continue; // an interrupted test has them already
+                bool warm = o.WarmUp && test == TestKind.Dust2 && !hwinfo; int units = hwinfo ? 1 : runs + (o.Details ? o.LatencyRuns : 0) + (warm ? 1 : 0);
                 int.TryParse(o.Width, out int width); int.TryParse(o.Height, out int height);
                 var request = new EngineRequest
                 {
-                    Root = root, Test = test, Label = o.Label, Runs = o.Runs, HwInfoOnly = hwinfo, Details = o.Details && !hwinfo, LatencyRuns = o.LatencyRuns, Tools = o.Tools, HighPower = o.HighPower, WarmUp = warm,
+                    Root = root, Test = test, Label = o.Label, Runs = runs, Append = more, HwInfoOnly = hwinfo, Details = o.Details && !hwinfo, LatencyRuns = o.LatencyRuns, Tools = o.Tools, HighPower = o.HighPower, WarmUp = warm,
                     Width = width, Height = height, DemoFile = o.DemoFile, OwnResolution = o.OwnResolution, DemoChoice = o.DemoChoice
                 };
                 steps.Add(new PlanStep($"{test}, {(hwinfo ? $"{o.Tools.SensorProgram} run (not scored)" : "scored runs")}", request, units, units * UnitSeconds(test)));
@@ -127,24 +134,64 @@ public static class BenchPlan
         return steps;
     }
 
+    /// <summary>How many runs are still to be made, and whether the set is there already. The set of a run that was stopped can be a folder without results.</summary>
+    static (int Runs, bool More) Missing(BenchOptions o, string root, TestKind test)
+    {
+        if (o.RunsInAll < 1) return (o.Runs, o.Append);
+        int there = 0; try { there = MoreRuns.Rows(root, test, o.Label).Count; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // open in another program. The engine does not start then
+        return (Math.Min(MostRuns, o.RunsInAll - there), o.Append || there > 0 || Directory.Exists(Folder(root, test, o.Label)));
+    }
+
+    static bool HasSensors(string root, TestKind test, string label) => File.Exists(Path.Combine(Folder(root, test, label), "hwinfo.csv"));
+
+    /// <summary>What a test would have in its results, as far as it is known before the engine reads the demo.</summary>
+    internal static IEnumerable<KeyValuePair<string, string>> Known(EngineRequest r)
+    {
+        if (r.Test == TestKind.Dust2) { yield return new("Resolution", $"{r.Width}x{r.Height}"); yield break; }
+        yield return new("Demo", Path.GetFileName(r.DemoFile)); yield return new(Comparison.Playback, r.Tools.DemoPlayer);
+        if (r.DemoChoice is { Part: DemoPart.Utility, Round: > 0 }) yield return new("Round", Numbers.Write(r.DemoChoice.Round));
+    }
+
+    /// <summary>Why the runs of this request cannot be added to its set, or null.</summary>
+    public static string? AppendProblem(EngineRequest r) => MoreRuns.Problem(r.Root, r.Test, r.Label, Known(r));
+
+    static IEnumerable<string> AppendProblems(BenchOptions o, string root)
+    {
+        foreach (PlanStep s in Make(o, root).Where(s => s.Request.Append))
+        {
+            string? problem = null; bool gone = false;
+            try { gone = o.Append && MoreRuns.Rows(root, s.Test, o.Label).Count == 0; problem = AppendProblem(s.Request); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; } // the engine names that
+            if (problem != null) yield return problem; else if (gone) yield return $"There are no results named '{o.Label}' for {s.Test} that runs could be added to";
+        }
+        foreach (TestKind test in Tests.Where(t => o.Includes(t) && o.HwInfoAtEnd && o.RunsInAll < 1 && HasSensors(root, t, o.Label))) yield return $"'{o.Label}' already has a sensor run for {test}. Turn that off";
+    }
+
     /// <summary>Everything that is already wrong before the first test starts.</summary>
     public static List<string> Problems(BenchOptions o, string root)
     {
         var problems = new List<string>();
         if (!o.Dust2 && !o.Demo) problems.Add("Choose Dust2, the demo or both");
         if (NameProblem(o.Label, o.Demo) is string name) problems.Add(name);
+        else if (o.Runs is < 1 or > MostRuns) problems.Add($"Choose 1 to {MostRuns} scored runs");
         else
             foreach (TestKind test in Tests.Where(o.Includes))
             {
+                if (!o.HwInfoOnly && (o.Append || Missing(o, root, test).More)) continue; // see below
                 string folder = Folder(root, test, o.Label);
-                if (o.Runs is < 1 or > MostRuns) { problems.Add($"Choose 1 to {MostRuns} scored runs"); break; }
-                if (o.HwInfoOnly ? File.Exists(Path.Combine(folder, "hwinfo.csv")) : Directory.Exists(folder) || File.Exists(folder) || IsInResults(root, test, o.Label))
+                if (o.HwInfoOnly ? File.Exists(Path.Combine(folder, "hwinfo.csv")) : IsUsed(root, test, o.Label))
                     problems.Add($"The name '{o.Label}' was already used for {test}. Choose another name");
             }
         if (o.Dust2 && !(InRange(o.Width, 640, 7680) && InRange(o.Height, 480, 4320))) problems.Add("The resolution needs two numbers, for example 1280 and 720 (at least 640 and 480)");
         if (o.Demo && !File.Exists(o.DemoFile)) problems.Add("The demo file was not found");
+        if (problems.Count == 0 && !o.HwInfoOnly && (o.Append || o.RunsInAll > 0)) problems.AddRange(AppendProblems(o, root));
         return problems;
     }
+
+    /// <summary>Whether two names make the same folder, such as "a b" and "a_b".</summary>
+    internal static bool SameFolder(string a, string b) => string.Equals(SafeLabel(a), SafeLabel(b), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a new set cannot have this name, because of its folder or its results.</summary>
+    public static bool IsUsed(string root, TestKind test, string label) => Directory.Exists(Folder(root, test, label)) || File.Exists(Folder(root, test, label)) || IsInResults(root, test, label);
 
     /// <summary>
     /// Whether the results already have this name, also when its folder was deleted. Two names that make the same folder, such as "a b" and "a_b",
@@ -152,7 +199,7 @@ public static class BenchPlan
     /// </summary>
     static bool IsInResults(string root, TestKind test, string label)
     {
-        try { return CsvTable.ReadIfThere(ResultsFile(root, test)).Rows.Any(r => string.Equals(SafeLabel(r["Label"]), SafeLabel(label), StringComparison.OrdinalIgnoreCase)); }
+        try { return CsvTable.ReadIfThere(ResultsFile(root, test)).Rows.Any(r => SameFolder(r["Label"], label)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } // open in another program, which is a problem of its own that the engine names
     }
 
