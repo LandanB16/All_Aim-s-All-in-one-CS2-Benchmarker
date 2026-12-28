@@ -175,23 +175,27 @@ partial class DemoPicker : UserControl
         catch (Exception e) when (Errors.OfFile(e)) { } // it stays as it is shown
     }
 
-    void Cancel() { reading?.Cancel(); reading = null; }
+    /// <summary>The last steps of reading, with their times. A test that waits too long says them.</summary>
+    internal string Steps => string.Join(", ", steps); readonly Queue<string> steps = new(); readonly System.Diagnostics.Stopwatch age = System.Diagnostics.Stopwatch.StartNew();
+    void Note(string step) { steps.Enqueue($"{age.ElapsedMilliseconds} {step}"); if (steps.Count > 20) steps.Dequeue(); }
+
+    void Cancel() { if (reading != null) Note("cancel"); reading?.Cancel(); reading = null; }
 
     void Start() { if (model != null && !paused && Needed && Match == null && reading == null) Done = Read(model); }
 
     async Task Read(AppModel model)
     {
-        string file = File; if (file.Length == 0 || !System.IO.File.Exists(file) || !model.Demos.CanRead(Tools)) { Problem = ""; Describe(); return; }
-        Announce(file); using var stop = new CancellationTokenSource(); reading = stop; shown = file; OwnTools tools = Tools; version = Version(file); Problem = ""; Describe();
+        string file = File; if (file.Length == 0 || !System.IO.File.Exists(file) || !model.Demos.CanRead(Tools)) { Note("nothing to read"); Problem = ""; Describe(); return; }
+        Announce(file); using var stop = new CancellationTokenSource(); reading = stop; Note("read"); shown = file; OwnTools tools = Tools; version = Version(file); Problem = ""; Describe();
         try
         {
             if (EngineChecks.DemoPathProblem(file) is string where) throw new NotSupportedException(where);
             (DemoMatch match, DemoOwner owner, IReadOnlyList<RoundRanking> all, RoundRecipe? pc) = await Task.Run(() => { DemoMatch m = model.Demos.Read(file, tools, stop.Token); return (m, model.Demos.OwnerOf(m), RoundRanking.All(model.Root, file), EngineChecks.RecipeNow(model.Root)); });
-            if (stop.IsCancellationRequested) return;
+            Note("done"); if (stop.IsCancellationRequested) return;
             reading = null; Match = match; Owner = owner; rankings = all; now = pc; Fill();
         }
         catch (OperationCanceledException) { } // another demo was chosen, or a test starts
-        catch (Exception e) when (!stop.IsCancellationRequested) { reading = null; Problem = Why(e, tools); Describe(); }
+        catch (Exception e) when (!stop.IsCancellationRequested) { Note(e.GetType().Name); reading = null; Problem = Why(e, tools); Describe(); }
         catch (Exception) { } // nobody waits for this demo any more
     }
 

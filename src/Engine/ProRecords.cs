@@ -123,7 +123,7 @@ public sealed class ProRecords
     }
 
     /// <summary>What this demo was called before.</summary>
-    public IReadOnlyList<string> FormerNamesOf(string file) { lock (gate) return Kept().TryGetValue(Path.GetFileName(file), out ProRecord? r) && Path.GetDirectoryName(file) is string folder && folder.Equals(demos.Folder, StringComparison.OrdinalIgnoreCase) ? r.FormerNames.ToList() : Array.Empty<string>(); }
+    public IReadOnlyList<string> FormerNamesOf(string file) { if (file.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return Array.Empty<string>(); /* it is just being typed */ lock (gate) return Kept().TryGetValue(Path.GetFileName(file), out ProRecord? r) && Path.GetDirectoryName(file) is string folder && folder.Equals(demos.Folder, StringComparison.OrdinalIgnoreCase) ? r.FormerNames.ToList() : Array.Empty<string>(); }
 
     /// <summary>When the next check is due. Null when there is nothing that time alone changes.</summary>
     public DateTime? Next
