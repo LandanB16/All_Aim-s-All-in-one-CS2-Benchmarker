@@ -40,4 +40,30 @@ public static class GameSettings
         foreach ((string name, int value) in new[] { ("fullscreen", 0), ("coop_fullscreen", 0), ("nowindowborder", 0), ("defaultres", width), ("defaultresheight", height) }) video = Regex.Replace(video, $"(\"setting\\.{name}\"\\s+)\"[^\"]*\"", $"$1\"{value}\"");
         return video;
     }
+
+    /// <summary>The size at which the rounds of a demo are measured. It is small, so that the graphics card is not what CS2 waits for.</summary>
+    public const int RoundWidth = 1280, RoundHeight = 720;
+
+    /// <summary>
+    /// What is different in the copy of the settings while the CPU time of the rounds is measured. The recorder counts everything between two pictures as work of the CPU, so
+    /// nothing may wait there: V-Sync and NVIDIA Reflex are off (their names and values: steamcommunity.com, "CS2 Options Menu"), and the limit of the FPS is taken away in the console. The others
+    /// are work for the graphics card, and there is no measurement of Valve for that: edges, filtering of textures, shading, ambient occlusion, HDR and FSR. Shadows, particles, and
+    /// the detail of models and textures stay as the user has them, because they also cost the CPU.
+    /// </summary>
+    static readonly (string Name, int Value)[] OnlyCpu =
+    {
+        ("mat_vsync", 0), ("r_low_latency", 0), ("fullscreen", 1), ("coop_fullscreen", 0), ("nowindowborder", 0), ("defaultres", RoundWidth), ("defaultresheight", RoundHeight),
+        ("msaa_samples", 0), ("r_csgo_cmaa_enable", 0), ("r_texturefilteringquality", 0), ("shaderquality", 0), ("videocfg_ao_detail", 0), ("videocfg_hdr_detail", 3), ("videocfg_fsr_detail", 0)
+    };
+
+    /// <summary>The settings of the user for measuring the CPU. A line that is missing is added, because CS2 would choose a value of its own for it.</summary>
+    public static string ForRounds(string video)
+    {
+        foreach ((string name, int value) in OnlyCpu)
+        {
+            var line = new Regex($"(\"setting\\.{name}\"\\s+)\"[^\"]*\"", RegexOptions.IgnoreCase); if (line.IsMatch(video)) { video = line.Replace(video, $"$1\"{value}\""); continue; }
+            int end = video.LastIndexOf('}'); string added = $"\t\"setting.{name}\"\t\t\"{value}\"\n"; video = end < 0 ? $"{video.TrimEnd()}\n{added}" : video.Insert(end, added);
+        }
+        return video;
+    }
 }

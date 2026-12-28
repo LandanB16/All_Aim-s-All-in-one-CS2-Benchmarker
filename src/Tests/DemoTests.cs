@@ -35,7 +35,7 @@ public sealed class DemoTests
     {
         List<UtilityScore> all = UtilityScore.Rate(Real, "");
         Assert.Equal(new[] { 1.5, 3.0, 6.5, 4.5, 7.3, 6.5, 4.0, 4.8, 8.0 }, all.Select(s => Math.Round(s.Peak, 1)));
-        UtilityScore best = UtilityScore.Best(all, Real.TickRate, 60, 3); Assert.Equal((9, 95, "5 smokes, 2 fires and 2 HE"), (best.Round.Number, best.Score, best.Grenades()));
+        UtilityScore best = UtilityScore.Best(all, Real.TickRate, 60, 3); Assert.Equal((9, 1, "5 smokes, 2 fires and 2 HE"), (best.Round.Number, best.Forecast.Rank, best.Grenades()));
         Assert.Equal((21.5, 27950, 16000, "full", "semi"), (Math.Round(best.PeakSeconds(64), 1), best.Round.BuyT, best.Round.BuyCt, best.Round.EconomyT, best.Round.EconomyCt));
         Assert.Equal(("de_mirage", 10, ""), (Real.Map, Real.Players.Count, Real.Recorder)); Assert.Equal(48, Real.Rounds.Sum(r => r.Effects.Count(e => e.Kind == Grenade.Flash))); // listed twice in the file
     }
@@ -65,26 +65,25 @@ public sealed class DemoTests
     }
 
     [Fact]
-    public void What_is_kept_gives_the_same_scores()
+    public void What_is_kept_gives_the_same_rounds()
     {
         DemoMatch again = DemoMatch.FromJson((Json.Map)Json.Parse(Real.ToJson().ToText())!);
-        foreach (string p in Real.Players.Keys) Assert.Equal(UtilityScore.Rate(Real, p).Select(s => (s.Score, s.PeakTick, s.ViewEnds, s.Grenades())), UtilityScore.Rate(again, p).Select(s => (s.Score, s.PeakTick, s.ViewEnds, s.Grenades())));
+        foreach (string p in Real.Players.Keys) Assert.Equal(UtilityScore.Rate(Real, p).Select(s => (s.Forecast.Load, s.PeakTick, s.ViewEnds, s.Grenades())), UtilityScore.Rate(again, p).Select(s => (s.Forecast.Load, s.PeakTick, s.ViewEnds, s.Grenades())));
         Assert.Equal(Real.Rounds.SelectMany(r => r.Kills), again.Rounds.SelectMany(r => r.Kills)); Assert.Equal(Real.Players, again.Players);
         Assert.Throws<FormatException>(() => DemoMatch.FromJson((Json.Map)Json.Parse("""{"Map":"de_test"}""")!));
     }
 
-    // ---------- the score ----------
+    // ---------- the grenades and the choice ----------
 
     [Fact]
-    public void The_score_compares_the_peak_and_the_buys_of_each_side()
+    public void The_peak_is_compared_with_the_other_rounds()
     {
         // one smoke and one fire together weigh 2, two smokes with an HE 2.5
         DemoMatch m = M(R(1, 100, 20000, 10000, E(Grenade.Smoke, 10, 32), E(Grenade.Fire, 20, 27)), R(2, 100, 10000, 20000, E(Grenade.Smoke, 40, 62), E(Grenade.Smoke, 50, 72), E(Grenade.He, 55, 56.5)), R(3, 100, 20000, 20000));
         List<UtilityScore> all = UtilityScore.Rate(m, "1");
         Assert.Equal(new[] { 2, 2.5, 0 }, all.Select(s => s.Peak)); Assert.Equal(new[] { 20.0, 55, 0 }, all.Select(s => s.PeakSeconds(64)));
-        Assert.Equal(new[] { 79, 94, 25 }, all.Select(s => s.Score)); // 75 x 2 / 2.5 + 25 x 0.75, 75 + 25 x 0.75, 0 + 25
         Assert.Equal(new double?[] { 2 / 1.25, 2.5, 0 }, all.Select(s => s.TimesNormal)); Assert.Equal("no grenades", all[2].Grenades());
-        Assert.Equal(0, UtilityScore.Rate(M(R(1, 100, 0, 0)), "")[0].Score); // nothing to compare with
+        Assert.Null(UtilityScore.Rate(M(R(1, 100, 0, 0)), "")[0].TimesNormal); // nothing to compare with
     }
 
     [Fact]
@@ -130,7 +129,7 @@ public sealed class DemoTests
         Effect[] six = Enumerable.Range(0, 6).Select(i => E(Grenade.Smoke, 5 + i, 27 + i)).ToArray(), four = six.Take(4).ToArray();
         MatchRound hard = R(1, 100, 1, 1, six), dies = hard with { Deaths = new Dictionary<string, double> { ["1"] = 64 * 13 } }, safe = R(2, 100, 1, 1, four);
         int Choice(params MatchRound[] r) => UtilityScore.Best(UtilityScore.Rate(M(r), "1"), 64, 60, 3).Round.Number;
-        Assert.Equal(1, Choice(hard, safe)); Assert.Equal(2, Choice(dies, safe)); Assert.Equal(1, Choice(dies, R(2, 100, 1, 1, six.Take(2).ToArray())));
+        Assert.Equal(1, Choice(hard, safe)); Assert.Equal(2, Choice(dies, safe)); Assert.Equal(1, Choice(dies, R(2, 100, 1, 1, six.Take(1).ToArray())));
     }
 
     /// <summary>The kill that ends a round has the same tick as its end, and some die in the seconds after it.</summary>
@@ -156,9 +155,9 @@ public sealed class DemoTests
     [Fact]
     public void The_reason_for_another_round_than_the_hardest_one_is_given()
     {
-        Effect[] six = Enumerable.Range(0, 6).Select(i => E(Grenade.Smoke, 5 + i, 27 + i)).ToArray(); MatchRound dies = R(1, 100, 1, 1, six) with { Deaths = new Dictionary<string, double> { ["1"] = 64 * 13 } }, safe = R(2, 100, 1, 1, six.Take(4).ToArray()), small = R(1, 14, 1, 1, six);
+        Effect[] six = Enumerable.Range(0, 6).Select(i => E(Grenade.Smoke, 5 + i, 27 + i)).ToArray(); MatchRound dies = R(1, 100, 1, 1, six) with { Deaths = new Dictionary<string, double> { ["1"] = 64 * 13 } }, safe = R(2, 100, 1, 1, six.Take(3).ToArray()), small = R(1, 14, 1, 1, six);
         string Why(string name, params MatchRound[] all) { List<UtilityScore> s = UtilityScore.Rate(M(all), "1"); return UtilityScore.WhyNotHighest(s, UtilityScore.Best(s, 64, 60, 3), 64, name); }
-        Assert.Equal("Round 1 has a higher score, but you die 13 s into it", Why("", dies, safe)); Assert.Equal("Round 1 has a higher score, but me dies 13 s into it", Why("me", dies, safe)); Assert.Equal("Round 1 has a higher score, but it is over after 14 s", Why("", small, safe)); Assert.Equal("", Why("", R(1, 100, 1, 1, six), safe));
+        Assert.Equal("Round 1 is predicted to be heavier, but you die 13 s into it", Why("", dies, safe)); Assert.Equal("Round 1 is predicted to be heavier, but me dies 13 s into it", Why("me", dies, safe)); Assert.Equal("Round 1 is predicted to be heavier, but it is over after 14 s", Why("", small, safe)); Assert.Equal("", Why("", R(1, 100, 1, 1, six), safe));
     }
 
     /// <summary>Who leaves while the others buy is still in the list of that round. Without a death, such a round would always look like the best one.</summary>
@@ -198,8 +197,8 @@ public sealed class DemoTests
     [Fact]
     public void The_measured_part_is_described()
     {
-        DemoRound me = DemoRound.SelectUtility(Real, Player(1), true, 0, 60, 10, 3); Assert.Equal((9, "Player 1", true), (me.Round, me.PlayerName, me.Own));
-        Assert.Equal("5 smokes, 2 fires and 2 HE at once, 21 s into round 9. Score 95: 1.7 times a normal round of this match; T full buy $27,950, CT half buy $16,000", me.DescribeUtility(64));
+        DemoRound me = DemoRound.SelectUtility(Real, Player(1), true, 9, 60, 10, 3); Assert.Equal((9, "Player 1", true), (me.Round, me.PlayerName, me.Own));
+        Assert.Equal("5 smokes, 2 fires and 2 HE at once, 21 s into round 9. Predicted, not measured. That is 1.7 times the grenades of a normal round of this match; T full buy $27,950, CT half buy $16,000", me.DescribeUtility(64));
         DemoRound chosen = DemoRound.SelectUtility(Real, "", false, 6, 60, 10, 3); Assert.Equal((6, false), (chosen.Round, chosen.Own)); Assert.NotEqual("", chosen.Player);
         Assert.Equal($"  You did not play in this demo, so it is seen from the view of {chosen.PlayerName}", chosen.Describe(60).Last()); // nobody chose the player
         Assert.Equal("  Seen from the view of Player 2", DemoRound.SelectUtility(Real, Player(2), false, 6, 60, 10, 3).Describe(60).Last()); // the user chose somebody else
@@ -210,7 +209,7 @@ public sealed class DemoTests
     public void Somebody_who_has_left_is_in_no_later_round()
     {
         Assert.All(Left.Rounds, r => Assert.Equal(r.Number <= 6, r.Has(Gone))); Assert.All(Left.Rounds, r => Assert.Equal(r.Number <= 6 ? 10 : 9, Left.Players.Keys.Count(r.Has))); Assert.All(Real.Rounds, r => Assert.True(r.Has("anybody"))); // nothing is known about who was there
-        List<UtilityScore> all = UtilityScore.Rate(Left, Gone); Assert.All(all.Skip(6), s => Assert.Equal((false, 0, 0.0, false), (s.Plays, s.Score, s.Peak, s.Survives))); Assert.InRange(UtilityScore.Best(all, 64, 60, 3).Round.Number, 1, 6);
+        List<UtilityScore> all = UtilityScore.Rate(Left, Gone); Assert.All(all.Skip(6), s => Assert.Equal((false, null, 0.0, false), (s.Plays, s.Forecast.Rank, s.Peak, s.Survives))); Assert.InRange(UtilityScore.Best(all, 64, 60, 3).Round.Number, 1, 6);
         Assert.Equal(all.Take(6).Select(s => s.Peak).OrderByDescending(p => p).First(), all.Max(s => s.Peak)); Assert.All(all.Take(6), s => Assert.True(s.TimesNormal is > 0 or null || s.Peak == 0));
         DemoRound own = DemoRound.SelectUtility(Left, Gone, true, 0, 60, 10, 3); Assert.InRange(own.Round, 1, 6); Assert.Equal(Gone, own.Player);
         DemoRound later = DemoRound.SelectUtility(Left, Gone, true, 9, 60, 10, 3); Assert.NotEqual(Gone, later.Player); Assert.False(later.Own); Assert.Contains("Player 4 is not in this round, so it is seen from the view of " + later.PlayerName, string.Join("\n", later.Describe(60)));
@@ -259,7 +258,7 @@ public sealed class DemoTests
         Assert.Equal("", (early with { Dies = false }).DescribeDeath(60)); Assert.EndsWith(". Its last 10 s are after the end of the round", DemoRound.SelectUtility(M(Later(short50)), "1", true, 0, 60, 10, 3).DescribeStart());
         Assert.Contains("You die 48.5 s into the measured part, then CS2 shows another player", Said(short50 with { Deaths = At(48.5) }, "1", true)); Assert.DoesNotContain("die", Said(short50, "1", true));
         Assert.Contains("Seen from the view of other. other dies 25 s into the measured part, then CS2 shows another player", Said(R(1, 100, 1, 1, E(Grenade.Smoke, 10, 32)) with { Deaths = new Dictionary<string, double> { ["2"] = 64 * 25 } }, "2", false));
-        Assert.Contains("No grenades to be seen in round 1. Score 25; T full buy", Said(R(1, 100, 1, 1), "1", true)); Assert.DoesNotContain("0 times", Said(R(1, 100, 1, 1), "1", true));
+        Assert.Contains("No grenades to be seen in round 1. Predicted, not measured; T full buy", Said(R(1, 100, 1, 1), "1", true)); Assert.DoesNotContain("0 times", Said(R(1, 100, 1, 1), "1", true));
     }
 
     // ---------- the owner ----------

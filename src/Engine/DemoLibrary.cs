@@ -13,7 +13,7 @@ namespace Cs2Benchmark.Engine;
 /// <summary>The demos on this PC, and what was found in those that were already read. It can be used by several threads.</summary>
 public sealed class DemoLibrary
 {
-    const int Version = 4, MostKept = 1000, Many = 200;
+    const int Version = 5, MostKept = 1000, Many = 200;
     sealed record Entry(long Size, long Changed, DemoMatch Match);
 
     readonly Installation at; readonly DemoManager manager; readonly object gate = new(); Dictionary<string, Entry>? kept; int unsaved;
