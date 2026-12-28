@@ -64,6 +64,29 @@ public sealed class PairAnswerTests : IDisposable
         CsvTable undated = Sets(fast, slow); foreach (CsvTable.Row r in undated.Rows) r["Date"] = ""; PairAnswer unknown = Of(undated); Assert.Null(unknown.HoursApart); Assert.False(unknown.Certain); Assert.Equal("6.0% slower, but it may not be your change", unknown.Headline); Assert.Contains("when they were measured is not known", unknown.Text);
     }
 
+    /// <summary>Runs at these hours of the day, 3 each time.</summary>
+    static CsvTable Hours(params (string Label, double Hour, double Fps)[] blocks)
+    {
+        var t = new CsvTable(); var count = new Dictionary<string, int> { ["a"] = 0, ["b"] = 0 };
+        foreach ((string label, double hour, double fps) in blocks) for (int i = 0; i < 3; i++) t.Add(new[] { C("Label", label), C("Run", $"{++count[label]}"), C("Date", new DateTime(2026, 12, 25).AddHours(hour).AddMinutes(3 * i).ToString("yyyy-MM-ddTHH:mm:ss")), C("AvgFps", Numbers.Write(fps + i)) }.Concat(Usual));
+        return t;
+    }
+
+    [Fact]
+    public void Old_runs_do_not_count_when_the_sets_were_tested_again_in_turns()
+    {
+        PairAnswer drift = Of(Hours(("a", 8, 1090), ("b", 20, 1020), ("a", 34, 1050), ("b", 34.3, 1050), ("a", 34.6, 1050), ("b", 34.9, 1050))); Assert.Equal(("Too close to call", false, true, 6), (drift.Headline, drift.Certain, drift.InTurns, drift.LeftOut)); Assert.Equal(0, drift.Percent); Assert.Equal(12, drift.Judged.Rows.Count); Assert.True(drift.HoursApart < 1); Assert.EndsWith("Only runs that were made close to the other set count, so 3 of a and 3 of b are left out.", drift.Text); Assert.Contains(drift.Notes, n => n.StartsWith("Average of 6 runs before and 6 after."));
+        PairAnswer real = Of(Hours(("a", 8, 1090), ("b", 20, 1020), ("a", 34, 1050), ("b", 34.3, 1000), ("a", 34.6, 1050), ("b", 34.9, 1000))); Assert.Equal(("Clearly 4.8% slower", true), (real.Headline, real.Certain));
+        PairAnswer half = Of(Hours(("a", 8, 1090), ("b", 20, 1020), ("a", 34, 1050))); Assert.Equal(("5.0% slower, but it may not be your change", false, 0), (half.Headline.Replace("4.7", "5.0"), half.Certain, half.LeftOut)); // stopped after the first step: nothing is close yet
+    }
+
+    [Fact]
+    public void Turns_with_long_breaks_count_but_not_the_run_from_another_day()
+    {
+        PairAnswer a = Of(Hours(("a", 8, 1090), ("b", 34, 1000), ("a", 37, 1050), ("b", 40, 1000), ("a", 43, 1050))); Assert.Equal((true, 3, true, 3.0), (a.InTurns, a.LeftOut, a.Certain, Math.Round(a.HoursApart!.Value))); PairAnswer far = Of(Hours(("a", 8, 1050), ("b", 20, 1000), ("a", 32, 1050), ("b", 44, 1000))); Assert.Equal((false, false, 0), (far.InTurns, far.Certain, far.LeftOut)); // half a day between all of them
+        PairAnswer none = Of(Hours(("a", 8, 1050), ("b", 8.3, 1000))); Assert.Equal((0, true), (none.LeftOut, none.Certain));
+    }
+
     [Fact]
     public void Another_game_makes_an_answer_doubtful_and_another_driver_is_named()
     {

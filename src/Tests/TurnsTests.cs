@@ -99,6 +99,42 @@ public sealed class TurnsTests : IDisposable
         Assert.Equal(("x before", "x"), Comparison.DefaultPair(new[] { "x", "x before", "baseline" })); Assert.Equal(("x before 2", "x"), Comparison.DefaultPair(new[] { "x before 2", "x", "baseline" })); Assert.Equal(("baseline", "x before"), Comparison.DefaultPair(new[] { "x before", "baseline" }));
     }
 
+    // ---------- two sets that exist ----------
+
+    static void Bigger(TempFolder tmp, int a, int b, string size = "1920x1080", string sizeB = "1920x1080") => tmp.Lines("dust2_results.csv", new[] { ("old", a, size), ("new", b, sizeB) }.SelectMany(s => Enumerable.Range(1, s.Item2).Select(i => $"{s.Item1},{i},2026-12-28T10:00:00,{s.Item3},300")).Prepend("Label,Run,Date,Resolution,AvgFps").ToArray());
+
+    [Fact]
+    public void Two_sets_that_exist_get_more_runs_in_turns()
+    {
+        Bigger(tmp, 9, 2); Turns t = Turns.Again(Options with { Runs = 4, Demo = true }, tmp.Path, TestKind.Dust2, "OLD", "new"); Assert.Equal(("old", "new", 9, 2, 4, true, "Set up your PC as it was for old."), (t.Before, t.After, t.HadBefore, t.HadAfter, t.Steps, t.Extends, t.Todo)); Assert.Equal(("1920", "1080", false), (t.Options.Width, t.Options.Height, t.Options.Demo));
+        Assert.Empty(t.Problems(tmp.Path)); Assert.Equal(t, t.Advanced(tmp.Path)); Assert.Equal("old 4 more", Plan(t)); Turns read = AppSettings.Parse(new AppSettings { Turns = t }.ToText()).Turns!; Assert.Equal(t, read);
+        Bigger(tmp, 11, 2); Assert.Equal("old 2 more", Plan(t)); Assert.Equal(0, t.Advanced(tmp.Path).Done); Bigger(tmp, 13, 2); t = t.Advanced(tmp.Path); Assert.Equal((1, "new 4 more", "Now make your change: new."), (t.Done, Plan(t), t.Todo)); // more runs than one test can have
+        Bigger(tmp, 13, 6); t = t.Advanced(tmp.Path); Assert.Equal("old 4 more and latency, old sensors", Plan(t)); tmp.Write("dust2_new/hwinfo.csv", "x"); tmp.Write("dust2_new/details-latencymon-report.txt", "x"); Bigger(tmp, 17, 6); tmp.Write("dust2_old/hwinfo.csv", "x"); t = t.Advanced(tmp.Path); Assert.Equal((3, "new 4 more"), (t.Done, Plan(t))); // this set has the extra runs already
+        Bigger(tmp, 17, 10); Assert.True(t.Advanced(tmp.Path).Finished);
+    }
+
+    [Fact]
+    public void More_runs_for_two_sets_need_two_sets_that_measured_the_same()
+    {
+        Turns Again(string a, string b) => Turns.Again(Options, tmp.Path, TestKind.Dust2, a, b); Bigger(tmp, 3, 3); foreach ((string a, string b) in new[] { ("old", "gone"), ("gone", "new"), ("old", "Old") }) Assert.Throws<ArgumentException>(() => Again(a, b)); Assert.Throws<ArgumentOutOfRangeException>(() => Turns.Again(Options, tmp.Path, TestKind.Dust2, "old", "new", 6));
+        Bigger(tmp, 3, 3, "1920x1080", "1280x720"); Assert.StartsWith("Resolution: 1920x1080 before and 1280x720 after.", Assert.Single(Again("old", "new").Problems(tmp.Path))); Bigger(tmp, 3, 3, "1280x720", ""); Assert.Contains("'new' for Dust2, because its resolution is not recorded", Assert.Single(Again("old", "new").Problems(tmp.Path))); // known before the first step and not after it
+        string demo = tmp.Write("a.dem", "x"); tmp.Lines("results.csv", "Label,Run,Demo,Round,OwnResolution,Playback", "old,1,a.dem,4,False,cs2-demo", "new,1,a.dem,4,False,cs2-demo"); BenchOptions o = Options with { DemoFile = demo, OwnResolution = true, DemoChoice = new() { Round = 4 } }; Turns t = Turns.Again(o, tmp.Path, TestKind.Demo, "old", "new"); Assert.Equal((true, true, false, true), (t.Options.Demo, t.Options.Tools.Demos, t.Options.OwnResolution, t.Options.Tools.Sensors)); Assert.Empty(t.Problems(tmp.Path));
+        Assert.Contains(Turns.Again(o with { DemoChoice = new() { Round = 5 } }, tmp.Path, TestKind.Demo, "old", "new").Problems(tmp.Path), p => p.Contains("demo round is 4 and this test has 5"));
+    }
+
+    [Fact]
+    public void Turns_from_before_there_were_two_existing_sets_can_be_read()
+    {
+        Json.Map m = Begin(2).ToMap(); m.Remove("HadBefore"); m.Remove("HadAfter"); Turns t = Turns.From(m)!; Assert.False(t.Extends); foreach ((object? a, object? b) in new (object?, object?)[] { (3, 0), (0, 3), (-1, -1), ("x", 3) }) { m["HadBefore"] = a; m["HadAfter"] = b; Assert.Null(Turns.From(m)); }
+    }
+
+    [Fact]
+    public void The_side_is_known_at_once_when_both_sets_exist_and_an_update_of_Windows_is_no_sign()
+    {
+        PcState Pc(string plan, string windows) { var s = new PcState(); s.Add("power plan", plan); s.Add(PcState.Windows, windows); return s; } Bigger(tmp, 3, 3); Directory.CreateDirectory(tmp["dust2_old"]); Directory.CreateDirectory(tmp["dust2_new"]); Pc("Balanced", "1").Save(tmp["dust2_old"]); Pc("High performance", "2").Save(tmp["dust2_new"]);
+        Turns t = Turns.Again(Options, tmp.Path, TestKind.Dust2, "old", "new"); Assert.Equal("The change seems to be on still: power plan is High performance, as in new.", t.Doubt(tmp.Path, Pc("High performance", "3"))); Assert.Null(t.Doubt(tmp.Path, Pc("Balanced", "2")));
+    }
+
     // ---------- the age of a baseline ----------
 
     static RunSet Set(string date, string driver = "10", string game = "1") => new(TestKind.Dust2, "baseline", new[] { "2026-12-01T00:00:00", date }.Select((d, i) => { CsvTable.Row r = new CsvTable().Add(new KeyValuePair<string, string>[] { new("Date", d), new("Driver", driver), new("Game", game) }); return new SavedRun(TestKind.Dust2, "baseline", i + 1, r, ""); }).ToList());

@@ -14,6 +14,8 @@ public sealed record PairAnswer
     /// <summary>A headline fits into two lines of the largest type then.</summary>
     public const int LongestHeadline = 46;
     const int Enough = 3;
+    /// <summary>Turns with a longer break than this do not even out what a PC does by itself. A rule of thumb.</summary>
+    const double LongestTurn = 6;
 
     public string Before { get; private init; } = "";
     public string After { get; private init; } = "";
@@ -33,6 +35,10 @@ public sealed record PairAnswer
     public (double From, double To)? Range { get; private init; }
     /// <summary>How long after or before the other set the loneliest run was made. Null when a date is missing.</summary>
     public double? HoursApart { get; private init; }
+    /// <summary>The runs that count. When sets have runs from different times, only those with a run of the other set close to them say what the change did. Use it for the values beside the answer.</summary>
+    public CsvTable Judged { get; private init; } = new();
+    /// <summary>How many runs do not count for that reason.</summary>
+    public int LeftOut { get; private init; }
     /// <summary>Both sets were measured more than once, one after the other. A PC that changes by itself changes both then.</summary>
     public bool InTurns { get; private init; }
     /// <summary>What the times of the CPU and the graphics card say about the reason, or the sensor logs when they know one.</summary>
@@ -58,15 +64,17 @@ public sealed record PairAnswer
     static PairAnswer? Of(CsvTable table, string before, string after, string? folderA, string? folderB)
     {
         List<CsvTable.Row> a = ResultFile.Runs(table, before), b = ResultFile.Runs(table, after); if (a.Count == 0 || b.Count == 0 || ResultFile.SameLabel(before, after)) return null;
-        var pc = Pc.Read(before, a, folderA, after, b, folderB); (List<string> same, List<string> changed, List<string> unknown) = Conditions(table, a, b); (double? hours, bool turns) = Times(a, b);
+        (string? different, string? why) = NotTheSame(table, a, b) is (string h, string t) ? (h, t) : ((string?)null, (string?)null); int runsA = a.Count, runsB = b.Count; Dictionary<CsvTable.Row, int> number = new[] { a, b }.SelectMany(s => s.Zip(RunCatalog.NumbersOf(s), (row, n) => (row, n))).ToDictionary(r => r.row, r => r.n);
+        (a, b) = Close(a, b); int left = runsA + runsB - a.Count - b.Count; if (left > 0) { var part = new CsvTable(); part.Columns.AddRange(table.Columns); part.Rows.AddRange(a.Concat(b)); table = part; }
+        var pc = Pc.Read(before, a.Select(r => number[r]).ToList(), folderA, after, b.Select(r => number[r]).ToList(), folderB); (List<string> same, List<string> changed, List<string> unknown) = Conditions(table, a, b); (double? hours, bool turns) = Times(a, b);
         changed.AddRange(pc.Changes); if (pc.Same > 0) same.Add($"{pc.Same} {(pc.Same == 1 ? "setting" : "settings")} of the PC"); if (pc.Looked && pc.Missing != null) unknown.Add("the settings of Windows and CS2");
         PairAnswer answer = new()
         {
-            Before = before, After = after, HoursApart = hours, InTurns = turns, Changed = changed, Same = same.Count == 0 ? "" : $"The same in both: {Join(same)}.", NotRecorded = unknown.Count == 0 ? "" : $"Not recorded, so a change there would not be shown: {Join(unknown)}."
+            Before = before, After = after, Judged = table, LeftOut = left, HoursApart = hours, InTurns = turns, Changed = changed, Same = same.Count == 0 ? "" : $"The same in both: {Join(same)}.", NotRecorded = unknown.Count == 0 ? "" : $"Not recorded, so a change there would not be shown: {Join(unknown)}."
         };
         List<string> small = new() { Comparison.Note(table, before, after) }; small.AddRange(new[] { a, b }.Select(RunCheck.Odd).Concat(new[] { Comparison.WithoutOdd(table, before, after), pc.WithinA, pc.WithinB, pc.Looked ? pc.Missing : null }).Where(t => t != null).Select(t => t!));
 
-        if (NotTheSame(table, a, b) is (string headline, string why)) return answer with { Headline = headline, Text = why, Notes = small };
+        if (why != null) return answer with { Headline = different!, Text = why, Notes = small };
         if (Comparison.OfScore(table, before, after, "AvgFps") is not { Before: > 0 } fps)
         {
             List<string> without = new[] { (before, a), (after, b) }.Where(s => !(ResultFile.Average(s.Item2, "AvgFps") > 0)).Select(s => s.Item1).ToList(); if (without.Count == 0) without.Add(before);
@@ -78,6 +86,7 @@ public sealed record PairAnswer
         answer = answer with { Comparable = true, Cause = cause, Explains = cause?.Problem ?? Frames(table, before, after, fps), Advice = Core.Advice.ForSets(rows, named, cause, Certainty.OfClose(table, before, after)) };
         answer = answer.Judge(table, a, b, fps, changed); string? other = Comparison.Exceptions(rows);
         if (other != null && fps.Tone != Tone.None && other.Count(c => c == ',') < 3) answer = answer with { Text = $"{answer.Text} {other}" }; else if (other != null) small.Add(other);
+        if (left > 0) answer = answer with { Text = $"{answer.Text} Only runs that were made close to the other set count, so {Join(new[] { (before, runsA - a.Count), (after, runsB - b.Count) }.Where(s => s.Item2 > 0).Select(s => $"{s.Item2} of {s.Item1}").ToList())} {(left == 1 ? "is" : "are")} left out." };
         return answer with { Notes = small };
     }
 
@@ -148,6 +157,9 @@ public sealed record PairAnswer
         return all;
     }
 
+    /// <summary>Why two sets cannot be compared at all, or null.</summary>
+    internal static string? WhyNotTheSame(CsvTable table, string before, string after) => NotTheSame(table, ResultFile.Runs(table, before), ResultFile.Runs(table, after))?.Text;
+
     static (string Headline, string Text)? NotTheSame(CsvTable table, List<CsvTable.Row> a, List<CsvTable.Row> b)
     {
         foreach ((string column, string many) in MustBeEqual)
@@ -174,19 +186,34 @@ public sealed record PairAnswer
     {
         List<DateTime?> x = a.Select(ResultFile.DateOf).ToList(), y = b.Select(ResultFile.DateOf).ToList(); if (x.Concat(y).Any(d => d == null)) return (null, false);
         static double Far(List<DateTime?> from, List<DateTime?> to) => from.Max(f => to.Min(t => Math.Abs((f!.Value - t!.Value).TotalHours)));
-        List<bool> order = x.Select(d => (d, true)).Concat(y.Select(d => (d, false))).OrderBy(d => d.d).Select(d => d.Item2).ToList();
-        return (Math.Max(Far(x, y), Far(y, x)), order.Zip(order.Skip(1), (l, r) => l != r).Count(changes => changes) >= 3);
+        List<bool> order = x.Select(d => (d, true)).Concat(y.Select(d => (d, false))).OrderBy(d => d.d).Select(d => d.Item2).ToList(); double hours = Math.Max(Far(x, y), Far(y, x));
+        return (hours, hours <= LongestTurn && order.Zip(order.Skip(1), (l, r) => l != r).Count(changes => changes) >= 3);
+    }
+
+    /// <summary>
+    /// The runs that say what the change did. Two old sets that were tested again in turns have old runs that are hours away from the other set, and those would bring the drift of the PC back
+    /// into the answer. The choice only looks at the times and never at the FPS. All runs count when too few are close, and then the hours stay a reason for doubt.
+    /// </summary>
+    static (List<CsvTable.Row> A, List<CsvTable.Row> B) Close(List<CsvTable.Row> a, List<CsvTable.Row> b)
+    {
+        if (a.Concat(b).Any(r => ResultFile.DateOf(r) == null)) return (a, b);
+        foreach (double most in new[] { BaselineAge.Fresh, LongestTurn })
+        {
+            List<CsvTable.Row> Near(List<CsvTable.Row> own, List<CsvTable.Row> other) => own.Where(r => other.Any(o => Math.Abs((ResultFile.DateOf(r)!.Value - ResultFile.DateOf(o)!.Value).TotalHours) <= most)).ToList();
+            List<CsvTable.Row> x = Near(a, b), y = Near(b, a); if (x.Count >= Enough && y.Count >= Enough && (most == BaselineAge.Fresh || Times(x, y).Turns)) return (x, y);
+        }
+        return (a, b);
     }
 
     /// <summary>What is saved in the folders of the two sets. A file that cannot be opened now counts as not there, because the results are right without it.</summary>
     sealed record Pc(bool Looked, List<string> Changes, int Same, string? Missing, string? WithinA, string? WithinB, CsvTable SensorsA, CsvTable SensorsB)
     {
-        public static Pc Read(string before, List<CsvTable.Row> a, string? folderA, string after, List<CsvTable.Row> b, string? folderB)
+        public static Pc Read(string before, List<int> a, string? folderA, string after, List<int> b, string? folderB)
         {
             if (folderA == null || folderB == null) return new(false, new(), 0, null, null, null, new(), new());
             static T Try<T>(Func<T> read, T none) { try { return read(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return none; } }
-            static List<PcState.Since> States(string folder, List<CsvTable.Row> rows) => Try(() => PcState.ReadAll(folder, RunCatalog.NumbersOf(rows).ToList()), new());
-            static PcState? First(List<PcState.Since> all, List<CsvTable.Row> rows) => all.Count > 0 && (all[0].From <= 1 || all[0].From <= RunCatalog.NumbersOf(rows).Min()) ? all[0].State : null; // runs that were added to an old set know more than its first ones
+            static List<PcState.Since> States(string folder, List<int> runs) => Try(() => PcState.ReadAll(folder, runs), new());
+            static PcState? First(List<PcState.Since> all, List<int> runs) => all.Count > 0 && (all[0].From <= 1 || all[0].From <= runs.Min()) ? all[0].State : null; // runs that were added to an old set know more than its first ones
             static CsvTable Sensors(string folder) => Try(() => CsvTable.ReadIfThere(Path.Combine(folder, "hwinfo-summary.csv")), new());
             List<PcState.Since> x = States(folderA, a), y = States(folderB, b); List<PcState> all = x.Select(s => s.State).ToList(), others = y.Select(s => s.State).ToList(); List<string> changes = PcState.Changes(all, others);
             int known = all.SelectMany(s => s.Values.Select(v => v.Key)).Distinct().Count(k => others.Any(s => s.Of(k) != null));

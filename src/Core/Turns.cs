@@ -22,6 +22,11 @@ public sealed record Turns
     /// <summary>How many steps are finished.</summary>
     public int Done { get; init; }
     public string Started { get; init; } = "";
+    /// <summary>How many runs each set had before the first step, when two sets that exist get more runs. They do not count as done. 0 for new sets.</summary>
+    public int HadBefore { get; init; }
+    public int HadAfter { get; init; }
+    /// <summary>Both sets existed before the first step.</summary>
+    public bool Extends => HadBefore > 0;
     /// <summary>What is measured. All steps use the same, whatever is set up in the app meanwhile.</summary>
     public BenchOptions Options { get; init; } = new();
 
@@ -31,13 +36,29 @@ public sealed record Turns
     public string NextLabel => NextIsAfter ? After : Before;
 
     /// <summary>What the user has to do before the next step. Empty when all is done.</summary>
-    public string Todo => Finished ? "" : Done == 0 ? "Measure your PC as it is, without the change." : $"Now {(NextIsAfter ? "make" : "undo")} your change: {After}.";
+    public string Todo => Finished ? "" : Done == 0 ? Extends ? $"Set up your PC as it was for {Before}." : "Measure your PC as it is, without the change." : $"Now {(NextIsAfter ? "make" : "undo")} your change: {After}.";
 
     /// <summary>
     /// The next step for <see cref="BenchPlan"/>. The runs with the sensors and the drivers do not count, so each side has them once, in its last step. The set must be there from the
     /// second time on. In the first round it can be there, when the step was stopped before.
     /// </summary>
-    public BenchOptions NextOptions => StepOptions(Done) with { Append = Done >= 2, RunsInAll = Runs * (Done / 2 + 1) };
+    public BenchOptions NextOptions => Counted(Done);
+
+    BenchOptions Counted(int step) => StepOptions(step) with { Append = Extends || step >= 2, RunsInAll = (step % 2 == 1 ? HadAfter : HadBefore) + Runs * (step / 2 + 1) };
+
+    /// <summary>
+    /// Everything that is already wrong before the next step. For two sets that existed before, both are looked at now: it must not show only after the first step that the second one
+    /// would measure something else.
+    /// </summary>
+    public List<string> Problems(string root)
+    {
+        if (Finished) return new();
+        if (Extends)
+            try { if (PairAnswer.WhyNotTheSame(ResultFile.ReadWhole(BenchPlan.ResultsFile(root, Options.Dust2 ? TestKind.Dust2 : TestKind.Demo)), Before, After) is string different) return new() { different }; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // the engine names that
+        IEnumerable<string> all = BenchPlan.Problems(NextOptions, root); if (Extends && Done + 1 < Steps) all = all.Concat(BenchPlan.Problems(Counted(Done + 1), root));
+        return all.Distinct().ToList();
+    }
 
     BenchOptions StepOptions(int step)
     {
@@ -59,19 +80,19 @@ public sealed record Turns
     }
 
     /// <summary>How long the steps take that are left, without the time for the change itself.</summary>
-    public double SecondsLeft(string root) => Finished ? 0 : BenchPlan.Make(NextOptions, root).Sum(s => s.Seconds) + Enumerable.Range(Done + 1, Steps - Done - 1).Sum(i => BenchPlan.Make(StepOptions(i), root).Sum(s => s.Seconds));
+    public double SecondsLeft(string root) => Finished ? 0 : BenchPlan.Make(NextOptions, root).Sum(s => s.Seconds) + Enumerable.Range(Done + 1, Steps - Done - 1).Sum(i => BenchPlan.Make(StepOptions(i), root, true).Sum(s => s.Seconds));
 
     /// <summary>
     /// A sentence when the PC looks as it did on the other side, so somebody forgot to make or undo the change. Null when nothing speaks for that. Most changes cannot be seen here, so it
-    /// is only known from the second round on, and only for what differed in the first one.
+    /// is only known when both sides were measured before, and only for what differed then. A Windows that was updated between them is no sign of the change.
     /// </summary>
     /// <param name="today">How the PC is set up now.</param>
     public string? Doubt(string root, PcState today)
     {
-        if (Done < 2 || Finished) return null;
+        if (Done < 2 && !Extends || Finished) return null;
         TestKind test = Options.Dust2 ? TestKind.Dust2 : TestKind.Demo; PcState? right = PcState.Read(BenchPlan.Folder(root, test, NextLabel)), wrong = PcState.Read(BenchPlan.Folder(root, test, NextIsAfter ? Before : After)); if (right == null || wrong == null) return null;
         static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
-        List<string> tell = right.Values.Select(v => v.Key).Where(k => wrong.Of(k) != null && today.Of(k) != null && !Same(right.Of(k), wrong.Of(k))).ToList(); if (tell.Count == 0 || tell.Any(k => !Same(today.Of(k), wrong.Of(k)))) return null;
+        List<string> tell = right.Values.Select(v => v.Key).Where(k => k != PcState.Windows && wrong.Of(k) != null && today.Of(k) != null && !Same(right.Of(k), wrong.Of(k))).ToList(); if (tell.Count == 0 || tell.Any(k => !Same(today.Of(k), wrong.Of(k)))) return null;
         return $"{(NextIsAfter ? "The change does not seem to be on" : "The change seems to be on still")}: {string.Join(", ", tell.Take(3).Select(k => $"{k} is {today.Of(k)}"))}, as in {(NextIsAfter ? Before : After)}.";
     }
 
@@ -89,12 +110,29 @@ public sealed record Turns
         if (rounds is < 1 or > MostRounds) throw new ArgumentOutOfRangeException(nameof(rounds), $"Choose 1 to {MostRounds} rounds");
         if (used(options.Label)) throw new ArgumentException($"The name '{options.Label}' was already used. Choose another name", nameof(options));
         const string Word = " before"; string name = options.Label.Length > BenchPlan.LongestName - Word.Length ? options.Label.Substring(0, BenchPlan.LongestName - Word.Length) : options.Label;
-        return new Turns { Before = BenchPlan.FreeName(name + Word, used), After = options.Label, Rounds = rounds, Runs = options.Runs, Started = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", Numbers.Invariant), Options = options with { HwInfoOnly = false, Append = false, RunsInAll = 0 } };
+        return new Turns { Before = BenchPlan.FreeName(name + Word, used), After = options.Label, Rounds = rounds, Runs = options.Runs, Started = Now, Options = options with { HwInfoOnly = false, Append = false, RunsInAll = 0 } };
     }
+
+    /// <summary>
+    /// Two sets that exist get more runs, alternating, because the answer about them is not certain. What the sets say about how they were measured counts more than what is chosen now: the
+    /// resolution, and for a demo its player program. The demo, the round and the player come from <paramref name="options"/>, and <see cref="Problems"/> says when they are others.
+    /// </summary>
+    public static Turns Again(BenchOptions options, string root, TestKind test, string before, string after, int rounds = 2)
+    {
+        if (rounds is < 1 or > MostRounds) throw new ArgumentOutOfRangeException(nameof(rounds), $"Choose 1 to {MostRounds} rounds");
+        if (BenchPlan.SameFolder(before, after)) throw new ArgumentException("Choose two different sets", nameof(after));
+        List<CsvTable.Row> a = MoreRuns.Rows(root, test, before), b = MoreRuns.Rows(root, test, after); foreach ((string label, List<CsvTable.Row> rows) in new[] { (before, a), (after, b) }) if (rows.Count == 0) throw new ArgumentException($"There are no results named '{label}' for {test}");
+        string Newest(string column) => a.Concat(b).Select(r => r[column]).LastOrDefault(v => v.Length > 0) ?? ""; BenchOptions o = options with { Dust2 = test == TestKind.Dust2, Demo = test == TestKind.Demo, Label = after, HwInfoOnly = false, Append = false, RunsInAll = 0 };
+        if (test == TestKind.Dust2 && Newest("Resolution").Split('x') is { Length: 2 } size) o = o with { Width = size[0], Height = size[1] };
+        if (test == TestKind.Demo) o = o with { Tools = o.Tools with { Demos = Newest(Comparison.Playback) == new OwnTools { Demos = true }.DemoPlayer }, OwnResolution = bool.TryParse(Newest("OwnResolution"), out bool own) ? own : o.OwnResolution };
+        return new Turns { Before = a[0]["Label"], After = b[0]["Label"], Rounds = rounds, Runs = o.Runs, Started = Now, HadBefore = a.Count, HadAfter = b.Count, Options = o };
+    }
+
+    static string Now => DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", Numbers.Invariant);
 
     // ---------- file ----------
 
-    public Json.Map ToMap() => new() { [nameof(Before)] = Before, [nameof(After)] = After, [nameof(Rounds)] = Rounds, [nameof(Runs)] = Runs, [nameof(Done)] = Done, [nameof(Started)] = Started, [nameof(Options)] = Options.ToMap() };
+    public Json.Map ToMap() => new() { [nameof(Before)] = Before, [nameof(After)] = After, [nameof(Rounds)] = Rounds, [nameof(Runs)] = Runs, [nameof(Done)] = Done, [nameof(Started)] = Started, [nameof(HadBefore)] = HadBefore, [nameof(HadAfter)] = HadAfter, [nameof(Options)] = Options.ToMap() };
 
     /// <summary>Null when something is missing or makes no sense. Then the user begins again, which is better than a guess about which side is next.</summary>
     public static Turns? From(Json.Map? m)
@@ -102,7 +140,8 @@ public sealed record Turns
         static int? Whole(double? n, int least, int most) => n is double v && v >= least && v <= most && v == Math.Floor(v) ? (int)v : null;
         if (m?.Child(nameof(Options)) is not Json.Map options || m.Text(nameof(Before)) is not { Length: > 0 } before || m.Text(nameof(After)) is not { Length: > 0 } after || BenchPlan.SameFolder(before, after)) return null;
         if (Whole(m.Number(nameof(Rounds)), 1, MostRounds) is not int rounds || Whole(m.Number(nameof(Runs)), 1, BenchPlan.MostRuns) is not int runs || Whole(m.Number(nameof(Done)), 0, 2 * rounds) is not int done) return null;
-        return new Turns { Before = before, After = after, Rounds = rounds, Runs = runs, Done = done, Started = m.Text(nameof(Started)) ?? "", Options = BenchOptions.From(options) };
+        if (Whole(m.Number(nameof(HadBefore)) ?? (m.Has(nameof(HadBefore)) ? null : 0), 0, 1000000) is not int hadBefore || Whole(m.Number(nameof(HadAfter)) ?? (m.Has(nameof(HadAfter)) ? null : 0), 0, 1000000) is not int hadAfter || hadBefore > 0 != hadAfter > 0) return null;
+        return new Turns { Before = before, After = after, Rounds = rounds, Runs = runs, Done = done, HadBefore = hadBefore, HadAfter = hadAfter, Started = m.Text(nameof(Started)) ?? "", Options = BenchOptions.From(options) };
     }
 }
 

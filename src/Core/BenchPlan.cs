@@ -131,7 +131,10 @@ public static class BenchPlan
     public static string Folder(string root, TestKind test, string label) => Path.Combine(root, (test == TestKind.Dust2 ? "dust2_" : "") + SafeLabel(label));
     public static string ResultsFile(string root, TestKind test) => Path.Combine(root, test == TestKind.Dust2 ? "dust2_results.csv" : "results.csv");
 
-    public static List<PlanStep> Make(BenchOptions o, string root)
+    public static List<PlanStep> Make(BenchOptions o, string root) => Make(o, root, o.RunsInAll > 0);
+
+    /// <param name="onlyMissing">The runs with the sensors and the drivers are left out when the set has them.</param>
+    internal static List<PlanStep> Make(BenchOptions o, string root, bool onlyMissing)
     {
         var steps = new List<PlanStep>();
         foreach (bool hwinfo in new[] { false, true })
@@ -139,12 +142,13 @@ public static class BenchPlan
             if (hwinfo ? !(o.HwInfoOnly || o.HwInfoAtEnd) : o.HwInfoOnly) continue;
             foreach (TestKind test in Tests.Where(o.Includes))
             {
-                (int runs, bool more) = hwinfo ? (o.Runs, false) : Missing(o, root, test); if (runs < 1 || hwinfo && o.RunsInAll > 0 && HasSensors(root, test, o.Label)) continue; // an interrupted test has them already
-                bool warm = o.WarmUp && test == TestKind.Dust2 && !hwinfo; int units = hwinfo ? 1 : runs + (o.Details ? o.LatencyRuns : 0) + (warm ? 1 : 0);
+                (int runs, bool more) = hwinfo ? (o.Runs, false) : Missing(o, root, test); if (runs < 1 || hwinfo && onlyMissing && HasSensors(root, test, o.Label)) continue; // an interrupted test has them already
+                bool details = o.Details && !hwinfo && !(onlyMissing && HasLatency(root, test, o.Label));
+                bool warm = o.WarmUp && test == TestKind.Dust2 && !hwinfo; int units = hwinfo ? 1 : runs + (details ? o.LatencyRuns : 0) + (warm ? 1 : 0);
                 int.TryParse(o.Width, out int width); int.TryParse(o.Height, out int height);
                 var request = new EngineRequest
                 {
-                    Root = root, Test = test, Label = o.Label, Runs = runs, Append = more, HwInfoOnly = hwinfo, Details = o.Details && !hwinfo, LatencyRuns = o.LatencyRuns, Tools = o.Tools, HighPower = o.HighPower, WarmUp = warm,
+                    Root = root, Test = test, Label = o.Label, Runs = runs, Append = more, HwInfoOnly = hwinfo, Details = details, LatencyRuns = o.LatencyRuns, Tools = o.Tools, HighPower = o.HighPower, WarmUp = warm,
                     Width = width, Height = height, DemoFile = o.DemoFile, OwnResolution = o.OwnResolution, DemoChoice = o.DemoChoice
                 };
                 steps.Add(new PlanStep($"{test}, {(hwinfo ? $"{o.Tools.SensorProgram} run (not scored)" : "scored runs")}", request, units, units * UnitSeconds(test)));
@@ -162,6 +166,7 @@ public static class BenchPlan
     }
 
     static bool HasSensors(string root, TestKind test, string label) => File.Exists(Path.Combine(Folder(root, test, label), "hwinfo.csv"));
+    static bool HasLatency(string root, TestKind test, string label) => Folder(root, test, label) is string folder && Directory.Exists(folder) && Directory.GetFiles(folder, "*latencymon-report.txt").Length > 0;
 
     /// <summary>What a test would have in its results, as far as it is known before the engine reads the demo.</summary>
     internal static IEnumerable<KeyValuePair<string, string>> Known(EngineRequest r)
