@@ -30,15 +30,19 @@ public static class MoreRuns
     {
         List<CsvTable.Row> all = ResultFile.ReadWhole(BenchPlan.ResultsFile(root, test)).Rows, rows = all.Where(r => ResultFile.SameLabel(r["Label"], label)).ToList();
         if (rows.Count == 0 && all.FirstOrDefault(r => BenchPlan.SameFolder(r["Label"], label)) is CsvTable.Row other) return $"No runs can be added to '{label}' for {test}, because '{other["Label"]}' has the same folder";
-        foreach (KeyValuePair<string, string> n in now)
-            foreach (string was in rows.Select(r => r[n.Key].Length == 0 && n.Key == Comparison.Playback ? OwnTools.CsDemoManager : r[n.Key]))
+        CsvTable.Row fresh = new CsvTable().Add(now);
+        foreach (string column in fresh.Keys.Where(MustBeEqual.Contains))
+            foreach (CsvTable.Row r in rows)
             {
-                string name = Comparison.ConditionName(n.Key), why = $"No runs can be added to '{label}' for {test}, because its {name}";
-                if (was.Length == 0 && n.Key == (test == TestKind.Dust2 ? "Resolution" : "Demo")) return $"{why} is not recorded";
-                if (was.Length > 0 && n.Value.Length > 0 && MustBeEqual.Contains(n.Key) && !Equal(was, n.Value)) return $"{why} is {was} and this test has {n.Value}. The runs would not measure the same";
+                string was = Shown(r, column), here = Shown(fresh, column), why = $"No runs can be added to '{label}' for {test}, because its {Comparison.ConditionName(column)}";
+                if (was.Length == 0 && column == (test == TestKind.Dust2 ? "Resolution" : "Demo")) return $"{why} is not recorded";
+                if (was.Length > 0 && here.Length > 0 && !Equal(was, here)) return $"{why} is {was} and this test has {here}. The runs would not measure the same";
             }
         return null;
     }
+
+    /// <summary>What an empty cell means, where that is known: older results had only one demo player, and that one can play at a size of its own.</summary>
+    static string Shown(CsvTable.Row r, string column) => r[column].Length > 0 ? r[column] : column == Comparison.Playback ? OwnTools.CsDemoManager : column == "Resolution" && r["OwnResolution"].Equals("False", StringComparison.OrdinalIgnoreCase) ? "that of CS Demo Manager" : "";
 
     static bool Equal(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase) || Numbers.Read(a) is double x && x == Numbers.Read(b);
 

@@ -87,6 +87,9 @@ public static class ResultFile
             .OrderByDescending(g => g.Max(r => r["Date"], StringComparer.Ordinal), StringComparer.Ordinal)
             .Select(g => g.First()["Label"]).ToList();
 
+    /// <summary>When a run was finished, or null when there is no date, or one that another program wrote in its own way.</summary>
+    public static DateTime? DateOf(CsvTable.Row row) => DateTime.TryParseExact(row["Date"], "yyyy-MM-ddTHH:mm:ss", Numbers.Invariant, System.Globalization.DateTimeStyles.None, out DateTime date) ? date : null;
+
     public static List<CsvTable.Row> Runs(CsvTable table, string label) => table.Rows.Where(r => SameLabel(r["Label"], label)).ToList();
 
     public static double? Average(IEnumerable<CsvTable.Row> rows, string column)

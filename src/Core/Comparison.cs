@@ -215,15 +215,19 @@ public static class Comparison
         return devices ? result : result.Where(r => seen[r.Item1.Substring(0, r.Item1.LastIndexOf('|'))] == 1).ToList();
     }
 
-    /// <summary>What to compare first: the newest set with "baseline", or with the one before it. The names have the newest set first.</summary>
+    /// <summary>What to compare first: the newest set with its own "before", with "baseline", or with the one before it. The names have the newest set first.</summary>
     public static (string Before, string After)? DefaultPair(IReadOnlyList<string> names)
     {
         if (names.Count == 0) return null;
+        // both sides of a change that was measured before and after belong together
+        foreach (string after in names) if (names.FirstOrDefault(n => IsBefore(n, after)) is string side && (names[0] == after || names[0] == side)) return (side, after);
         List<string> others = names.Where(n => !ResultFile.SameLabel(n, "baseline")).ToList();
         string? baseline = names.FirstOrDefault(n => ResultFile.SameLabel(n, "baseline"));
         if (baseline != null && others.Count > 0) return (baseline, others[0]);
         return others.Count > 1 ? (others[1], others[0]) : (names[0], names[0]);
     }
+
+    static bool IsBefore(string name, string after) => name.StartsWith(after + " before", StringComparison.OrdinalIgnoreCase) && name.Substring(after.Length + " before".Length) is string end && (end.Length == 0 || end[0] == ' ' && int.TryParse(end.Substring(1), out _));
 
     // ---------- bars ----------
 

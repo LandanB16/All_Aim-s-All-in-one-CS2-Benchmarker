@@ -37,6 +37,25 @@ public sealed record BenchOptions
     public int RunsInAll { get; init; }
 
     public bool Includes(TestKind test) => test == TestKind.Dust2 ? Dust2 : Demo;
+
+    public Json.Map ToMap() => new()
+    {
+        [nameof(Dust2)] = Dust2, [nameof(Demo)] = Demo, [nameof(HwInfoOnly)] = HwInfoOnly, [nameof(HwInfoAtEnd)] = HwInfoAtEnd, [nameof(Details)] = Details, [nameof(LatencyRuns)] = LatencyRuns, [nameof(Tools)] = Tools.ToMap(), [nameof(HighPower)] = HighPower, [nameof(OwnResolution)] = OwnResolution, [nameof(WarmUp)] = WarmUp,
+        [nameof(Label)] = Label, [nameof(Runs)] = Runs, [nameof(Width)] = Width, [nameof(Height)] = Height, [nameof(DemoFile)] = DemoFile, [nameof(Append)] = Append, [nameof(RunsInAll)] = RunsInAll,
+        [nameof(DemoChoice)] = new Json.Map { ["Part"] = DemoChoice.Part.ToString(), ["Round"] = DemoChoice.Round, ["Player"] = DemoChoice.Player, ["Why"] = DemoChoice.Why, ["Decided"] = DemoChoice.Decided }
+    };
+
+    /// <summary>What is missing gets its normal value. <see cref="BenchPlan.Problems"/> names what does not make sense then.</summary>
+    public static BenchOptions From(Json.Map m)
+    {
+        bool Flag(string key) => m.Flag(key) ?? false; Json.Map d = m.Child(nameof(DemoChoice)) ?? new();
+        return new()
+        {
+            Dust2 = Flag(nameof(Dust2)), Demo = Flag(nameof(Demo)), HwInfoOnly = Flag(nameof(HwInfoOnly)), HwInfoAtEnd = Flag(nameof(HwInfoAtEnd)), Details = Flag(nameof(Details)), LatencyRuns = BenchPlan.LatencyRuns(m.Number(nameof(LatencyRuns))), Tools = OwnTools.From(m.Child(nameof(Tools))), HighPower = Flag(nameof(HighPower)), OwnResolution = Flag(nameof(OwnResolution)), WarmUp = Flag(nameof(WarmUp)),
+            Label = m.Text(nameof(Label)) ?? "", Runs = (int)(m.Number(nameof(Runs)) ?? 3), Width = m.Text(nameof(Width)) ?? "", Height = m.Text(nameof(Height)) ?? "", DemoFile = m.Text(nameof(DemoFile)) ?? "", Append = Flag(nameof(Append)), RunsInAll = (int)(m.Number(nameof(RunsInAll)) ?? 0),
+            DemoChoice = new DemoChoice { Part = Enum.TryParse(d.Text("Part"), out DemoPart part) && Enum.IsDefined(typeof(DemoPart), part) ? part : default, Round = (int)(d.Number("Round") ?? 0), Player = d.Text("Player") ?? "", Why = d.Text("Why") ?? "", Decided = d.Flag("Decided") ?? false }
+        };
+    }
 }
 
 /// <summary>One test for the engine, which reads it from a file. Without scored runs it is a single run in which the sensors are logged, by HWiNFO64 or our own program.</summary>
@@ -101,7 +120,7 @@ public static class BenchPlan
     /// <summary>How long one start of the game with its test takes. Only used for the progress and the estimate.</summary>
     static double UnitSeconds(TestKind test) => test == TestKind.Dust2 ? 165 : 110;
 
-    public const int MostRuns = 10, MostLatencyRuns = 3;
+    public const int MostRuns = 10, MostLatencyRuns = 3, LongestName = 60;
     /// <summary>Settings and requests from before there was a choice have one.</summary>
     public static int LatencyRuns(double? saved) => saved is >= 1 and <= MostLatencyRuns ? (int)saved.Value : 1;
     /// <summary>What the files of a latency run begin with. The first one keeps the name that older results have.</summary>
@@ -192,6 +211,17 @@ public static class BenchPlan
 
     /// <summary>Whether a new set cannot have this name, because of its folder or its results.</summary>
     public static bool IsUsed(string root, TestKind test, string label) => Directory.Exists(Folder(root, test, label)) || File.Exists(Folder(root, test, label)) || IsInResults(root, test, label);
+
+    internal static bool IsUsed(string root, BenchOptions o, string label) => Tests.Any(t => o.Includes(t) && IsUsed(root, t, label));
+
+    /// <summary>This name, or the same with a number when one of the chosen tests has it already.</summary>
+    public static string FreeName(string name, BenchOptions o, string root) => FreeName(name, l => IsUsed(root, o, l));
+
+    internal static string FreeName(string name, Func<string, bool> used)
+    {
+        string free = name; for (int i = 2; used(free); i++) { string end = $" {i}"; free = name.Substring(0, Math.Min(name.Length, LongestName - end.Length)) + end; }
+        return free;
+    }
 
     /// <summary>
     /// Whether the results already have this name, also when its folder was deleted. Two names that make the same folder, such as "a b" and "a_b",

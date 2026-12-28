@@ -42,15 +42,31 @@ abstract class BenchTest
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { problems.Add($"{request.Results} is open in another program. Close it first"); }
         if (request.HighPower && new PowerPlan(at).Problem is string plan) problems.Add(plan);
         if (request.HwInfoOnly) problems.AddRange(request.Tools.Sensors ? OwnSensors.Problems(at) : HwInfo.Problems(at));
-        if (request.HwInfoOnly ? File.Exists(Path.Combine(request.Folder, "hwinfo.csv")) : Directory.Exists(request.Folder)) problems.Add($"The name '{request.Label}' was already used. Choose another one");
+        if (!request.HwInfoOnly && request.Append) { if (AppendProblem(request) is string other) problems.Add(other); }
+        else if (request.HwInfoOnly ? File.Exists(Path.Combine(request.Folder, "hwinfo.csv")) : Directory.Exists(request.Folder)) problems.Add($"The name '{request.Label}' was already used. Choose another one");
         problems.AddRange(request.Test == TestKind.Dust2 ? Dust2Test.OwnProblems(at) : DemoTest.OwnProblems(at, request));
         return problems;
     }
+
+    static string? AppendProblem(EngineRequest request)
+    {
+        try { return BenchPlan.AppendProblem(request) ?? (Directory.Exists(request.Folder) || MoreRuns.Rows(request.Root, request.Test, request.Label).Count > 0 ? null : $"There is no test named '{request.Label}' that runs could be added to"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"The results could not be read, so no runs can be added: {e.Message}"; }
+    }
+
+    /// <summary>The number of the first run of this test. It is above 1 when runs are added to a set.</summary>
+    protected int First { get; private set; } = 1;
+    List<CsvTable.Row> earlier = new(); readonly HashSet<string> different = new();
 
     /// <summary>Runs all of it. Returns false when only the extra run after the scored ones failed.</summary>
     public bool Run()
     {
         Prepare();
+        if (request.Append && !request.HwInfoOnly)
+        {
+            earlier = MoreRuns.Rows(request.Root, request.Test, request.Label); First = MoreRuns.Next(request.Root, request.Test, request.Label);
+            report.Say($"'{request.Label}' has {earlier.Count} {(earlier.Count == 1 ? "run" : "runs")} already, and {(request.Runs == 1 ? "one more is" : $"{request.Runs} more are")} added. They are numbered from {First} on");
+        }
         Directory.CreateDirectory(folder);
         var video = new VideoSettings(at); video.Keep(); var power = new PowerPlan(at);
         try { if (request.HighPower) report.Say(power.Use()); SavePc(); return RunAll(); }
@@ -63,8 +79,8 @@ abstract class BenchTest
     /// <summary>How the PC is set up, for the comparisons. A sensor run that was added later does not change what is known about the scored runs.</summary>
     void SavePc()
     {
-        if (File.Exists(InFolder(PcState.FileName))) return;
-        try { PcInfo.Read(SettingsFolder).Save(folder); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report.Say($"How this PC is set up could not be saved, so Compare cannot name it: {e.Message}"); } // the results are right without it
+        bool more = request.Append && !request.HwInfoOnly; if (!more && File.Exists(InFolder(PcState.FileName))) return;
+        try { if (!more) PcInfo.Read(SettingsFolder).Save(folder); else if (PcState.Keep(folder, PcInfo.Read(SettingsFolder), First, RunCatalog.NumbersOf(earlier).ToList()) is string changed) report.Say($"  This PC is not set up as in the earlier runs: {changed}"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report.Say($"How this PC is set up could not be saved, so Compare cannot name it: {e.Message}"); } // the results are right without it
     }
 
     /// <summary>Says which of the scored runs does not fit to the others. It still counts, because only the user knows what happened.</summary>
@@ -129,6 +145,13 @@ abstract class BenchTest
     protected static KeyValuePair<string, string> Cell(string name, string value) => new(name, value);
 
     protected void SaveRow(IEnumerable<KeyValuePair<string, string>> row) => ResultFile.AddRow(request.Results, row, text => report.Say("  " + text));
+
+    /// <summary>Saves a scored run. When runs are added, it is said what is not as in the earlier ones.</summary>
+    protected void SaveRun(IReadOnlyList<KeyValuePair<string, string>> row)
+    {
+        SaveRow(row); if (earlier.Count == 0) return; var now = new CsvTable().Add(row);
+        List<string> said = MoreRuns.Different(earlier, now).Where(different.Add).ToList(); if (said.Count > 0) report.Say($"  Not as in the earlier runs of this set: {string.Join("; ", said)}");
+    }
 
     protected static string Summary(FrameStats s) =>
         $"  {Numbers.Write(s.AvgFps)} FPS average, {Numbers.Write(s.Low1)} 1% low, {Numbers.Write(s.Low01)} 0.1% low, longest frame {Numbers.Write(s.LongestMs)} ms";

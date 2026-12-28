@@ -61,6 +61,7 @@ public sealed class MoreRunsTests : IDisposable
     {
         DemoRows("a b,1,my.dem,100,60,1280x720,7,me,cs2-demo", "a b,2,my.dem,100,60.0,1280x720,7,me,cs2-demo"); string? Of(string tick, string player, string size) => MoreRuns.Problem(tmp.Path, TestKind.Demo, "a b", new KeyValuePair<string, string>[] { new("StartTick", tick), new("Player", player), new("Resolution", size), new("Seconds", "60") });
         Assert.Null(Of("100", "me", "1280x720")); Assert.Contains("start of the demo part is 100 and this test has 228", Of("228", "me", "1280x720")); Assert.Contains("watched player is me and this test has you", Of("100", "you", "1280x720")); Assert.Contains("resolution is 1280x720 and this test has 800x600", Of("100", "me", "800x600"));
+        KeyValuePair<string, string>[] Size(string own, string size) => new KeyValuePair<string, string>[] { new("OwnResolution", own), new("Resolution", size), new("Pov", "own") }; tmp.Lines("results.csv", "Label,Run,Demo,OwnResolution,Resolution", "m,1,my.dem,False,"); Assert.Null(MoreRuns.Problem(tmp.Path, TestKind.Demo, "m", Size("False", ""))); Assert.Contains("resolution is that of CS Demo Manager and this test has 1280x720", MoreRuns.Problem(tmp.Path, TestKind.Demo, "m", Size("True", "1280x720"))); DemoRows("a b,1,my.dem,100,60,1280x720,7,me,cs2-demo");
         Assert.EndsWith("The runs would not measure the same", Of("228", "me", "1280x720"));
     }
 
