@@ -69,14 +69,12 @@ public static class DemoVideo
         if (!Programs.IsRunning("steam")) yield return "Steam is not running";
         if (DemoManager.PathProblem(r.DemoFile) is string where) yield return where;
         if (r.Parts.Count == 0) yield return "There is nothing to record in this demo with these settings";
-        if (r.Width is < 800 or > 7680 || r.Height is < 600 or > 4320) yield return "The video must have at least 800 x 600 and at most 7680 x 4320 pixels";
-        else if (r.Width % 2 + r.Height % 2 > 0) yield return "The width and the height of a video must be even numbers";
+        if (VideoRequest.SizeProblem(r.Width, r.Height) is string size) yield return size;
         else if (Space(at, r) is string space) yield return space;
         if (r.Fps is < 1 or > 1000) yield return "The video must have 1 to 1000 frames per second";
-        if (r.ConfigFile.Length > 0 && (r.ConfigFile.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || !File.Exists(ConfigPath(at, r.ConfigFile)))) yield return r.ConfigFile.IndexOf(':') >= 0 ? $"The cfg file was not found: {r.ConfigFile}" : $"{r.ConfigFile} is not in the cfg folder of CS2";
+        if (NotThere(at, "", r.ConfigFile) is string config) yield return config;
         if (r.Options.Problem is string unfit) yield return unfit;
-        foreach (string key in new[] { VideoOptions.HlaeFile, VideoOptions.FfmpegFile }) if (r.Options.IsChanged(key) && r.Options.Counts(key, r.Recorder) && r.Options[key] is { Length: > 0 } tool && !File.Exists(tool)) yield return $"{VideoOptions.Of(key).Name} was not found: {tool}";
-        if (r.Options.Counts(VideoOptions.HlaeFolder, r.Recorder) && r.Options.IsChanged(VideoOptions.HlaeFolder) && r.Options[VideoOptions.HlaeFolder] is { Length: > 0 } settings && !Directory.Exists(settings)) yield return $"The settings folder for HLAE was not found: {settings}";
+        foreach (string key in new[] { VideoOptions.HlaeFile, VideoOptions.FfmpegFile, VideoOptions.HlaeFolder }) if (r.Options.IsChanged(key) && r.Options.Counts(key, r.Recorder) && NotThere(at, key, r.Options[key]) is string missing) yield return missing;
         if (r.Options.ManagerSettings() != null && !File.Exists(at.DemoManagerSettings)) yield return "CS Demo Manager has no settings yet. Open it once";
         if (File.Exists(at.DemoManagerBackup)) yield return $"The settings of CS Demo Manager from before an earlier test or recording still have to be put back. Close this window and open it again. The copy is in {at.DemoManagerBackup}";
         if (Programs.IsRunning("cs2")) yield return "Close CS2 first";
@@ -84,6 +82,25 @@ public static class DemoVideo
         foreach (bool own in new[] { false, true }) if (new RecordingSettings(at, own) is { IsPending: true } earlier) yield return earlier.Pending;
         // CS Demo Manager empties both folders when CS2 itself records, and the one of its plugin after every recording, whatever is in them
         List<string> raw = Filled(at).Where(f => r.Recorder == VideoRecorder.Game || f == RawFolders(at)[0]).ToList(); if (raw.Count > 0) yield return $"There are files in {string.Join(" and ", raw)}. CS Demo Manager deletes everything there. Move them to another place{(raw.Contains(RawFolders(at)[0]) ? "" : ", or record with HLAE")}";
+    }
+
+    /// <summary>What is said about a chosen file or folder that does not exist, or null.</summary>
+    /// <param name="key">An option, or nothing for the cfg file.</param>
+    static string? NotThere(Installation at, string key, string path)
+    {
+        if (path.Length == 0) return null; bool good = path.IndexOfAny(Path.GetInvalidPathChars()) < 0;
+        return key switch
+        {
+            "" => good && File.Exists(ConfigPath(at, path)) ? null : path.IndexOf(':') >= 0 ? $"The cfg file was not found: {path}" : $"{path} is not in the cfg folder of CS2",
+            VideoOptions.HlaeFolder => good && Directory.Exists(path) ? null : $"The settings folder for HLAE was not found: {path}", _ => good && File.Exists(path) ? null : $"{VideoOptions.Of(key).Name} was not found: {path}"
+        };
+    }
+
+    /// <summary>The same while the user is writing. A folder in the network can take seconds to answer, so it is only looked for before the recording.</summary>
+    public static string? Missing(string root, string key, string path)
+    {
+        try { if (path.StartsWith(@"\\", StringComparison.Ordinal) || path.IndexOf(':') == 1 && new DriveInfo(path.Substring(0, 1)).DriveType == DriveType.Network) return null; } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+        return NotThere(Installation.For(root), key, path);
     }
 
     /// <summary>Where CS2 writes its pictures and the sound.</summary>
@@ -134,7 +151,7 @@ public static class DemoVideo
             Json.Map? manager = ManagerSettings(at); VideoOptions options = r.Options.With(manager); if (options.ManagerSettings() is Json.Map changed) { told = true; tool.UseSettings(changed.ToText()); manager = changed; }
             string settings = SettingsFolder(at, r, manager); r = r with { ConfigLines = ConfigLines(at, r.ConfigFile) }; // before anything is changed
             game.Keep(); recording.Keep(settings); r = r with { OwnSettings = UseOwnSettings(at, r, settings, report), Options = options, FileSettings = options.FileSettings(r.Fps, r.Width, r.Height) }; if (r.FinalSize is var (wide, high) && (wide, high) != (r.Width, r.Height)) report.Say($"The video is made 16:9: {r.Width}x{r.Height} becomes {wide}x{high}");
-            work = WorkFolder(r); var state = new Json.Map { ["Work"] = work, ["Folder"] = r.Folder, ["Name"] = r.Name, ["Parts"] = r.Parts.Count, ["Pieces"] = pieces.Count, ["Pictures"] = r.Recorder == VideoRecorder.Game }; SafeFile.WriteNew(at.RecordingState, Encoding.UTF8.GetBytes(state.ToText()));
+            work = WorkFolder(r); var state = new Json.Map { ["Work"] = work, ["Folder"] = r.Folder, ["Name"] = r.Name, ["Called"] = NameOf(r), ["Parts"] = r.Parts.Count, ["Pieces"] = pieces.Count, ["Pictures"] = r.Recorder == VideoRecorder.Game }; SafeFile.WriteNew(at.RecordingState, Encoding.UTF8.GetBytes(state.ToText()));
             Directory.CreateDirectory(Done("")); var films = new List<string>(); int number = 1;
             for (int i = 0; i < pieces.Count; i++)
             {
@@ -146,7 +163,7 @@ public static class DemoVideo
             }
             place = ""; if (films.Count > 1) report.Safely("joining the pieces, so they stay single videos", () => Join(at, options, films, Done(r.Name + Path.GetExtension(films[0])), temp, stop, report));
             stop.Check(); state["Done"] = true; SafeFile.Write(at.RecordingState, Encoding.UTF8.GetBytes(state.ToText())); string made = Whole(Done("")), film; // from here on it is never deleted
-            try { film = Take(made, r.Folder, r.Name, at.Times.FilmHeld); }
+            try { film = Take(made, r.Folder, NameOf(r), at.Times.FilmHeld); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { filmStays = true; throw new IOException($"The video is finished, but it could not be moved to {r.Folder}: {e.Message.TrimEnd('.')}. It is still here: {made}"); }
             report.Say($"Saved as {film}"); return film;
         }
@@ -164,6 +181,8 @@ public static class DemoVideo
     }
 
     const string Result = "result";
+    /// <summary>What the finished file is called. The tools never see the name that the user wants, because some of them have trouble with signs that Windows allows.</summary>
+    static string NameOf(VideoRequest r) => r.Called.Length > 0 ? r.Called : r.Name;
 
     /// <summary>Moves what CS Demo Manager has made in one start of CS2 to the rest of the result.</summary>
     /// <param name="name">For the video of everything that was recorded in this start.</param>
@@ -201,8 +220,8 @@ public static class DemoVideo
         var said = new List<string>();
         try
         {
-            string result = Path.Combine(work, Result); if (work.Length > 0 && Directory.Exists(result) && Directory.EnumerateFileSystemEntries(result).Any()) said.Add($"What was finished before it is here: {Take(Whole(result), r.Folder, $"{r.Name} (not complete)", at.Times.FilmHeld)}");
-            if (place.Length > 0 && r.Options.On(VideoOptions.KeepRaw)) foreach (string raw in Directory.Exists(place) ? Directory.GetDirectories(place, "*-sequence", SearchOption.AllDirectories).Take(1) : Array.Empty<string>()) said.Add($"The raw files are here: {Take(Path.GetDirectoryName(raw)!, r.Folder, $"{r.Name} (raw files)", at.Times.FilmHeld)}");
+            string result = Path.Combine(work, Result); if (work.Length > 0 && Directory.Exists(result) && Directory.EnumerateFileSystemEntries(result).Any()) said.Add($"What was finished before it is here: {Take(Whole(result), r.Folder, $"{NameOf(r)} (not complete)", at.Times.FilmHeld)}");
+            if (place.Length > 0 && r.Options.On(VideoOptions.KeepRaw)) foreach (string raw in Directory.Exists(place) ? Directory.GetDirectories(place, "*-sequence", SearchOption.AllDirectories).Take(1) : Array.Empty<string>()) said.Add($"The raw files are here: {Take(Path.GetDirectoryName(raw)!, r.Folder, $"{NameOf(r)} (raw files)", at.Times.FilmHeld)}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // the error itself counts more
         return string.Join(". ", said);
@@ -309,13 +328,13 @@ public static class DemoVideo
         if (Directory.Exists(work))
         {
             string result = Path.Combine(work, Result); bool any = Directory.Exists(result) && Directory.EnumerateFileSystemEntries(result).Any(), done = any && m.Flag("Done") == true, some = any && !done && m.Number("Pieces") > 1;
-            string? film = done || some ? Whole(result) : m.Number("Pieces") > 1 ? null : Film(work, name); if (some) name += " (not complete)"; if (!done && !some && film != null && m.Number("Parts") > 1 && Path.GetFileNameWithoutExtension(film) != name) film = null; // the parts are not joined yet
+            string called = m.Text("Called") is { Length: > 0 } wanted ? wanted : name; string? film = done || some ? Whole(result) : m.Number("Pieces") > 1 ? null : Film(work, name); if (some) called += " (not complete)"; if (!done && !some && film != null && m.Number("Parts") > 1 && Path.GetFileNameWithoutExtension(film) != name) film = null; // the parts are not joined yet
             if (!done && !some && film != null && m.Number("Parts") > 1 && Directory.GetFiles(Path.GetDirectoryName(film)!, "sequence-*").Length > 0) film = null; // they are only deleted when the film is complete
-            if (film == null) said.Add(Directory.Exists(folder) && Directory.GetFiles(folder, name + ".*").FirstOrDefault(f => Films.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) is string ready ? $"Its video was already finished: {ready}" : "Its unfinished files were deleted");
+            if (film == null) said.Add(m.Flag("Done") == true ? $"Its video was already finished. It is in {folder}" : Directory.Exists(folder) && Directory.GetFiles(folder, name + ".*").FirstOrDefault(f => Films.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) is string ready ? $"Its video was already finished: {ready}" : "Its unfinished files were deleted");
             else
             {
-                string now, why = ""; try { now = Take(film, folder, name, at.Times.FilmHeld); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { now = Take(film, UsualFolder, name, 1); why = $", because it could not be moved to {folder}"; } // a drive that was taken out must not keep the next video from being made
+                string now, why = ""; try { now = Take(film, folder, called, at.Times.FilmHeld); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { now = Take(film, UsualFolder, called, 1); why = $", because it could not be moved to {folder}"; } // a drive that was taken out must not keep the next video from being made
                 said.Add($"Its video is now here: {now}{why}. {(some ? "Only its first rounds were recorded" : "Look whether it is complete")}");
             }
             Delete(work, 2);

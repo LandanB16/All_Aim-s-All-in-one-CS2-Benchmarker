@@ -41,9 +41,10 @@ partial class DemoPicker : UserControl
     public DemoPicker()
     {
         InitializeComponent(); Theme.Help.AddTo(this); typed.Tick += delegate { typed.Stop(); Start(); };
-        FileBox.TextChanged += delegate { ShowName(); typed.Stop(); if (File != shown) { Cancel(); wish = null; Match = null; Problem = shown = ""; Fill(); typed.Start(); } else Describe(); };
+        FileBox.TextChanged += delegate { ShowName(); typed.Stop(); if (File != shown) { Cancel(); wish = null; Match = null; Problem = shown = ""; filling = true; Only.Text = ""; filling = false; /* they are of the other demo */ Fill(); typed.Start(); } else Describe(); };
         Views.SelectionChanged += delegate { if (!filling) FillParts(); };
         Parts.SelectionChanged += delegate { if (filling) return; if (Match == null && wish != null) wish = wish with { Test = Part.Test, Video = Part.Video, Round = Part.Round, Measured = false }; Describe(); }; // what is chosen while the demo is read is newer than the wish
+        foreach (string s in new[] { "This player", "The enemy" }) SeenFrom.Items.Add(s); SeenFrom.SelectedIndex = 0; SeenFrom.SelectionChanged += delegate { Describe(); }; Only.TextChanged += delegate { OnlyHint.Visibility = Only.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; if (!filling) Describe(); };
         Browse.Click += delegate { var d = new Microsoft.Win32.OpenFileDialog { Filter = Filter }; if (d.ShowDialog(Window.GetWindow(this)) == true) _ = Open(d.FileName); };
         ShowPlace.Click += delegate { Help(); }; Suggest.Click += delegate { if (ManagerMissing) Help(); else OpenSuggestions(); }; IsVisibleChanged += delegate { ShowOrRest(); }; FileBox.GotKeyboardFocus += delegate { ShowName(); }; FileBox.LostKeyboardFocus += delegate { ShowName(); };
         Loaded += delegate { if (at != null) at.Activated -= LookAgain; at = Window.GetWindow(this); if (at != null) at.Activated += LookAgain; }; Unloaded += delegate { if (at != null) at.Activated -= LookAgain; at = null; };
@@ -51,7 +52,7 @@ partial class DemoPicker : UserControl
 
     public void Connect(AppModel model, bool forVideo)
     {
-        this.model = model; this.forVideo = forVideo; PartHead.Text = forVideo ? "Record" : "Measure"; AutomationProperties.SetName(Parts, PartHead.Text); Fill();
+        this.model = model; this.forVideo = forVideo; PartHead.Text = forVideo ? "Record" : "Measure"; AutomationProperties.SetName(Parts, PartHead.Text); if (!forVideo) ((Panel)More.Parent).Children.Remove(More); /* a test always measures one round */ Fill();
         model.DemoMoved += (from, to) =>
         {
             if (!File.Equals(from, StringComparison.OrdinalIgnoreCase)) return; if (Match != null) shown = to; FileBox.Text = to; // it is the same demo, so what was read and chosen stays
@@ -143,6 +144,13 @@ partial class DemoPicker : UserControl
     /// <summary>The part of the demo that a test measures, or null when it is not known here.</summary>
     public DemoRound? Measures => Chosen is UtilityScore s ? DemoRound.SelectUtility(Match!, Player, Owner.Player == Player && Player.Length > 0, s.Round.Number, Measured, WarmUp, Tail, Ranking) : null;
 
+    bool HasRounds => forVideo && Part.Video is VideoPart.Kills or VideoPart.Deaths or VideoPart.Lives;
+    /// <summary>The rounds that a video is limited to, or null for all. None while <see cref="OnlyProblem"/> says what is wrong with them.</summary>
+    public IReadOnlyCollection<int>? OnlyRounds => HasRounds && Match is DemoMatch m ? VideoRounds.Read(Only.Text, m.Rounds.Select(r => r.Number), out _) : null;
+    public string? OnlyProblem { get { string? wrong = null; if (HasRounds && Match is DemoMatch m) VideoRounds.Read(Only.Text, m.Rounds.Select(r => r.Number), out wrong); return wrong; } }
+    /// <summary>Kills are seen through the eyes of who dies, and deaths through those of who kills.</summary>
+    public bool SeesOther => forVideo && Part.Video is VideoPart.Kills or VideoPart.Deaths && SeenFrom.SelectedIndex == 1;
+
     public void ChooseRound(int number) { if (Parts.Items.OfType<PartItem>().FirstOrDefault(p => p.Round == number && number > 0) is PartItem p) Parts.SelectedItem = p; }
 
     // ---------- reading ----------
@@ -196,7 +204,7 @@ partial class DemoPicker : UserControl
     List<PartItem> Items(List<UtilityScore> rated)
     {
         var items = new List<PartItem> { new("Hardest round", DemoPart.Utility, VideoPart.Round, 0) };
-        if (forVideo) { items.Add(new("All kills of this player", DemoPart.Utility, VideoPart.Kills, 0)); items.Add(new("All rounds until this player dies", DemoPart.Utility, VideoPart.Lives, 0)); items.Add(new("The whole match", DemoPart.Utility, VideoPart.Match, 0)); }
+        if (forVideo) { items.Add(new("All kills of this player", DemoPart.Utility, VideoPart.Kills, 0)); items.Add(new("All deaths of this player", DemoPart.Utility, VideoPart.Deaths, 0)); items.Add(new("All rounds until this player dies", DemoPart.Utility, VideoPart.Lives, 0)); items.Add(new("The whole match", DemoPart.Utility, VideoPart.Match, 0)); }
         else items.Add(new("Full buy, as in older tests", DemoPart.FullBuy, VideoPart.Round, 0));
         items.AddRange(rated.Where(s => s.Plays).Select(s => new PartItem($"Round {s.Round.Number}{(Rounds?.Of(s.Round.Number) is { Rank: int rank } f ? f.HeavyMs != null ? $", number {rank}, {f.Value}" : $", predicted number {rank}" : "")}", DemoPart.Utility, VideoPart.Round, s.Round.Number))); return items;
     }
@@ -218,6 +226,7 @@ partial class DemoPicker : UserControl
             _ => Part.Test == DemoPart.FullBuy ? "A long round in which both sides could buy everything. Choose it to compare with older results." : Chosen is UtilityScore s ? Sentence(s, out more) : ""
         };
         PartNote.Foreground = Look.Brush(state is DemoState.NotThere or DemoState.NoManager or DemoState.Broken or DemoState.WrongPlace ? "Alert" : "Muted"); PartNote.ToolTip = more.Length > 0 ? more : null; AutomationProperties.SetHelpText(PartNote, more);
+        More.Visibility = HasRounds ? Visibility.Visible : Visibility.Collapsed; SeenFrom.Visibility = SeenHead.Visibility = Part.Video is VideoPart.Kills or VideoPart.Deaths ? Visibility.Visible : Visibility.Collapsed; string? rounds = OnlyProblem; OnlyNote.Visibility = rounds != null ? Visibility.Visible : Visibility.Collapsed; Look.Tell(OnlyNote, rounds == null ? "" : rounds + ".");
         PartNote.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Look.Tell(PartNote, note); ShowPlace.Visibility = state == DemoState.WrongPlace && !forVideo ? Visibility.Visible : Visibility.Collapsed;
         Changed?.Invoke();
     }

@@ -130,17 +130,21 @@ Both keys are encrypted on your PC.
 
 ### Record a video
 
-The Record page makes a video of a round, of all your kills, of all your rounds or of the whole match. CS2 opens, plays the demo and closes by itself, with your own graphics, crosshair, viewmodel and HUD. You can choose any cfg file and add console commands. This is no test: nothing is measured, and your results stay as they are.
+The Demos page makes a video of a round, of all your kills or deaths, of all your rounds or of the whole match. Kills, deaths and rounds can be limited to some rounds, such as 3, 7, 12-15, and a kill can be seen through the eyes of the enemy. CS2 opens, plays the demo and closes by itself, with your own graphics, crosshair, viewmodel and HUD. You can choose any cfg file and add console commands. This is no test: nothing is measured, and your results stay as they are.
 
 **Watch first, then record.** "Watch in CS2" opens the demo in the game, with a second window beside it, on your second screen if you have one. It goes to any round, pauses, changes the speed and marks the parts you want: whole rounds, or from "Start here" to "End here" (Ctrl+Alt+R in the game). Then CS2 closes and only these parts are recorded. Settings turns all of this off, or only the overlay or some of its values. An overlay above the game shows latency, CPU load, GPU load and FPS. Settings turns it off. It is not in the video, and it never shows in a match or a test.
 
-<p><img src="docs/readme/record.png" width="1000" alt="The Record page with the options for the video on the left and the rounds of the demo on the right."></p>
+<p><img src="docs/readme/record.png" width="1000" alt="The Demos page with the demo and the video on the left and the rounds of the demo on the right."></p>
 
 CS Demo Manager does the recording. The first time, it downloads the tools HLAE and FFmpeg for that.
 
-**A size that is not 16:9**, such as 1280x960, is stretched to 16:9 in the finished video, as it looks on your screen. Black bars or the size as it was recorded can be chosen under "Shape of the picture" in the recording options.
+**A size that is not 16:9**, such as 1280x960, is stretched to 16:9 in the finished video, as it looks on your screen. Black bars or the size as it was recorded can be chosen under "Shape of the picture" in the video settings.
 
-**All recording options** opens a window with everything else that CS Demo Manager, HLAE and FFmpeg can be told: file type, codec (also on the graphics card), quality or bitrate, sound, single pictures, one video or one for each part, names and kills of each player, the seconds around a kill, and your own parameters for FFmpeg. What you do not change is as in CS Demo Manager. Only its fixed cameras are missing, because they are saved in its own database.
+**All video settings are on the page.** "Video settings", beside "Rounds", lists everything that CS2, CS Demo Manager, HLAE and FFmpeg can be told: your cfg file and console commands, file type, codec (also on the graphics card), quality or bitrate, sound, single pictures, one video or one for each part, names and kills of each player, the seconds around a kill, the recorder, and your own parameters for FFmpeg. A search finds a setting by its name or by what it does. A change counts at once, is marked, and can be put back alone or with all others. A setting that does nothing with your other choices is gray and says why. What you do not change is as in CS Demo Manager. Only its fixed cameras are missing, because they are saved in its own database.
+
+**Presets.** Save all video settings under a name, such as "Montage 4K" or "Discord", and bring them back with one press. A preset keeps every value, so it makes the same video when CS Demo Manager is set up in another way. The folder, the places of HLAE and FFmpeg and the players of a demo are not in it. "Save to a file" in Settings takes your presets to another PC.
+
+**Your own file names.** Without one, a video is named after the map, what is recorded and the time. You can write another name and put {map}, {player}, {round}, {date}, {time}, {demo}, {size} or {fps} into it. A video that is already there is never replaced: the new one gets a number behind its name.
 
 **Recording with CS2 itself** writes every picture as a file first. So that the drive does not fill up, CS2 is closed after 3 rounds, the video of them is made, the pictures are deleted, and CS2 starts again at the next round. At the end the pieces are joined to one video. You can choose the number of rounds.
 

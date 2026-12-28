@@ -87,6 +87,19 @@ public sealed class DemoEngineTests : IDisposable
         Assert.Equal(pc.Folder[@"videos\clip (2).mp4"], Record(pc, Video(pc) with { Parts = new[] { (100, 200), (300, 400) }, Recorder = VideoRecorder.Game })); Assert.Equal("joined film", File.ReadAllText(pc.Folder[@"videos\clip (2).mp4"])); Assert.Contains("\"recordingSystem\":\"CS\"", File.ReadAllText(pc.Folder["video.json"]).Replace(" ", "")); pc.AssertCleanedUp();
     }
 
+    /// <summary>The tools have trouble with some signs, so they only see the plain name. An existing video is never replaced.</summary>
+    [Fact]
+    public void A_video_gets_the_name_that_the_user_wants()
+    {
+        using StandIns pc = WithConfig(); const string wanted = "J\u00fcrgen's 100% Mirage"; VideoRequest r = Video(pc) with { Called = wanted }; Directory.CreateDirectory(pc.Folder["videos"]); File.WriteAllText(pc.Folder[$@"videos\{wanted}.mp4"], "mine");
+        Assert.Equal(pc.Folder[$@"videos\{wanted} (2).mp4"], Record(pc, r)); Assert.Equal(("mine", "film"), (File.ReadAllText(pc.Folder[$@"videos\{wanted}.mp4"]), File.ReadAllText(pc.Folder[$@"videos\{wanted} (2).mp4"]))); string told = File.ReadAllText(pc.Folder["video.json"]); Assert.Contains("\"clip\"", told); Assert.DoesNotContain("100%", told); pc.AssertCleanedUp();
+        var o = new VideoOptions(); o.Set(VideoOptions.Join, "false"); string folder = Record(pc, r with { Options = o, Parts = new[] { (100, 200), (300, 400) } }); Assert.Equal(pc.Folder[$@"videos\{wanted}"], folder); Assert.Equal(2, Directory.GetFiles(folder).Length); pc.AssertCleanedUp();
+        using (StandIns other = WithConfig()) { other.Folder.Write("behavior.txt", "second fails"); Assert.EndsWith($"What was finished before it is here: {other.Folder[$@"videos\{wanted} (not complete).mp4"]}", Fails(other, Long(other) with { Called = wanted })); other.AssertCleanedUp(); }
+        // the PC was switched off: once before the video was at its place, and once right after that
+        string work = pc.Folder[@"videos\clip (recording)"]; void Left(bool film) { if (film) SafeFile.WriteNew(Path.Combine(work, "result", "clip.mp4"), new byte[] { 1 }); else Directory.CreateDirectory(Path.Combine(work, "result")); SafeFile.WriteNew(pc.At.RecordingState, Encoding.UTF8.GetBytes(new Json.Map { ["Work"] = work, ["Folder"] = pc.Folder["videos"], ["Name"] = "clip", ["Called"] = wanted, ["Parts"] = 1, ["Pieces"] = 1, ["Done"] = true }.ToText())); }
+        Left(true); Assert.Contains($"Its video is now here: {pc.Folder[$@"videos\{wanted} (3).mp4"]}", DemoVideo.Repair(pc.At)); Left(false); Assert.Contains($"Its video was already finished. It is in {pc.Folder["videos"]}", DemoVideo.Repair(pc.At)); Assert.False(Directory.Exists(work)); pc.AssertCleanedUp();
+    }
+
     [Fact]
     public void A_video_that_failed_is_never_called_ready()
     {
@@ -133,10 +146,10 @@ public sealed class DemoEngineTests : IDisposable
     [Fact]
     public void Another_HLAE_is_only_set_during_the_recording()
     {
-        using StandIns pc = WithConfig(); string hlae = pc.Folder["HLAE.exe"]; var o = new VideoOptions(); o.Set(VideoOptions.HlaeFile, hlae); Assert.Contains("Own HLAE was not found", Fails(pc, Video(pc) with { Options = o })); File.WriteAllText(hlae, "x");
+        using StandIns pc = WithConfig(); string hlae = pc.Folder["HLAE.exe"]; var o = new VideoOptions(); o.Set(VideoOptions.HlaeFile, hlae); Assert.Null(o.Set(VideoOptions.Launch, "-high")); Assert.Contains("Own HLAE was not found", Fails(pc, Video(pc) with { Options = o })); File.WriteAllText(hlae, "x");
         string? during = null; Environment.SetEnvironmentVariable("CS2BENCH_STANDIN", pc.Folder.Path); using var stop = new StopSignal("video" + Guid.NewGuid().ToString("N"));
         Alone(() => DemoVideo.Record(pc.At, Video(pc) with { Options = o }, stop, new Reporter(m => { if (m.Text.StartsWith("Recording ", StringComparison.Ordinal)) during = File.ReadAllText(pc.At.DemoManagerSettings); })));
-        Json.Map set = ((Json.Map)Json.Parse(during!)!).Child("video")!.Child("hlae")!; Assert.Equal((true, hlae), (set.Flag("customLocationEnabled"), set.Text("customExecutableLocation"))); pc.AssertCleanedUp();
+        Assert.Equal("-high", ((Json.Map)Json.Parse(during!)!).Child("playback")!.Text("launchParameters")); Json.Map set = ((Json.Map)Json.Parse(during!)!).Child("video")!.Child("hlae")!; Assert.Equal((true, hlae), (set.Flag("customLocationEnabled"), set.Text("customExecutableLocation"))); pc.AssertCleanedUp();
     }
 
     /// <summary>CS2 can only run the files in its own folder.</summary>

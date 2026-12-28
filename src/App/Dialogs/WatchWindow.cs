@@ -28,10 +28,13 @@ sealed class WatchWindow : Dialog
     /// <summary>Whether the marked parts are to be recorded when CS2 has closed.</summary>
     public bool Wanted { get; private set; }
 
+    /// <summary>How many seconds a whole round gets after it. The same as before it when nothing is said.</summary>
+    public double? After { get; set; }
+
     /// <summary>The marked parts are others now. They are saved at once, so that nothing can lose them.</summary>
     public event Action? Marked;
 
-    /// <param name="lead">How many seconds a whole round gets before and after it.</param>
+    /// <param name="lead">How many seconds a whole round gets before it.</param>
     /// <param name="earlier">What was marked in this demo before and has no video yet.</param>
     public WatchWindow(IWatched game, DemoMatch match, string player, double lead, IEnumerable<DemoClip>? earlier = null) : base(null)
     {
@@ -43,7 +46,7 @@ sealed class WatchWindow : Dialog
         Speed = In(new ComboBox { ItemsSource = Speeds.Select(s => $"{Numbers.Show(s, "0.##")}x").ToList(), SelectedIndex = 2 }, "Speed"); Speed.SelectionChanged += delegate { double s = Speeds[Speed.SelectedIndex]; clock.Run(s, Seconds); game.Speed(s); }; var moves = new UniformGrid { Rows = 1, Margin = new Thickness(0, 0, -8, 0) }; foreach (Control c in new Control[] { Back, Hold, Forward, Speed }) { c.Margin = new Thickness(0, 0, 8, 0); moves.Children.Add(c); }
         Rounds = In(new ListBox { Margin = new Thickness(0), Background = System.Windows.Media.Brushes.Transparent, BorderThickness = default, Template = ListLook(), ItemContainerStyle = RoundLook(), ItemsSource = match.Rounds.Select(r => $"Round {r.Number}   {RecordPage.Minutes((r.To - r.From) / match.TickRate)}").ToList() }, "Rounds. Choose one to go there"); Rounds.SelectionChanged += delegate { if (Rounds.SelectedIndex >= 0 && !following) Jump((int)match.Rounds[Rounds.SelectedIndex].From); };
         Rounds.PreviewMouseLeftButtonUp += delegate { if (!clock.Jumping && Rounds.SelectedIndex is >= 0 and int i && Rounds.ItemContainerGenerator.ContainerFromIndex(i) is ListBoxItem { IsMouseOver: true }) Jump((int)match.Rounds[i].From); }; // the round that is on is chosen already
-        Whole = Of("Add this round", "Add this round to the video", () => { if (DemoClips.RoundAt(match, Now) is MatchRound r) Clips.Add(r, this.lead); ShowClips(); }); Mark = Of("Start here", "Start or end a part of the video here", MarkHere); Mark.ToolTip = "Ctrl+Alt+R, also while CS2 is in front"; Hold.ToolTip = "Ctrl+Alt+P, also while CS2 is in front";
+        Whole = Of("Add this round", "Add this round to the video", () => { if (DemoClips.RoundAt(match, Now) is MatchRound r) Clips.Add(r, this.lead, After); ShowClips(); }); Mark = Of("Start here", "Start or end a part of the video here", MarkHere); Mark.ToolTip = "Ctrl+Alt+R, also while CS2 is in front"; Hold.ToolTip = "Ctrl+Alt+P, also while CS2 is in front";
         var adds = new UniformGrid { Rows = 1, Margin = new Thickness(0, 8, -8, 0) }; foreach (Button b in new[] { Whole, Mark }) { b.Margin = new Thickness(0, 0, 8, 0); adds.Children.Add(b); }
         List = new StackPanel(); Total = Text("", "Note", new Thickness(0, 8, 0, 12)); Leave = Of("Close CS2", "Close CS2 without a video", () => End(false)); Make = Of("Make video", "Close CS2 and make the video", () => End(true)); Make.Style = Look.Style("Primary"); Leave.Height = Make.Height = 40; Make.MinWidth = 150; Leave.MinWidth = 110; Make.Margin = new Thickness(10, 0, 0, 0);
         TextBlock Head(string text, double above) => Text(text, "Head", new Thickness(0, above, 0, 8)); Border Boxed(UIElement e) => new() { Style = Look.Style("Inner"), Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = e, Padding = new Thickness(10, 6, 10, 6) } };

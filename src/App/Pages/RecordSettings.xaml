@@ -1,0 +1,23 @@
+<UserControl x:Class="Cs2Benchmark.App.Pages.RecordSettings" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Grid Grid.ColumnSpan="2" Margin="0,0,18,12">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <Grid>
+        <TextBox x:Name="Search" MaxLength="60" AutomationProperties.Name="Find a setting" ToolTip="Looks in the names and in what the question marks say. Ctrl+F"/>
+        <TextBlock x:Name="SearchHint" Text="Find a setting" Foreground="{StaticResource Quiet}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="4,0,0,0"/>
+      </Grid>
+      <!-- instead of the list of groups when there is no room for it -->
+      <ComboBox x:Name="Jump" Grid.Column="1" Width="186" Margin="16,0,0,0" Visibility="Collapsed" AutomationProperties.Name="Go to a group"/>
+      <DockPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0" LastChildFill="True">
+        <Button x:Name="ResetAll" DockPanel.Dock="Right" Style="{StaticResource Link}" FontSize="12.5" Content="Put all back" VerticalAlignment="Top" Margin="16,0,0,0" AutomationProperties.Name="Put all video settings back"/>
+        <TextBlock x:Name="Overall" Style="{StaticResource Note}" AutomationProperties.LiveSetting="Polite"/>
+      </DockPanel>
+    </Grid>
+    <!-- the groups, to jump to one of them -->
+    <ListBox x:Name="Groups" Grid.Row="1" Width="168" Background="Transparent" BorderThickness="0" Margin="0,0,24,0" VerticalAlignment="Top" KeyboardNavigation.DirectionalNavigation="Cycle" FocusVisualStyle="{x:Null}" ItemContainerStyle="{StaticResource GroupItem}" AutomationProperties.Name="Groups of video settings"/>
+    <ScrollViewer x:Name="Scroll" Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel x:Name="List" Margin="0,0,18,18"/>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

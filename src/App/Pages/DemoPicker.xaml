@@ -18,6 +18,18 @@
       <TextBlock x:Name="PartHead" Grid.Row="2" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,8,0,0"/>
       <ComboBox x:Name="Parts" theme:Help.Topic="Demo.Part" Grid.Row="2" Grid.Column="1" Margin="0,8,0,0"/>
     </Grid>
+    <!-- only for the parts of a video that are taken from many rounds -->
+    <Grid x:Name="More" Visibility="Collapsed">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <TextBlock Text="Rounds" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,8,0,0"/>
+      <Grid theme:Help.Topic="Demo.Rounds" Grid.Column="1" Margin="0,8,0,0">
+        <TextBox x:Name="Only" MaxLength="80" AutomationProperties.Name="Only these rounds" AutomationProperties.HelpText="Such as 3, 7, 12-15. Empty for all rounds."/>
+        <TextBlock x:Name="OnlyHint" Text="All, or such as 3, 7, 12-15" Foreground="{StaticResource Quiet}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="4,0,0,0"/>
+      </Grid>
+      <TextBlock x:Name="OnlyNote" Grid.Row="1" Grid.Column="1" Style="{StaticResource Note}" Foreground="{StaticResource Alert}" Margin="0,5,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock x:Name="SeenHead" Grid.Row="2" Text="Seen from" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,8,0,0"/>
+      <ComboBox x:Name="SeenFrom" theme:Help.Topic="Demo.SeenFrom" Grid.Row="2" Grid.Column="1" Margin="0,8,0,0" AutomationProperties.Name="Seen from"/>
+    </Grid>
     <TextBlock x:Name="PartNote" Style="{StaticResource Note}" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
     <Button x:Name="ShowPlace" Content="Show in folder" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed"/>
   </StackPanel>

@@ -8,11 +8,13 @@
       <DockPanel KeyboardNavigation.TabNavigation="Local">
         <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,14,0,0" KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Local">
           <StackPanel>
-            <TextBlock x:Name="Problem" Foreground="{StaticResource Alert}" TextWrapping="Wrap" Margin="0,0,0,10" FontSize="13" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
+            <TextBlock x:Name="Problem" Foreground="{StaticResource Alert}" TextWrapping="Wrap" Margin="0,0,0,10" FontSize="14" LineHeight="20" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
+            <Button x:Name="ToSetting" Style="{StaticResource Link}" Content="Go to this setting" Margin="0,-4,0,12" Visibility="Collapsed"/>
             <TextBlock x:Name="Estimate" Style="{StaticResource Note}" Margin="0,0,0,12" AutomationProperties.LiveSetting="Polite"/>
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <Button x:Name="Start" Style="{StaticResource Primary}" Content="Record video"/>
+              <!-- not with a wrong value in the settings -->
+              <Border IsEnabled="{Binding IsRight, ElementName=Settings}"><Button x:Name="Start" Style="{StaticResource Primary}" Content="Record video"/></Border>
               <Button x:Name="Stop" Grid.Column="1" Content="Stop" Height="46" Width="88" Margin="10,0,0,0" Visibility="Collapsed"/>
             </Grid>
             <Grid x:Name="WatchRow" Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Button x:Name="Watch" Content="Watch in CS2" Height="36"/><TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0" theme:Help.Topic="Record.Watch"/></Grid>
@@ -31,49 +33,26 @@
               <ComboBox x:Name="Fps" Width="106" Margin="14,0,0,0" AutomationProperties.Name="Frames per second"/>
             </StackPanel>
             <TextBlock x:Name="SizeNote" Style="{StaticResource Note}" Margin="0,6,0,4" Visibility="Collapsed"/>
+            <Button x:Name="ToShape" Style="{StaticResource Link}" FontSize="12.5" Content="Change the shape" Margin="0,0,0,6" Visibility="Collapsed" AutomationProperties.Name="Change the shape of the picture"/>
             <CheckBox x:Name="Sound" theme:Help.Topic="Record.Sound" Content="Game sound" IsChecked="True"/>
             <CheckBox x:Name="Voices" theme:Help.Topic="Record.Voices" Content="Player voices"/>
             <CheckBox x:Name="XRay" theme:Help.Topic="Record.XRay" Content="X-ray"/>
             <CheckBox x:Name="KillFeed" theme:Help.Topic="Record.KillFeed" Content="Hide everything but the kill feed"/>
 
-            <Expander x:Name="MoreVideo" Header="More about the video" Margin="0,14,0,0"><StackPanel>
-            <TextBlock Text="Your CS2 settings" Style="{StaticResource Head}"/>
-            <TextBlock x:Name="OwnNote" Style="{StaticResource Note}" Margin="0,0,0,8"/>
-            <TextBlock Text="Cfg file" Style="{StaticResource Plain}" Margin="0,2,0,4" theme:Help.Topic="Record.Config"/>
-            <DockPanel KeyboardNavigation.TabNavigation="Local">
-              <Button x:Name="BrowseConfig" TabIndex="2" DockPanel.Dock="Right" Content="Browse" Height="32" Margin="8,0,0,0" Padding="12,0" AutomationProperties.Name="Choose the cfg file"/>
-              <TextBox x:Name="Config" TabIndex="1" AutomationProperties.Name="Cfg file"/>
-            </DockPanel>
-            <TextBlock Text="Console commands, one per line" Style="{StaticResource Plain}" theme:Help.Topic="Record.Commands" Margin="0,10,0,4"/>
-            <TextBox x:Name="Commands" AcceptsReturn="True" TextWrapping="Wrap" Height="76" VerticalContentAlignment="Top" Padding="8,7" VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource Mono}" FontSize="12.5" MaxLength="4000" AutomationProperties.Name="Console commands, one per line"/>
-            <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" Text="For example: cl_drawhud 0"/>
-
-            <TextBlock Text="Save in" Style="{StaticResource Head}" theme:Help.Topic="Record.Folder"/>
-            <DockPanel KeyboardNavigation.TabNavigation="Local">
-              <Button x:Name="BrowseFolder" TabIndex="2" DockPanel.Dock="Right" Content="Browse" Height="32" Margin="8,0,0,0" Padding="12,0" AutomationProperties.Name="Choose the folder"/>
-              <TextBox x:Name="Folder" TabIndex="1" AutomationProperties.Name="Folder for the videos"/>
-            </DockPanel>
-
-            <TextBlock Text="Record with" Style="{StaticResource Head}" theme:Help.Topic="Record.Recorder"/>
-            <ComboBox x:Name="Recorder" AutomationProperties.Name="Record with"/>
-            <TextBlock x:Name="RecorderNote" Style="{StaticResource Note}" Margin="0,6,0,0"/>
-            <StackPanel x:Name="PiecesRow" theme:Help.Topic="roundsPerPiece" Orientation="Horizontal" Margin="0,8,0,0">
-              <TextBlock Text="Restart CS2 after" Style="{StaticResource Plain}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-              <ComboBox x:Name="Pieces" Width="120" AutomationProperties.Name="Restart CS2 after"/>
-            </StackPanel>
-
-            <TextBlock Text="More" Style="{StaticResource Head}" theme:Help.Topic="Record.Options"/>
-            <Button x:Name="MoreOptions" Content="All recording options" Height="34"/>
-            <TextBlock x:Name="OptionsNote" Style="{StaticResource Note}" Margin="0,6,0,0"/>
-            </StackPanel></Expander>
+            <TextBlock Text="Video settings" Style="{StaticResource Head}" theme:Help.Topic="Record.Settings"/>
+            <TextBlock x:Name="OptionsNote" Style="{StaticResource Note}"/>
+            <Button x:Name="Change" Style="{StaticResource Link}" Content="Change" Margin="0,4,0,0" AutomationProperties.Name="Change the video settings"/>
           </StackPanel>
         </ScrollViewer>
       </DockPanel>
     </Border>
 
     <Grid Grid.Column="2">
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition x:Name="LogRow" Height="0"/></Grid.RowDefinitions>
-      <DockPanel Margin="0,0,0,18">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition x:Name="LogRow" Height="0"/></Grid.RowDefinitions>
+      <ListBox x:Name="View" Style="{StaticResource Segments}" HorizontalAlignment="Left" Margin="0,6,0,14" AutomationProperties.Name="View"><ListBoxItem Content="Rounds"/><ListBoxItem Content="Video settings"/></ListBox>
+      <!-- The settings need the room, so this is only above them when it has something to say about a video. -->
+      <DockPanel x:Name="Top" Grid.Row="1" Margin="0,0,0,18">
+        <DockPanel.Style><Style TargetType="DockPanel"><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding SelectedIndex, ElementName=View}" Value="1"/><Condition Binding="{Binding Text, ElementName=Status}" Value="Watch or record a demo"/></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Collapsed"/></MultiDataTrigger></Style.Triggers></Style></DockPanel.Style>
         <StackPanel x:Name="Done" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0" Visibility="Collapsed">
           <Button x:Name="ShowFile" Content="Show in folder"/><Button x:Name="Play" Style="{StaticResource Primary}" Content="Play" MinWidth="80" Margin="10,0,0,0"/>
         </StackPanel>
@@ -81,16 +60,23 @@
         <StackPanel>
           <DockPanel>
             <Path x:Name="Wrong" Style="{StaticResource Icon}" Data="{StaticResource IconProblem}" Stroke="{StaticResource Alert}" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="Collapsed"><Path.LayoutTransform><ScaleTransform ScaleX="1.3" ScaleY="1.3"/></Path.LayoutTransform></Path>
-            <TextBlock x:Name="Status" theme:Help.Topic="Record.Page" Style="{StaticResource Headline}" FontSize="28" LineHeight="34" Text="Watch or record a demo" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock x:Name="Status" theme:Help.Topic="Record.Page" Style="{StaticResource Headline}" FontSize="20" LineHeight="26" Text="Watch or record a demo" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
           </DockPanel>
-          <TextBlock x:Name="Hint" Style="{StaticResource Note}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+          <TextBlock x:Name="Hint" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite">
+            <!-- in a low window the rounds need the room more than an explanation of them -->
+            <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Note}"><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Tag, ElementName=Top}" Value="Low"/><Condition Binding="{Binding Visibility, ElementName=RoundsBox}" Value="Visible"/><Condition Binding="{Binding Text, ElementName=Status}" Value="Watch or record a demo"/></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Collapsed"/></MultiDataTrigger></Style.Triggers></Style></TextBlock.Style>
+          </TextBlock>
           <Grid Margin="0,12,0,0">
             <ProgressBar x:Name="Bar" Height="4" Maximum="1" Visibility="Hidden" AutomationProperties.Name="Recording"/>
             <Border x:Name="Walk" Height="4" Width="110" CornerRadius="2" HorizontalAlignment="Left" Background="{StaticResource Rim}" Visibility="Hidden"/>
           </Grid>
         </StackPanel>
       </DockPanel>
-      <Border x:Name="RoundsCard" Grid.Row="1">
+      <pages:RecordSettings x:Name="Settings" Grid.Row="2" Grid.RowSpan="2" Free="{Binding IsEnabled, ElementName=Options}">
+        <pages:RecordSettings.Style><Style TargetType="pages:RecordSettings"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex, ElementName=View}" Value="1"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></pages:RecordSettings.Style>
+      </pages:RecordSettings>
+      <Border x:Name="RoundsCard" Grid.Row="2">
+        <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex, ElementName=View}" Value="1"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
         <Grid>
           <DockPanel x:Name="RoundsBox">
             <StackPanel x:Name="StripBox" DockPanel.Dock="Bottom" Margin="12,14,12,4">
@@ -106,7 +92,7 @@
           </StackPanel>
         </Grid>
       </Border>
-      <Border Grid.Row="2" Margin="0,18,0,0"><TextBox x:Name="Log" Style="{StaticResource LogText}" AutomationProperties.Name="Log"/></Border>
+      <Border Grid.Row="3" Margin="0,18,0,0"><Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex, ElementName=View}" Value="1"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style><TextBox x:Name="Log" Style="{StaticResource LogText}" AutomationProperties.Name="Log"/></Border>
     </Grid>
   </Grid>
 </UserControl>

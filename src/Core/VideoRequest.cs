@@ -11,6 +11,8 @@ public enum VideoPart
     Round,
     /// <summary>The kills of the player, each with the seconds around it.</summary>
     Kills,
+    /// <summary>The deaths of the player, each with the seconds around it.</summary>
+    Deaths,
     /// <summary>Every round, until the player dies.</summary>
     Lives,
     /// <summary>From the first round to the last one.</summary>
@@ -32,18 +34,25 @@ public sealed record VideoRequest
     public string Root { get; init; } = "";
     public string DemoFile { get; init; } = "";
     public string Folder { get; init; } = "";
+    /// <summary>A plain name that no other video has. CS Demo Manager and its tools only see this one.</summary>
     public string Name { get; init; } = "";
+    /// <summary>The name that the user wants for the finished file, or nothing for <see cref="Name"/>.</summary>
+    public string Called { get; init; } = "";
     public string Player { get; init; } = "";
     public string PlayerName { get; init; } = "";
     /// <summary>The ticks at which each part begins and ends.</summary>
     public IReadOnlyList<(int From, int To)> Parts { get; init; } = Array.Empty<(int, int)>();
     /// <summary>The ticks at which CS2 has to go back to the player. It shows somebody else after a death, and stays there in the next round.</summary>
     public IReadOnlyList<int> Views { get; init; } = Array.Empty<int>();
+    /// <summary>Who is seen from which tick on, instead of the player. Empty when it is always the player.</summary>
+    public IReadOnlyList<(int Tick, string Player, string Name)> Others { get; init; } = Array.Empty<(int, string, string)>();
     public int Width { get; init; } = 1920;
     public int Height { get; init; } = 1080;
     /// <summary>The size of the finished video, which is 16:9 at first.</summary>
     public (int Width, int Height) FinalSize => Options.FinalSize(Width, Height);
     public int Fps { get; init; } = 60;
+    /// <summary>Why a video cannot have this size, or null.</summary>
+    public static string? SizeProblem(int width, int height) => width is < 800 or > 7680 || height is < 600 or > 4320 ? "The video must have at least 800 x 600 and at most 7680 x 4320 pixels" : width % 2 + height % 2 > 0 ? "The width and the height of a video must be even numbers" : null;
     public bool OnlyKillFeed { get; init; }
     public bool XRay { get; init; }
     public bool Sound { get; init; } = true;
@@ -66,16 +75,36 @@ public sealed record VideoRequest
     /// <summary>The settings of the video file: container, codecs and quality. Null for those of CS Demo Manager.</summary>
     public Json.Map? FileSettings { get; init; }
 
-    /// <param name="round">For <see cref="VideoPart.Round"/>.</param>
-    public static List<(int From, int To)> PartsOf(DemoMatch match, VideoPart part, int round, string player, VideoOptions? options = null)
+    /// <summary>The kills or deaths of a player, with who was on the other side. That is nobody when a player died without one.</summary>
+    static List<(double Tick, string Other)> EventsOf(DemoMatch match, VideoPart part, string player, IReadOnlyCollection<int>? only) => match.Rounds.Where(r => only?.Contains(r.Number) != false).SelectMany(r =>
+        part == VideoPart.Kills ? r.Kills.Select((k, i) => (k.Killer, k.Tick, Other: r.VictimOf(i))).Where(k => k.Killer == player).Select(k => (k.Tick, k.Other)) :
+        r.Deaths.TryGetValue(player, out double died) ? new[] { (died, r.Kills.Select((k, i) => (k.Killer, k.Tick, Victim: r.VictimOf(i))).Where(k => k.Tick == died && k.Victim == player).Select(k => k.Killer).FirstOrDefault() ?? "") } : Array.Empty<(double, string)>()).OrderBy(e => e.Item1).ToList();
+
+    static (double Before, double After) Around(VideoOptions options) { double before = options.Number(VideoOptions.BeforeKill), after = options.Number(VideoOptions.AfterKill); return (before, Math.Max(after, 1 - before)); } // else there would be nothing to see
+
+    /// <summary>For <see cref="Others"/>: kills through the eyes of who dies, or deaths through those of who kills. When two are in one part, it changes halfway between them.</summary>
+    public static List<(int Tick, string Player, string Name)> OthersOf(DemoMatch match, VideoPart part, string player, VideoOptions? options = null, IReadOnlyCollection<int>? only = null)
     {
-        options ??= new(); double rate = match.TickRate, before = options.Number(VideoOptions.Lead) * rate, after = before, beforeKill = options.Number(VideoOptions.BeforeKill) * rate, afterKill = options.Number(VideoOptions.AfterKill) * rate;
+        var all = new List<(int, string, string)>(); if (part is not (VideoPart.Kills or VideoPart.Deaths)) return all; double rate = match.TickRate, last = double.NegativeInfinity; (double before, double after) = Around(options ?? new());
+        foreach ((double tick, string other) in EventsOf(match, part, player, only))
+        {
+            string who = other.Length > 0 ? other : player; bool same = tick - before * rate <= last + (after + 1) * rate; // as the parts are joined
+            all.Add(((int)Math.Max(1, Math.Round(same ? (last + tick) / 2 : tick - before * rate)), who, match.NameOf(who))); last = tick;
+        }
+        return all;
+    }
+
+    /// <param name="round">For <see cref="VideoPart.Round"/>.</param>
+    /// <param name="only">The rounds that kills, deaths and lives are taken from, or null for all.</param>
+    public static List<(int From, int To)> PartsOf(DemoMatch match, VideoPart part, int round, string player, VideoOptions? options = null, IReadOnlyCollection<int>? only = null)
+    {
+        options ??= new(); double rate = match.TickRate, before = options.Number(VideoOptions.Lead) * rate, after = options.Number(VideoOptions.AfterRound) * rate; (double beforeKill, double afterKill) = Around(options);
         double Died(MatchRound r) => r.Deaths.TryGetValue(player, out double t) ? Math.Min(t, r.To) : r.To;
         IEnumerable<(double From, double To)> all = part switch
         {
             VideoPart.Round => match.Rounds.Where(r => r.Number == round && (player.Length == 0 || r.Has(player))).Select(r => (r.From - before, r.To + after)),
-            VideoPart.Kills => match.Rounds.SelectMany(r => r.Kills.Where(k => k.Killer == player).Select(k => ((double)k.Tick - beforeKill, (double)k.Tick + afterKill))),
-            VideoPart.Lives => match.Rounds.Where(r => r.Has(player)).Select(r => (r.From - before, Died(r) + after)),
+            VideoPart.Kills or VideoPart.Deaths => EventsOf(match, part, player, only).Select(e => (e.Tick - beforeKill * rate, e.Tick + afterKill * rate)),
+            VideoPart.Lives => match.Rounds.Where(r => r.Has(player) && only?.Contains(r.Number) != false).Select(r => (r.From - before, Died(r) + after)),
             _ => new[] { (match.Rounds.Min(r => r.From) - before, match.Rounds.Max(r => r.To) + after) }
         };
         var parts = new List<(int From, int To)>(); int last = match.LastTick > 0 ? match.LastTick - (int)(1.25 * rate) : int.MaxValue; // CS2 is told to quit one second after the last part. It never hears it when the demo is over before, and it can jump over some ticks
@@ -156,6 +185,8 @@ public sealed record VideoRequest
     {
         parts ??= Parts; bool some = Players.Any(p => p.Changed); // when one player is named, CS Demo Manager needs all of them
         string console = Console();
+        IEnumerable<(int Tick, string Player, string Name)> Seen((int From, int To) p) => Player.Length == 0 ? Array.Empty<(int, string, string)>() : Others.Count == 0 ? Views.Where(t => t > p.From && t < p.To).Prepend(p.From).Select(t => (t, Player, PlayerName)) :
+            Others.Where(o => o.Tick > p.From && o.Tick < p.To).Prepend(Others.Where(o => o.Tick <= p.From).DefaultIfEmpty(Others[0]).Last() with { Tick = p.From });
         var all = new Json.Map
         {
             ["recordingSystem"] = Recorder == VideoRecorder.Hlae ? "HLAE" : "CS", ["recordingOutput"] = Options[VideoOptions.Output], ["encoderSoftware"] = Options[VideoOptions.Encoder], ["keepRawFilesOnGameError"] = Options.On(VideoOptions.KeepRaw), ["trueView"] = Options.On(VideoOptions.TrueView),
@@ -163,7 +194,7 @@ public sealed record VideoRequest
             ["sequences"] = new Json.List(parts.Select((p, i) => (object?)new Json.Map
             {
                 ["number"] = first + i, ["startTick"] = p.From, ["endTick"] = p.To, ["showXRay"] = XRay, ["showAssists"] = Options.On(VideoOptions.Assists), ["showOnlyDeathNotices"] = OnlyKillFeed, ["playersOptions"] = new Json.List(some ? Players.Select(o => (object?)new Json.Map { ["steamId"] = o.SteamId, ["playerName"] = o.Shown, ["showKill"] = o.Kills, ["highlightKill"] = o.Highlight, ["isVoiceEnabled"] = o.Voice }) : Array.Empty<object?>()), ["cameras"] = new Json.List(),
-                ["playerCameras"] = new Json.List((Player.Length == 0 ? Array.Empty<int>() : Views.Where(t => t > p.From && t < p.To).Prepend(p.From)).Select(t => (object?)new Json.Map { ["tick"] = t, ["playerSteamId"] = Player, ["playerName"] = PlayerName })),
+                ["playerCameras"] = new Json.List(Seen(p).Select(s => (object?)new Json.Map { ["tick"] = s.Tick, ["playerSteamId"] = s.Player, ["playerName"] = s.Name })),
                 ["playerVoicesEnabled"] = Voices, ["recordAudio"] = Sound, ["deathNoticesDuration"] = Options.Number(VideoOptions.NoticeSeconds), ["cfg"] = console
             }))
         };

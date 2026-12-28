@@ -85,9 +85,9 @@ public sealed class DemoClips
     public void End(int tick) { if (Open != null) Mark(tick); }
 
     /// <summary>A whole round, with some seconds before and after it. Nothing happens when it is there already.</summary>
-    public void Add(MatchRound round, double lead)
+    public void Add(MatchRound round, double lead, double? after = null)
     {
-        double around = lead * match.TickRate; int from = (int)Math.Max(1, Math.Round(round.From - around)), to = (int)Math.Round(round.To + around); var clip = new DemoClip(from, to, $"Round {round.Number}, all of it");
+        double around = lead * match.TickRate; int from = (int)Math.Max(1, Math.Round(round.From - around)), to = (int)Math.Round(round.To + (after ?? lead) * match.TickRate); var clip = new DemoClip(from, to, $"Round {round.Number}, all of it");
         if (!all.Contains(clip)) Add(clip);
     }
 
