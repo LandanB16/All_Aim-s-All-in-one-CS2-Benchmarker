@@ -11,6 +11,7 @@ public sealed record Suggestion(string Problem, string Todo);
 public static class Advice
 {
     const int Most = 3;
+    internal const string Keep = "Keep this change.";
     const double Stretched = 97; // percent
     const char Micro = '\u00B5';
 
@@ -48,7 +49,7 @@ public static class Advice
         {
             List<ComparedValue> good = rows.Where(r => r.Tone == Tone.Win).ToList(); ComparedValue? bad = rows.FirstOrDefault(r => r.Tone == Tone.Loss); // such as the FPS, which have no advice of their own above
             if (bad != null) list.Add(new Suggestion($"Worse. {Say(bad.Name)}.", "Undo this change, or repeat both sets to be sure."));
-            else if (good.Count > 0) list.Add(new Suggestion($"Better in {good.Count} of {rows.Count} values, worse in none. {Say(good[0].Name)}.", "Keep this change."));
+            else if (good.Count > 0) list.Add(new Suggestion($"Better in {good.Count} of {rows.Count} values, worse in none. {Say(good[0].Name)}.", Keep));
             else if (rows.Any(r => r.Verdict == Comparison.TooClose)) list.Add(new Suggestion("No clear difference between the two sets.", "Decide by something else, or repeat both with at least 3 runs."));
         }
         return list.Take(Most).ToList();

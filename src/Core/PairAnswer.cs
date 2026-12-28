@@ -52,7 +52,7 @@ public sealed record PairAnswer
     public string NotRecorded { get; private init; } = "";
     /// <summary>What to do, for the values of the overview.</summary>
     public IReadOnlyList<Suggestion> Advice { get; private init; } = Array.Empty<Suggestion>();
-    /// <summary>Small print: how many runs, a run that stands out and what it does to the answer, changes within a set, settings that were not saved.</summary>
+    /// <summary>Small print: how many runs, a run that stands out and what it does to the answer, changes within a set.</summary>
     public IReadOnlyList<string> Notes { get; private init; } = Array.Empty<string>();
 
     /// <summary>The answer from the results file alone. Null when one of the sets has no runs, or both are the same.</summary>
@@ -67,12 +67,12 @@ public sealed record PairAnswer
         (string? different, string? why) = NotTheSame(table, a, b) is (string h, string t) ? (h, t) : ((string?)null, (string?)null); int runsA = a.Count, runsB = b.Count; Dictionary<CsvTable.Row, int> number = new[] { a, b }.SelectMany(s => s.Zip(RunCatalog.NumbersOf(s), (row, n) => (row, n))).ToDictionary(r => r.row, r => r.n);
         (a, b) = Close(a, b); int left = runsA + runsB - a.Count - b.Count; if (left > 0) { var part = new CsvTable(); part.Columns.AddRange(table.Columns); part.Rows.AddRange(a.Concat(b)); table = part; }
         var pc = Pc.Read(before, a.Select(r => number[r]).ToList(), folderA, after, b.Select(r => number[r]).ToList(), folderB); (List<string> same, List<string> changed, List<string> unknown) = Conditions(table, a, b); (double? hours, bool turns) = Times(a, b);
-        changed.AddRange(pc.Changes); if (pc.Same > 0) same.Add($"{pc.Same} {(pc.Same == 1 ? "setting" : "settings")} of the PC"); if (pc.Looked && pc.Missing != null) unknown.Add("the settings of Windows and CS2");
+        changed.AddRange(pc.Changes); if (pc.Same > 0) same.Add($"{pc.Same} {(pc.Same == 1 ? "setting" : "settings")} of the PC"); if (pc.Missing.Count > 0) unknown.Add($"the settings of Windows and CS2 in {Join(pc.Missing)}");
         PairAnswer answer = new()
         {
             Before = before, After = after, Judged = table, LeftOut = left, HoursApart = hours, InTurns = turns, Changed = changed, Same = same.Count == 0 ? "" : $"The same in both: {Join(same)}.", NotRecorded = unknown.Count == 0 ? "" : $"Not recorded, so a change there would not be shown: {Join(unknown)}."
         };
-        List<string> small = new() { Comparison.Note(table, before, after) }; small.AddRange(new[] { a, b }.Select(RunCheck.Odd).Concat(new[] { Comparison.WithoutOdd(table, before, after), pc.WithinA, pc.WithinB, pc.Looked ? pc.Missing : null }).Where(t => t != null).Select(t => t!));
+        List<string> small = new() { Comparison.Note(table, before, after) }; small.AddRange(new[] { a, b }.Select(RunCheck.Odd).Concat(new[] { Comparison.WithoutOdd(table, before, after), pc.WithinA, pc.WithinB }).Where(t => t != null).Select(t => t!));
 
         if (why != null) return answer with { Headline = different!, Text = why, Notes = small };
         if (Comparison.OfScore(table, before, after, "AvgFps") is not { Before: > 0 } fps)
@@ -87,6 +87,7 @@ public sealed record PairAnswer
         answer = answer.Judge(table, a, b, fps, changed); string? other = Comparison.Exceptions(rows);
         if (other != null && fps.Tone != Tone.None && other.Count(c => c == ',') < 3) answer = answer with { Text = $"{answer.Text} {other}" }; else if (other != null) small.Add(other);
         if (left > 0) answer = answer with { Text = $"{answer.Text} Only runs that were made close to the other set count, so {Join(new[] { (before, runsA - a.Count), (after, runsB - b.Count) }.Where(s => s.Item2 > 0).Select(s => $"{s.Item2} of {s.Item1}").ToList())} {(left == 1 ? "is" : "are")} left out." };
+        if (!answer.Certain) answer = answer with { Advice = answer.Advice.Select(s => s.Todo == Core.Advice.Keep ? s with { Todo = "Do not decide by this yet. It is not certain that your change did it." } : s).ToList() };
         return answer with { Notes = small };
     }
 
@@ -206,18 +207,18 @@ public sealed record PairAnswer
     }
 
     /// <summary>What is saved in the folders of the two sets. A file that cannot be opened now counts as not there, because the results are right without it.</summary>
-    sealed record Pc(bool Looked, List<string> Changes, int Same, string? Missing, string? WithinA, string? WithinB, CsvTable SensorsA, CsvTable SensorsB)
+    sealed record Pc(List<string> Changes, int Same, List<string> Missing, string? WithinA, string? WithinB, CsvTable SensorsA, CsvTable SensorsB)
     {
         public static Pc Read(string before, List<int> a, string? folderA, string after, List<int> b, string? folderB)
         {
-            if (folderA == null || folderB == null) return new(false, new(), 0, null, null, null, new(), new());
+            if (folderA == null || folderB == null) return new(new(), 0, new(), null, null, new(), new());
             static T Try<T>(Func<T> read, T none) { try { return read(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return none; } }
             static List<PcState.Since> States(string folder, List<int> runs) => Try(() => PcState.ReadAll(folder, runs), new());
             static PcState? First(List<PcState.Since> all, List<int> runs) => all.Count > 0 && (all[0].From <= 1 || all[0].From <= runs.Min()) ? all[0].State : null; // runs that were added to an old set know more than its first ones
             static CsvTable Sensors(string folder) => Try(() => CsvTable.ReadIfThere(Path.Combine(folder, "hwinfo-summary.csv")), new());
             List<PcState.Since> x = States(folderA, a), y = States(folderB, b); List<PcState> all = x.Select(s => s.State).ToList(), others = y.Select(s => s.State).ToList(); List<string> changes = PcState.Changes(all, others);
             int known = all.SelectMany(s => s.Values.Select(v => v.Key)).Distinct().Count(k => others.Any(s => s.Of(k) != null));
-            return new(true, changes, known - changes.Count, PcState.Missing(before, First(x, a), after, First(y, b)), PcState.Within(before, x), PcState.Within(after, y), Sensors(folderA), Sensors(folderB));
+            return new(changes, known - changes.Count, new[] { (before, First(x, a)), (after, First(y, b)) }.Where(s => s.Item2 == null).Select(s => s.Item1).ToList(), PcState.Within(before, x), PcState.Within(after, y), Sensors(folderA), Sensors(folderB));
         }
     }
 }
