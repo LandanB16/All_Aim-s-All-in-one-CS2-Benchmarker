@@ -162,5 +162,12 @@ public sealed class TurnsTests : IDisposable
         Assert.Equal("Since then this changed: Windows build (26100.1, now 26100.9). Unless that is your change, the answer is weaker.", Why(then, Today("26100.9"))); Assert.Equal("Since then this changed: graphics driver (10, now 11), CS2 version (1, now 2). Unless that is your change, the answer is weaker.", Why(null, Today("26100.9", "11", "2")));
         Assert.Equal("It is over 2 hours old. A PC can change by itself in that time, so the answer is weaker. Since then this changed: graphics driver (10, now 11).", BaselineAge.Of(Set("2026-12-28T09:00:00"), now, null, Today("1", "11")).Weaker);
     }
-}
 
+    /// <summary>A pro demo that is confirmed loses "-unverified" in its name, also between the measuring before and after a change.</summary>
+    [Fact]
+    public void A_step_that_waits_follows_a_demo_with_a_new_name()
+    {
+        var s = new AppSettings { Turns = Turns.Begin(new BenchOptions { Demo = true, Label = "XMP on", DemoFile = @"C:\Demos\Pro\a-unverified.dem" }, Array.Empty<string>(), 1).Next() };
+        Assert.True(s.DemoMoved(@"c:\demos\pro\A-unverified.dem", @"C:\Demos\Pro\a.dem")); Assert.Equal(@"C:\Demos\Pro\a.dem", s.Turns!.NextOptions.DemoFile); Assert.True(s.Turns.NextIsAfter); Assert.False(s.DemoMoved(@"C:\other.dem", @"C:\new.dem"));
+    }
+}

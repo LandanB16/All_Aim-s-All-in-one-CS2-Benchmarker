@@ -222,6 +222,7 @@ partial class TestPage : UserControl, IEclipsePage
 
     async Task StartTests()
     {
+        using IDisposable quiet = model.Quiet(); await model.Checks.Done; // nothing works beside a test, and the demo keeps its name from here on
         if (busy || Session != null) return; asked = Picker.File + " ";
         if (model.Recording) { ShowProblem("A demo is open in CS2, or a video is being recorded on the Demos page. Wait until it is done"); return; }
         if (Label.Text.Trim().Length == 0 && Pending == null) Label.Text = NewName(); // a name is no reason to keep anybody from testing

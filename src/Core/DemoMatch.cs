@@ -46,6 +46,13 @@ public sealed record DemoMatch
     public int LastTick { get; init; }
     /// <summary>Who recorded it, if it was a player and not the server.</summary>
     public string Recorder { get; init; } = "";
+    /// <summary>The names that the server gave the teams. Empty when it gave none, and TeamsKnown says whether that was looked at: earlier versions of the app did not.</summary>
+    public string TeamA { get; init; } = "";
+    public string TeamB { get; init; } = "";
+    /// <summary>The rounds that each team won in this demo.</summary>
+    public int ScoreA { get; init; }
+    public int ScoreB { get; init; }
+    public bool TeamsKnown { get; init; }
     public IReadOnlyDictionary<string, string> Players { get; init; } = new Dictionary<string, string>();
     public IReadOnlyList<MatchRound> Rounds { get; init; } = Array.Empty<MatchRound>();
 
@@ -96,9 +103,12 @@ public sealed record DemoMatch
             });
         }
         if (rounds.Count == 0) throw new InvalidDataException("The demo has no complete round");
+        // "Team A" and "Team B" are the names that the analyzer gives teams without one
+        string Team(string team, string none) => data.Child(team)?.Text("name")?.Trim() is { Length: > 0 } name && name != none ? name : ""; int Won(string team) => (int)(data.Child(team)?.Number("score") ?? 0);
         return new DemoMatch
         {
             Map = data.Text("mapName") ?? "", TickRate = rate, LastTick = (int)(data.Number("tickCount") ?? 0), Recorder = data.Text("type") == "POV" ? data.Text("clientName") ?? "" : "",
+            TeamA = Team("teamA", "Team A"), TeamB = Team("teamB", "Team B"), ScoreA = Won("teamA"), ScoreB = Won("teamB"), TeamsKnown = true,
             Players = names.Keys.ToDictionary(id => id, id => names.Child(id)?.Text("name") ?? id), Rounds = rounds
         };
     }
@@ -132,7 +142,7 @@ public sealed record DemoMatch
     {
         static Json.Map Texts(IEnumerable<KeyValuePair<string, string>> all) { var m = new Json.Map(); foreach (var p in all) m[p.Key] = p.Value; return m; }
         static Json.Map Numbers(IEnumerable<KeyValuePair<string, double>> all) { var m = new Json.Map(); foreach (var p in all) m[p.Key] = p.Value; return m; }
-        return new Json.Map
+        var all = new Json.Map
         {
             ["Map"] = Map, ["TickRate"] = TickRate, ["LastTick"] = LastTick, ["Recorder"] = Recorder, ["Players"] = Texts(Players),
             ["Rounds"] = new Json.List(Rounds.Select(r => (object?)new Json.Map
@@ -141,6 +151,7 @@ public sealed record DemoMatch
                 ["Effects"] = new Json.List(r.Effects.SelectMany(e => new object?[] { e.Kind.ToString(), e.From, e.To })), ["Kills"] = new Json.List(r.Kills.SelectMany(k => new object?[] { k.Killer, k.Tick }))
             }))
         };
+        if (TeamsKnown) { all["TeamA"] = TeamA; all["TeamB"] = TeamB; all["ScoreA"] = ScoreA; all["ScoreB"] = ScoreB; } return all;
     }
 
     /// <summary>Reads what <see cref="ToJson"/> wrote. Anything else is a <see cref="FormatException"/>.</summary>
@@ -152,6 +163,7 @@ public sealed record DemoMatch
         if (m.Items("Rounds").Count == 0) throw new FormatException("A match without rounds");
         return new DemoMatch
         {
+            TeamsKnown = m.Text("TeamA") != null && m.Text("TeamB") != null, TeamA = m.Text("TeamA") ?? "", TeamB = m.Text("TeamB") ?? "", ScoreA = (int)(m.Number("ScoreA") ?? 0), ScoreB = (int)(m.Number("ScoreB") ?? 0),
             LastTick = (int)Number(m["LastTick"]), Map = Text(m["Map"]), TickRate = Number(m["TickRate"]), Recorder = Text(m["Recorder"]), Players = Pairs(m.Child("Players"), Text),
             Rounds = m.Items("Rounds").Maps.Select(r =>
             {

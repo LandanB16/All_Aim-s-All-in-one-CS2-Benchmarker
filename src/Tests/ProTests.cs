@@ -42,7 +42,7 @@ public sealed class ProTests
         List<ProMatch> all = ProEvent.Matches(List(Match(1, Furia, Navi, "2026-12-13T09:00:00Z", "finished", 3, 1, 1, 5), Match(2, Navi, Furia, "2026-12-01T09:00:00Z", "finished", 9, 13, 2, 1), Match(3, Furia, "", "2026-12-28T09:00:00Z", "not_started", 0, 0, 0), Match(4, Furia, Navi, "2026-12-02T09:00:00Z", "finished", 1, 0, 1, 3, true), Match(5, Furia, Navi, "2026-12-27T09:00:00Z", "running", 1, 0, 0)));
         Assert.Equal(("FURIA vs Natus Vincere", "3 : 1", "Playoffs", 5, true), (all[0].Name, all[0].Score, all[0].Stage, all[0].BestOf, all[0].Played)); Assert.Equal((9, 13), (all[1].ScoreB, all[1].ScoreA)); // by the number of the team, not by the place
         Assert.Equal(("FURIA vs to be decided", "", false), (all[2].Name, all[2].Score, all[2].Played)); Assert.False(all[3].Played); Assert.True(all[4].Running);
-        List<ProRecord> r = new ProEvent { Teams = new[] { new ProTeam(3, "Team Vitality", "VIT", Array.Empty<string>()) } }.Records(all); Assert.Equal(new[] { ("FURIA", 2, 1, 4, 2), ("Natus Vincere", 1, 2, 2, 4), ("Team Vitality", 0, 0, 0, 0) }, r.Select(t => (t.Team.Name, t.Won, t.Lost, t.MapsWon, t.MapsLost))); // the 13 rounds of a single map are one map
+        List<ProTeamRecord> r = new ProEvent { Teams = new[] { new ProTeam(3, "Team Vitality", "VIT", Array.Empty<string>()) } }.Records(all); Assert.Equal(new[] { ("FURIA", 2, 1, 4, 2), ("Natus Vincere", 1, 2, 2, 4), ("Team Vitality", 0, 0, 0, 0) }, r.Select(t => (t.Team.Name, t.Won, t.Lost, t.MapsWon, t.MapsLost))); // the 13 rounds of a single map are one map
     }
 
     [Fact]

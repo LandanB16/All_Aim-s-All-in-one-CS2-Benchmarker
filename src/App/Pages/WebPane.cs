@@ -18,7 +18,7 @@ namespace Cs2Benchmark.App.Pages;
 
 /// <summary>
 /// Shows a public page of HLTV or FACEIT with the browser that belongs to Windows. The user reads and clicks in it as in any browser: the app reads nothing out of the
-/// pages, and only answers their question about cookies. Ads are not loaded. It stays on these sites, has no second window and no buttons for signing in, and the app has the buttons to move around. A demo that the user downloads there is handed on. It only runs while it can be seen, so nothing of it is beside a test.
+/// pages except for the address and the title of the one from which a demo is downloaded, and only answers their question about cookies. Ads are not loaded. It stays on these sites, has no second window and no buttons for signing in, and the app has the buttons to move around. A demo that the user downloads there is handed on. It only runs while it can be seen, so nothing of it is beside a test.
 /// </summary>
 sealed class WebPane : Border
 {
@@ -38,6 +38,8 @@ sealed class WebPane : Border
     public event Action<string>? Leaving;
     /// <summary>The user went to another page of the place.</summary>
     public event Action<Place, string>? Moved;
+    /// <summary>The page from which the last demo was downloaded, and its title. It can confirm which match the demo is.</summary>
+    public (string Address, string Title) From { get; private set; }
     /// <summary>A demo is on its way.</summary>
     public bool Loading => running != null;
     internal CoreWebView2? Browser => view?.CoreWebView2;
@@ -166,7 +168,7 @@ sealed class WebPane : Border
         string name = Path.GetFileName(e.ResultFilePath); e.Handled = true; if (!ProDemos.IsDemo(name)) { e.Cancel = true; Said?.Invoke($"{name} is no demo, so it was not downloaded.", true); return; }
         if (running != null) { e.Cancel = true; Said?.Invoke("One demo is already being downloaded. Wait until it is here.", true); return; }
         string file; try { Directory.CreateDirectory(downloads); file = Free(name); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { e.Cancel = true; Said?.Invoke($"The demo could not be saved: {x.Message}", true); return; }
-        e.ResultFilePath = file; CoreWebView2DownloadOperation d = running = e.DownloadOperation; long shown = -1;
+        e.ResultFilePath = file; From = (Browser?.Source ?? "", Browser?.DocumentTitle ?? ""); CoreWebView2DownloadOperation d = running = e.DownloadOperation; long shown = -1;
         void Tell() { long mb = d.BytesReceived >> 20; if (mb == shown) return; shown = mb; Said?.Invoke($"Downloading {name}: {mb} MB{(d.TotalBytesToReceive is ulong all && all > 0 ? $" of {all >> 20} MB" : "")}", false); }
         d.BytesReceivedChanged += delegate { if (running == d) Tell(); }; d.StateChanged += delegate
         {

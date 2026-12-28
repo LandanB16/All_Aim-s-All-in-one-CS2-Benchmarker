@@ -24,6 +24,8 @@ public sealed class ProDemos
     internal ProDemos(Installation at) => this.at = at;
 
     public string Folder => at.ProDemos;
+    /// <summary>The file that had this name before, or null.</summary>
+    internal Func<string, string?>? NowCalled { get; set; }
 
     /// <summary>All pro demos, the newest match first.</summary>
     public List<FileInfo> Files()
@@ -91,8 +93,9 @@ public sealed class ProDemos
     }
 
     /// <summary>The same demo is not kept twice, and another one never replaces it.</summary>
-    static string Keep(FileInfo demo, string to)
+    string Keep(FileInfo demo, string to)
     {
+        if (NowCalled?.Invoke(Path.GetFileName(to)) is string now && File.Exists(now) && new FileInfo(now).Length == demo.Length) return now; // it was here before, and has lost the word "unverified" since then
         string name = to; for (int i = 2; File.Exists(name); i++) { if (new FileInfo(name).Length == demo.Length) return name; name = Path.Combine(Path.GetDirectoryName(to)!, $"{Path.GetFileNameWithoutExtension(to)}-{i}.dem"); }
         demo.MoveTo(name); return name;
     }
@@ -101,8 +104,12 @@ public sealed class ProDemos
     static void Copy(string from, string to, CancellationToken stop)
     {
         using var file = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read); using Stream r = from.EndsWith(".zst", StringComparison.OrdinalIgnoreCase) ? new ZstdSharp.DecompressionStream(file) : from.EndsWith(".gz", StringComparison.OrdinalIgnoreCase) ? new GZipStream(file, CompressionMode.Decompress) : file;
-        using var w = new FileStream(to, FileMode.CreateNew); var part = new byte[1 << 20]; long all = 0;
-        for (int n; (n = r.Read(part, 0, part.Length)) > 0;) { stop.ThrowIfCancellationRequested(); if ((all += n) > Largest) throw new InvalidDataException("It is too large"); w.Write(part, 0, n); }
+        using (var w = new FileStream(to, FileMode.CreateNew))
+        {
+            var part = new byte[1 << 20]; long all = 0;
+            for (int n; (n = r.Read(part, 0, part.Length)) > 0;) { stop.ThrowIfCancellationRequested(); if ((all += n) > Largest) throw new InvalidDataException("It is too large"); w.Write(part, 0, n); }
+        }
+        File.SetLastWriteTimeUtc(to, File.GetLastWriteTimeUtc(from)); // it can say when the match was, as the time in a package does
     }
 
     /// <summary>Windows 10 and 11 have a program for that. It also reads .rar files, which HLTV uses. Some of them need 7-Zip.</summary>

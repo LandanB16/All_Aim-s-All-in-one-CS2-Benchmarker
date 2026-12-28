@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -35,14 +36,22 @@ partial class ProPage : UserControl
         public string Score => Match.Running ? $"{Match.Score} live" : Match.Off ? Match.Status : Match.Forfeit ? "forfeit" : Match.Score; public string BestOf => Match.BestOf > 0 ? $"{Match.BestOf}" : "";
         public override string ToString() => $"{Name}, {Stage}, {When}, {Score}, {Demo}";
     }
-    internal sealed record TeamLine(ProRecord Record)
+    internal sealed record TeamLine(ProTeamRecord Record)
     {
         public string Name => Record.Team.Name; public string Matches => $"{Record.Won} - {Record.Lost}"; public int Won => Record.Won * 100 - Record.Lost; public string Maps => $"{Record.MapsWon} - {Record.MapsLost}"; public int MapsWon => Record.MapsWon * 100 - Record.MapsLost;
         public string Players => string.Join(", ", Record.Team.Players); public override string ToString() => $"{Name}, {Matches}, {Players}";
     }
-    internal sealed record DemoLine(FileInfo File, string Map)
+    /// <summary>A demo on this PC. The match is what is in it, and the name of the file only stands there until it was read.</summary>
+    internal sealed class DemoLine : INotifyPropertyChanged
     {
-        public string Name => Path.GetFileNameWithoutExtension(File.Name); public string MapName => DemoMatch.MapName(Map); public override string ToString() => $"{Name}, {MapName}";
+        readonly string head; ProRecord record;
+        public DemoLine(FileInfo file, string map, ProRecord record) { File = file; head = map; this.record = record; }
+        public FileInfo File { get; }
+        public ProRecord Record { get => record; set { if (record.Equals(value)) return; record = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("")); } }
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public string Name => Path.GetFileNameWithoutExtension(File.Name); public string Match => Record.Teams.Length > 0 ? Record.Teams : Name; public string MapName => DemoMatch.MapName(Record.Map.Length > 0 ? Record.Map : head); public string MapScore => Record.Map.Length > 0 ? $"{MapName} {Record.ScoreA}:{Record.ScoreB}" : MapName;
+        public string State => Record.State switch { MatchState.Confirmed => "Confirmed", MatchState.Checking => "Checking", _ => "Not confirmed" };
+        public string About => $"{(Record.Title.Length > 0 ? Record.Title + "\n" : "")}{File.Name}"; public string AboutState => Head(Record) + "\n" + Record.Reason; public override string ToString() => $"{Match}, {MapScore}, {State}, {File.Name}"; // what a screen reader says
     }
     internal sealed record PlayerLine(ProPlayer Player)
     {
@@ -53,7 +62,8 @@ partial class ProPage : UserControl
     /// <summary>A demo that the user is downloading in the browser.</summary>
     /// <param name="Fits">Whether a file with this name is it.</param>
     /// <param name="Name">The new name of a demo in it.</param>
-    internal sealed record Awaited(string Id, string Title, Func<string, bool> Fits, Func<string, string> Name, DateTime Since);
+    /// <param name="From">What the app knows about the place it comes from.</param>
+    internal sealed record Awaited(string Id, string Title, Func<string, bool> Fits, Func<string, string> Name, DateTime Since, ProOrigin? From = null);
     readonly List<Awaited> wanted = new(); readonly HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
     List<ProEvent> events = new(); List<ProMatch> matches = new(); DemoMatch? read; List<UtilityScore> scores = new(); CancellationTokenSource? asking, reading, taking; bool filling, loaded; string trouble = "", taken = ""; int turn; (string File, Awaited? For)? unfinished; KeyForm key = null!; WebPane web = null!; bool large;
 
@@ -71,7 +81,7 @@ partial class ProPage : UserControl
         Matches.SelectionChanged += delegate { if (!filling) { taken = ""; ChooseDemoOfMatch(); ShowDemoState(); } }; Demos.SelectionChanged += delegate { if (!filling) StartReading(); }; Rounds.SelectionChanged += delegate { if (!filling) ShowRound(); };
         Refresh.Click += delegate { if (OnWeb) { web.Home(); return; } if (OnFaceit) { Ranking.Refresh(); return; } model.PandaScore.Forget(); Asking = LoadEvents(); }; GetDemo.Click += delegate { if (!OnFaceit) AskForDemo(); else if (Ranking.Chosen is FaceitPlayer p) Asking = AskForDemo(p); }; AddFile.Click += delegate { ChooseFile(); }; TestIt.Click += delegate { Use(false); }; RecordIt.Click += delegate { Use(true); };
         ChangeKey.Click += delegate { (OnFaceit ? Ranking.Key : key).Change(); };
-        look.Tick += delegate { LookForDownloads(); }; IsVisibleChanged += delegate { if (IsVisible) Resume(); else Rest(); }; model.ProChanged += delegate { web.Stop(); key.Again(); Ranking.Key.Again(); Ranking.Again(); ShowArea(); }; model.ToolsChanged += delegate { read = null; if (IsVisible) StartReading(); }; ShowArea(); ShowOther();
+        look.Tick += delegate { LookForDownloads(); }; IsVisibleChanged += delegate { if (IsVisible) Resume(); else Rest(); }; model.ProChanged += delegate { web.Stop(); key.Again(); Ranking.Key.Again(); Ranking.Again(); ShowArea(); }; ConnectChecks(); model.ToolsChanged += delegate { read = null; if (IsVisible) StartReading(); }; ShowArea(); ShowOther();
     }
 
     void ShowOther() { ShowEvents(); Asking = LoadMatches(); }
@@ -85,7 +95,8 @@ partial class ProPage : UserControl
         Tables.OnWidth(Matches, wide => { stage.Visibility = wide > 640 ? Visibility.Visible : Visibility.Collapsed; best.Visibility = wide > 560 ? Visibility.Visible : Visibility.Collapsed; });
         DataGridColumn players = Tables.Column("Players", nameof(TeamLine.Players), tip: true); players.Width = new DataGridLength(2, DataGridLengthUnitType.Star);
         foreach (DataGridColumn c in new[] { Tables.Column("Team", nameof(TeamLine.Name), first: true, tip: true), Tables.Hint(Tables.Column("Matches", nameof(TeamLine.Matches), 86, sort: nameof(TeamLine.Won)), "Won and lost at this event"), Tables.Hint(Tables.Column("Maps", nameof(TeamLine.Maps), 78, sort: nameof(TeamLine.MapsWon)), "Won and lost at this event"), players }) Teams.Columns.Add(c);
-        foreach (DataGridColumn c in new[] { Tables.Column("Demo", nameof(DemoLine.Name), first: true, tip: true), Tables.Column("Map", nameof(DemoLine.MapName), 92) }) Demos.Columns.Add(c);
+        DataGridColumn map = Tables.Column("Map", nameof(DemoLine.MapScore), 112);
+        foreach (DataGridColumn c in new[] { Tables.Column("Demo", nameof(DemoLine.Match), first: true, tip: true, tipOf: nameof(DemoLine.About)), map, Tables.Hint(Tables.Column("Match", nameof(DemoLine.State), 118, tip: true, tipOf: nameof(DemoLine.AboutState)), "Whether a source has confirmed that this is a real match") }) Demos.Columns.Add(c); Tables.OnWidth(Demos, wide => map.Visibility = wide > 340 ? Visibility.Visible : Visibility.Collapsed);
         foreach (DataGridColumn c in new[] { Tables.Column("Player", nameof(PlayerLine.Name), first: true, tip: true), Tables.Column("Kills", nameof(PlayerLine.Kills), 66, true), Tables.Column("Deaths", nameof(PlayerLine.Deaths), 74, true), Tables.Hint(Tables.Column("K/D", nameof(PlayerLine.Ratio), 66, true, format: "0.00"), "Kills for each death"), Tables.Hint(Tables.Column("Per round", nameof(PlayerLine.PerRound), 92, true, format: "0.00"), "Kills in each round"), Tables.Hint(Tables.Column("Survived", nameof(PlayerLine.Survived), 86, true, format: "0'%'"), "Rounds in which the player lived to the end") }) Players.Columns.Add(c);
     }
 
@@ -136,9 +147,9 @@ partial class ProPage : UserControl
 
     void ConnectWeb()
     {
-        WebHost.Child = web = new WebPane(model.At.WebData, model.ProDemos.DownloadFolder, new AdFilter(model.At.AdDns), model.At.CookiesBlocked, () => model.Settings.Pro); web.Leaving += address => { OpenPage(address); if (ProFiles.OfPage(address) is not { } fits) return; wanted.RemoveAll(w => w.Id == address); wanted.Add(new(address, "", fits, demo => NewName(demo, demo), DateTime.UtcNow)); look.Start(); Say("Download the demo in your browser. When it is done, it is unpacked and shown here."); }; web.Said += (text, problem) => { taken = ""; Say(text, problem); }; web.Size.Click += delegate { large = !large; ShowArea(); };
+        WebHost.Child = web = new WebPane(model.At.WebData, model.ProDemos.DownloadFolder, new AdFilter(model.At.AdDns), model.At.CookiesBlocked, () => model.Settings.Pro); web.Leaving += address => { OpenPage(address); if (ProFiles.OfPage(address) is not { } fits) return; wanted.RemoveAll(w => w.Id == address); wanted.Add(new(address, "", fits, demo => NewName(demo, demo), DateTime.UtcNow, new ProOrigin { Page = address })); look.Start(); Say("Download the demo in your browser. When it is done, it is unpacked and shown here."); }; web.Said += (text, problem) => { taken = ""; Say(text, problem); }; web.Size.Click += delegate { large = !large; ShowArea(); };
         web.Moved += (p, address) => { if (p.Id == "faceit" && model.Settings.FaceitPage != address) { model.Settings.FaceitPage = address; model.SaveSettings(); } };
-        web.Downloaded += file => { string name = Path.GetFileName(file); Taking = TakeNext(file, new(file, name, _ => true, demo => NewName(name, demo), DateTime.UtcNow)); };
+        web.Downloaded += file => { string name = Path.GetFileName(file); Taking = TakeNext(file, new(file, name, _ => true, demo => NewName(name, demo), DateTime.UtcNow, new ProOrigin { Page = web.From.Address, PageTitle = web.From.Title })); };
     }
 
     /// <summary>FACEIT names a demo only after the number of its match, so it gets the day and the beginning of that.</summary>
@@ -203,7 +214,7 @@ partial class ProPage : UserControl
 
     static string IdOf(ProMatch m) => $"PandaScore {m.Id}";
     static string IdOf(FaceitPlayer p) => $"FACEIT {p.Id}";
-    static Awaited For(ProMatch m) => new(IdOf(m), m.Name, file => ProFiles.Fits(file, m), demo => ProFiles.Name(demo, m), DateTime.UtcNow);
+    static Awaited For(ProMatch m) => new(IdOf(m), m.Name, file => ProFiles.Fits(file, m), demo => ProFiles.Name(demo, m), DateTime.UtcNow, new ProOrigin { Match = m });
 
     void ShowDemoState()
     {
@@ -227,7 +238,7 @@ partial class ProPage : UserControl
         try { (match, without) = await model.Faceit.Latest(Ranking.Key.Key, p.Id, CancellationToken.None); } catch (InvalidOperationException e) { ShowDemoState(); Say($"{e.Message}.", true); return; }
         if (!OnFaceit || Ranking.Chosen?.Id != p.Id) return; // something else was chosen meanwhile
         if (match == null) { ShowDemoState(); Say(without > 0 ? $"FACEIT has no demo of the last matches of {p.Name} yet. Try it later, or take another player." : $"{p.Name} has played no match in the last month.", true); return; }
-        wanted.RemoveAll(w => w.Id == IdOf(p)); wanted.Add(new(IdOf(p), p.Name, match.Fits, _ => match.FileName(p.Name), DateTime.UtcNow)); look.Start(); OpenPage(match.Page); ShowDemoState(); if (without > 0) Say($"The newest match has no demo yet, so an older one was opened. {DemoNote.Text}");
+        wanted.RemoveAll(w => w.Id == IdOf(p)); wanted.Add(new(IdOf(p), p.Name, match.Fits, _ => match.FileName(p.Name), DateTime.UtcNow, new ProOrigin { Page = match.Page })); look.Start(); OpenPage(match.Page); ShowDemoState(); if (without > 0) Say($"The newest match has no demo yet, so an older one was opened. {DemoNote.Text}");
     }
 
     void ChooseFile()
@@ -254,16 +265,42 @@ partial class ProPage : UserControl
         catch (InvalidOperationException e) { problem = $"{e.Message}."; }
         taking = null; if (stopped) { unfinished = (file, of); if (IsVisible) Resume(); return; } // the page can already be seen again
         seen.Add(file); if (problem.Length > 0) { ShowMatches(null); Say(problem, true); return; } if (of != null) wanted.RemoveAll(w => w.Id == of.Id);
-        taken = $"{(made.Count == 1 ? "1 demo is" : $"{made.Count} demos are")} ready. The downloaded file is still in its folder, and you can delete it."; FillDemos(made[0]); ShowMatches(null); StartReading();
+        taken = $"{(made.Count == 1 ? "1 demo is" : $"{made.Count} demos are")} ready. The downloaded file is still in its folder, and you can delete it."; model.ProRecords.Came(made, (of?.From ?? new ProOrigin()) with { Download = Path.GetFileName(file) }); FillDemos(made[0]); ShowMatches(null); StartReading(); model.Checks.Soon();
     }
 
     // ---------- the demos on this PC ----------
 
     void FillDemos(string? choose)
     {
-        List<FileInfo> files = model.ProDemos.Files(); if (files.Count == Demos.Items.Count && files.Zip(Demos.Items.OfType<DemoLine>(), (f, l) => f.FullName == l.File.FullName && f.Length == l.File.Length).All(same => same) && (choose == null || (Demos.SelectedItem as DemoLine)?.File.FullName == choose)) return;
-        List<DemoLine> lines = files.Select(f => new DemoLine(f, DemoLibrary.MapOf(f.FullName))).ToList(); filling = true; Tables.Refill(Demos, lines); Demos.SelectedItem = lines.FirstOrDefault(l => l.File.FullName.Equals(choose, StringComparison.OrdinalIgnoreCase)) ?? lines.FirstOrDefault(); filling = false; if (Demos.SelectedItem is object chosen) Demos.ScrollIntoView(chosen);
+        List<FileInfo> files = model.ProDemos.Files(); if (files.Count == Demos.Items.Count && files.Zip(Demos.Items.OfType<DemoLine>(), (f, l) => f.FullName == l.File.FullName && f.Length == l.File.Length).All(same => same) && (choose == null || (Demos.SelectedItem as DemoLine)?.File.FullName == choose)) { foreach (DemoLine l in Demos.Items) l.Record = model.ProRecords.Of(l.File); ShowRecord(); return; }
+        List<DemoLine> lines = files.Select(f => new DemoLine(f, DemoLibrary.MapOf(f.FullName), model.ProRecords.Of(f))).ToList(); filling = true; Tables.Refill(Demos, lines); Demos.SelectedItem = lines.FirstOrDefault(l => l.File.FullName.Equals(choose, StringComparison.OrdinalIgnoreCase)) ?? lines.FirstOrDefault(); filling = false; if (Demos.SelectedItem is object chosen) Demos.ScrollIntoView(chosen); ShowRecord();
     }
+
+    // ---------- whether they are real matches ----------
+
+    void ConnectChecks()
+    {
+        model.Checks.Changed += delegate { if (IsVisible) FillDemos((Demos.SelectedItem as DemoLine)?.File.FullName); }; // the others can have another name now
+        Demos.SelectionChanged += delegate { ShowRecord(); }; key.Changed += delegate { model.Checks.KeysChanged(); }; Ranking.Key.Changed += delegate { model.Checks.KeysChanged(); }; model.ProChanged += delegate { model.Checks.KeysChanged(); };
+        model.DemoMoved += (from, to) => { if (IsVisible && Demos.SelectedItem is DemoLine l && l.File.FullName.Equals(from, StringComparison.OrdinalIgnoreCase)) { FillDemos(to); StartReading(); } };
+        AskNow.Click += delegate
+        {
+            if (Demos.SelectedItem is not DemoLine l) return; if (l.Record.Needs.Length == 0) { model.Checks.Ask(l.File.FullName); return; }
+            bool faceit = l.Record.Needs == ProRecords.FaceitName; if (faceit != OnFaceit) Times.SelectedIndex = faceit ? 3 : 0; large = false; KeyNow.Change(); // the form to enter it
+        };
+    }
+
+    static string Head(ProRecord r) => r.State switch { MatchState.Confirmed => $"Confirmed by {r.Source}", MatchState.Checking => "Checking now", _ => "Not confirmed" };
+
+    /// <summary>The match of the chosen demo, who confirmed it or why nobody did, and when it is asked about again.</summary>
+    void ShowRecord()
+    {
+        MatchRow.Visibility = Demos.SelectedItem is DemoLine ? Visibility.Visible : Visibility.Collapsed; if (Demos.SelectedItem is not DemoLine l) return; ProRecord r = l.Record; string title = r.Title.Length > 0 ? r.Title : l.Name; bool open = r.State == MatchState.NotConfirmed;
+        MatchHead.Text = $"{Head(r)}: {title}"; MatchHead.ToolTip = l.About; string next = open && r.NextCheck is DateTime t && model.Settings.Pro.Shown ? $" It is asked about again {When(t)}." : r.NameIsOld ? " Its file is open, so it gets its new name later." : "";
+        Look.Tell(MatchNote, r.State == MatchState.Checking ? "The demo is read, and the sources are asked." : r.Reason + next); AskNow.Visibility = open ? Visibility.Visible : Visibility.Collapsed; AskNow.Content = r.Needs.Length > 0 ? "Add a key" : "Check now"; AskNow.IsEnabled = r.Needs.Length == 0 || model.Settings.Pro.Tables; AskNow.ToolTip = r.Needs.Length > 0 ? $"Opens the form for your {r.Needs} key" : "Asks the sources about this demo again";
+    }
+
+    static string When(DateTime utc) { DateTime t = utc.ToLocalTime(); return t <= DateTime.Now ? "soon" : t.Date == DateTime.Now.Date ? $"today at {t.ToString("HH:mm", Numbers.Invariant)}" : t.ToString("'on' d MMM 'at' HH:mm", Numbers.Invariant); }
 
     void ChooseDemoOfMatch() { if (Match is ProMatch m && !(Demos.SelectedItem is DemoLine now && ProFiles.Belongs(now.File.Name, m)) && Demos.Items.OfType<DemoLine>().Where(l => ProFiles.Belongs(l.File.Name, m)).OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault() is DemoLine first) { Demos.SelectedItem = first; Demos.ScrollIntoView(first); } }
 

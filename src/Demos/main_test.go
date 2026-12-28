@@ -30,7 +30,7 @@ const me, other = 76561190000000201, 76561190000000202
 
 // The app reads the same file in DemoTests.cs, so both agree about what is written.
 func TestAMatchIsCutDownToWhatTheAppNeeds(t *testing.T) {
-	m := &api.Match{Game: constants.CS2, MapName: "de_test", TickRate: 64, TickCount: 14000, Type: constants.DemoTypePOV, ClientName: "me", ServerName: "not needed"}
+	m := &api.Match{Game: constants.CS2, MapName: "de_test", TickRate: 64, TickCount: 14000, Type: constants.DemoTypePOV, ClientName: "me", ServerName: "not needed", TeamA: &api.Team{Name: "FURIA", Letter: "A", Score: 1}, TeamB: &api.Team{Name: "Natus Vincere", Letter: "B", Score: 1}}
 	m.PlayersBySteamID = map[uint64]*api.Player{me: {Name: "me", UserID: 4}, other: {Name: "J\u00fcrgen <3"}}
 	m.Rounds = []*api.Round{
 		{Number: 1, StartTick: 1, FreezeTimeEndTick: 640, EndTick: 6400, TeamASide: 3, TeamBSide: 2, TeamAEquipmentValue: 4000, TeamBEquipmentValue: 27950, TeamAEconomyType: constants.EconomyTypePistol, TeamBEconomyType: constants.EconomyTypeFull},

@@ -50,14 +50,33 @@ sealed class AppModel
     public ProDemos ProDemos { get; }
     /// <summary>Another page wants to test or record this round of a demo.</summary>
     public event Action<string, int, bool>? DemoWanted;
+    /// <summary>What is known about each of them, and who confirmed it as a real match.</summary>
+    public ProRecords ProRecords { get; }
+    /// <summary>Asks about them by itself.</summary>
+    public ProChecks Checks { get; }
+    /// <summary>A demo has another name now: its old path and its new one. The settings already have the new one.</summary>
+    public event Action<string, string>? DemoMoved;
+
     /// <summary>CS2 plays a demo for a video, so no test can start.</summary>
-    public bool Recording { get; set; }
+    public bool Recording { get => recording; set { if (recording == value) return; recording = value; QuietChanged?.Invoke(); } }
+    bool recording; int quiet;
+
+    /// <summary>Nothing may work in the background, because CS2 is measured or recorded, or will be in a moment.</summary>
+    public bool IsQuiet => recording || quiet > 0;
+    public event Action? QuietChanged;
+    /// <summary>
+    /// Stops all work in the background until this is given back. Everything that starts CS2 takes it before it looks at its demo, and waits for <see cref="ProChecks.Done"/>:
+    /// after that no demo gets another name.
+    /// </summary>
+    public IDisposable Quiet() { quiet++; QuietChanged?.Invoke(); return new QuietTime(this); }
+    sealed class QuietTime : IDisposable { AppModel? of; public QuietTime(AppModel of) => this.of = of; public void Dispose() { if (of is not AppModel m) return; of = null; m.quiet--; m.QuietChanged?.Invoke(); } }
 
     public AppModel(string root, DemoLibrary? demos = null, Leetify? leetify = null, PandaScore? pandaScore = null, Faceit? faceit = null)
     {
-        Demos = demos ?? new DemoLibrary(root); Leetify = leetify ?? new Leetify(); PandaScore = pandaScore ?? new PandaScore(); Faceit = faceit ?? new Faceit(); At = Installation.For(root); ProDemos = new ProDemos(root);
+        Demos = demos ?? new DemoLibrary(root); Leetify = leetify ?? new Leetify(); PandaScore = pandaScore ?? new PandaScore(); Faceit = faceit ?? new Faceit(); At = Installation.For(root); ProDemos = new ProDemos(root); ProRecords = new ProRecords(root, Demos, ProDemos, PandaScore, Faceit);
         Root = root; Settings = AppSettings.Load(root, out string? problem); FirstProblem = problem;
-        foreach (TestKind test in new[] { TestKind.Dust2, TestKind.Demo }) Load(test);
+        foreach (TestKind test in new[] { TestKind.Dust2, TestKind.Demo }) Load(test); if (ProRecords.Follow(Settings.Testing.File) is string now) Settings.DemoMoved(Settings.Testing.File, now); // the app ended between the new name and the settings
+        Checks = new ProChecks(this);
         TestKind newest = Newest?.Test == nameof(TestKind.Demo) ? TestKind.Demo : TestKind.Dust2, other = newest == TestKind.Demo ? TestKind.Dust2 : TestKind.Demo; PairTest = sets[newest].Count < 2 && sets[other].Count >= 2 ? other : newest; // the one with something to compare
     }
 
@@ -126,7 +145,22 @@ sealed class AppModel
             tables[test] = new CsvTable(); string problem = $"Could not load the results of {test}: {e.Message}";
             if (Said == null) FirstProblem = FirstProblem == null ? problem : FirstProblem + "\n" + problem; else Say(problem);
         }
-        sets[test] = RunCatalog.From(tables[test], Root, test);
+        NameDemos(tables[test]); sets[test] = RunCatalog.From(tables[test], Root, test);
+    }
+
+    /// <summary>
+    /// Results keep the name that a demo had then. In the window it has the name of today, so that its results are found and the same demo does not look like another one in a
+    /// comparison. The file of the results is not changed: only the engine writes it, and it reads it again before.
+    /// </summary>
+    bool NameDemos(CsvTable table)
+    {
+        bool any = false; foreach (var demo in table.Rows.Where(r => r["Demo"].Length > 0).GroupBy(r => r["Demo"], StringComparer.OrdinalIgnoreCase).ToList()) if (ProRecords.NameNow(demo.Key) is string now) { any = true; foreach (CsvTable.Row r in demo) r["Demo"] = now; } return any;
+    }
+
+    /// <summary>A demo has another name now. The settings, the results and all pages follow.</summary>
+    internal void DemoIsNow(string from, string to)
+    {
+        if (Settings.DemoMoved(from, to)) SaveSettings(); bool results = false; foreach (CsvTable t in tables.Values) results |= NameDemos(t); DemoMoved?.Invoke(from, to); if (results) ResultsChanged?.Invoke();
     }
 
     public void Reload() { foreach (TestKind test in tables.Keys.ToList()) Load(test); ResultsChanged?.Invoke(); PairChanged?.Invoke(); }

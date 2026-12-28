@@ -46,6 +46,9 @@ public sealed class Faceit : IDisposable
         return (null, without);
     }
 
+    /// <summary>A match with its players, maps and rounds. Null when FACEIT does not know it.</summary>
+    public async Task<SourceMatch?> Match(string key, string id, CancellationToken stop) => await Ask(key, $"/data/v4/matches/{Uri.EscapeDataString(id)}", stop).ConfigureAwait(false) is Json.Map m ? FaceitMatch.Source(m) : null;
+
     /// <summary>The next question is really asked.</summary>
     public void Forget() { lock (gate) last = null; }
 

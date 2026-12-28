@@ -23,8 +23,8 @@ public sealed class App : Application
         string root = ResultsHome.Of(home, out string? problem); var model = new AppModel(root) { Home = home }; model.OfferOwnTools(); if (problem != null) model.SayFirst(problem);
         var window = new MainWindow(model); model.RestartWanted += () => { window.Closed += delegate { StartAgain(); }; window.Close(); };
         DispatcherUnhandledException += (_, error) => { error.Handled = true; window.ReportProblem(error.Exception); };
-        MainWindow = window;
-        window.Show();
+        MainWindow = window; window.Closed += delegate { model.Checks.Stop(); };
+        window.Show(); model.Checks.Start();
     }
 
     static void StartAgain()

@@ -52,6 +52,10 @@ partial class DemoPicker : UserControl
     public void Connect(AppModel model, bool forVideo)
     {
         this.model = model; this.forVideo = forVideo; PartHead.Text = forVideo ? "Record" : "Measure"; AutomationProperties.SetName(Parts, PartHead.Text); Fill();
+        model.DemoMoved += (from, to) =>
+        {
+            if (!File.Equals(from, StringComparison.OrdinalIgnoreCase)) return; if (Match != null) shown = to; FileBox.Text = to; // it is the same demo, so what was read and chosen stays
+        };
         if (!forVideo) model.ToolsChanged += delegate { if (Match == null) ReadAgain(); }; // the other program can be there, or read what this one could not. What was read stays, because both find the same
     }
 
@@ -195,7 +199,7 @@ partial class DemoPicker : UserControl
     public void OpenSuggestions()
     {
         if (model == null) return; var d = new DemosDialog(Window.GetWindow(this)!, model, forVideo); Cancel(); bool chosen = d.ShowDialog() == true;
-        if (chosen && d.Chosen is string file)
+        if (chosen && (d.Chosen is string old ? model.ProRecords.Follow(old) ?? old : null) is string file)
         {
             string? player = file == File ? ((PlayerItem?)Views.SelectedItem)?.Id : null; VideoPart part = d.ChosenRound > 0 ? VideoPart.Round : Part.Video; if (file == File) ReadAgain(); else FileBox.Text = file;
             wish = new Wish(player, DemoPart.Utility, part, d.ChosenRound); // the demo is read later than this

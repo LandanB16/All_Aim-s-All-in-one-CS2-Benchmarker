@@ -149,6 +149,7 @@ partial class RecordPage : UserControl
     /// <summary>Opens the demo in CS2 with a window beside it. The parts that were marked there are recorded when CS2 has closed.</summary>
     async Task WatchDemo()
     {
+        using IDisposable quiet = model.Quiet(); await model.Checks.Done; if (starting || model.Recording) return;
         DemoMatch? m = Picker.Match; VideoRequest r = Chosen; if (m == null || r.Player.Length == 0) return; Screens.Area screen = Screens.All().Select(s => s.Whole).DefaultIfEmpty(new Screens.Area { Right = 1920, Bottom = 1080 }).First();
         var game = new DemoWatch(model.Root, r.DemoFile, r.Player, m.LastTick > 0 ? m.LastTick : (int)m.Rounds.Max(x => x.To), screen.Width, screen.Height); List<string> problems; starting = true; Options.IsEnabled = Start.IsEnabled = Watch.IsEnabled = false;
         try { problems = await Task.Run(() => game.Problems().ToList()); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { problems = new() { e.Message }; } finally { starting = false; Options.IsEnabled = true; Update(); }
@@ -179,7 +180,7 @@ partial class RecordPage : UserControl
     /// <param name="clips">The parts that were marked while the demo was watched, instead of the ones that are chosen here.</param>
     async Task Record(IReadOnlyList<(int From, int To)>? clips = null)
     {
-        if (model.Recording || starting) return;
+        using IDisposable quiet = model.Quiet(); await model.Checks.Done; if (model.Recording || starting) return;
         VideoRequest r = Chosen; if (clips != null) r = r with { Parts = clips, Name = Regex.Replace($"{DemoMatch.MapName(Picker.Match?.Map ?? "")} clips {DateTime.Now:yyyy-MM-dd HHmmss}", @"[^\w\- ]", "").Trim() }; List<string> problems = new(); starting = true; Options.IsEnabled = Start.IsEnabled = Watch.IsEnabled = false;
         try { if (!Path.IsPathRooted(r.Folder)) problems.Add("Choose a folder for the video"); problems.AddRange(await Task.Run(() => DemoVideo.Problems(r))); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { problems.Add(e.Message); }

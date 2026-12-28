@@ -153,6 +153,14 @@ public sealed class AppSettings
         if (Turns is Turns t && t.Options.Includes(test) && !(t.Options.Dust2 && t.Options.Demo)) Turns = t with { Before = ResultFile.SameLabel(t.Before, old) ? name : t.Before, After = ResultFile.SameLabel(t.After, old) ? name : t.After }; // with both tests the other set still has the old name
     }
 
+    /// <summary>A demo has another name now. Everything here that names it follows. Returns whether there was anything.</summary>
+    public bool DemoMoved(string from, string to)
+    {
+        bool Is(string? file) => string.Equals(file, from, StringComparison.OrdinalIgnoreCase); bool any = false; if (Is(Testing.File)) { Testing = Testing with { File = to }; any = true; } if (Turns is Turns t && Is(t.Options.DemoFile)) { Turns = t with { Options = t.Options with { DemoFile = to } }; any = true; }
+        void Look(Json.Map m) { foreach (string key in m.Keys.ToList()) if (Is(m.Text(key))) { m[key] = to; any = true; } else if (m.Child(key) is Json.Map below) Look(below); }
+        if (Recording != null) Look(Recording); return any;
+    }
+
     // ---------- file ----------
 
     /// <summary>
