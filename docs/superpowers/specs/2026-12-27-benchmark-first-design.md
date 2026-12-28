@@ -1,6 +1,6 @@
 # Benchmark first: design of the next version
 
-State: waiting for the owner's approval. Nothing of this is built. Second version: the first one put the demo in the middle. The owner's correction: this is a benchmark, and the demo viewer is for comfort and fun.
+State: approved by the owner on 28 December 2026. Second version: the first one put the demo in the middle. The owner's correction: this is a benchmark, and the demo viewer is for comfort and fun.
 
 ## What it is for
 
