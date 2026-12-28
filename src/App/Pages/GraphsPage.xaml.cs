@@ -33,7 +33,7 @@ partial class GraphsPage : UserControl
     public GraphsPage(AppModel model)
     {
         this.model = model; InitializeComponent(); Help.AddTo(this); BoardHost.Child = board; InspectorHost.Child = new Inspector(state); ShowExtras();
-        GraphSetup setup = model.Settings.Graphs; state.SetLimits(setup.StutterMs, setup.FpsTarget, false); BuildBoard();
+        GraphSetup setup = model.Settings.Graphs; state.SetLimits(setup.StutterMs, setup.FpsTarget, false); state.SetStyle(StyleOf(setup)); state.NoteWritten += WriteNote; BuildBoard();
         board.Reordered += SaveSetup; state.LimitsChosen += SaveSetup; state.RunsChanged += ShowExtras; Tiles.SizeChanged += delegate { ShowChanges(); }; model.ResultsChanged += Refresh; model.Forgotten += () => { loading++; loaded = new(); state.Show(Array.Empty<ShownRun>()); }; // a test begins and needs the memory; afterwards the results change and everything comes back
         Which.SelectionChanged += async delegate { if (!changing) { test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; ChooseTypical(); await Load(); } };
         All.Click += delegate { state.ShowAll(); }; Views.Click += delegate { OpenViews(); }; Customize.Click += delegate { OpenCustomize(); };
@@ -85,11 +85,30 @@ partial class GraphsPage : UserControl
         board.Opacity = 1;
         List<string> unsure = data.Where(d => !d.Data.Certain).Select(d => d.Run.Name).ToList(); if (unsure.Count > 0) problems.Add($"The measured part of {string.Join(" and ", unsure)} could not be found for certain, because these results are from an older version. The graphs show the most likely part.");
         Note.Text = string.Join("\n", problems); NoteBox.Visibility = problems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        loaded = data; Reshow(); ShowTiles(); ShowAverages(); ShowEmpty(data.Count == 0);
+        loaded = data; ReadNotes(); Reshow(); ShowTiles(); ShowAverages(); ShowEmpty(data.Count == 0);
     }
 
     /// <summary>Draws the runs that are read and not hidden.</summary>
-    void Reshow() { hidden.RemoveWhere(k => chosen.All(r => r.Key != k)); state.Show(loaded.Where(d => !hidden.Contains(d.Run.Key)).Select(d => new ShownRun(d.Data, ColorOf(d.Run))).ToList()); }
+    void Reshow() { hidden.RemoveWhere(k => chosen.All(r => r.Key != k)); List<ShownRun> runs = loaded.Where(d => !hidden.Contains(d.Run.Key)).Select(d => new ShownRun(d.Data, ColorOf(d.Run))).ToList(); state.ShowNotes(NotesOf(runs)); state.Show(runs); } // the notes first, for whoever looks for one when the runs change
+
+    // ---------- notes ----------
+
+    /// <summary>The notes of each set that has a run here, by its folder. They are read with the runs.</summary>
+    readonly Dictionary<string, List<MomentNote>> notes = new(StringComparer.OrdinalIgnoreCase);
+    static string FolderOf(SavedRun run) => System.IO.Path.GetDirectoryName(run.Recording) ?? "";
+
+    void ReadNotes() { notes.Clear(); foreach (string folder in loaded.Select(d => FolderOf(d.Run)).Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)) notes[folder] = MomentNotes.Read(folder); }
+
+    /// <summary>A note belongs to the frame that is closest to its second. One after the end of the run is from a recording that was longer once, and is left out.</summary>
+    List<PinnedNote> NotesOf(IEnumerable<ShownRun> runs) => runs.SelectMany(r => notes.TryGetValue(FolderOf(r.Data.Run), out List<MomentNote>? all) && r.Data.Count > 0 ? all.Where(n => n.Run == r.Data.Run.Number && n.Second <= r.Data.Length + 0.001).Select(n => new PinnedNote(r, r.Data.IndexAt(n.Second), n.Text)) : Enumerable.Empty<PinnedNote>()).ToList();
+
+    void WriteNote(PickedFrame frame, string text)
+    {
+        SavedRun run = frame.Run.Data.Run; string folder = FolderOf(run); if (folder.Length == 0) return;
+        try { List<MomentNote> all = MomentNotes.With(MomentNotes.Read(folder), run.Number, frame.Run.Data.Seconds[frame.Index], text); MomentNotes.Write(folder, all); notes[folder] = all; }
+        catch (Exception e) when (Errors.OfFile(e)) { model.Say($"The note could not be saved: {e.Message}"); return; }
+        state.ShowNotes(NotesOf(state.Runs));
+    }
 
     internal bool IsHidden(SavedRun run) => hidden.Contains(run.Key);
 
@@ -115,7 +134,10 @@ partial class GraphsPage : UserControl
         foreach (SavedRun run in chosen) if (!shades.ContainsKey(run.Key)) shades[run.Key] = Enumerable.Range(0, MostRuns + 1).First(i => chosen.All(r => r.Label != run.Label || !shades.TryGetValue(r.Key, out int taken) || taken != i));
     }
 
-    Color ColorOf(SavedRun run) => Look.Shade(SetColor(run.Label), Shades[shades[run.Key] % Shades.Length]);
+    /// <summary>The color that the user gave this run alone, or else the color of its set in the brightness of the run.</summary>
+    Color ColorOf(SavedRun run) => OwnColor(run) is string own ? Look.FromHex(own) : Look.Shade(SetColor(run.Label), Shades[shades[run.Key] % Shades.Length]);
+    string? OwnColor(SavedRun run) => model.Settings.Colors.TryGetValue(AppSettings.ColorKey(run), out string? hex) && AppSettings.IsColor(hex) ? hex : null;
+    static LineStyle StyleOf(GraphSetup setup) => new(setup.LineWidth, setup.FpsSeconds, setup.Band);
 
     Button? add;
     Button AddButton()
@@ -128,7 +150,7 @@ partial class GraphsPage : UserControl
         Chips.Children.Clear();
         foreach (SavedRun run in chosen)
         {
-            var dot = new Button { Style = Look.Style("IconButton"), Width = 26, Height = 26, Content = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = Look.Frozen(ColorOf(run)) }, ToolTip = "Choose a color for this set" }; AutomationProperties.SetName(dot, $"Color of {run.Label}"); dot.Click += delegate { OpenColors(dot, run.Label); };
+            var dot = new Button { Style = Look.Style("IconButton"), Width = 26, Height = 26, Content = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = Look.Frozen(ColorOf(run)) }, ToolTip = "Choose a color for this set, or for this run alone" }; AutomationProperties.SetName(dot, $"Color of {run.Label}"); dot.Click += delegate { OpenColors(dot, run); };
             var away = new Button { Style = Look.Style("IconButton"), Width = 26, Height = 26, Content = new Path { Style = Look.Style("Icon"), Data = Look.Icon("Close"), LayoutTransform = new ScaleTransform(0.7, 0.7) }, ToolTip = "Remove" }; AutomationProperties.SetName(away, $"Remove {run.Name}"); away.Click += async delegate { chosen.Remove(run); Task load = Load(); add!.Focus(); await load; }; // the button is gone, and the focus with it
             bool off = hidden.Contains(run.Key); var text = new TextBlock { Text = run.Name, FontSize = 13, Opacity = off ? 0.45 : 1, TextDecorations = off ? TextDecorations.Strikethrough : null }; if (off) dot.Opacity = 0.45; // never the color alone
             var name = new Button { Style = Look.Style("RowButton"), Padding = new Thickness(3, 3, 3, 3), VerticalAlignment = VerticalAlignment.Center, Content = text, ToolTip = off ? "Hidden. Click to show this run again" : "Click to hide this run for a moment. Point here to make it stand out" }; AutomationProperties.SetName(name, $"{(off ? "Show" : "Hide")} {run.Name}");
@@ -219,7 +241,7 @@ partial class GraphsPage : UserControl
     internal Overview? Strip => OverviewHost.Child as Overview;
     void SaveSetup() { model.Settings.Graphs = Current; model.SaveSettings(); }
 
-    void Use(GraphSetup setup) { model.Settings.Graphs = setup; state.SetLimits(setup.StutterMs, setup.FpsTarget, false); BuildBoard(); ShowExtras(); ShowTiles(); ShowAverages(); model.SaveSettings(); }
+    void Use(GraphSetup setup) { model.Settings.Graphs = setup; state.SetLimits(setup.StutterMs, setup.FpsTarget, false); state.SetStyle(StyleOf(setup)); BuildBoard(); ShowExtras(); ShowTiles(); ShowAverages(); model.SaveSettings(); }
 
     // ---------- menus ----------
 
@@ -251,14 +273,24 @@ partial class GraphsPage : UserControl
         Limit();
     }
 
-    void OpenColors(UIElement below, string label)
+    /// <summary>
+    /// The colors to choose from. A color is for the whole set, so that its runs stay together, unless "Only this run" is ticked:
+    /// then it is for this one run, which is how a run that went wrong can be told apart from the others of its set.
+    /// </summary>
+    void OpenColors(UIElement below, SavedRun run)
     {
-        StackPanel list = Open(below, 236); list.Children.Add(Heading($"Color of {label}")); var row = new WrapPanel { Margin = new Thickness(4, 0, 4, 4) }; string key = AppSettings.ColorKey(test, label);
-        async void Set(string hex) { popup.IsOpen = false; model.Settings.Colors[key] = hex; model.SaveSettings(); Task load = Load(); Chips.Children.OfType<Border>().Select(b => ((StackPanel)b.Child).Children[0]).FirstOrDefault(d => AutomationProperties.GetName(d) == $"Color of {label}")?.Focus(); await load; }
-        for (int i = 1; i <= AppModel.SetColors; i++) { string hex = Look.ToHex(Look.Color($"Set{i}")); var b = new Button { Style = Look.Style("IconButton"), Width = 34, Height = 34, Content = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = Look.Frozen(Look.FromHex(hex)), BorderBrush = Look.Brush("Ink"), BorderThickness = new Thickness(Look.ToHex(SetColor(label)) == hex ? 2 : 0) } }; AutomationProperties.SetName(b, $"Color {i}"); b.Click += delegate { Set(hex); }; row.Children.Add(b); }
-        list.Children.Add(row); var own = new TextBox { Text = Look.ToHex(SetColor(label)), MaxLength = 7, Margin = new Thickness(8, 0, 8, 4) }; AutomationProperties.SetName(own, "Own color"); var hint = new TextBlock { Style = Look.Style("Note"), Text = "Or type an own color, such as #ffcc00", Margin = new Thickness(8, 0, 8, 6) };
-        own.TextChanged += delegate { bool valid = AppSettings.IsColor(own.Text), seen = valid && Look.Contrast(Look.Shade(Look.FromHex(own.Text), Shades.Min()), Look.Color("Card")) >= 3; hint.Text = !valid ? "Six digits after #, such as #ffcc00" : seen ? "Press Enter to use it" : "Too dark to be seen on these cards"; own.Tag = seen; };
-        own.KeyDown += (_, e) => { if (e.Key == Key.Enter && own.Tag is true) Set(own.Text.ToLowerInvariant()); }; list.Children.Add(own); list.Children.Add(hint);
+        string label = run.Label, setKey = AppSettings.ColorKey(test, label), runKey = AppSettings.ColorKey(run); bool hasOwn = OwnColor(run) != null;
+        StackPanel list = Open(below, 236); list.Children.Add(Heading($"Color of {label}")); var row = new WrapPanel { Margin = new Thickness(4, 0, 4, 4) };
+        var alone = new CheckBox { Content = $"Only run {run.Number}", IsChecked = hasOwn, Margin = new Thickness(8, 0, 8, 6) }; AutomationProperties.SetName(alone, "Only this run");
+        async void Done() { popup.IsOpen = false; model.SaveSettings(); Task load = Load(); Chips.Children.OfType<Border>().Select(b => ((StackPanel)b.Child).Children[0]).FirstOrDefault(d => AutomationProperties.GetName(d) == $"Color of {label}")?.Focus(); await load; }
+        void Set(string hex) { model.Settings.Colors[alone.IsChecked == true ? runKey : setKey] = hex; Done(); }
+        Color now = hasOwn ? ColorOf(run) : SetColor(label);
+        for (int i = 1; i <= AppModel.SetColors; i++) { string hex = Look.ToHex(Look.Color($"Set{i}")); var b = new Button { Style = Look.Style("IconButton"), Width = 34, Height = 34, Content = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = Look.Frozen(Look.FromHex(hex)), BorderBrush = Look.Brush("Ink"), BorderThickness = new Thickness(Look.ToHex(now) == hex ? 2 : 0) } }; AutomationProperties.SetName(b, $"Color {i}"); b.Click += delegate { Set(hex); }; row.Children.Add(b); }
+        list.Children.Add(row); var own = new TextBox { Text = Look.ToHex(now), MaxLength = 7, Margin = new Thickness(8, 0, 8, 4) }; AutomationProperties.SetName(own, "Own color"); var hint = new TextBlock { Style = Look.Style("Note"), Text = "Or type an own color, such as #ffcc00", Margin = new Thickness(8, 0, 8, 6) };
+        // A color for one run is drawn as it is. One for a set is also drawn in darker shades for its other runs, so the darkest of them has to be seen too.
+        own.TextChanged += delegate { bool valid = AppSettings.IsColor(own.Text), seen = valid && Look.Contrast(alone.IsChecked == true ? Look.FromHex(own.Text) : Look.Shade(Look.FromHex(own.Text), Shades.Min()), Look.Color("Card")) >= 3; hint.Text = !valid ? "Six digits after #, such as #ffcc00" : seen ? "Press Enter to use it" : "Too dark to be seen on these cards"; own.Tag = seen; };
+        own.KeyDown += (_, e) => { if (e.Key == Key.Enter && own.Tag is true) Set(own.Text.ToLowerInvariant()); }; list.Children.Add(own); list.Children.Add(hint); list.Children.Add(alone);
+        if (hasOwn) { var back = new Button { Content = "Use the color of the set again", Style = Look.Style("RowButton") }; back.Click += delegate { model.Settings.Colors.Remove(runKey); Done(); }; list.Children.Add(back); }
     }
 
     void OpenCustomize()
@@ -273,6 +305,11 @@ partial class GraphsPage : UserControl
         void Extra(string name, string about, bool on, Func<bool, GraphSetup> with) { var box = new CheckBox { Content = name, IsChecked = on, Margin = new Thickness(8, 4, 8, 4), ToolTip = new TextBlock { Text = about, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 } }; void Change() { model.Settings.Graphs = with(box.IsChecked == true); ShowExtras(); SaveSetup(); } box.Checked += delegate { Change(); }; box.Unchecked += delegate { Change(); }; list.Children.Add(box); }
         Extra("Numbers of the shown part", "Average, lows, longest frame and stutters of each run, for the part that the graphs show or that is marked with Ctrl and dragging.", model.Settings.Graphs.PartNumbers, on => model.Settings.Graphs with { PartNumbers = on });
         Extra("Overview of the whole run", "A strip with the whole run and a frame around the part that the graphs show. The frame can be dragged.", model.Settings.Graphs.Overview, on => model.Settings.Graphs with { Overview = on });
+        list.Children.Add(Divider()); list.Children.Add(Heading("Lines"));
+        void Restyle(GraphSetup with) { model.Settings.Graphs = with; state.SetStyle(StyleOf(with)); SaveSetup(); }
+        list.Children.Add(Field($"Thickness ({Numbers.Write(GraphSetup.LeastLineWidth)} to {Numbers.Write(GraphSetup.MostLineWidth)} pixels)", Numbers.Write(model.Settings.Graphs.LineWidth), false, v => Restyle(model.Settings.Graphs with { LineWidth = v!.Value }), GraphSetup.LeastLineWidth, GraphSetup.MostLineWidth));
+        list.Children.Add(Field("FPS averaged over (seconds)", Numbers.Write(model.Settings.Graphs.FpsSeconds), false, v => Restyle(model.Settings.Graphs with { FpsSeconds = v!.Value }), GraphSetup.LeastFpsSeconds, GraphSetup.MostFpsSeconds));
+        var band = new CheckBox { Content = "Band from the shortest to the longest frame", IsChecked = model.Settings.Graphs.Band, Margin = new Thickness(8, 4, 8, 4) }; band.Checked += delegate { Restyle(model.Settings.Graphs with { Band = true }); }; band.Unchecked += delegate { Restyle(model.Settings.Graphs with { Band = false }); }; list.Children.Add(band);
         list.Children.Add(Divider()); list.Children.Add(Heading("Limits")); list.Children.Add(Field("Stutter over (ms)", state.ChosenStutterMs is double own ? Numbers.Write(own) : "", true, v => state.SetLimits(v, state.FpsTarget, true), 0.1, 1000)); list.Children.Add(new TextBlock { Style = Look.Style("Note"), Text = "Empty: 5 ms, or 2.5 times the usual frame time when that is longer.", Margin = new Thickness(8, 0, 8, 6) }); list.Children.Add(Field("FPS target (empty for none)", state.FpsTarget is double t ? Numbers.Write(t) : "", true, v => state.SetLimits(state.ChosenStutterMs, v, true), 1, 10000));
         list.Children.Add(Divider()); list.Children.Add(Heading($"Numbers (up to {GraphSetup.MostNumbers})")); var boxes = new List<CheckBox>();
         void Limit() { int n = boxes.Count(b => b.IsChecked == true); foreach (CheckBox b in boxes) b.IsEnabled = b.IsChecked == true || n < GraphSetup.MostNumbers; }

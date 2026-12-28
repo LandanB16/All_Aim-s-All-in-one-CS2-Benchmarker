@@ -10,7 +10,11 @@ public enum PanelHeight { Small, Medium, Large }
 
 /// <summary>One graph on the Graphs page.</summary>
 /// <param name="Sensor">For a graph of a sensor: its device and name as the log has them, with "|" between. Empty for the first main sensor that was logged.</param>
-public sealed record PanelSetting(PanelKind Kind, bool Wide = true, PanelHeight Height = PanelHeight.Medium, string Sensor = "");
+/// <param name="Pixels">The height that the user gave the graph by dragging its lower edge. 0 for one of the three heights.</param>
+public sealed record PanelSetting(PanelKind Kind, bool Wide = true, PanelHeight Height = PanelHeight.Medium, string Sensor = "", double Pixels = 0)
+{
+    public const double LeastPixels = 130, MostPixels = 900;
+}
 
 /// <summary>How the Graphs page is set up. A saved view is one of these with a name.</summary>
 public sealed record GraphSetup
@@ -25,6 +29,13 @@ public sealed record GraphSetup
     public bool Overview { get; init; } = true;
     /// <summary>The numbers of the part that is shown or measured, for each run.</summary>
     public bool PartNumbers { get; init; } = true;
+    /// <summary>How thick the lines of the time graphs are, in pixels.</summary>
+    public double LineWidth { get; init; } = NormalLineWidth;
+    /// <summary>Over how many seconds each point of the FPS graph is the average.</summary>
+    public double FpsSeconds { get; init; } = 1;
+    /// <summary>Whether the band from the shortest to the longest frame is drawn around the frame time.</summary>
+    public bool Band { get; init; } = true;
+    public const double NormalLineWidth = 1.6, LeastLineWidth = 0.5, MostLineWidth = 4, LeastFpsSeconds = 0.2, MostFpsSeconds = 5;
 
     public static readonly IReadOnlyList<PanelSetting> DefaultPanels = new[]
     {
@@ -147,11 +158,14 @@ public sealed class AppSettings
     public ProChoice Pro { get; set; } = new();
 
     public static string ColorKey(TestKind test, string label) => $"{test}|{label}";
+    /// <summary>A run can have a color of its own. Without one it has the color of its set, in a brightness of its own.</summary>
+    public static string ColorKey(SavedRun run) => $"{ColorKey(run.Test, run.Label)}|{run.Number}";
 
     /// <summary>A set has another name now. It keeps its color and its place in the saved views.</summary>
     public void Renamed(TestKind test, string old, string name)
     {
         string from = ColorKey(test, old), to = ColorKey(test, name); if (Colors.TryGetValue(from, out string? color)) { Colors.Remove(from); Colors[to] = color; }
+        foreach (string run in Colors.Keys.Where(k => k.StartsWith(from + "|", StringComparison.OrdinalIgnoreCase) && int.TryParse(k.Substring(from.Length + 1), out _)).ToList()) { Colors[to + run.Substring(from.Length)] = Colors[run]; Colors.Remove(run); } // the colors of single runs
         for (int i = 0; i < Views.Count; i++) Views[i] = Views[i] with { Runs = Views[i].Runs.Select(r => r.StartsWith(from + "|", StringComparison.OrdinalIgnoreCase) ? to + r.Substring(from.Length) : r).ToList() };
     }
 
@@ -209,8 +223,8 @@ public sealed class AppSettings
 
     static Json.Map Write(GraphSetup s) => new()
     {
-        ["Panels"] = new Json.List(s.Panels.Select(p => (object?)new Json.Map { ["Kind"] = p.Kind.ToString(), ["Wide"] = p.Wide, ["Height"] = p.Height.ToString(), ["Sensor"] = p.Sensor })),
-        ["Numbers"] = new Json.List(s.Numbers), ["FpsTarget"] = s.FpsTarget, ["StutterMs"] = s.StutterMs, ["Overview"] = s.Overview, ["PartNumbers"] = s.PartNumbers
+        ["Panels"] = new Json.List(s.Panels.Select(p => (object?)new Json.Map { ["Kind"] = p.Kind.ToString(), ["Wide"] = p.Wide, ["Height"] = p.Height.ToString(), ["Sensor"] = p.Sensor, ["Pixels"] = p.Pixels })),
+        ["Numbers"] = new Json.List(s.Numbers), ["FpsTarget"] = s.FpsTarget, ["StutterMs"] = s.StutterMs, ["Overview"] = s.Overview, ["PartNumbers"] = s.PartNumbers, ["LineWidth"] = s.LineWidth, ["FpsSeconds"] = s.FpsSeconds, ["Band"] = s.Band
     };
 
     /// <summary>Values that are missing or make no sense, for example from a newer version, are replaced by the normal ones.</summary>
@@ -236,13 +250,14 @@ public sealed class AppSettings
     {
         if (m == null) return new GraphSetup();
         List<PanelSetting> panels = m.Items("Panels").Maps.Where(p => Enum.TryParse(p.Text("Kind"), out PanelKind k) && Enum.IsDefined(typeof(PanelKind), k))
-            .Select(p => new PanelSetting(Read(p.Text("Kind"), PanelKind.FrameTime), p.Flag("Wide") ?? true, Read(p.Text("Height"), PanelHeight.Medium), p.Text("Sensor") is { Length: <= 300 } sensor ? sensor : ""))
+            .Select(p => new PanelSetting(Read(p.Text("Kind"), PanelKind.FrameTime), p.Flag("Wide") ?? true, Read(p.Text("Height"), PanelHeight.Medium), p.Text("Sensor") is { Length: <= 300 } sensor ? sensor : "", Between(p.Number("Pixels"), PanelSetting.LeastPixels, PanelSetting.MostPixels) ?? 0))
             .GroupBy(p => p.Kind).Select(g => g.First()).ToList();
         List<string> numbers = m.Items("Numbers").Texts.Where(n => Comparison.Stats.Any(s => s.Column == n)).Distinct().Take(GraphSetup.MostNumbers).ToList();
         return new GraphSetup
         {
             Panels = m.Has("Panels") ? panels : GraphSetup.DefaultPanels, Numbers = m.Has("Numbers") ? numbers : GraphSetup.DefaultNumbers,
-            FpsTarget = Between(m.Number("FpsTarget"), 1, 10000), StutterMs = Between(m.Number("StutterMs"), 0.1, 1000), Overview = m.Flag("Overview") ?? true, PartNumbers = m.Flag("PartNumbers") ?? true
+            FpsTarget = Between(m.Number("FpsTarget"), 1, 10000), StutterMs = Between(m.Number("StutterMs"), 0.1, 1000), Overview = m.Flag("Overview") ?? true, PartNumbers = m.Flag("PartNumbers") ?? true, Band = m.Flag("Band") ?? true,
+            LineWidth = Between(m.Number("LineWidth"), GraphSetup.LeastLineWidth, GraphSetup.MostLineWidth) ?? GraphSetup.NormalLineWidth, FpsSeconds = Between(m.Number("FpsSeconds"), GraphSetup.LeastFpsSeconds, GraphSetup.MostFpsSeconds) ?? 1
         };
     }
 

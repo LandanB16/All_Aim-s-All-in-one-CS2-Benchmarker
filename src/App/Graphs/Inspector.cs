@@ -35,9 +35,12 @@ sealed class Inspector : Border
         var b = new Button { Style = Look.Style("IconButton"), Content = new System.Windows.Shapes.Path { Style = Look.Style("Icon"), Data = Look.Icon(icon) }, ToolTip = name }; AutomationProperties.SetName(b, name); b.Click += delegate { click(); }; return b;
     }
 
+    /// <summary>Where the note about the chosen frame is written.</summary>
+    internal TextBox? NoteBox { get; private set; }
+
     void Update()
     {
-        Visibility = state.Picked != null ? Visibility.Visible : Visibility.Collapsed; body.Children.Clear(); if (state.Picked is not PickedFrame p) return;
+        Visibility = state.Picked != null ? Visibility.Visible : Visibility.Collapsed; body.Children.Clear(); NoteBox = null; if (state.Picked is not PickedFrame p) return;
         FrameDetails d = p.Run.Data.Details(p.Index);
 
         var head = new DockPanel(); Button close = IconButton("Close", "Close", () => state.Pick(null)); close.Margin = new Thickness(0, -4, -8, 0); DockPanel.SetDock(close, Dock.Right); head.Children.Add(close);
@@ -56,6 +59,10 @@ sealed class Inspector : Border
         var walk = new DockPanel { Margin = new Thickness(-6, 16, -6, 0) }; Button back = IconButton("Left", "Stutter before (Page up)", () => state.NextStutter(-1)), next = IconButton("Right", "Next stutter (Page down)", () => state.NextStutter(1)); back.IsEnabled = next.IsEnabled = all.Count > 0;
         DockPanel.SetDock(back, Dock.Left); DockPanel.SetDock(next, Dock.Right); walk.Children.Add(back); walk.Children.Add(next);
         walk.Children.Add(new TextBlock { Text = at >= 0 ? $"Stutter {at + 1} of {all.Count}" : all.Count == 0 ? "No stutters" : $"{all.Count} stutters", Style = Look.Style("Caption"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }); body.Children.Add(walk);
+
+        // What the user knows about this frame and the recording does not: "alt-tabbed", "smoke on B". It is saved while it is written, so nothing can be lost.
+        body.Children.Add(Text("Your note about this frame", "Caption", 16)); var note = new TextBox { Text = state.NoteOf(p), MaxLength = MomentNotes.Longest, TextWrapping = TextWrapping.Wrap, MinHeight = 32, Margin = new Thickness(0, 4, 0, 0) }; AutomationProperties.SetName(note, "Your note about this frame");
+        PickedFrame frame = p; note.TextChanged += delegate { state.WriteNote(frame, note.Text); }; body.Children.Add(note); NoteBox = note; body.Children.Add(Text("It stays with the set and stands as a flag in the frame time.", "Caption", 4));
         AutomationProperties.SetName(this, $"Chosen frame: {p.Run.Name}, {Units.Seconds(d.Seconds)}. Took {Units.Ms(d.FrameMs)}, usual here {Units.Ms(d.UsualMs)}. CPU {Units.Ms(d.CpuMs)}, GPU {Units.Ms(d.GpuMs)}, latency {Units.Ms(d.LatencyMs)}. {d.Reason}"); (UIElementAutomationPeer.FromElement(this) ?? UIElementAutomationPeer.CreatePeerForElement(this))?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 

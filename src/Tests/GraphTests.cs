@@ -129,12 +129,35 @@ public class GraphTests
     public void Settings_come_back_as_they_were()
     {
         using var tmp = new TempFolder();
-        var s = new AppSettings { AnimatedSky = false, WindowWidth = 1300.5, Maximized = true, Graphs = new GraphSetup { Panels = new[] { new PanelSetting(PanelKind.Slowest, false, PanelHeight.Large), new PanelSetting(PanelKind.Sensor2, true, PanelHeight.Small, "GPU [#0]: \"X\"|GPU Power [W]") }, Numbers = new[] { "Low1" }, FpsTarget = 240, StutterMs = 3.5, Overview = false } };
+        var s = new AppSettings { AnimatedSky = false, WindowWidth = 1300.5, Maximized = true, Graphs = new GraphSetup { Panels = new[] { new PanelSetting(PanelKind.Slowest, false, PanelHeight.Large), new PanelSetting(PanelKind.Sensor2, true, PanelHeight.Small, "GPU [#0]: \"X\"|GPU Power [W]") }, Numbers = new[] { "Low1" }, FpsTarget = 240, StutterMs = 3.5, Overview = false, LineWidth = 2.5, FpsSeconds = 0.5, Band = false } };
+        s.Graphs = s.Graphs with { Panels = s.Graphs.Panels.Append(new PanelSetting(PanelKind.Fps, true, PanelHeight.Medium, "", 412)).ToArray() };
         s.Colors["Dust2|a \"b\""] = "#3987e5"; s.Views.Add(new SavedView("Undervolt check", new GraphSetup(), TestKind.Demo, new[] { "Demo|x|1" })); s.Save(tmp.Path); s.Save(tmp.Path);
         AppSettings b = AppSettings.Load(tmp.Path, out string? problem);
         Assert.Null(problem); Assert.Equal(s.ToText(), b.ToText()); Assert.Equal(240, b.Graphs.FpsTarget); Assert.Equal("#3987e5", b.Colors["Dust2|a \"b\""]); Assert.Equal(PanelKind.FrameTime, b.Views[0].Setup.Panels[0].Kind); Assert.Equal("Demo|x|1", b.Views[0].Runs[0]);
         Assert.Equal(s.Graphs.Panels, b.Graphs.Panels); Assert.Equal("", b.Views[0].Setup.Panels[0].Sensor);
         Assert.Equal((false, true), (b.Graphs.Overview, b.Graphs.PartNumbers)); GraphSetup old = AppSettings.Parse("{\"Graphs\":{\"FpsTarget\":240}}").Graphs; Assert.Equal((true, true, 240), (old.Overview, old.PartNumbers, old.FpsTarget)); // settings of an older version have neither
+        Assert.Equal((2.5, 0.5, false, 412), (b.Graphs.LineWidth, b.Graphs.FpsSeconds, b.Graphs.Band, b.Graphs.Panels[2].Pixels)); Assert.Equal((GraphSetup.NormalLineWidth, 1, true, 0), (old.LineWidth, old.FpsSeconds, old.Band, old.Panels[0].Pixels));
+        GraphSetup wild = AppSettings.Parse("{\"Graphs\":{\"LineWidth\":90,\"FpsSeconds\":0,\"Panels\":[{\"Kind\":\"Fps\",\"Pixels\":5}]}}").Graphs; Assert.Equal((GraphSetup.NormalLineWidth, 1, 0), (wild.LineWidth, wild.FpsSeconds, wild.Panels[0].Pixels)); // what nobody could have set is not used
+    }
+
+    [Fact]
+    public void A_color_of_one_run_follows_its_set_to_a_new_name()
+    {
+        var run = new SavedRun(TestKind.Dust2, "old", 2, new CsvTable.Row(), ""); var s = new AppSettings(); s.Colors[AppSettings.ColorKey(run)] = "#ff00ff"; s.Colors[AppSettings.ColorKey(TestKind.Dust2, "old")] = "#00ff00"; s.Colors[AppSettings.ColorKey(run with { Label = "older" })] = "#111111";
+        Assert.NotEqual(AppSettings.ColorKey(run), AppSettings.ColorKey(run with { Number = 3 })); s.Renamed(TestKind.Dust2, "old", "new");
+        Assert.Equal("#ff00ff", s.Colors[AppSettings.ColorKey(run with { Label = "new" })]); Assert.Equal("#00ff00", s.Colors[AppSettings.ColorKey(TestKind.Dust2, "new")]); Assert.Equal("#111111", s.Colors[AppSettings.ColorKey(run with { Label = "older" })]); Assert.Equal(3, s.Colors.Count);
+    }
+
+    [Fact]
+    public void Notes_about_moments_stay_in_the_folder_of_the_set()
+    {
+        using var tmp = new TempFolder(); string folder = tmp["dust2_a"]; Assert.Empty(MomentNotes.Read(folder));
+        List<MomentNote> all = MomentNotes.With(MomentNotes.With(MomentNotes.With(new List<MomentNote>(), 1, 12.5, "  alt-tabbed\nhere "), 2, 12.5, "smoke \"B\""), 1, 3, "first"); MomentNotes.Write(folder, all);
+        List<MomentNote> back = MomentNotes.Read(folder); Assert.Equal(new[] { new MomentNote(1, 3, "first"), new MomentNote(1, 12.5, "alt-tabbed here"), new MomentNote(2, 12.5, "smoke \"B\"") }, back); // one line, in the order of the runs
+        Assert.Equal("alt-tabbed here", MomentNotes.Of(back, 1, 12.5001)); Assert.Equal("", MomentNotes.Of(back, 1, 12.6)); Assert.Equal("", MomentNotes.Of(back, 3, 12.5));
+        back = MomentNotes.With(back, 1, 12.5, "changed"); Assert.Equal(3, back.Count); Assert.Equal("changed", MomentNotes.Of(back, 1, 12.5)); Assert.Equal(MomentNotes.Longest, MomentNotes.With(back, 1, 12.5, new string('x', 999)).Single(n => n.Second == 12.5 && n.Run == 1).Text.Length);
+        back = MomentNotes.With(MomentNotes.With(MomentNotes.With(back, 1, 12.5, " "), 1, 3, ""), 2, 12.5, ""); Assert.Empty(back); MomentNotes.Write(folder, back); Assert.False(File.Exists(Path.Combine(folder, MomentNotes.FileName))); // nothing is left behind
+        Directory.CreateDirectory(folder); File.WriteAllText(Path.Combine(folder, MomentNotes.FileName), "{ broken"); Assert.Empty(MomentNotes.Read(folder));
     }
 
     [Theory]
