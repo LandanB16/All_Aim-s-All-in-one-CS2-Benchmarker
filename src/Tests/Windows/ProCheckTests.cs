@@ -57,7 +57,20 @@ public sealed class ProCheckTests : IDisposable
         WindowHost.Run(async () =>
         {
             MainWindow w = WindowHost.Open(root, pandaScore: new PandaScore(server.Address)); w.Model.Checks.Start(TimeSpan.Zero); w.NavPro.IsChecked = true; ProPage p = Page(w); p.OpenPage = _ => { }; await Until(() => p.MatchNote.Text.Contains("there is no PandaScore key"), "the reason"); Assert.Empty(server.Asked); Assert.True(File.Exists(old)); Assert.Equal("Add a key", p.AskNow.Content); Save(w, "7-pro-no-key");
-            Click(p.AskNow); Assert.True(p.PandaKey.IsVisible); /* trying a key is tested in ProPageTests */ w.Model.Settings.PandaScoreKey = Leetify.Hide("good"); Click(p.PandaKey.Cancel); await Until(() => p.MatchHead.Text.StartsWith("Confirmed by PandaScore"), "the key to be used"); await Until(() => ((ProPage.DemoLine)p.Demos.SelectedItem).File.Name == New, "the new name in the list"); w.Close();
+            Click(p.AskNow); Assert.True(p.PandaKey.IsVisible); Click(p.PandaKey.Cancel); /* trying a key and its tables are tested in ProPageTests */ w.Model.Settings.PandaScoreKey = Leetify.Hide("good"); w.Model.Checks.KeysChanged(); await Until(() => p.MatchHead.Text.StartsWith("Confirmed by PandaScore"), "the key to be used"); await Until(() => ((ProPage.DemoLine)p.Demos.SelectedItem).File.Name == New, "the new name in the list"); w.Close();
+        });
+    }
+
+    /// <summary>This is how the label came into the app: a download with this word in its name, from the web page and with no match.</summary>
+    [Fact]
+    public void A_download_from_the_page_of_the_match_is_confirmed_and_loses_the_label()
+    {
+        new AppSettings { Tools = new OwnTools { Demos = true }, OwnToolsOffered = true }.Save(root); foreach (string f in Directory.GetFiles(pc.At.ProDemos)) File.Delete(f); string Download(string name) { string file = Path.Combine(pc.At.Downloads, name); Directory.CreateDirectory(pc.At.Downloads); File.WriteAllText(file, name); return file; }
+        WindowHost.Run(async () =>
+        {
+            MainWindow w = WindowHost.Open(root, pandaScore: new PandaScore(server.Address)); w.NavPro.IsChecked = true; ProPage p = Page(w); ProPage.Awaited From(string page, string title) => new("x", "", _ => true, demo => ProFiles.Name(demo, null), DateTime.UtcNow, new ProOrigin { Page = page, PageTitle = title }); string page = server.Address + "/matches/2399991/furia-vs-natus-vincere-pgl-major-singapore-2026", title = "FURIA vs. Natus Vincere at PGL Major Singapore 2026 | HLTV.org";
+            string real = ProRecordTests.Demo(pc.At.ProDemos, "furia-vs-natus-vincere-unverified.dem", "FURIA", "NAVI"); File.Delete(real); await p.Take(Download("FURIA vs Natus Vincere (Unverified).dem"), From(page, title)); await Until(() => File.Exists(Path.Combine(pc.At.ProDemos, "furia-vs-natus-vincere.dem")), "the name without the label"); await Until(() => p.MatchHead.Text == "Confirmed by HLTV: FURIA vs NAVI, Mirage, 13:9", "the state"); Assert.StartsWith("The page of HLTV has this match", p.MatchNote.Text);
+            string fake = ProRecordTests.Demo(pc.At.ProDemos, "furia-vs-natus-vincere-final-unverified.dem", "Mix A", "Mix B"); File.Delete(fake); await p.Take(Download("FURIA vs Natus Vincere final (Unverified).dem"), From(page, title)); await Until(() => p.MatchHead.Text.StartsWith("Not confirmed: Mix A vs Mix B"), "the fake"); Assert.True(File.Exists(fake)); Assert.Contains("in the demo are Mix A and Mix B", p.MatchNote.Text); Assert.Empty(server.Asked); w.Close();
         });
     }
 

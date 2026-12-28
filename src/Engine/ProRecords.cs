@@ -116,6 +116,12 @@ public sealed class ProRecords
         if (File.Exists(Path.Combine(demos.Folder, name))) return null; lock (gate) return Kept().Values.Where(r => r.FormerNames.Contains(name, StringComparer.OrdinalIgnoreCase)).Select(r => Path.Combine(demos.Folder, r.File)).FirstOrDefault(File.Exists);
     }
 
+    /// <summary>The name that a demo has now, for results that still have its earlier one. Null when it has the same. The demo itself may be gone since then.</summary>
+    public string? NameNow(string name)
+    {
+        if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || File.Exists(Path.Combine(demos.Folder, name))) return null; lock (gate) return Kept().ContainsKey(name) ? null : Kept().Values.FirstOrDefault(r => r.FormerNames.Contains(name, StringComparer.OrdinalIgnoreCase))?.File;
+    }
+
     /// <summary>When the next check is due. Null when there is nothing that time alone changes.</summary>
     public DateTime? Next
     {
@@ -140,7 +146,7 @@ public sealed class ProRecords
         {
             foreach (FileInfo f in demos.Files())
             {
-                if (only != null && !f.FullName.Equals(only, StringComparison.OrdinalIgnoreCase)) continue; DateTime now = DateTime.UtcNow; stop.ThrowIfCancellationRequested(); AssertNoTest(); ProRecord r = Take(f);
+                if (only != null && !f.FullName.Equals(only, StringComparison.OrdinalIgnoreCase)) continue; DateTime now = DateTime.UtcNow; stop.ThrowIfCancellationRequested(); AssertNoTest(only == null); ProRecord r = Take(f);
                 if (r.State != MatchState.Confirmed && (all || only != null || r.LastCheck == null || r.NextCheck <= now)) { lock (gate) checking = f.Name; Changed?.Invoke(); try { r = await Check(f, r, keys, tools, round, stop).ConfigureAwait(false); } finally { lock (gate) checking = ""; } Put(r); }
                 if (r.NameIsOld) { stop.ThrowIfCancellationRequested(); Rename(r); }
             }
@@ -149,7 +155,8 @@ public sealed class ProRecords
     }
 
     /// <summary>Nothing of this runs beside a test, a recording or a demo that is watched, also when another window of the app started it.</summary>
-    static void AssertNoTest() { using TestMark? free = TestMark.Take(0); if (free == null) throw new OperationCanceledException("A test runs"); }
+    /// <param name="orGame">Also not while CS2 is open, because the user can be playing. A demo that the user asks about is checked then too.</param>
+    static void AssertNoTest(bool orGame) { if (orGame && Programs.IsRunning("cs2")) throw new OperationCanceledException("CS2 is open"); using TestMark? free = TestMark.Take(0); if (free == null) throw new OperationCanceledException("A test runs"); }
 
     async Task<ProRecord> Check(FileInfo f, ProRecord r, ProKeys keys, OwnTools tools, Round round, CancellationToken stop)
     {

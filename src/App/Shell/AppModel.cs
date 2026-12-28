@@ -144,7 +144,7 @@ sealed class AppModel
     /// </summary>
     bool NameDemos(CsvTable table)
     {
-        bool any = false; foreach (var demo in table.Rows.Where(r => r["Demo"].Length > 0).GroupBy(r => r["Demo"], StringComparer.OrdinalIgnoreCase).ToList()) if (ProRecords.Follow(demo.Key) is string now) { any = true; foreach (CsvTable.Row r in demo) r["Demo"] = Path.GetFileName(now); } return any;
+        bool any = false; foreach (var demo in table.Rows.Where(r => r["Demo"].Length > 0).GroupBy(r => r["Demo"], StringComparer.OrdinalIgnoreCase).ToList()) if (ProRecords.NameNow(demo.Key) is string now) { any = true; foreach (CsvTable.Row r in demo) r["Demo"] = now; } return any;
     }
 
     /// <summary>A demo has another name now. The settings, the results and all pages follow.</summary>
