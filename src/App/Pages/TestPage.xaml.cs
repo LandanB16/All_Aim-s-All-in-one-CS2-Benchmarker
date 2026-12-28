@@ -63,7 +63,7 @@ partial class TestPage : UserControl, IEclipsePage
         low = room.Low; DetailsTime.Visibility = HwTime.Visibility = room.Width < 860 ? Visibility.Collapsed : Visibility.Visible; room.Fit(Ask); Lead.Visibility = room.Low ? Visibility.Collapsed : Visibility.Visible; Dust2Why.Visibility = DemoWhy.Visibility = room.Low ? Visibility.Collapsed : Visibility.Visible; Options.Margin = new Thickness(0, room.Low ? 6 : 16, 0, 0); Label.FontSize = room.Low ? 20 : 24; Label.MinHeight = room.Low ? 34 : 42;
         WithHead.Margin = AlsoHead.Margin = new Thickness(0, room.Low ? 8 : 18, 0, room.Low ? 0 : 6); Baseline.Margin = new Thickness(0, room.Low ? 6 : 12, 0, 0); Already.Margin = new Thickness(0, room.Low ? 2 : 8, 0, 0); AppsRow.Margin = new Thickness(0, room.Low ? 2 : 8, 0, 0); StartRow.Margin = new Thickness(0, room.Low ? 10 : 20, 0, 0); Lower.Margin = new Thickness(0, room.Low ? 12 : 26, 0, 0);
         AskHost.MaxHeight = SideHost.MaxHeight = Math.Max(260, room.Height - 30 - (room.Low ? 124 : 170)); // so Start is always there, and the options above it scroll when there is really no room
-        Sun.Size = Math.Max(260, Math.Min(room.Low ? 380 : 560, Math.Min((room.Width - 40) * 0.465 + 110, room.Height - 210)));
+        Sun.Size = Math.Max(260, Math.Min(room.Low ? 380 : 560, Math.Min((Math.Min(room.Width, 1480) - 40) * 0.465 + 110, room.Height - 210)));
     }
     bool low;
 

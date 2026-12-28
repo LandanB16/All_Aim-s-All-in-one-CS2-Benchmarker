@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Cs2Benchmark.Core;
@@ -14,22 +15,58 @@ public interface IWatched { void GoTo(int tick); void Pause(bool on); void Speed
 
 /// <summary>
 /// Opens a demo in CS2 to watch it, with our own player and -insecure. CS2 gets a copy of the settings of the user in a folder of its own, so nothing that it saves
-/// there stays. Nothing is measured, and no result is written.
+/// there stays. Only the copy says Fullscreen Windowed, so that the overlay can lie above the game. Nothing is measured, and no result is written.
 /// </summary>
 public sealed class DemoWatch : IWatched
 {
-    readonly Installation at; readonly string demo, player; readonly int last, width, height; readonly object gate = new(); Process? program; bool quit, there;
+    /// <summary>What <see cref="Problems"/> says when CS2 is open. <see cref="CloseGame"/> solves it when the user agrees.</summary>
+    public const string GameIsOpen = "Close CS2 first";
+    readonly Installation at; readonly string demo, player; readonly int start, last; readonly object gate = new(); Process? program; bool quit, there;
     /// <summary>CS2 plays the demo from this tick on. It comes after the start and after each jump, on another thread.</summary>
     public event Action<int>? Arrived;
 
-    public DemoWatch(string root, string demo, string player, int last, int width, int height) : this(Installation.For(root), demo, player, last, width, height) { }
-    internal DemoWatch(Installation at, string demo, string player, int last, int width, int height) { this.at = at; this.demo = demo; this.player = player; this.last = last; this.width = width; this.height = height; }
+    /// <param name="start">Where the demo begins to play, such as the start of the chosen round. Everything before it can still be reached.</param>
+    public DemoWatch(string root, string demo, string player, int start, int last) : this(Installation.For(root), demo, player, start, last) { }
+    internal DemoWatch(Installation at, string demo, string player, int start, int last) { this.at = at; this.demo = demo; this.player = player; this.start = Math.Max(1, start); this.last = last; }
+
+    // each byte stays as it is, whatever is in the file
+    static readonly Encoding Signs = Encoding.GetEncoding(28591);
+    static string Text(string file) => Signs.GetString(SafeFile.Read(file));
+
+    /// <summary>The monitor on which CS2 opens: the one that is chosen in its settings, or the main one. Its size is in real pixels, whatever the scale of Windows is, because the app knows the scale of each monitor.</summary>
+    public ScreenInfo Screen
+    {
+        get
+        {
+            IReadOnlyList<ScreenInfo> all = GameWindow.Monitors();
+            try { return all[at.VideoSettings() is string video ? DisplayMode.Of(Text(video)).MonitorOf(all.Count) : 0]; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return all[0]; } // starting CS2 says what is wrong
+        }
+    }
+
+    /// <summary>The mode that CS2 has saved in its copy. The user can change it while the demo plays.</summary>
+    public DisplayKind Saved
+    {
+        get
+        {
+            try { using var s = new StreamReader(new FileStream(Path.Combine(at.DemoSettings, "cfg", VideoFile), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), Signs); return DisplayMode.Of(s.ReadToEnd()).Kind; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return DisplayKind.Unknown; } // CS2 is writing it, or is gone
+        }
+    }
+    const string VideoFile = "cs2_video.txt";
+
+    /// <summary>Closes the CS2 that is open in the normal way, as with the X of its window, and waits for it. Returns whether it is closed. It is never ended by force: it can be in a match, or ask something.</summary>
+    public bool CloseGame()
+    {
+        foreach (Process p in Process.GetProcessesByName("cs2")) using (p) WindowTools.AskToClose(p.Id, true);
+        for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < at.Times.CloseGame; Thread.Sleep(100)) if (!Programs.IsRunning("cs2")) return true;
+        return !Programs.IsRunning("cs2");
+    }
 
     public IEnumerable<string> Problems()
     {
         foreach (string f in new[] { at.OwnDemo, at.Game, demo }) if (!File.Exists(f)) yield return $"Not found: {f}";
         if (!Programs.IsRunning("steam")) yield return "Steam is not running";
-        if (Programs.IsRunning("cs2")) yield return "Close CS2 first";
+        if (Programs.IsRunning("cs2")) yield return GameIsOpen;
         if (DemoManager.PathProblem(demo) is string where) yield return where;
         if (new DemoManager(at).PluginProblem is string plugin) yield return plugin;
         if (at.VideoSettings() == null) yield return "CS2 has no settings yet. Start it once";
@@ -46,8 +83,9 @@ public sealed class DemoWatch : IWatched
         try
         {
             double? user; using (var stop = new StopSignal("CS2Benchmark-watch-" + Guid.NewGuid().ToString("N"))) user = new DemoManager(at).Analyze(demo, new OwnTools { Demos = true }, stop).Child("players")?.Child(player)?.Number("userId");
-            video.Keep(); DemoTest.DeleteSettings(at); foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) SafeFile.WriteNew(Path.Combine(at.DemoSettings, "cfg", f.Substring(from.Length).TrimStart('\\', '/')), SafeFile.Read(f));
-            string errors = ""; using Process p = new() { StartInfo = new ProcessStartInfo(at.OwnDemo, $"watch --demo \"{demo}\" --from 1 --to {last} --game \"{at.Game}\" --settings \"{at.DemoSettings}\" --width {width} --height {height}{(user is double n ? $" --player {Numbers.Write(n)}" : "")}") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true } };
+            video.Keep(); DemoTest.DeleteSettings(at); ScreenArea screen = Screen.Whole;
+            foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) SafeFile.WriteNew(Path.Combine(at.DemoSettings, "cfg", f.Substring(from.Length).TrimStart('\\', '/')), f == at.VideoSettings() ? Signs.GetBytes(DisplayMode.FullscreenWindowed(Text(f), screen.Width, screen.Height)) : SafeFile.Read(f));
+            string errors = ""; using Process p = new() { StartInfo = new ProcessStartInfo(at.OwnDemo, $"watch --demo \"{demo}\" --from 1 --start {start} --to {last} --game \"{at.Game}\" --settings \"{at.DemoSettings}\"{(user is double n ? $" --player {Numbers.Write(n)}" : "")}") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true } };
             p.ErrorDataReceived += (_, e) => { if (e.Data != null) errors += e.Data + " "; };
             lock (gate) { if (quit) return; p.Start(); program = p; } p.BeginErrorReadLine();
             while (p.StandardOutput.ReadLine() is string line)

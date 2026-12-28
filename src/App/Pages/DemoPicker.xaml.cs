@@ -59,8 +59,8 @@ partial class DemoPicker : UserControl
         if (!forVideo) model.ToolsChanged += delegate { if (Match == null) ReadAgain(); }; // the other program can be there, or read what this one could not. What was read stays, because both find the same
     }
 
-    /// <summary>The program that reads the demos. A video needs CS Demo Manager anyway, so there it also reads them.</summary>
-    OwnTools Tools => forVideo ? new() : model!.Settings.Tools;
+    /// <summary>The program that reads the demos.</summary>
+    OwnTools Tools => forVideo ? model!.Demos.ReaderForVideos(model.Settings.Tools) : model!.Settings.Tools;
     /// <summary>The user has to install CS Demo Manager. Our own program comes with the app.</summary>
     bool ManagerMissing => State == DemoState.NoManager && !Tools.Demos;
 

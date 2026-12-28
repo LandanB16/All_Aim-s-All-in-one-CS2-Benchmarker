@@ -169,5 +169,6 @@ public sealed class TurnsTests : IDisposable
     {
         var s = new AppSettings { Turns = Turns.Begin(new BenchOptions { Demo = true, Label = "XMP on", DemoFile = @"C:\Demos\Pro\a-unverified.dem" }, Array.Empty<string>(), 1).Next() };
         Assert.True(s.DemoMoved(@"c:\demos\pro\A-unverified.dem", @"C:\Demos\Pro\a.dem")); Assert.Equal(@"C:\Demos\Pro\a.dem", s.Turns!.NextOptions.DemoFile); Assert.True(s.Turns.NextIsAfter); Assert.False(s.DemoMoved(@"C:\other.dem", @"C:\new.dem"));
+        s.Marked.Set(@"C:\clips.dem", new[] { new DemoClip(100, 900, "Ace") }); Assert.True(s.DemoMoved(@"C:\CLIPS.dem", @"C:\ace.dem")); Assert.Empty(s.Marked.Of(@"C:\clips.dem")); Assert.Equal("Ace", Assert.Single(s.Marked.Of(@"C:\ace.dem")).Name);
     }
 }

@@ -59,7 +59,8 @@ public sealed record DemoClip(int From, int To, string Name);
 public sealed class DemoClips
 {
     readonly List<DemoClip> all = new(); readonly DemoMatch match;
-    public DemoClips(DemoMatch match) => this.match = match;
+    /// <param name="earlier">What was marked in this demo the last time.</param>
+    public DemoClips(DemoMatch match, IEnumerable<DemoClip>? earlier = null) { this.match = match; foreach (DemoClip c in earlier ?? Array.Empty<DemoClip>()) Add(c); }
     public IReadOnlyList<DemoClip> All => all;
     /// <summary>Where a part begins that has no end yet.</summary>
     public int? Open { get; private set; }
@@ -79,6 +80,9 @@ public sealed class DemoClips
         if (Open is not int from) { Open = tick; return true; }
         Open = null; if (tick < from) (from, tick) = (tick, from); if (tick - from >= match.TickRate) Add(new(from, tick, Place(match, from))); return false;
     }
+
+    /// <summary>CS2 is closed. A part that has no end yet ends here, so that it is not lost.</summary>
+    public void End(int tick) { if (Open != null) Mark(tick); }
 
     /// <summary>A whole round, with some seconds before and after it. Nothing happens when it is there already.</summary>
     public void Add(MatchRound round, double lead)
@@ -100,5 +104,28 @@ public sealed class DemoClips
             if (parts.Count > 0 && c.From <= parts[^1].To + match.TickRate) parts[^1] = (parts[^1].From, Math.Max(parts[^1].To, to)); else parts.Add((c.From, to));
         }
         return parts;
+    }
+}
+
+/// <summary>
+/// The parts that were marked in each demo and have no video yet. They are in the settings, so they are still there when CS2 or this app was closed or crashed, or when
+/// a recording failed.
+/// </summary>
+public sealed class MarkedParts
+{
+    const int Most = 20; readonly List<(string Demo, IReadOnlyList<DemoClip> Clips)> all = new(); // the newest is the last one
+    int Place(string demo) => all.FindIndex(a => a.Demo.Equals(demo, StringComparison.OrdinalIgnoreCase));
+
+    public IReadOnlyList<DemoClip> Of(string demo) => Place(demo) is >= 0 and int i ? all[i].Clips : Array.Empty<DemoClip>();
+    /// <summary>Without any parts the demo is forgotten.</summary>
+    public void Set(string demo, IEnumerable<DemoClip> clips) { if (Place(demo) is >= 0 and int i) all.RemoveAt(i); List<DemoClip> now = clips.ToList(); if (now.Count > 0) all.Add((demo, now)); if (all.Count > Most) all.RemoveAt(0); }
+    /// <summary>The file of a demo has another name now.</summary>
+    public void Moved(string from, string to) { if (Place(from) is >= 0 and int i) all[i] = (to, all[i].Clips); }
+
+    public Json.List ToList() => new(all.Select(a => (object?)new Json.Map { ["File"] = a.Demo, ["Parts"] = new Json.List(a.Clips.Select(c => (object?)new Json.Map { ["From"] = c.From, ["To"] = c.To, ["Name"] = c.Name })) }));
+    public static MarkedParts From(Json.List list)
+    {
+        var m = new MarkedParts(); foreach (Json.Map a in list.Maps) if (a.Text("File") is { Length: > 0 } file) m.Set(file, a.Items("Parts").Maps.Where(c => c.Number("From") is >= 1 && c.Number("To") > c.Number("From") && c.Number("To") <= int.MaxValue).Select(c => new DemoClip((int)c.Number("From")!, (int)c.Number("To")!, c.Text("Name") ?? "")));
+        return m;
     }
 }

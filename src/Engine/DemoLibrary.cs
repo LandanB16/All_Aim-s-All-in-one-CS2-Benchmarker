@@ -25,6 +25,10 @@ public sealed class DemoLibrary
 
     /// <summary>Whether the program that reads demos is there: the analyzer of CS Demo Manager or our own one.</summary>
     public bool CanRead(OwnTools tools) => File.Exists(at.DemoReader(tools));
+    /// <summary>Who reads a demo that is watched or recorded: the chosen program, else our own one, so that a demo can be watched without CS Demo Manager. Only a video needs that.</summary>
+    public OwnTools ReaderForVideos(OwnTools chosen) => CanRead(chosen) ? chosen : new OwnTools { Demos = true } is var own && CanRead(own) ? own : new();
+    /// <summary>Whether CS Demo Manager is there, without which no video can be made.</summary>
+    public bool CanRecord => CanRead(new OwnTools());
 
     // ---------- the files ----------
 

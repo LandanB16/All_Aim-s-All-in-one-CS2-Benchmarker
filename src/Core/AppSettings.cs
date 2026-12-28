@@ -130,6 +130,8 @@ public sealed class AppSettings
     public bool EndSound { get; set; } = true;
     /// <summary>How a demo is watched in CS2.</summary>
     public WatchChoice Watching { get; set; } = new();
+    /// <summary>What was marked in demos and is not a video yet.</summary>
+    public MarkedParts Marked { get; private set; } = new();
     /// <summary>What was chosen the last time background apps were closed.</summary>
     public AppChoice Background { get; set; } = new();
     /// <summary>The file could not be opened. It is left alone then, because saving would replace good settings with the normal ones.</summary>
@@ -158,7 +160,7 @@ public sealed class AppSettings
     {
         bool Is(string? file) => string.Equals(file, from, StringComparison.OrdinalIgnoreCase); bool any = false; if (Is(Testing.File)) { Testing = Testing with { File = to }; any = true; } if (Turns is Turns t && Is(t.Options.DemoFile)) { Turns = t with { Options = t.Options with { DemoFile = to } }; any = true; }
         void Look(Json.Map m) { foreach (string key in m.Keys.ToList()) if (Is(m.Text(key))) { m[key] = to; any = true; } else if (m.Child(key) is Json.Map below) Look(below); }
-        if (Recording != null) Look(Recording); return any;
+        if (Recording != null) Look(Recording); if (Marked.Of(from).Count > 0) { Marked.Moved(from, to); any = true; } return any;
     }
 
     // ---------- file ----------
@@ -210,7 +212,7 @@ public sealed class AppSettings
             ["AnimatedSky"] = AnimatedSky, ["WindowWidth"] = WindowWidth, ["WindowHeight"] = WindowHeight, ["Maximized"] = Maximized, ["LeetifyKey"] = LeetifyKey, ["UseLeetify"] = UseLeetify, ["Recording"] = Recording, ["Testing"] = Testing.ToMap(), ["Tools"] = Tools.ToMap(), ["OwnToolsOffered"] = OwnToolsOffered, ["HighPower"] = HighPower, ["Paces"] = paces, ["LatencyRuns"] = LatencyRuns, ["Forgiven"] = Forgiven, ["EndSound"] = EndSound, ["Watching"] = Watching.ToMap(), ["Background"] = Background.ToMap(), ["Graphs"] = Write(Graphs), ["Colors"] = colors,
             ["Views"] = new Json.List(Views.Select(v => (object?)new Json.Map { ["Name"] = v.Name, ["Test"] = v.Test.ToString(), ["Runs"] = new Json.List(v.Runs), ["Setup"] = Write(v.Setup) }))
         };
-        all["PandaScoreKey"] = PandaScoreKey; all["FaceitKey"] = FaceitKey; all["FaceitPage"] = FaceitPage; all["Pro"] = Pro.ToMap(); if (Turns != null) all["Turns"] = Turns.ToMap(); return all.ToText();
+        all["PandaScoreKey"] = PandaScoreKey; all["FaceitKey"] = FaceitKey; all["FaceitPage"] = FaceitPage; all["Pro"] = Pro.ToMap(); if (Turns != null) all["Turns"] = Turns.ToMap(); all["Marked"] = Marked.ToList(); return all.ToText();
     }
 
     static Json.Map Write(GraphSetup s) => new()
@@ -231,7 +233,7 @@ public sealed class AppSettings
         };
         if (m.Child("Paces") is Json.Map paces) foreach (string key in paces.Keys) if (paces.Number(key) is > 0 and double p) s.Paces[key] = p;
         if (m.Child("Colors") is Json.Map colors) foreach (string key in colors.Keys) if (colors.Text(key) is string c && IsColor(c)) s.Colors[key] = c;
-        s.PandaScoreKey = m.Text("PandaScoreKey") ?? ""; s.FaceitKey = m.Text("FaceitKey") ?? ""; s.FaceitPage = m.Text("FaceitPage") ?? ""; s.Pro = ProChoice.From(m.Child("Pro")); s.Turns = Turns.From(m.Child("Turns"));
+        s.PandaScoreKey = m.Text("PandaScoreKey") ?? ""; s.FaceitKey = m.Text("FaceitKey") ?? ""; s.FaceitPage = m.Text("FaceitPage") ?? ""; s.Pro = ProChoice.From(m.Child("Pro")); s.Turns = Turns.From(m.Child("Turns")); s.Marked = MarkedParts.From(m.Items("Marked"));
         foreach (Json.Map v in m.Items("Views").Maps)
             if (v.Text("Name") is { Length: > 0 } name)
                 s.Views.Add(new SavedView(name, ReadSetup(v.Child("Setup")), Read(v.Text("Test"), TestKind.Dust2), v.Items("Runs").Texts.ToList()));

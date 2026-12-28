@@ -36,6 +36,7 @@ func (t *ticks) Set(s string) error {
 type playback struct {
 	demo, game, settings  string
 	from, to, player      int
+	start                 int // where watching begins, when it is not the start of the part
 	width, height, loadIn int
 	rate                  float64
 	views                 ticks
@@ -94,6 +95,16 @@ type game struct {
 	putBack func()
 }
 
+// command is how CS2 is started. Steam is not asked, so the launch options that the user has set there do not count.
+func command(p *playback, port int, more []string) *exec.Cmd {
+	cs2 := exec.Command(p.game, append([]string{"-insecure", "-novid", "-vconport", strconv.Itoa(port)}, more...)...)
+	cs2.Dir, cs2.Env = filepath.Dir(p.game), os.Environ()
+	if p.settings != "" {
+		cs2.Env = append(cs2.Env, "USRLOCALCSGO="+p.settings) // CS2 reads and writes its settings there, and not those of the user
+	}
+	return cs2
+}
+
 // launch looks at what it is told, and starts CS2 without VAC and with its remote console.
 func launch(p *playback, more []string) (*game, error) {
 	if p.demo == "" {
@@ -117,11 +128,7 @@ func launch(p *playback, more []string) (*game, error) {
 		return nil, err
 	}
 	putBack := keepReport(p.game)
-	cs2 := exec.Command(p.game, append([]string{"-insecure", "-novid", "-vconport", strconv.Itoa(port)}, more...)...)
-	cs2.Dir, cs2.Env = filepath.Dir(p.game), os.Environ()
-	if p.settings != "" {
-		cs2.Env = append(cs2.Env, "USRLOCALCSGO="+p.settings) // CS2 reads and writes its settings there, and not those of the user
-	}
+	cs2 := command(p, port, more)
 	if err := cs2.Start(); err != nil {
 		return nil, fmt.Errorf("CS2 could not be started: %w", err)
 	}
