@@ -27,10 +27,17 @@ public sealed class ComparedValue
     public double? Difference => After - Before;
     /// <summary>A change from zero has no percentage.</summary>
     public double? Percent => Before is double b && After is double a ? a == b ? 0 : b == 0 ? null : (a - b) / Math.Abs(b) * 100 : null;
+    /// <summary>Between which values the real difference is, in 95 of 100 cases. Null with one run only, and for what is no value of the results.</summary>
+    public (double From, double To)? Real { get; init; }
+    /// <summary>The same in percent. Null too when there is no percentage.</summary>
+    public (double From, double To)? Range => Real is (double from, double to) && Before is double b && b != 0 ? (100 * from / Math.Abs(b), 100 * to / Math.Abs(b)) : null;
+    /// <summary>The single runs are apart, both sets have at least 3, and the range leaves out zero.</summary>
+    public bool Certain { get; init; }
+    bool CanBeNone => Real is (double from, double to) && from <= 0 && to >= 0;
     /// <summary>A clear change of an FPS value or a time that is still too small to notice while playing.</summary>
     public bool Tiny => Tone != Tone.None && Unit is "FPS" or "ms" && Percent is double p && Math.Abs(p) < Certainty.Noticed;
     /// <summary>The verdict as it is shown. The verdict itself stays the same as in the PowerShell version.</summary>
-    public string Shown => Tiny ? $"{Verdict}, but tiny" : Verdict;
+    public string Shown => Tone != Tone.None && CanBeNone ? $"{Verdict}, not certain" : Tiny ? $"{Verdict}, but tiny" : Verdict;
     public Tone Tone => Verdict.StartsWith("Better", StringComparison.Ordinal) ? Tone.Win : Verdict.StartsWith("Worse", StringComparison.Ordinal) ? Tone.Loss : Tone.None;
 }
 
@@ -99,7 +106,8 @@ public static class Comparison
             : stat.HigherIsBetter is not bool higher ? "Changed"
             : (mb > ma) == higher ? "Better" : "Worse";
         if (verdict is "Better" or "Worse" && Math.Min(va.Count, vb.Count) < 2) verdict += " (one run only)";
-        return new ComparedValue(stat.Name, stat.Unit, ma, mb, verdict);
+        (double From, double To)? real = Certainty.Between(va, vb);
+        return new ComparedValue(stat.Name, stat.Unit, ma, mb, verdict) { Real = real, Certain = verdict is "Better" or "Worse" or "Changed" && Math.Min(va.Count, vb.Count) >= 3 && real is (double from, double to) && (from > 0 || to < 0) };
     }
 
     internal static List<double> Values(IEnumerable<CsvTable.Row> rows, string column) => rows.Select(r => ValueOf(r, column)).Where(v => v != null).Select(v => v!.Value).ToList();
