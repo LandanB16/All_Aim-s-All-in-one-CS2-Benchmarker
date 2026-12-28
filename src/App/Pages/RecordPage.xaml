@@ -83,7 +83,7 @@
           <TextBlock x:Name="Hint" Style="{StaticResource Note}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
           <Grid Margin="0,12,0,0">
             <ProgressBar x:Name="Bar" Height="4" Maximum="1" Visibility="Hidden" AutomationProperties.Name="Recording"/>
-            <Border x:Name="Walk" Height="4" Width="110" CornerRadius="2" HorizontalAlignment="Left" Background="{StaticResource Fire}" Visibility="Hidden"/>
+            <Border x:Name="Walk" Height="4" Width="110" CornerRadius="2" HorizontalAlignment="Left" Background="{StaticResource Rim}" Visibility="Hidden"/>
           </Grid>
         </StackPanel>
       </DockPanel>
