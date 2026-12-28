@@ -376,6 +376,7 @@ partial class TestPage : UserControl, IEclipsePage
     /// <summary>Puts back what an earlier test or a crash left behind.</summary>
     async Task Repair()
     {
+        using IDisposable quiet = model.Quiet(); // the demos are not checked at the same time. They would take this for a running test and wait a whole minute
         SetBusy(true, "Checking what an earlier test left behind ..."); // no test may begin before this is done
         try { foreach (string line in await Task.Run(() => EngineChecks.Repair(model.Root))) Say(line); } catch (Exception e) { Say($"Problem while putting back earlier settings: {e.Message}"); }
         if (background.HasSomethingToBringBack) await BringBack(); else SetBusy(false, "");
