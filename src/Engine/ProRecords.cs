@@ -97,7 +97,12 @@ public sealed class ProRecords
             foreach (FileInfo f in files.Select(f => new FileInfo(f)).Where(f => f.Exists))
             {
                 ProRecord r = Take(f); if (r.State == MatchState.Confirmed) continue;
-                Kept()[f.Name] = r with { Download = origin.Download, Page = origin.Page, PageTitle = origin.PageTitle, MatchId = origin.Match?.Id ?? 0, Begin = origin.Match?.Begin, LastCheck = null, NextCheck = null, Tries = 0, Needs = "", Reason = "It was not checked yet." };
+                Kept()[f.Name] = r with
+                {
+                    // the same demo can come again from a place that says less
+                    Download = FaceitMatch.IdIn(origin.Download).Length > 0 || r.Download.Length == 0 ? origin.Download : r.Download, Page = r.PageTitle.Length == 0 && origin.Page.Length > 0 || origin.PageTitle.Length > 0 ? origin.Page : r.Page, PageTitle = origin.PageTitle.Length > 0 ? origin.PageTitle : r.PageTitle, MatchId = origin.Match?.Id ?? r.MatchId, Begin = origin.Match?.Begin ?? r.Begin,
+                    LastCheck = null, NextCheck = null, Tries = 0, Needs = "", Reason = "It was not checked yet."
+                };
             }
             Save();
         }
@@ -107,7 +112,7 @@ public sealed class ProRecords
     /// <summary>Where a pro demo is now that had this name or path before. Null when it is still there, or when it is not known.</summary>
     public string? Follow(string file)
     {
-        string name = Path.GetFileName(file), folder = Path.GetDirectoryName(file) ?? ""; if (name.Length == 0 || folder.Length > 0 && !folder.TrimEnd('\\', '/').Equals(demos.Folder.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) return null;
+        int cut = file.LastIndexOfAny(new[] { '\\', '/' }); string name = file.Substring(cut + 1), folder = cut > 0 ? file.Substring(0, cut) : ""; if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Length == 0 || folder.Length > 0 && !folder.TrimEnd('\\', '/').Equals(demos.Folder.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) return null;
         if (File.Exists(Path.Combine(demos.Folder, name))) return null; lock (gate) return Kept().Values.Where(r => r.FormerNames.Contains(name, StringComparer.OrdinalIgnoreCase)).Select(r => Path.Combine(demos.Folder, r.File)).FirstOrDefault(File.Exists);
     }
 

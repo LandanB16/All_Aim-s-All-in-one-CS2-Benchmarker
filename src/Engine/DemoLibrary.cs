@@ -105,6 +105,14 @@ public sealed class DemoLibrary
     {
         stop.ThrowIfCancellationRequested(); if (Known(file) is DemoMatch known && (known.TeamsKnown || !teams)) return known;
         var f = new FileInfo(file); if (!f.Exists) throw new FileNotFoundException($"Not found: {file}"); if (HeadOf(file, 8).StartsWith("HL2DEMO", StringComparison.Ordinal)) throw new NotSupportedException("This is a demo of CS:GO, which CS2 cannot play"); // the analyzer would read all of it first
+        object own = reading.GetOrAdd(f.FullName, _ => new object()); // two parts of the app can want the same demo at the same time. The second one waits and finds it known
+        while (!Monitor.TryEnter(own, 100)) stop.ThrowIfCancellationRequested();
+        try { return Known(file) is DemoMatch now && (now.TeamsKnown || !teams) ? now : ReadNow(f, tools, stop); } finally { Monitor.Exit(own); }
+    }
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> reading = new(StringComparer.OrdinalIgnoreCase);
+
+    DemoMatch ReadNow(FileInfo f, OwnTools tools, CancellationToken stop)
+    {
         using var signal = new StopSignal("CS2Benchmark-demo-" + Guid.NewGuid().ToString("N")); DemoMatch match;
         using (stop.Register(() => signal.Stop(false)))
         {

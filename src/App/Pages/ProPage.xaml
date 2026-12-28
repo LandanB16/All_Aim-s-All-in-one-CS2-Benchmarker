@@ -56,6 +56,10 @@
               <ListBox x:Name="Inside" DockPanel.Dock="Right" Style="{StaticResource Segments}" Margin="12,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Show of the demo"><ListBoxItem Content="Rounds"/><ListBoxItem Content="Players"/></ListBox>
               <TextBlock x:Name="DemoHead" theme:Help.Topic="Pro.Score" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
             </DockPanel>
+            <DockPanel x:Name="MatchRow" DockPanel.Dock="Top" Margin="20,0,12,10">
+              <Button x:Name="AskNow" DockPanel.Dock="Right" Content="Check now" Height="28" FontSize="12" Padding="10,0" Margin="12,0,0,0" VerticalAlignment="Top"/>
+              <StackPanel><TextBlock x:Name="MatchHead" theme:Help.Topic="Pro.Confirmed" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="MatchNote" Style="{StaticResource Note}" AutomationProperties.LiveSetting="Polite"/></StackPanel>
+            </DockPanel>
             <DockPanel DockPanel.Dock="Bottom" Margin="20,10,14,12">
               <Button x:Name="RecordIt" DockPanel.Dock="Right" Content="Record it" Height="34" Margin="8,0,0,0" ToolTip="Makes a video of this round, on the Record page"/>
               <Button x:Name="TestIt" DockPanel.Dock="Right" Style="{StaticResource Primary}" Height="34" MinWidth="150"/>
