@@ -1,6 +1,6 @@
 # Benchmark first: design of the next version
 
-State: approved by the owner on 28 December 2026. Second version: the first one put the demo in the middle. The owner's correction: this is a benchmark, and the demo viewer is for comfort and fun.
+State: approved by the owner on 28 December 2026. Second version: the first one put the demo in the middle. The owner's correction: this is a benchmark, and the demo viewer is for comfort and fun. Built as version 4.0.0 in pull request 10; not yet tried in the real CS2.
 
 ## What it is for
 
