@@ -117,7 +117,7 @@ sealed class LoadStrip : FrameworkElement
             for (int i = 0; i + 1 < times.Length; i++) { double y = low - Load(times[i]) / most * (low - top); g.LineTo(new Point(At(times[i]), y), false, false); g.LineTo(new Point(At(times[i + 1]), y), false, false); }
             g.LineTo(new Point(ActualWidth, low), false, false);
         }
-        area.Freeze(); d.DrawGeometry(Look.Brush("Coal"), null, area); d.DrawRectangle(Look.Brush("Strong"), null, new Rect(0, low, ActualWidth, 1));
+        area.Freeze(); d.DrawGeometry(Look.Brush("Rim"), null, area); d.DrawRectangle(Look.Brush("Strong"), null, new Rect(0, low, ActualWidth, 1));
         void Mark(double tick, string text, string brush, double y)
         {
             double x = Math.Round(At(tick)); d.DrawRectangle(Look.Brush(brush), null, new Rect(Math.Min(ActualWidth - 1, x), top - 4, 1, low - top + 4)); FormattedText t = Text(text, brush);

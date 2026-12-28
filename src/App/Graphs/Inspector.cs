@@ -49,7 +49,7 @@ sealed class Inspector : Border
         body.Children.Add(Text(d.Times >= 1.5 ? $"{Numbers.Show(d.Times, "0.0")} times as long as usual here ({Units.Ms(d.UsualMs)})" : $"About as long as usual here ({Units.Ms(d.UsualMs)})", "Note"));
 
         double most = Math.Max(d.FrameMs, Math.Max(double.IsNaN(d.CpuMs) ? 0 : d.CpuMs, double.IsNaN(d.GpuMs) ? 0 : d.GpuMs)); var bars = new StackPanel { Margin = new Thickness(0, 16, 0, 0) }; body.Children.Add(bars);
-        bars.Children.Add(Bar("Frame", d.FrameMs, most, Look.Brush("Muted"))); bars.Children.Add(Bar("CPU", d.CpuMs, most, Look.Brush(d.Limit == FrameLimit.Cpu ? "Fire" : "Strong"))); bars.Children.Add(Bar("GPU", d.GpuMs, most, Look.Brush(d.Limit == FrameLimit.Gpu ? "Fire" : "Strong")));
+        bars.Children.Add(Bar("Frame", d.FrameMs, most, Look.Brush("Muted"))); bars.Children.Add(Bar("CPU", d.CpuMs, most, Look.Brush(d.Limit == FrameLimit.Cpu ? "Rim" : "Strong"))); bars.Children.Add(Bar("GPU", d.GpuMs, most, Look.Brush(d.Limit == FrameLimit.Gpu ? "Rim" : "Strong")));
         body.Children.Add(Text(d.Reason, "Note", 12)); body.Children.Add(Text($"Latency: {Units.Ms(d.LatencyMs)}", "Note", 8));
 
         IReadOnlyList<PickedFrame> all = state.Stutters(); int at = -1; for (int i = 0; i < all.Count; i++) if (all[i].Run.Data == p.Run.Data && all[i].Index == p.Index) at = i;

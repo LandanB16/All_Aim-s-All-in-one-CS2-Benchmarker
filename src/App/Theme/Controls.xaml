@@ -404,7 +404,7 @@
     <Setter Property="Template"><Setter.Value>
       <ControlTemplate TargetType="Button">
         <Border x:Name="B" CornerRadius="9" Background="Transparent" BorderBrush="{StaticResource Strong}" BorderThickness="1"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Glow}"/><Setter Property="Foreground" Value="{StaticResource Glow}"/></Trigger></ControlTemplate.Triggers>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Rim}"/><Setter Property="Foreground" Value="{StaticResource Rim}"/></Trigger></ControlTemplate.Triggers>
       </ControlTemplate>
     </Setter.Value></Setter>
   </Style>

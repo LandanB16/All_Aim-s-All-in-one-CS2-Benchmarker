@@ -27,7 +27,7 @@ sealed class ChangeBar : FrameworkElement
         double middle = Math.Round(ActualWidth / 2), high = 12, y = Math.Round((ActualHeight - high) / 2);
         d.DrawRectangle(Look.Brush("Edge"), null, new Rect(middle, 0, 1, ActualHeight));
         if (Value?.Percent is not double percent || percent == 0) return;
-        double full = (double)GetValue(FullProperty), wide = Math.Max(2, Comparison.BarShare(percent, full) * (middle - 2)); Brush color = Look.Brush(!(bool)GetValue(JudgedProperty) ? "Fire" : Value.Tone switch { Tone.Win => "Win", Tone.Loss => "Alert", _ => "Quiet" });
+        double full = (double)GetValue(FullProperty), wide = Math.Max(2, Comparison.BarShare(percent, full) * (middle - 2)); Brush color = Look.Brush(!(bool)GetValue(JudgedProperty) ? "Rim" : Value.Tone switch { Tone.Win => "Win", Tone.Loss => "Alert", _ => "Quiet" });
         d.DrawRoundedRectangle(color, null, percent > 0 ? new Rect(middle + 1, y, wide, high) : new Rect(middle - wide, y, wide, high), 2, 2);
         if (Math.Abs(percent) <= full) return;
         // longer than the others can be: the end is cut off, as a hint that it goes on

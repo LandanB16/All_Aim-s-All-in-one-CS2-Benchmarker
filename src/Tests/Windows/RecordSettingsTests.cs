@@ -148,11 +148,11 @@ public sealed class RecordSettingsTests : IDisposable
         pc.Folder.Write("behavior.txt", ""); Click(r.Start); await r.Recording; Assert.Equal("Your video is ready", r.Status.Text); r.XRay.IsChecked = true; Assert.Equal("Watch or record a demo", r.Status.Text); Assert.False(r.Retry.IsVisible);
     });
 
-    /// <summary>The settings are locked while CS2 is open, so a wrong one has to be corrected before. And what was marked is never lost.</summary>
+    /// <summary>A demo can be watched with a wrong setting. Only the recording refuses it, and what was marked is never lost.</summary>
     [Fact]
     public void Marked_parts_are_not_lost() => On(async (w, r, s) =>
     {
-        w.Model.Settings.Watching = new() { Overlay = false, Warn = false }; string videos = pc.Folder["videos"]; s.FolderBox.Text = videos; TextBox quality = (TextBox)s.Boxes[VideoOptions.Quality]; quality.Text = "99"; Click(r.Watch); await r.Recording; Assert.Null(r.Beside); Assert.False(Programs.IsRunning("cs2")); Assert.Equal(("Quality: enter a number from 0 to 51", true), (r.Problem.Text, r.ToSetting.IsVisible)); quality.Text = "20";
+        w.Model.Settings.Watching = new() { Overlay = false, Warn = false }; string videos = pc.Folder["videos"]; s.FolderBox.Text = videos; TextBox quality = (TextBox)s.Boxes[VideoOptions.Quality]; quality.Text = "99"; Click(r.Watch); await Until(() => r.Beside?.Mark.IsEnabled == true, "the demo with a wrong setting"); Click(r.Beside!.Whole); Click(r.Beside.Make); await r.Recording; Assert.Equal(("Quality: enter a number from 0 to 51", true, true), (r.Problem.Text, r.ToSetting.IsVisible, r.Marked.IsVisible)); Assert.Empty(Directory.Exists(videos) ? Directory.GetFiles(videos) : Array.Empty<string>()); quality.Text = "20"; w.Model.Settings.Marked.Set(r.Picker.File, Array.Empty<DemoClip>());
         // something that is only found when the recording is to begin
         Click(r.Watch); await Until(() => r.Beside?.Mark.IsEnabled == true, "the demo"); Click(r.Beside!.Whole); string state = pc.At.DemoManagerBackup; Directory.CreateDirectory(Path.GetDirectoryName(state)!); File.WriteAllText(state, "{}"); Click(r.Beside.Make); await r.Recording; Assert.Contains("still have to be put back", r.Problem.Text); Assert.Equal((true, "Record the marked part"), (r.Marked.IsVisible, r.Marked.Content)); r.View.SelectedIndex = 0; await Task.Delay(100); Save(w, "marked-is-kept");
         File.Delete(state); quality.Text = "99"; Assert.False(r.Marked.IsEnabled); quality.Text = "21"; Assert.True(r.Marked.IsEnabled); Click(r.Marked); await r.Recording; Assert.True(r.Status.Text == "Your video is ready", r.Problem.Text + r.Log.Text); Assert.Contains("clips", Path.GetFileName((string)r.Hint.ToolTip)); Assert.False(r.Marked.IsVisible);
@@ -186,10 +186,10 @@ public sealed class RecordSettingsTests : IDisposable
     [Fact]
     public void The_file_is_named_as_the_user_wants() => On(async (w, r, s) =>
     {
-        string videos = pc.Folder["videos"]; Directory.CreateDirectory(videos); File.WriteAllText(Path.Combine(videos, "Mirage Player 1 round 9.mp4"), "mine"); s.FolderBox.Text = videos; SettingRow row = s.RowOf(RecordSettings.FileName); Assert.StartsWith("Automatic", row.State);
-        foreach (string sign in new[] { "{map}", "{player}", "{round}" }) { Click(Below<Button>(row).Single(b => Equals(b.Content, sign))); s.NameBox.SelectedText = sign == "{round}" ? "" : " "; s.NameBox.SelectionStart = s.NameBox.Text.Length; s.NameBox.SelectionLength = 0; } Assert.Equal("{map} {player} {round}", s.NameBox.Text); Assert.Equal("Changed. The next video: Mirage Player 1 round 9", row.State);
-        r.Picker.Parts.SelectedIndex = 1; Assert.EndsWith("Mirage Player 1 kills", row.State); r.Picker.Parts.SelectedIndex = 0; Assert.EndsWith("round 9", row.State); s.Open(RecordSettings.FileName); await Task.Delay(200); Save(w, "settings-place");
-        Click(r.Start); await r.Recording; Assert.True(r.Status.Text == "Your video is ready", r.Log.Text); Assert.Equal(Path.Combine(videos, "Mirage Player 1 round 9 (2).mp4"), (string)r.Hint.ToolTip); Assert.Equal("mine", File.ReadAllText(Path.Combine(videos, "Mirage Player 1 round 9.mp4"))); Assert.Equal("{map} {player} {round}", AppSettings.Load(root, out _).Recording!.Text("FileName"));
+        string videos = pc.Folder["videos"], round = $"round {r.Picker.Chosen!.Round.Number}"; Directory.CreateDirectory(videos); File.WriteAllText(Path.Combine(videos, $"Mirage Player 1 {round}.mp4"), "mine"); s.FolderBox.Text = videos; SettingRow row = s.RowOf(RecordSettings.FileName); Assert.StartsWith("Automatic", row.State);
+        foreach (string sign in new[] { "{map}", "{player}", "{round}" }) { Click(Below<Button>(row).Single(b => Equals(b.Content, sign))); s.NameBox.SelectedText = sign == "{round}" ? "" : " "; s.NameBox.SelectionStart = s.NameBox.Text.Length; s.NameBox.SelectionLength = 0; } Assert.Equal("{map} {player} {round}", s.NameBox.Text); Assert.Equal($"Changed. The next video: Mirage Player 1 {round}", row.State);
+        r.Picker.Parts.SelectedIndex = 1; Assert.EndsWith("Mirage Player 1 kills", row.State); r.Picker.Parts.SelectedIndex = 0; Assert.EndsWith(round, row.State); s.Open(RecordSettings.FileName); await Task.Delay(200); Save(w, "settings-place");
+        Click(r.Start); await r.Recording; Assert.True(r.Status.Text == "Your video is ready", r.Log.Text); Assert.Equal(Path.Combine(videos, $"Mirage Player 1 {round} (2).mp4"), (string)r.Hint.ToolTip); Assert.Equal("mine", File.ReadAllText(Path.Combine(videos, $"Mirage Player 1 {round}.mp4"))); Assert.Equal("{map} {player} {round}", AppSettings.Load(root, out _).Recording!.Text("FileName"));
         Assert.Equal(0, r.View.SelectedIndex); r.View.SelectedIndex = 1; await Task.Delay(200); Assert.True(r.Play.IsVisible); Save(w, "settings-after-a-video"); // the result can still be seen
     });
 
@@ -226,7 +226,7 @@ public sealed class RecordSettingsTests : IDisposable
     [InlineData(1320, 880)]
     public void Everything_fits(double width, double height) => On(async (w, r, s) =>
     {
-        string size = $"{width}-"; bool small = width < 1100; Assert.Equal((!small, small), (s.Groups.IsVisible, s.Jump.IsVisible)); Save(w, size + "settings-1-first");
+        string size = $"{width}-"; bool small = w.ActualWidth < 1100; /* a small screen makes the window smaller */ Assert.Equal((!small, small), (s.Groups.IsVisible, s.Jump.IsVisible)); Save(w, size + "settings-1-first");
         foreach ((string group, int n) in s.Groups.Items.Cast<string>().Select((g, i) => (g, i)).Skip(1).ToList()) { if (small) s.Jump.SelectedItem = group; else s.Groups.SelectedItem = group; await Task.Delay(120); Assert.InRange(s.List.Children.OfType<TextBlock>().Single(t => t.Text == group).TranslatePoint(new Point(0, 0), s.Scroll).Y, -1, 40); Save(w, $"{size}settings-{n + 1}-{group.ToLowerInvariant().Replace(' ', '-')}"); }
         double room = s.List.ActualWidth; Assert.All(Below<SettingRow>(s).SelectMany(x => Below<FrameworkElement>(x)).Where(e => e.IsVisible && e is Control or TextBlock), e => { double right = e.TranslatePoint(new Point(e.ActualWidth, 0), s.List).X; Assert.True(right <= room + 1, $"{e} ends at {right} of {room}"); });
         Assert.All(Below<Control>(s).Where(c => c.IsVisible && c.Focusable && c is TextBox or ComboBox or CheckBox), c => Assert.True(AutomationProperties.GetName(c).Length > 0 || c is CheckBox { Content: string }, $"{c}")); // a screen reader has a name for each
