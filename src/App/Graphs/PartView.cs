@@ -19,21 +19,30 @@ namespace Cs2Benchmark.App.Graphs;
 sealed class PartView : Border
 {
     internal static readonly string[] Heads = { "Average", "1% low", "0.1% low", "Usual frame", "Longest frame", "Stutters" };
-    readonly GraphState state; readonly TextBlock title = new() { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }; readonly Button zoom, clear; readonly Grid table = new() { Margin = new Thickness(0, 4, 4, 0) };
+    readonly GraphState state; readonly TextBlock title = new() { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }; readonly Button zoom, clear; readonly DockPanel head; bool slim; readonly Grid table = new() { Margin = new Thickness(0, 4, 4, 0) };
     /// <summary>The numbers follow when the graphs rest. Sorting every frame of the part for each pixel that they move would hold them up.</summary>
     readonly DispatcherTimer later = new() { Interval = TimeSpan.FromMilliseconds(140) };
 
     public PartView(GraphState state)
     {
-        this.state = state; Style = Look.Style("Card"); CornerRadius = new CornerRadius(8); Padding = new Thickness(14, 6, 8, 10); AutomationProperties.SetName(this, "Numbers of the part");
+        this.state = state; Style = Look.Style("Card"); CornerRadius = new CornerRadius(8); Padding = Around(false); AutomationProperties.SetName(this, "Numbers of the part");
         zoom = new Button { Content = "Zoom to it", Height = 28, Padding = new Thickness(10, 0, 10, 0), FontSize = 12.5, Margin = new Thickness(8, 0, 2, 0), ToolTip = "Show the measured part in every graph over time" }; zoom.Click += delegate { state.ShowSelection(); };
         clear = new Button { Style = Look.Style("IconButton"), Content = new System.Windows.Shapes.Path { Style = Look.Style("Icon"), Data = Look.Icon("Close"), LayoutTransform = new ScaleTransform(0.8, 0.8) }, ToolTip = "Stop measuring (Esc)" }; AutomationProperties.SetName(clear, "Stop measuring"); clear.Click += delegate { state.Select(null, null); };
-        var head = new DockPanel { Height = 32 }; DockPanel.SetDock(clear, Dock.Right); DockPanel.SetDock(zoom, Dock.Right); head.Children.Add(clear); head.Children.Add(zoom); head.Children.Add(title);
+        head = new DockPanel { Height = 32 }; DockPanel.SetDock(clear, Dock.Right); DockPanel.SetDock(zoom, Dock.Right); head.Children.Add(clear); head.Children.Add(zoom); head.Children.Add(title);
         var all = new StackPanel(); all.Children.Add(head); all.Children.Add(table); Child = all;
         table.ColumnDefinitions.Add(new ColumnDefinition { MinWidth = 90 }); foreach (string _ in Heads) table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 86 });
         later.Tick += delegate { later.Stop(); Update(); };
         Loaded += delegate { state.RunsChanged += Update; state.LimitsChanged += Later; state.PartChanged += Later; Update(); }; Unloaded += delegate { state.RunsChanged -= Update; state.LimitsChanged -= Later; state.PartChanged -= Later; later.Stop(); table.Children.Clear(); };
         MouseLeave += delegate { state.Highlight(null); };
+    }
+
+    static Thickness Around(bool slim) => slim ? new Thickness(14, 2, 8, 6) : new Thickness(14, 6, 8, 10);
+
+    /// <summary>In a window that is not high the card has less air around its rows, so that more of the first graph can be seen. It says the same.</summary>
+    internal bool Slim
+    {
+        get => slim;
+        set { if (value == slim) return; slim = value; Padding = Around(slim); head.Height = slim ? 28 : 32; zoom.Height = slim ? 24 : 28; if (IsLoaded) Update(); }
     }
 
     void Later() { ShowTitle(); later.Stop(); later.Start(); } // which part it is can be said at once
@@ -66,7 +75,7 @@ sealed class PartView : Border
             name.Children.Add(new TextBlock { Text = r.Name, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }); RunData data = r.Data; name.MouseEnter += delegate { state.Highlight(data); }; name.MouseLeave += delegate { state.Highlight(null); }; Put(name, row, 0);
             for (int i = 0; i < values.Length; i++)
             {
-                var value = new TextBlock { FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = Look.Brush("Ink"), TextAlignment = TextAlignment.Right, Margin = new Thickness(14, 3, 0, 3) }; Typography.SetNumeralAlignment(value, FontNumeralAlignment.Tabular);
+                var value = new TextBlock { FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = Look.Brush("Ink"), TextAlignment = TextAlignment.Right, Margin = new Thickness(14, slim ? 1 : 3, 0, slim ? 1 : 3) }; Typography.SetNumeralAlignment(value, FontNumeralAlignment.Tabular);
                 if (i == 0 && change.Length > 0) { value.Inlines.Add(new Run(change + "  ") { FontWeight = FontWeights.Normal, FontSize = 12, Foreground = Look.Brush("Muted") }); value.ToolTip = $"{change} against {state.Runs[0].Name} in the same part"; } // only said, not judged: one part of one run proves nothing
                 value.Inlines.Add(values[i]); Put(value, row, i + 1);
             }

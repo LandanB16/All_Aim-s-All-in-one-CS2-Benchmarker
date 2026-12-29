@@ -119,6 +119,15 @@ public class GraphPageTests
     });
 
     [Fact]
+    public void A_low_window_leaves_more_room_for_the_first_graph() => OnPage(null, async (w, g, root) =>
+    {
+        double Top() => g.BoardHost.TranslatePoint(new Point(), g.Scroll).Y; await Task.Delay(300); Assert.False(g.Short); Assert.False(g.Strip!.Slim || g.Part!.Slim); double high = Top(); List<string[]> numbers = g.Part!.Rows.ToList();
+        w.Height = 700; await Task.Delay(400); Assert.True(g.Short); Assert.True(g.Strip!.Slim && g.Part!.Slim); Assert.Equal(Overview.Low, g.Strip.ActualHeight); Assert.InRange(high - Top(), 45, 120); Assert.Equal(numbers, g.Part.Rows); // closer together, and nothing is left out
+        g.UseView(new SavedView("plain", new GraphSetup { Overview = false, PartNumbers = false }, TestKind.Dust2, new[] { "gone" })); await Task.Delay(300); Assert.Null(g.Strip); g.UseView(new SavedView("all", new GraphSetup(), TestKind.Dust2, new[] { "gone" })); await Task.Delay(400); Assert.True(g.Strip!.Slim && g.Part!.Slim); // new ones are low from the start
+        w.Height = 1000; await Task.Delay(400); Assert.False(g.Short); Assert.False(g.Strip!.Slim || g.Part!.Slim); Assert.Equal(high, Top(), 1);
+    });
+
+    [Fact]
     public void The_numbers_the_spread_and_the_overview_follow_the_part() => OnPage(null, async (w, g, root) =>
     {
         GraphState s = g.State; ShownRun run = s.Runs[0]; PartView part = g.Part!; Overview strip = g.Strip!; var spread = (ShapeChart)g.Panels.Panels.First(p => p.Setting.Kind == PanelKind.Spread).Graph; var time = (TimeChart)g.Panels.Panels.First(p => p.Setting.Kind == PanelKind.FrameTime).Graph;
