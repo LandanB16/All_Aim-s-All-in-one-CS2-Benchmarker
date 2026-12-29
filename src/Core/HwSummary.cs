@@ -43,7 +43,7 @@ public sealed record HwSummary(int Sensors, int Readings, double IntervalMs, Csv
     }
 
     /// <summary>"GPU Power [W]" is the sensor "GPU Power" with the unit "W".</summary>
-    static (string Name, string Unit) SplitUnit(string name)
+    public static (string Name, string Unit) SplitUnit(string name)
     {
         int open = name.LastIndexOf('[');
         return open >= 0 && name.EndsWith("]", StringComparison.Ordinal) ? (name.Substring(0, open).TrimEnd(), name.Substring(open + 1, name.Length - open - 2)) : (name, "");

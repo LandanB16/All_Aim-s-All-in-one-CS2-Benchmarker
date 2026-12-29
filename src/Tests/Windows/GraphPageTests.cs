@@ -140,6 +140,46 @@ public class GraphPageTests
     });
 
     [Fact]
+    public void A_sensor_is_drawn_for_each_set_over_the_same_time() => OnPage(null, async (w, g, root) =>
+    {
+        const string Cpu = "CPU [#0]: AMD Ryzen 7", Gpu = "GPU [#0]: NVIDIA GeForce|GPU Temperature [\u00B0C]";
+        g.UseView(new SavedView("sensors", new GraphSetup { Panels = new[] { new PanelSetting(PanelKind.FrameTime), new PanelSetting(PanelKind.Sensor), new PanelSetting(PanelKind.Sensor2, true, PanelHeight.Medium, Gpu), new PanelSetting(PanelKind.Events, true, PanelHeight.Small) } }, TestKind.Dust2, new[] { "gone" })); await Task.Delay(700);
+        T Graph<T>(PanelKind kind) => (T)(object)g.Panels.Panels.First(p => p.Setting.Kind == kind).Graph; var first = Graph<SensorTimeChart>(PanelKind.Sensor); var second = Graph<SensorTimeChart>(PanelKind.Sensor2); await first.Reading; await second.Reading;
+        Assert.Equal(new[] { "baseline", "tuned" }, first.Sets); Assert.Equal("Core Clocks (avg) (MHz)", first.Shown); /* the first of the values that most people look for */ Assert.Equal("GPU Temperature (\u00B0C)", second.Shown); Assert.Equal("", first.Said); Assert.Contains($"{Cpu}|CPU Package Power [W]", first.Choices);
+        first.Choose($"{Cpu}|CPU Package Power [W]"); Assert.Equal("CPU Package Power (W)", first.Shown); Assert.Equal($"{Cpu}|CPU Package Power [W]", Saved(root).Graphs.Panels[1].Sensor); Assert.Equal(Gpu, Saved(root).Graphs.Panels[2].Sensor);
+        first.Choose("Another PC|CPU Package Power [W]"); Assert.Equal("CPU Package Power (W)", first.Shown); /* the same value of a part with another name */ first.Choose("Another PC|Nothing [V]"); Assert.Equal("Core Clocks (avg) (MHz)", first.Shown); Assert.Equal("Another PC|Nothing [V]", Saved(root).Graphs.Panels[1].Sensor); // the wish stays for the sets that have it
+        g.State.SetView(10, 30); g.State.Select(12, 20); await Task.Delay(200); Assert.True(first.ShowsMeasured && second.ShowsMeasured); g.State.Select(null, null); g.State.ShowAll();
+        Assert.Contains("Only demo tests have events", Graph<EventsChart>(PanelKind.Events).Said);
+        foreach (string label in new[] { "baseline", "tuned" }) File.Delete(Path.Combine(BenchPlan.Folder(root, TestKind.Dust2, label), "hwinfo.csv"));
+        g.Show(TestKind.Dust2, RunCatalog.Load(root, TestKind.Dust2).First(s => s.Label == "baseline").Runs); await g.Loading; await first.Reading; Assert.Empty(first.Sets); Assert.Contains("No sensors were logged", first.Said); Assert.Equal("", first.Shown);
+    });
+
+    [Fact]
+    public void The_events_of_a_demo_are_shown_for_its_run() => WindowHost.Run(async () =>
+    {
+        ShownRun Demo(string demo) { var row = new CsvTable.Row(); row["Demo"] = demo; row["Round"] = "9"; return new ShownRun(new RunData(new SavedRun(TestKind.Demo, "pistol", 2, row, ""), Recordings.Dust2(1, seconds: 10, loading: 0.1).Skip(200).ToArray(), true), System.Windows.Media.Colors.Red); }
+        var moments = new List<Moment> { new(MomentKind.Smoke, 1, 6), new(MomentKind.Kill, 3, 3), new(MomentKind.RoundEnd, 8, 8) }; var s = new GraphState(); var chart = new EventsChart(s, run => run.Row["Demo"] == "known.dem" ? moments : null);
+        var window = new Window { Content = chart, Left = -20000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, Width = 700, Height = 260, ShowActivated = false, ShowInTaskbar = false }; window.Show(); await Task.Delay(300);
+        try
+        {
+            s.Show(new[] { Run(1), Demo("gone.dem"), Demo("known.dem") }); await chart.Reading; Assert.Equal(moments, chart.Moments); Assert.StartsWith("pistol, run 2: round 9 of known.dem", chart.Which); Assert.Equal("", chart.Said);
+            s.Show(new[] { Demo("gone.dem") }); await chart.Reading; Assert.Empty(chart.Moments); Assert.Contains("not known any more", chart.Said); Assert.Equal("", chart.Which);
+            s.Show(new[] { Run(1) }); await chart.Reading; Assert.Contains("Only demo tests have events", chart.Said); s.Show(Array.Empty<ShownRun>()); await chart.Reading; Assert.Equal("", chart.Said);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void A_demo_is_found_again_by_the_name_that_its_test_saved()
+    {
+        using var tmp = new TempFolder(); var at = new Engine.Installation { StateFolder = tmp["state"] }; Directory.CreateDirectory(at.StateFolder);
+        Json.Map Kept(string file, long changed, int last) => new() { ["File"] = file, ["Size"] = 1.0, ["Changed"] = changed.ToString(), ["Match"] = new DemoMatch { Map = "de_test", LastTick = last, Rounds = new[] { new MatchRound { Number = 1, From = 100, To = 400 } } }.ToJson() }; // a match without rounds is not kept
+        File.WriteAllText(Path.Combine(at.StateFolder, "demos.json"), new Json.Map { ["Version"] = 4.0, ["Demos"] = new Json.List(new object?[] { Kept(@"C:\a\match.dem", 5, 1000), Kept(@"D:\b\MATCH.dem", 9, 500), Kept(@"C:\a\other.dem", 7, 0) }) }.ToText());
+        var library = new Engine.DemoLibrary(at); Assert.Equal(500, library.Named("match.dem", 100)!.LastTick); /* the one that was changed last */ Assert.Equal(1000, library.Named("match.dem", 800)!.LastTick); // but not a demo that ends before the test began
+        Assert.Null(library.Named("match.dem", 5000)); Assert.Null(library.Named("none.dem", 1)); Assert.Null(library.Named("", 1)); Assert.Equal(0, library.Named("other.dem", 99999)!.LastTick); // its length is not known, so it can be the one
+    }
+
+    [Fact]
     public void A_saved_view_brings_everything_back() => OnPage(null, async (w, g, root) =>
     {
         SavedRun other = RunCatalog.Load(root, TestKind.Dust2).First(s => s.Label == "baseline").Runs[0]; var view = new SavedView("Undervolt check", new GraphSetup { Panels = new[] { new PanelSetting(PanelKind.Latency), new PanelSetting(PanelKind.Averages, false) }, Numbers = new[] { "Low1" }, FpsTarget = 400, StutterMs = 2.5 }, TestKind.Dust2, new[] { other.Key, "gone" });
