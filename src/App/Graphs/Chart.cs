@@ -52,7 +52,7 @@ abstract class Chart : Grid
 {
     /// <summary>All graphs have the same left and right, so that their time axes stand exactly below each other.</summary>
     protected static readonly Thickness Normal = new(48, 12, 16, 26);
-    protected readonly Thickness Inset;
+    protected Thickness Inset { get; private set; }
     protected readonly Plot Plot = new(); protected readonly Canvas Over = new() { ClipToBounds = false, IsHitTestVisible = false };
     readonly SKElement drawing = new(); readonly Color back = Look.Color("Card"); readonly Line guide; readonly Border tip; readonly StackPanel tipRows = new();
     double left, right = 1, bottom, top = 1;
@@ -64,7 +64,7 @@ abstract class Chart : Grid
         RequestBringIntoView += (_, e) => { if (Mouse.LeftButton == MouseButtonState.Pressed) e.Handled = true; };
         ScottPlot.Color C(string name) { Color c = Look.Color(name); return new ScottPlot.Color(c.R, c.G, c.B); }
         Plot.FigureBackground.Color = Plot.DataBackground.Color = C("Card"); Plot.Grid.MajorLineColor = C("Line"); Plot.Grid.MajorLineWidth = 1; Plot.Axes.Frame(false);
-        Plot.Layout.Fixed(new PixelPadding((float)Inset.Left, (float)Inset.Right, (float)Inset.Bottom, (float)Inset.Top));
+        SetInset(Inset);
         foreach (IAxis a in new IAxis[] { Plot.Axes.Bottom, Plot.Axes.Left })
         {
             a.TickLabelStyle.ForeColor = C("Muted"); a.TickLabelStyle.FontName = AppFont.Name; a.TickLabelStyle.FontSize = 12; a.MajorTickStyle.Length = 0; a.MinorTickStyle.Length = 0; a.FrameLineStyle.Width = 0;
@@ -84,6 +84,9 @@ abstract class Chart : Grid
         e.Surface.Canvas.Clear(back.ToSKColor()); Plot.ScaleFactor = e.Info.Width / ActualWidth;
         Plot.Render(e.Surface.Canvas, new PixelRect(0, e.Info.Width, e.Info.Height, 0));
     }
+
+    /// <summary>How much room there is around the data, for a graph that can be lower at times.</summary>
+    protected void SetInset(Thickness inset) { Inset = inset; Plot.Layout.Fixed(new PixelPadding((float)inset.Left, (float)inset.Right, (float)inset.Bottom, (float)inset.Top)); }
 
     // ---------- places ----------
 

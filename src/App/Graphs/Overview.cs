@@ -20,13 +20,14 @@ namespace Cs2Benchmark.App.Graphs;
 sealed class Overview : Chart
 {
     const double Edge = 6; // pixels beside an edge of the frame that still take it
+    internal const double Full = 68, Low = 48;
     enum Hold { None, Move, Left, Right, New }
     readonly GraphState state; readonly List<(RunLine Line, ShownRun Run)> lines = new(); readonly Rectangle before, after; readonly Border window, measured;
     Hold hold; Point pressed; double pressedFrom, pressedTo, anchor; bool moved; int lastZoom = Environment.TickCount - 1000;
 
     public Overview(GraphState state) : base(new Thickness(Normal.Left, 6, Normal.Right, 22))
     {
-        this.state = state; Height = 68; // low, because it takes room from the graphs below it Cursor = Cursors.Cross;
+        this.state = state; Height = Full; Cursor = Cursors.Cross; // low, because it takes room from the graphs below it
         Plot.Axes.Bottom.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, "#,0.###") + " s", MinimumTickSpacing = 60 };
         Plot.Axes.Left.TickLabelStyle.IsVisible = false; Plot.Grid.IsVisible = false; // it shows where something happened, not how much
         Brush Veil() => new SolidColorBrush(Look.Color("Card")) { Opacity = 0.64 };
@@ -37,6 +38,16 @@ sealed class Overview : Chart
         MouseWheel += Wheel; MouseLeftButtonDown += Down; MouseMove += Moved; MouseLeftButtonUp += Up; LostMouseCapture += delegate { Release(); }; KeyDown += Pressed;
         Loaded += delegate { state.RunsChanged += Rebuild; state.ViewChanged += Place; state.SelectionChanged += Place; state.HighlightChanged += Fade; Rebuild(); };
         Unloaded += delegate { state.RunsChanged -= Rebuild; state.ViewChanged -= Place; state.SelectionChanged -= Place; state.HighlightChanged -= Fade; Plot.Clear(); lines.Clear(); }; // a page that is not shown keeps no recordings
+    }
+
+    /// <summary>
+    /// In a window that is not high the strip is lower and has no times below it, so that more of the first graph can be seen. The run itself is drawn nearly as
+    /// high as before, and the graphs below say the times.
+    /// </summary>
+    internal bool Slim
+    {
+        get => Height < Full;
+        set { if (value == Slim) return; Height = value ? Low : Full; Plot.Axes.Bottom.TickLabelStyle.IsVisible = !value; SetInset(new Thickness(Normal.Left, 6, Normal.Right, value ? 6 : 22)); Redraw(); }
     }
 
     void Rebuild()

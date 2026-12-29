@@ -37,6 +37,7 @@ partial class GraphsPage : UserControl
         board.Reordered += SaveSetup; state.LimitsChosen += SaveSetup; state.RunsChanged += ShowExtras; Tiles.SizeChanged += delegate { ShowChanges(); }; model.ResultsChanged += Refresh; model.Forgotten += () => { loading++; loaded = new(); state.Show(Array.Empty<ShownRun>()); }; // a test begins and needs the memory; afterwards the results change and everything comes back
         Which.SelectionChanged += async delegate { if (!changing) { test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; ChooseTypical(); await Load(); } };
         All.Click += delegate { state.ShowAll(); }; Views.Click += delegate { OpenViews(); }; Customize.Click += delegate { OpenCustomize(); };
+        Scroll.SizeChanged += delegate { FitHeight(); };
         PreviewKeyDown += (_, e) => { if (e.Key != Key.Escape || popup.IsOpen) return; if (state.Picked != null) { state.Pick(null); e.Handled = true; } else if (state.Selection != null) { state.Select(null, null); e.Handled = true; } }; // first the chosen frame, then the measured part
         test = model.Sets(TestKind.Dust2).Count > 0 || model.Sets(TestKind.Demo).Count == 0 ? TestKind.Dust2 : TestKind.Demo; Select(test); ChooseTypical(); Loading = Load();
     }
@@ -186,7 +187,7 @@ partial class GraphsPage : UserControl
                 }
                 line.Children.Add(new TextBlock { Text = value is double v ? Numbers.Show(v, stat.Unit == "FPS" ? "#,0" : v < 10 ? "0.00" : "0.#") : "-", Style = Look.Style("Title"), FontSize = labels.Count > 2 ? 16 : 20 }); part.Children.Add(line);
             }
-            Tiles.Children.Add(new Border { Style = Look.Style("Card"), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Child = part });
+            Tiles.Children.Add(new Border { Style = Look.Style("Card"), CornerRadius = new CornerRadius(8), Padding = TilePadding, Child = part });
         }
         ShowChanges(); Tiles.Visibility = TilesNote.Visibility = Tiles.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -232,10 +233,25 @@ partial class GraphsPage : UserControl
     void ShowExtras()
     {
         GraphSetup setup = model.Settings.Graphs;
-        if (!setup.PartNumbers) PartHost.Child = null; else PartHost.Child ??= new PartView(state);
-        if (!setup.Overview) OverviewHost.Child = null; else OverviewHost.Child ??= new Overview(state);
+        if (!setup.PartNumbers) PartHost.Child = null; else PartHost.Child ??= new PartView(state) { Slim = Short };
+        if (!setup.Overview) OverviewHost.Child = null; else OverviewHost.Child ??= new Overview(state) { Slim = Short };
         PartHost.Visibility = setup.PartNumbers ? Visibility.Visible : Visibility.Collapsed; OverviewHost.Visibility = setup.Overview && state.Runs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    /// <summary>Below this height of the page, what stands above the graphs is drawn closer together. A window of 800 pixels has about this much.</summary>
+    internal const double ShortBelow = 600;
+    /// <summary>The window is not high, so the numbers and the overview take less of it and the first graph is not pushed out of sight.</summary>
+    internal bool Short { get; private set; }
+
+    void FitHeight() { bool now = Scroll.ActualHeight > 0 && Scroll.ActualHeight < ShortBelow; if (now == Short) return; Short = now; ShowHeight(); }
+
+    void ShowHeight()
+    {
+        if (Part is PartView part) part.Slim = Short; if (Strip is Overview strip) strip.Slim = Short;
+        foreach (FrameworkElement e in new FrameworkElement[] { Tiles, PartHost, OverviewHost }) e.Margin = new Thickness(0, 0, 0, Short ? 8 : 12);
+        foreach (Border tile in Tiles.Children.OfType<Border>()) tile.Padding = TilePadding;
+    }
+    Thickness TilePadding => Short ? new Thickness(12, 6, 12, 6) : new Thickness(12, 10, 12, 10);
 
     internal PartView? Part => PartHost.Child as PartView;
     internal Overview? Strip => OverviewHost.Child as Overview;
