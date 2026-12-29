@@ -34,6 +34,8 @@ sealed class RunLine : IPlottable
     public RunData? Of { get; init; }
     /// <summary>Another run stands out, so this one steps back.</summary>
     public bool Pale { get; set; }
+    /// <summary>How thick the line is, in pixels.</summary>
+    public float Width { get; init; } = (float)GraphSetup.NormalLineWidth;
     const byte PaleAlpha = 64;
 
     public bool IsVisible { get; set; } = true;
@@ -55,7 +57,7 @@ sealed class RunLine : IPlottable
         double from = Axes.XAxis.Min, to = Axes.XAxis.Max; if (x.Length == 0 || !(to > from)) return;
         int first = Math.Max(0, Find(from) - 1), last = Math.Min(x.Length - 1, Find(to) + 1), columns = Math.Max(1, (int)rp.DataRect.Width); // one more frame on each side, so the line does not end before the edge
         rp.CanvasState.Save(); rp.CanvasState.Clip(rp.DataRect);
-        using var paint = new SKPaint { IsAntialias = true, Color = Pale ? color.WithAlpha(PaleAlpha) : color, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, StrokeJoin = SKStrokeJoin.Round, StrokeCap = SKStrokeCap.Round };
+        using var paint = new SKPaint { IsAntialias = true, Color = Pale ? color.WithAlpha(PaleAlpha) : color, Style = SKPaintStyle.Stroke, StrokeWidth = Width, StrokeJoin = SKStrokeJoin.Round, StrokeCap = SKStrokeCap.Round };
         if (dashed) paint.PathEffect = SKPathEffect.CreateDash(new[] { 5f, 4f }, 0);
         if (last - first > 2 * columns) Far(rp, paint, from, to, columns); else Near(rp, paint, first, last, columns);
         rp.CanvasState.Restore();
@@ -90,7 +92,7 @@ sealed class RunLine : IPlottable
         {
             if (double.IsNaN(y[i])) { open = false; continue; }
             float px = Axes.GetPixelX(x[i]), py = Axes.GetPixelY(y[i]); if (open) line.LineTo(px, py); else { line.MoveTo(px, py); open = true; }
-            if (dots) rp.Canvas.DrawCircle(px, py, 2.6f, dot);
+            if (dots) rp.Canvas.DrawCircle(px, py, 1.8f + Width / 2, dot);
         }
         rp.Canvas.DrawPath(line, paint);
     }
@@ -114,6 +116,29 @@ sealed class StutterDots : IPlottable
         rp.CanvasState.Save(); rp.CanvasState.Clip(rp.DataRect.Expand(5));
         foreach ((double x, double y) in at) { if (x < Axes.XAxis.Min || x > Axes.XAxis.Max || y > Axes.YAxis.Max) continue; float px = Axes.GetPixelX(x), py = Axes.GetPixelY(y); rp.Canvas.DrawCircle(px, py, 6, around); rp.Canvas.DrawCircle(px, py, 4, fill); }
         rp.CanvasState.Restore();
+    }
+}
+
+/// <summary>The notes of the user as small flags at the upper edge, in the color of their run.</summary>
+sealed class NoteFlags : IPlottable
+{
+    readonly Func<IReadOnlyList<PinnedNote>> notes; readonly SKColor ring = Look.Color("Card").ToSKColor();
+    /// <summary>The notes are asked for at every drawing, because they change with every letter that is typed.</summary>
+    public NoteFlags(Func<IReadOnlyList<PinnedNote>> notes) => this.notes = notes;
+    public bool IsVisible { get; set; } = true;
+    public IAxes Axes { get; set; } = new Axes();
+    public IEnumerable<LegendItem> LegendItems => Array.Empty<LegendItem>();
+    public AxisLimits GetAxisLimits() => AxisLimits.NoLimits;
+    public const float Size = 9;
+    public void Render(RenderPack rp)
+    {
+        using var fill = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill }; using var edge = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2, Color = ring, StrokeJoin = SKStrokeJoin.Round }; using var pole = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1 };
+        foreach (PinnedNote n in notes())
+        {
+            double at = n.Second; if (at < Axes.XAxis.Min || at > Axes.XAxis.Max) continue; float x = Axes.GetPixelX(at), top = rp.DataRect.Top + 1;
+            fill.Color = n.Run.Color.ToSKColor(); pole.Color = fill.Color.WithAlpha(110); rp.Canvas.DrawLine(x, top + Size, x, rp.DataRect.Bottom, pole);
+            using var flag = new SKPath(); flag.MoveTo(x - Size / 2, top); flag.LineTo(x + Size / 2, top); flag.LineTo(x + Size / 2, top + Size * 0.7f); flag.LineTo(x, top + Size * 1.25f); flag.LineTo(x - Size / 2, top + Size * 0.7f); flag.Close(); rp.Canvas.DrawPath(flag, edge); rp.Canvas.DrawPath(flag, fill);
+        }
     }
 }
 
@@ -157,11 +182,25 @@ sealed class TimeChart : Chart
         Plot.Axes.Left.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = v => Numbers.Show(v, kind == PanelKind.Fps ? "#,0" : "#,0.##"), MinimumTickSpacing = 26 };
         MouseWheel += Wheel; MouseLeftButtonDown += Down; MouseMove += Moved; MouseLeftButtonUp += Up; MouseLeave += delegate { if (pressed == null && !byKey) state.Point(null); }; LostKeyboardFocus += delegate { if (!IsMouseOver) state.Point(null); }; LostMouseCapture += delegate { Release(); }; KeyDown += Pressed; SizeChanged += delegate { Follow(); };
         click.Tick += delegate { click.Stop(); PickedFrame? chosen = clicked; clicked = null; if (chosen != null && state.Runs.Contains(chosen.Run)) state.Pick(chosen); };
-        Loaded += delegate { state.RunsChanged += Rebuild; state.ViewChanged += OnView; state.CursorChanged += Follow; state.PickedChanged += PlaceMarks; state.LimitsChanged += Relimit; state.WholeShown += Unshrink; state.SelectionChanged += PlaceMarks; state.HighlightChanged += Fade; Rebuild(); };
-        Unloaded += delegate { state.RunsChanged -= Rebuild; state.ViewChanged -= OnView; state.CursorChanged -= Follow; state.PickedChanged -= PlaceMarks; state.LimitsChanged -= Relimit; state.WholeShown -= Unshrink; state.SelectionChanged -= PlaceMarks; state.HighlightChanged -= Fade; click.Stop(); clicked = pickedBefore = null; Plot.Clear(); lines.Clear(); marks.Clear(); dots.Clear(); fps.Clear(); }; // a page that is not shown keeps no recordings
+        Loaded += delegate { state.RunsChanged += Rebuild; state.ViewChanged += OnView; state.CursorChanged += Follow; state.PickedChanged += PlaceMarks; state.LimitsChanged += Relimit; state.WholeShown += Unshrink; state.SelectionChanged += PlaceMarks; state.HighlightChanged += Fade; state.StyleChanged += Restyle; state.NotesChanged += Redraw; Rebuild(); };
+        Unloaded += delegate { state.RunsChanged -= Rebuild; state.ViewChanged -= OnView; state.CursorChanged -= Follow; state.PickedChanged -= PlaceMarks; state.LimitsChanged -= Relimit; state.WholeShown -= Unshrink; state.SelectionChanged -= PlaceMarks; state.HighlightChanged -= Fade; state.StyleChanged -= Restyle; state.NotesChanged -= Redraw; click.Stop(); clicked = pickedBefore = null; Plot.Clear(); lines.Clear(); marks.Clear(); dots.Clear(); fps.Clear(); }; // a page that is not shown keeps no recordings
     }
 
     void Unshrink() { shrink = 1; Redraw(); }
+
+    /// <summary>The FPS are averaged over another time now, so the curves that are kept are old.</summary>
+    void Restyle() { fps.Clear(); Rebuild(); }
+    float LineWidth => (float)state.Style.Width;
+
+    /// <summary>The note whose flag is under the mouse.</summary>
+    PinnedNote? FlagNear(Point p)
+    {
+        if (kind != PanelKind.FrameTime || p.Y < Area.Top - 2 || p.Y > Area.Top + NoteFlags.Size * 1.6) return null;
+        PinnedNote? best = null; double nearest = NoteFlags.Size; foreach (PinnedNote n in state.Notes) { double away = Math.Abs(PixelX(n.Second) - p.X); if (n.Second >= state.From && n.Second <= state.To && away < nearest) { nearest = away; best = n; } }
+        return best;
+    }
+    /// <summary>How many flags of notes can be seen.</summary>
+    internal int Flags => kind != PanelKind.FrameTime ? 0 : state.Notes.Count(n => n.Second >= state.From && n.Second <= state.To);
 
     /// <summary>The mark of a measured part. Every graph over time has the same one, also the overview.</summary>
     internal static Border MeasuredBand() => new() { Background = new SolidColorBrush(Look.Color("Fire")) { Opacity = 0.13 }, BorderBrush = Look.Brush("Fire"), BorderThickness = new Thickness(1, 0, 1, 0), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
@@ -187,8 +226,8 @@ sealed class TimeChart : Chart
         foreach (RunData gone in fps.Keys.Where(k => state.Runs.All(r => r.Data != k)).ToList()) fps.Remove(gone);
         foreach (ShownRun r in state.Runs)
         {
-            if (kind == PanelKind.Fps) { Curve c = FpsOf(r.Data); lines.Add(new RunLine(c.X, c.Y, r.Color, 0) { Of = r.Data, Pale = state.IsPale(r) }); continue; }
-            foreach (Series s in series) lines.Add(new RunLine(r.Data.Seconds, s.Values(r.Data), r.Color, (byte)(!band ? 0 : state.Runs.Count > 1 ? 22 : 56), s.Dashed) { Of = r.Data, Pale = state.IsPale(r) });
+            if (kind == PanelKind.Fps) { Curve c = FpsOf(r.Data); lines.Add(new RunLine(c.X, c.Y, r.Color, 0) { Of = r.Data, Pale = state.IsPale(r), Width = LineWidth }); continue; }
+            foreach (Series s in series) lines.Add(new RunLine(r.Data.Seconds, s.Values(r.Data), r.Color, (byte)(!band || !state.Style.Band ? 0 : state.Runs.Count > 1 ? 22 : 56), s.Dashed) { Of = r.Data, Pale = state.IsPale(r), Width = LineWidth });
         }
         Plot.PlottableList.AddRange(lines);
         if (kind == PanelKind.FrameTime)
@@ -196,6 +235,7 @@ sealed class TimeChart : Chart
             {
                 List<(double, double, ShownRun, int)> its = r.Data.Stutters(state.StutterMs, MostDots).Select(i => (r.Data.Seconds[i], r.Data.FrameMs[i], r, i)).ToList(); dots.AddRange(its); var mark = new StutterDots(its.Select(d => (d.Item1, d.Item2)), r.Color) { Of = r.Data, Pale = state.IsPale(r) }; marks.Add(mark); Plot.PlottableList.Add(mark);
             }
+        if (kind == PanelKind.FrameTime) Plot.PlottableList.Add(new NoteFlags(() => state.Notes));
         Describe(PanelText.Title(kind), string.Join(". ", state.Runs.Select(r => $"{r.Name}: usually {Units.Ms(r.Data.Median)}, longest {Units.Ms(r.Data.Count > 0 ? r.Data.Sorted[^1] : double.NaN)}, {r.Data.Stutters(state.StutterMs, int.MaxValue).Count} stutters over {Numbers.Write(state.StutterMs)} ms"))
             + ". Arrow keys move through the time, with Shift they move the graph. Plus and minus zoom, Home shows everything, Page up and Page down go from stutter to stutter, Enter chooses a frame. Ctrl and dragging the mouse measures a part.");
         Redraw(); Follow();
@@ -205,7 +245,7 @@ sealed class TimeChart : Chart
 
     void Relimit() { if (kind == PanelKind.FrameTime) Rebuild(); else Redraw(); }
 
-    Curve FpsOf(RunData r) { if (!fps.TryGetValue(r, out Curve? c)) fps[r] = c = GraphMath.Fps(r, 1); return c; }
+    Curve FpsOf(RunData r) { if (!fps.TryGetValue(r, out Curve? c)) fps[r] = c = GraphMath.Fps(r, state.Style.FpsSeconds); return c; }
 
     /// <summary>The values fit to what can be seen at the moment. While a limit is moved they stay, otherwise it would run away from the mouse.</summary>
     protected override void Prepare()
@@ -277,6 +317,7 @@ sealed class TimeChart : Chart
         Readout?.Invoke(state.Runs.Select(r => (r.Color, kind == PanelKind.CpuGpu ? string.Join(" / ", ValuesAt(r, at)).Replace(" ms /", " /") : ValuesAt(r, at)[0])).ToList());
         if (pressed != null || (byKey ? !IsKeyboardFocused : !IsMouseOver)) return;
         Point p = !byKey ? Mouse.GetPosition(this) : new Point(PixelX(at), Area.Top + Area.Height / 2);
+        if (!byKey && FlagNear(p) is PinnedNote note) { ShowGuide(PixelX(note.Second)); ShowTip(p, $"Your note: {(note.Text.Length > 90 ? note.Text.Substring(0, 88) + "..." : note.Text)}", new[] { new TipRow(note.Run.Color, note.Run.Name, Units.Seconds(note.Second)) }); return; }
         if (!byKey && DotNear(p) is var (x, _, run, index)) { FrameDetails d = run.Data.Details(index); ShowGuide(PixelX(x)); ShowTip(p, $"Stutter at {Units.Seconds(x)}. A click shows more", new[] { new TipRow(run.Color, run.Name, Units.Ms(d.FrameMs)) }); return; }
         ShowTip(p, Units.Seconds(at), state.Runs.Select(r => new TipRow(r.Color, r.Name, ValuesAt(r, at))).ToList(), HeadsAt(far));
     }
@@ -309,7 +350,7 @@ sealed class TimeChart : Chart
         mouse = now; byKey = false;
         if (pressed is not Point from)
         {
-            Cursor = DotNear(p) != null ? Cursors.Hand : OnLimit(p) ? Cursors.SizeNS : Cursors.Cross; double? at = p.X < Area.Left || p.X > Area.Right ? null : ValueX(p.X);
+            Cursor = DotNear(p) != null || FlagNear(p) != null ? Cursors.Hand : OnLimit(p) ? Cursors.SizeNS : Cursors.Cross; double? at = p.X < Area.Left || p.X > Area.Right ? null : ValueX(p.X);
             if (at == state.Cursor) Follow(); else state.Point(at); return; // up and down the moment stays the same, but not what is under the mouse
         }
         if (!moved && Math.Abs(p.X - from.X) < 4 && Math.Abs(p.Y - from.Y) < 4) return;
@@ -347,8 +388,9 @@ sealed class TimeChart : Chart
     /// </summary>
     PickedFrame? Nearest(Point p)
     {
+        if (FlagNear(p) is PinnedNote note) return new PickedFrame(note.Run, note.Index); // a click on a flag opens its note
         if (DotNear(p) is var (_, _, dotted, dot)) return new PickedFrame(dotted, dot);
-        double at = ValueX(p.X), reach = kind == PanelKind.Fps ? 0.5 : 6 * Pixel; PickedFrame? best = null; double nearest = double.MaxValue;
+        double at = ValueX(p.X), reach = kind == PanelKind.Fps ? state.Style.FpsSeconds / 2 : 6 * Pixel; PickedFrame? best = null; double nearest = double.MaxValue;
         foreach (ShownRun r in state.Runs)
             foreach (Series s in series)
             {

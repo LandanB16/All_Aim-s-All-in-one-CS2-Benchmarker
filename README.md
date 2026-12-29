@@ -91,6 +91,11 @@ Hold Ctrl and drag to measure a part of a run: its average FPS, lows, longest fr
 
 Under Customize there are also graphs for what was not a frame. "Sensor" and "Second sensor" draw a temperature, clock, power or load of your choice below the frames, one line for each set. The sensors are logged in a run of their own, so this is the same test but not the same run. "Demo events" shows the smokes, fires, grenades and kills in the measured part of a demo test, to about half a second, so you can see what was on the screen when the FPS dropped.
 
+<<<<<<< HEAD
+The look is yours too. Drag the lower edge of a graph to give it any height. Under Customize, "Lines" sets how thick the lines are, over how many seconds the FPS are averaged, and whether the band from the shortest to the longest frame is drawn. The dot in front of a run opens its colors: tick "Only run" there to give one run a color of its own. And when you click a frame, you can write a note about it, such as "alt-tabbed". The note stays in the folder of the set as `moments.json` and stands as a small flag at the top of the frame time graph.
+
+=======
+>>>>>>> origin/main
 Rings mark the stutters. A click on one, or on a row of the slowest frames, goes there in every graph and says what took so long: the CPU, the GPU or something else.
 
 <p><img src="docs/readme/graphs-stutter.png" width="1000" alt="The Graphs page zoomed in on one stutter, with its details."></p>

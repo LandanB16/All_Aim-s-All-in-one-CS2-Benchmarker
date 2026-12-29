@@ -40,11 +40,36 @@ sealed class GraphPanel : Border
         var head = new DockPanel { Height = 40, Background = Brushes.Transparent, Cursor = Cursors.SizeAll, Margin = new Thickness(6, 0, 4, 0), ToolTip = new TextBlock { Text = PanelText.About(setting.Kind) + "\n\nDrag it here to move the graph.", TextWrapping = TextWrapping.Wrap, MaxWidth = 360 } }; ToolTipService.SetInitialShowDelay(head, 900);
         var unit = new TextBlock { Text = PanelText.Unit(setting.Kind), Style = Look.Style("Caption"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 1, 0, 0) };
         DockPanel.SetDock(menu, Dock.Right); foreach (UIElement e in new UIElement[] { grip, title, unit }) DockPanel.SetDock(e, Dock.Left); foreach (UIElement e in new UIElement[] { menu, grip, title, unit, readout }) head.Children.Add(e); Head = headRow = head; menu.Cursor = Cursors.Arrow;
-        var all = new DockPanel(); DockPanel.SetDock(head, Dock.Top); all.Children.Add(head); all.Children.Add(new Border { Child = graph, Margin = setting.Kind is PanelKind.Averages or PanelKind.Slowest ? new Thickness(6, 0, 6, 8) : new Thickness(0, 0, 0, 4) }); Child = all;
+        var all = new DockPanel(); DockPanel.SetDock(head, Dock.Top); all.Children.Add(head); all.Children.Add(Edge()); all.Children.Add(new Border { Child = graph, Margin = setting.Kind is PanelKind.Averages or PanelKind.Slowest ? new Thickness(6, 0, 6, 8) : new Thickness(0, 0, 0, 4) }); Child = all;
         AutomationProperties.SetName(this, title.Text); ContextMenuOpening += (_, e) => { e.Handled = true; OpenMenu(menu); };
     }
 
-    public double WantedHeight => Setting.Height switch { PanelHeight.Small => 210, PanelHeight.Large => 380, _ => 290 };
+    public double WantedHeight => Setting.Pixels > 0 ? Setting.Pixels : Setting.Height switch { PanelHeight.Small => 210, PanelHeight.Large => 380, _ => 290 };
+
+    /// <summary>
+    /// The lower edge, which can be dragged to any height. While it is dragged only the board is laid out again. The height is saved when the mouse lets go,
+    /// because saving at every pixel would write the settings a hundred times.
+    /// </summary>
+    Border Edge()
+    {
+        var edge = new Border { Height = 8, Background = Brushes.Transparent, Cursor = Cursors.SizeNS, ToolTip = "Drag to make this graph higher or lower", Child = new Border { Width = 34, Height = 3, CornerRadius = new CornerRadius(1.5), Background = Look.Brush("Strong"), Opacity = 0.55, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 0, 0) } };
+        DockPanel.SetDock(edge, Dock.Bottom); ToolTipService.SetInitialShowDelay(edge, 900); double from = 0, high = 0; bool sizing = false;
+        void End() { if (!sizing) return; sizing = false; if (edge.IsMouseCaptured) edge.ReleaseMouseCapture(); Resized(); }
+        edge.MouseLeftButtonDown += (_, e) => { if (Parent is not IInputElement board) return; e.Handled = true; sizing = true; from = e.GetPosition(board).Y; high = ActualHeight; edge.CaptureMouse(); };
+        edge.MouseMove += (_, e) => { if (sizing && Parent is UIElement board) Resize(high + e.GetPosition(board).Y - from); };
+        edge.MouseLeftButtonUp += delegate { End(); }; edge.LostMouseCapture += delegate { End(); };
+        return edge;
+    }
+
+    /// <summary>The height stays as it is now.</summary>
+    internal void Resized() => Changed?.Invoke(this);
+
+    /// <summary>Gives the graph a height of its own, within what makes sense. It is not saved by this.</summary>
+    internal void Resize(double pixels)
+    {
+        double height = Math.Round(Math.Max(PanelSetting.LeastPixels, Math.Min(PanelSetting.MostPixels, pixels))); if (height == Setting.Pixels) return;
+        Setting = Setting with { Pixels = height }; (Parent as UIElement)?.InvalidateMeasure();
+    }
 
     void ShowReadout(IReadOnlyList<(Color Key, string Text)> values)
     {
@@ -78,7 +103,7 @@ sealed class GraphPanel : Border
         var menu = new ContextMenu { PlacementTarget = at, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
         void Add(string text, Action run, bool? on = null) { var i = new MenuItem { Header = text, IsChecked = on == true }; i.Click += delegate { run(); }; menu.Items.Add(i); }
         Add("Full width", () => Set(Setting with { Wide = !Setting.Wide }), Setting.Wide); menu.Items.Add(new Separator());
-        foreach (PanelHeight h in new[] { PanelHeight.Small, PanelHeight.Medium, PanelHeight.Large }) Add(h switch { PanelHeight.Small => "Low", PanelHeight.Large => "High", _ => "Medium height" }, () => Set(Setting with { Height = h }), Setting.Height == h);
+        foreach (PanelHeight h in new[] { PanelHeight.Small, PanelHeight.Medium, PanelHeight.Large }) Add(h switch { PanelHeight.Small => "Low", PanelHeight.Large => "High", _ => "Medium height" }, () => Set(Setting with { Height = h, Pixels = 0 }), Setting.Pixels == 0 && Setting.Height == h);
         menu.Items.Add(new Separator()); Add("Move forward", () => Moved?.Invoke(this, -1)); Add("Move back", () => Moved?.Invoke(this, 1)); menu.Items.Add(new Separator()); Add("Save as picture ...", SavePicture); Add("Remove", () => Removed?.Invoke(this)); menu.IsOpen = true;
     }
 

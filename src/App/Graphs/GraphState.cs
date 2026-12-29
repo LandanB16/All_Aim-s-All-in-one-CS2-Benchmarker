@@ -14,6 +14,15 @@ sealed record ShownRun(RunData Data, Color Color)
 /// <summary>A frame the user clicked on.</summary>
 sealed record PickedFrame(ShownRun Run, int Index);
 
+/// <summary>What the user wrote about a frame.</summary>
+sealed record PinnedNote(ShownRun Run, int Index, string Text)
+{
+    public double Second => Run.Data.Seconds[Index];
+}
+
+/// <summary>How the lines of the time graphs are drawn.</summary>
+sealed record LineStyle(double Width = GraphSetup.NormalLineWidth, double FpsSeconds = 1, bool Band = true);
+
 /// <summary>What all graphs of the page share. A graph changes it here, and every other one follows.</summary>
 sealed class GraphState
 {
@@ -52,6 +61,19 @@ sealed class GraphState
     /// <summary><see cref="Part"/> is another one.</summary>
     public event Action? PartChanged;
     public event Action? HighlightChanged;
+
+    public LineStyle Style { get; private set; } = new();
+    public event Action? StyleChanged;
+    public void SetStyle(LineStyle style) { if (style == Style) return; Style = style; StyleChanged?.Invoke(); }
+
+    /// <summary>The notes about frames of the runs that are shown.</summary>
+    public IReadOnlyList<PinnedNote> Notes { get; private set; } = Array.Empty<PinnedNote>();
+    public event Action? NotesChanged;
+    /// <summary>The user wrote a note about a frame, changed it or, with an empty text, took it away. Whoever keeps the notes saves it and shows them again.</summary>
+    public event Action<PickedFrame, string>? NoteWritten;
+    public void ShowNotes(IReadOnlyList<PinnedNote> notes) { Notes = notes; NotesChanged?.Invoke(); }
+    public string NoteOf(PickedFrame frame) { foreach (PinnedNote n in Notes) if (n.Run.Data == frame.Run.Data && n.Index == frame.Index) return n.Text; return ""; }
+    public void WriteNote(PickedFrame frame, string text) => NoteWritten?.Invoke(frame, text);
     /// <summary>The user is finished with moving a limit, so it can be saved.</summary>
     public event Action? LimitsChosen;
 

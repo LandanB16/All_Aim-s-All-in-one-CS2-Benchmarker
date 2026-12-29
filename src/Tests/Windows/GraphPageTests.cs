@@ -180,6 +180,42 @@ public class GraphPageTests
     }
 
     [Fact]
+    public void A_graph_gets_the_height_that_it_is_dragged_to() => OnPage(null, async (w, g, root) =>
+    {
+        GraphPanel first = g.Panels.Panels.First(), second = g.Panels.Panels.ElementAt(1); double before = second.TranslatePoint(default, g.Panels).Y; first.Resize(first.ActualHeight + 150); g.UpdateLayout();
+        Assert.Equal(first.Setting.Pixels, first.ActualHeight, 1); Assert.Equal(before + 150, second.TranslatePoint(default, g.Panels).Y, 1); Assert.Equal(0, Saved(root).Graphs.Panels[0].Pixels); // the others make room while it is dragged, and nothing is saved yet
+        first.Resize(5); Assert.Equal(PanelSetting.LeastPixels, first.Setting.Pixels); first.Resize(1e6); Assert.Equal(PanelSetting.MostPixels, first.Setting.Pixels); first.Resize(411.6); first.Resized(); await Task.Delay(300);
+        Assert.Equal(412, Saved(root).Graphs.Panels[0].Pixels); g.UpdateLayout(); Assert.Equal(412, g.Panels.Panels.First().ActualHeight, 1); Assert.Equal(0, Saved(root).Graphs.Panels[1].Pixels);
+    });
+
+    [Fact]
+    public void The_lines_are_as_thick_and_as_smooth_as_they_were_set() => OnPage(null, async (w, g, root) =>
+    {
+        Assert.Equal(new LineStyle(), g.State.Style); int changed = 0; g.State.StyleChanged += () => changed++;
+        g.UseView(new SavedView("thick", new GraphSetup { LineWidth = 3, FpsSeconds = 2.5, Band = false }, TestKind.Dust2, new[] { "gone" })); await Task.Delay(400);
+        Assert.Equal(new LineStyle(3, 2.5, false), g.State.Style); Assert.Equal(1, changed); Assert.Equal((3, 2.5, false), (Saved(root).Graphs.LineWidth, Saved(root).Graphs.FpsSeconds, Saved(root).Graphs.Band)); Assert.All(g.Panels.Panels, p => Assert.True(p.ActualHeight > 100));
+    });
+
+    [Fact]
+    public void One_run_can_have_a_color_of_its_own() => OnPage(root => { AppSettings s = Saved(root); s.Colors["Dust2|tuned|1"] = "#ff00ff"; s.Colors["Dust2|baseline|9"] = "#00ffff"; s.Save(root); }, async (w, g, root) =>
+    {
+        var own = System.Windows.Media.Color.FromRgb(255, 0, 255); Assert.Equal("tuned, run 1", g.State.Runs[1].Name); Assert.Equal(own, g.State.Runs[1].Color); Assert.Equal(App.Theme.Look.Color("Set1"), g.State.Runs[0].Color); // the set of the other run is as it was
+        g.Show(TestKind.Dust2, RunCatalog.Load(root, TestKind.Dust2).First(s => s.Label == "tuned").Runs); await g.Loading; Assert.Equal(own, g.State.Runs.Single(r => r.Name == "tuned, run 1").Color); Assert.Single(g.State.Runs, r => r.Color == own); // the other runs of its set keep the color of the set
+    });
+
+    [Fact]
+    public void A_note_stays_with_its_frame() => OnPage(null, async (w, g, root) =>
+    {
+        GraphState s = g.State; ShownRun run = s.Runs[0]; var time = (TimeChart)g.Panels.Panels.First(p => p.Setting.Kind == PanelKind.FrameTime).Graph; var inspector = (Inspector)g.InspectorHost.Child; string file = Path.Combine(BenchPlan.Folder(root, TestKind.Dust2, "baseline"), MomentNotes.FileName);
+        int at = run.Data.IndexAt(3); var frame = new PickedFrame(run, at); Assert.Empty(s.Notes); Assert.Equal(0, time.Flags); Assert.Null(inspector.NoteBox); s.Pick(frame); Assert.Equal("", inspector.NoteBox!.Text);
+        TextBox box = inspector.NoteBox; box.Text = "alt-tabbed"; PinnedNote note = Assert.Single(s.Notes); Assert.Equal((at, "alt-tabbed", run.Data), (note.Index, note.Text, note.Run.Data)); Assert.Same(box, inspector.NoteBox); /* it is not taken away while it is written in */ Assert.True(File.Exists(file)); Assert.Equal(1, time.Flags);
+        Assert.Equal(new MomentNote(run.Data.Run.Number, run.Data.Seconds[at], "alt-tabbed"), Assert.Single(MomentNotes.Read(Path.GetDirectoryName(file)!))); s.SetView(5, 6); Assert.Equal(0, time.Flags); s.ShowAll(); Assert.Equal(1, time.Flags);
+        s.Pick(null); s.Pick(new PickedFrame(run, at + 1)); Assert.Equal("", inspector.NoteBox!.Text); s.Pick(frame); Assert.Equal("alt-tabbed", inspector.NoteBox!.Text); // the next frame has none
+        g.Show(TestKind.Dust2, RunCatalog.Load(root, TestKind.Dust2).First(x => x.Label == "baseline").Runs); await g.Loading; await Task.Delay(300); note = Assert.Single(s.Notes); Assert.Equal((at, "alt-tabbed", run.Name), (note.Index, note.Text, note.Run.Name)); Assert.Contains(note.Run, s.Runs); // it is read again with the runs, and only for its run
+        s.Pick(new PickedFrame(note.Run, at)); inspector.NoteBox!.Text = " "; Assert.Empty(s.Notes); Assert.False(File.Exists(file)); Assert.Equal(0, time.Flags);
+    });
+
+    [Fact]
     public void A_saved_view_brings_everything_back() => OnPage(null, async (w, g, root) =>
     {
         SavedRun other = RunCatalog.Load(root, TestKind.Dust2).First(s => s.Label == "baseline").Runs[0]; var view = new SavedView("Undervolt check", new GraphSetup { Panels = new[] { new PanelSetting(PanelKind.Latency), new PanelSetting(PanelKind.Averages, false) }, Numbers = new[] { "Low1" }, FpsTarget = 400, StutterMs = 2.5 }, TestKind.Dust2, new[] { other.Key, "gone" });

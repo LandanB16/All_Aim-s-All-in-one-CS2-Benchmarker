@@ -16,7 +16,7 @@ static class PanelText
     public static string About(PanelKind kind) => kind switch
     {
         PanelKind.FrameTime => "How long each frame took, in milliseconds. Every peak is a stutter. The band goes from the shortest to the longest frame of that moment.",
-        PanelKind.Fps => "Frames per second along the way, each point over one second.",
+        PanelKind.Fps => "Frames per second along the way. Each point is the average over one second, or over the time that is set under Customize.",
         PanelKind.CpuGpu => "How long the processor and the graphics card worked on each frame, in milliseconds. The longer one is the limit. The dashed line is the graphics card.",
         PanelKind.Latency => "The PC latency that PresentMon measured for each frame, in milliseconds.",
         PanelKind.Spread => "How often each frame time happened, in percent of all frames. Narrow and far left is best.",
