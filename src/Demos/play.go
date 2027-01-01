@@ -156,6 +156,15 @@ func play(p playback) error {
 	return err
 }
 
+var limitAnswer = regexp.MustCompile(`(^|\W)"?fps_max"?\s*=`)
+
+// fpsLimit is what the game answered when it was asked for its limit of the FPS, or nothing. The answer came long before the
+// demo began to play, so it is not waited for.
+func fpsLimit(c *console, from int) string {
+	line, _ := c.wait(from, limitAnswer.MatchString, 0)
+	return line
+}
+
 // direct tells the running game what to do.
 func direct(p playback, port int, gone <-chan struct{}) error {
 	limit := time.Duration(p.loadIn) * time.Second
@@ -169,7 +178,7 @@ func direct(p playback, port int, gone <-chan struct{}) error {
 	}
 	begin := max(1, p.from)
 	from := c.mark()
-	for _, command := range []string{"fps_max -1", "demo_ui_mode 0", "demo_pause_at_end 0", "demo_quitafterplayback 1", fmt.Sprintf("playdemo \"%s\" start=%d end=%d", p.demo, begin+lead, p.to)} {
+	for _, command := range []string{"fps_max -1", "fps_max", "demo_ui_mode 0", "demo_pause_at_end 0", "demo_quitafterplayback 1", fmt.Sprintf("playdemo \"%s\" start=%d end=%d", p.demo, begin+lead, p.to)} {
 		if err := c.send(command); err != nil {
 			return fmt.Errorf("CS2 closed before the demo began: %w", err)
 		}
@@ -188,6 +197,9 @@ func direct(p playback, port int, gone <-chan struct{}) error {
 	}
 	reached := time.Now()
 	fmt.Printf("The demo plays from tick %d\n", at)
+	if limit := fpsLimit(c, from); limit != "" {
+		fmt.Printf("CS2 answered: %s\n", limit) // the app reads from it whether the game took the limit as it was told
+	}
 	view := func() {
 		if p.player >= 0 {
 			c.send("spec_mode 1")                             // first the view through the eyes, or the next command can be ignored
