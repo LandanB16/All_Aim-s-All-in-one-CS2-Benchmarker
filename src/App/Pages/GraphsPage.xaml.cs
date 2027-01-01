@@ -296,8 +296,9 @@ partial class GraphsPage : UserControl
     void OpenColors(UIElement below, SavedRun run)
     {
         string label = run.Label, setKey = AppSettings.ColorKey(test, label), runKey = AppSettings.ColorKey(run); bool hasOwn = OwnColor(run) != null;
-        StackPanel list = Open(below, 236); list.Children.Add(Heading($"Color of {label}")); var row = new WrapPanel { Margin = new Thickness(4, 0, 4, 4) };
+        StackPanel list = Open(below, 236); TextBlock title = Heading($"Color of {label}"); list.Children.Add(title); var row = new WrapPanel { Margin = new Thickness(4, 0, 4, 4) };
         var alone = new CheckBox { Content = $"Only run {run.Number}", IsChecked = hasOwn, Margin = new Thickness(8, 0, 8, 6) }; AutomationProperties.SetName(alone, "Only this run");
+        void Name() => title.Text = alone.IsChecked == true ? $"Color of {label}, run {run.Number} only" : $"Color of {label}"; alone.Checked += delegate { Name(); }; alone.Unchecked += delegate { Name(); }; Name(); // the title says what gets the color
         async void Done() { popup.IsOpen = false; model.SaveSettings(); Task load = Load(); Chips.Children.OfType<Border>().Select(b => ((StackPanel)b.Child).Children[0]).FirstOrDefault(d => AutomationProperties.GetName(d) == $"Color of {label}")?.Focus(); await load; }
         void Set(string hex) { model.Settings.Colors[alone.IsChecked == true ? runKey : setKey] = hex; Done(); }
         Color now = hasOwn ? ColorOf(run) : SetColor(label);
@@ -341,7 +342,9 @@ partial class GraphsPage : UserControl
     /// <summary>A number that is used as soon as it makes sense.</summary>
     static DockPanel Field(string name, string value, bool optional, Action<double?> use, double low, double high)
     {
-        var box = new TextBox { Text = value, Width = 76, MaxLength = 6 }; AutomationProperties.SetName(box, name); DockPanel.SetDock(box, Dock.Right); var line = new DockPanel { Margin = new Thickness(8, 3, 8, 3) }; line.Children.Add(box); line.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center });
+        var box = new TextBox { Text = value, Width = 76, MaxLength = 6 }; AutomationProperties.SetName(box, name); DockPanel.SetDock(box, Dock.Right); var line = new DockPanel { Margin = new Thickness(8, 3, 8, 3) }; line.Children.Add(box); line.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+        // The old number is marked when the field is entered, so that typing replaces it. Otherwise "3.5" typed into "1.6" is no number and nothing happens.
+        box.GotKeyboardFocus += delegate { box.SelectAll(); }; box.PreviewMouseLeftButtonDown += (_, e) => { if (!box.IsKeyboardFocusWithin) { e.Handled = true; box.Focus(); } };
         box.TextChanged += delegate
         {
             string text = box.Text.Trim().Replace(',', '.'); double? v = Numbers.Read(text); bool good = v >= low && v <= high || (optional && text.Length == 0); if (good) { box.ClearValue(Control.BorderBrushProperty); use(v); } else box.BorderBrush = Look.Brush("Alert");
