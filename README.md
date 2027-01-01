@@ -141,7 +141,7 @@ CS Demo Manager does the recording. The first time, it downloads the tools HLAE 
 - **Six comparisons.** Overview, Latency, CPU and frame pacing, Core stretching, DPC and cores, and all sensor values.
 - **Clock stretching.** It checks how much of its reported clock each core really reached, corrected for the time the core slept.
 - **It notices what else changed.** Each set also saves how the PC and CS2 were set up: CS2's video settings, the power plan, Windows, the processor, the memory and more. Compare names every difference. The file `pc.json` stays in the folder of the set, and has no name of you or your PC in it.
-- **A warm-up run when you want one.** Tick it on the Test page, and Dust2 plays once before anything counts.
+- **A warm-up run when you want one.** Tick it on the Test page, and each chosen test plays once before anything counts.
 - **Notes and a search.** On the Results page, write what you changed before a set, and find it again later.
 - **It names a run that stands out.** One disturbed run can decide a comparison, so Results and Compare point at it.
 - **It says when to stop testing.** For a close result, Compare gives the range of the real change and how many runs would settle it. For a loss, it looks in the sensor logs for heat, a power limit or a lower clock.

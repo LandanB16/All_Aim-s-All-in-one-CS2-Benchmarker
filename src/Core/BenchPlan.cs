@@ -114,7 +114,7 @@ public static class BenchPlan
             if (hwinfo ? !(o.HwInfoOnly || o.HwInfoAtEnd) : o.HwInfoOnly) continue;
             foreach (TestKind test in Tests.Where(o.Includes))
             {
-                bool warm = o.WarmUp && test == TestKind.Dust2 && !hwinfo; int units = hwinfo ? 1 : o.Runs + (o.Details ? o.LatencyRuns : 0) + (warm ? 1 : 0);
+                bool warm = o.WarmUp && !hwinfo; int units = hwinfo ? 1 : o.Runs + (o.Details ? o.LatencyRuns : 0) + (warm ? 1 : 0);
                 int.TryParse(o.Width, out int width); int.TryParse(o.Height, out int height);
                 var request = new EngineRequest
                 {

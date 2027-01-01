@@ -26,7 +26,7 @@ public static class Guide
         new("Test.HwOnly", Test, "Only the sensor tests", "Adds sensor values to a set that you have already measured, or measures them alone. Nothing is scored."),
         new("Test.Name", Test, "Name", "All runs of this test are saved as one set under this name. Say what is different, such as \"new driver\" or \"XMP on\". Results, Graphs and Compare show it."),
         new("Test.Size", Test, "Dust2 resolution", "The resolution during the Dust2 test. A low one such as 1280 x 720 makes the processor and the memory the limit, which is best for testing them. Use your own one to see what you get in a game. Your saved resolution comes back afterwards."),
-        new("Test.WarmUp", Test, "Warm-up run", "Plays the map once before anything counts, so that the first scored run does not begin with a colder PC than the others. It takes about 3 more minutes."),
+        new("Test.WarmUp", Test, "Warm-up run", "Plays each chosen test once before anything counts, so that the first scored run does not begin with a colder PC than the others. It takes about 3 more minutes for Dust2 and 2 for a demo."),
         new("Test.OwnSize", Test, "Play at my own resolution", "Plays the demo at the resolution that you use in CS2. Off uses the one that is set in CS Demo Manager. Runs at different resolutions cannot be compared."),
         new("Test.Apps", Test, "Close background apps", "Shows which apps run and closes the ones that you tick, so they do not disturb the test. Drivers, anti-cheat and Windows are never closed. The same button brings the apps back."),
 

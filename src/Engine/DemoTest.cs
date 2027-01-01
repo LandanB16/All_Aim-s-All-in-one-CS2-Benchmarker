@@ -144,6 +144,12 @@ sealed class DemoTest : BenchTest
             return true;
         }
 
+        if (request.WarmUp)
+        {
+            report.Unit("Warm-up run (not scored) ...");
+            Playback w = WithRetry(() => Play("warmup", null, 0), "warmup.csv"); Frame[] warm = Read(w);
+            report.Say($"  {Numbers.Write(FrameStats.Measure(Part(warm).Cut(warm)).AvgFps)} FPS average while the PC warms up"); stop.Wait((int)(1000 * t.BetweenRuns));
+        }
         double played = 0; var lengths = new List<double>();
         for (int i = 1; i <= request.Runs; i++)
         {

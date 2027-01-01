@@ -23,6 +23,16 @@ public class WholeRunTests
         Assert.Contains("-applaunch 730 -condebug +exec cs2bench_start +map_workshop 3240880604 de_dust2", File.ReadAllText(pc.Folder["launches.txt"])); Assert.StartsWith("fps_max -1", File.ReadAllText(pc.Folder["start-commands.txt"])); Assert.Equal("-1", row["FpsMax"]); Assert.Contains("CS2 runs with fps_max -1", pc.Log); pc.AssertCleanedUp();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_warm_up_run_of_a_demo_is_played_first_and_never_counts(bool ownPlayer)
+    {
+        using var pc = new StandIns(); EngineRequest request = pc.Request(TestKind.Demo) with { Runs = 1, WarmUp = true, Tools = new OwnTools { Demos = ownPlayer } }; Assert.True(pc.Run(request) == EngineExit.Done, pc.Log);
+        Assert.Equal("1", Assert.Single(CsvTable.Read(pc.Result("results.csv")).Rows)["Run"]); Assert.Equal(new[] { "Warm-up run (not scored) ...", "Run 1 of 1 ..." }, pc.Said.Where(m => m.Kind == MessageKind.Unit).Select(m => m.Text)); Assert.Contains("FPS average while the PC warms up", pc.Log);
+        Assert.Equal(2, File.ReadAllLines(pc.Folder["watched.txt"]).Length); Assert.True(File.Exists(Path.Combine(request.Folder, "warmup.csv"))); Assert.Single(RunCatalog.Load(request.Root, TestKind.Demo)[0].Runs); pc.AssertCleanedUp();
+    }
+
     [Fact]
     public void A_warm_up_run_of_Dust2_is_played_first_and_never_counts()
     {
