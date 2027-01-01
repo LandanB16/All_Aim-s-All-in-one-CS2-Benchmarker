@@ -262,8 +262,9 @@ sealed class TimeChart : Chart
             if (kind == PanelKind.Fps && state.FpsTarget is double target) { high = Math.Max(high, target); low = Math.Min(low, target); }
             if (high <= 0) high = 1;
             double bottom = kind == PanelKind.Fps && low < double.MaxValue ? Math.Max(0, low - (high - low) * 0.15) : 0; if (kind == PanelKind.Fps && bottom < high * 0.35) bottom = 0;
-            // A flag of a note stands at the upper edge, where the highest frame would be too. So with flags the lines end below them.
-            double room = Flags > 0 && Area.Height > 4 * FlagRoom ? Math.Max(1.08, Area.Height / (Area.Height - FlagRoom)) : 1.08;
+            // A flag of a note stands at the upper edge, where the highest frame would be too. So with flags the lines end below them:
+            // the room is added to the usual one, because in a high graph the usual one is as much as a flag is high and the two would still meet.
+            double room = Flags > 0 && Area.Height > 4 * FlagRoom ? 1.08 * Area.Height / (Area.Height - FlagRoom) : 1.08;
             axis = (bottom, bottom + (high - bottom) * room * shrink);
         }
         SetAxes(state.From, state.To, axis.Bottom, axis.Top); PlaceMarks();
