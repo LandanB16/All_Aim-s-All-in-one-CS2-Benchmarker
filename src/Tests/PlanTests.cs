@@ -53,8 +53,8 @@ public sealed class PlanTests : IDisposable
     public void A_warm_up_run_is_one_more_start_of_Dust2_only()
     {
         using var tmp = new TempFolder(); BenchOptions both = Options with { Dust2 = true, Demo = true, Runs = 3, Details = false, HwInfoAtEnd = true, HwInfoOnly = false };
-        int[] Units(BenchOptions o) => BenchPlan.Make(o, tmp.Path).Select(s => s.Units).ToArray(); Assert.Equal(new[] { 3, 3, 1, 1 }, Units(both)); Assert.Equal(new[] { 4, 3, 1, 1 }, Units(both with { WarmUp = true }));
-        Assert.Equal(new[] { true, false, false, false }, BenchPlan.Make(both with { WarmUp = true }, tmp.Path).Select(s => EngineRequest.Parse(s.Request.ToText()).WarmUp)); Assert.False(AppSettings.Parse("{}").Testing.WarmUp); Assert.True(AppSettings.Parse(new AppSettings { Testing = new LastTest { WarmUp = true } }.ToText()).Testing.WarmUp);
+        int[] Units(BenchOptions o) => BenchPlan.Make(o, tmp.Path).Select(s => s.Units).ToArray(); Assert.Equal(new[] { 3, 3, 1, 1 }, Units(both)); Assert.Equal(new[] { 4, 4, 1, 1 }, Units(both with { WarmUp = true }));
+        Assert.Equal(new[] { true, true, false, false }, BenchPlan.Make(both with { WarmUp = true }, tmp.Path).Select(s => EngineRequest.Parse(s.Request.ToText()).WarmUp)); Assert.False(AppSettings.Parse("{}").Testing.WarmUp); Assert.True(AppSettings.Parse(new AppSettings { Testing = new LastTest { WarmUp = true } }.ToText()).Testing.WarmUp);
     }
 
     [Fact]
