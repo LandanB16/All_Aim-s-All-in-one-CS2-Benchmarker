@@ -184,7 +184,7 @@ func TestAGameThatClosesOrStaysSilentWhileItStartsIsNotWaitedFor(t *testing.T) {
 func (g *gameConsole) ready(at int) (commands []string) {
 	g.accept()
 	g.print("ChangeGameUIState: CSGO_GAME_UI_STATE_LOADINGSCREEN -> CSGO_GAME_UI_STATE_MAINMENU\n")
-	for len(commands) < 6 {
+	for len(commands) == 0 || !strings.HasPrefix(commands[len(commands)-1], "playdemo ") {
 		commands = append(commands, g.command())
 	}
 	g.print("fps_max = -1\n")

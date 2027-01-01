@@ -256,7 +256,7 @@ public class WholeRunTests
     [Fact]
     public void What_our_own_player_says_is_told_when_it_fails()
     {
-        using StandIns pc = new StandIns("player fails").WithoutManager(); Assert.True(pc.Run(OwnDemo(pc)) == EngineExit.Failed, pc.Log); Assert.Contains($"Error: cs2-demo did not finish the playback: The demo plays from tick {Watched(pc)[0].Split(' ').SkipWhile(a => a != "--from").ElementAt(1)} CS2 did not play the part to its end: Host_Error", pc.Log); Assert.Single(Watched(pc)); Assert.False(File.Exists(pc.Result("results.csv"))); pc.AssertCleanedUp();
+        using StandIns pc = new StandIns("player fails").WithoutManager(); Assert.True(pc.Run(OwnDemo(pc)) == EngineExit.Failed, pc.Log); Assert.Contains($"Error: cs2-demo did not finish the playback: The demo plays from tick {Watched(pc)[0].Split(' ').SkipWhile(a => a != "--from").ElementAt(1)} CS2 answered: fps_max = -1 CS2 did not play the part to its end: Host_Error", pc.Log); Assert.Single(Watched(pc)); Assert.False(File.Exists(pc.Result("results.csv"))); pc.AssertCleanedUp();
     }
 
     /// <summary>CS2 goes on without it then, and nobody has put away what CS2 has written into its folder.</summary>
