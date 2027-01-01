@@ -6,6 +6,7 @@
         <Button x:Name="OpenGraphs" Content="Show in graphs" Margin="0,0,8,0" IsEnabled="False" ToolTip="Choose one or more runs in the table first. Hold Ctrl to choose several." ToolTipService.ShowOnDisabled="True"/>
         <Button x:Name="Copy" Content="Copy" Margin="0,0,8,0" IsEnabled="False" ToolTip="Copies the chosen runs with all of their numbers, or all runs when none is chosen. Paste them into a spreadsheet."/>
         <Button x:Name="Rename" Content="Rename" Margin="0,0,8,0" IsEnabled="False" ToolTip="Gives the set of the chosen run another name" ToolTipService.ShowOnDisabled="True"/>
+        <Button x:Name="Delete" Content="Delete" Margin="0,0,8,0" IsEnabled="False" ToolTip="Takes the set of the chosen run out of the results and puts its folder into the Recycle Bin" ToolTipService.ShowOnDisabled="True"/>
         <Button x:Name="OpenFolder" Content="Open folder"/>
       </StackPanel>
       <ListBox x:Name="Which" Style="{StaticResource Segments}" HorizontalAlignment="Left" AutomationProperties.Name="Test"><ListBoxItem Content="Dust2"/><ListBoxItem Content="Demo"/></ListBox>

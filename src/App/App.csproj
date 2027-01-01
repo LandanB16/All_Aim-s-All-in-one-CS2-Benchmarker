@@ -27,6 +27,8 @@
     <PackageReference Include="OpenTK" Version="3.3.1" ExcludeAssets="runtime" />
     <PackageReference Include="OpenTK.GLWpfControl" Version="3.3.0" ExcludeAssets="runtime" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <!-- for the Recycle Bin of Windows. It is part of .NET Framework -->
+    <Reference Include="Microsoft.VisualBasic" />
     <Resource Include="Fonts/*.ttf" />
     <Resource Include="Icon.ico" />
     <Resource Include="Pictures/*.png" />

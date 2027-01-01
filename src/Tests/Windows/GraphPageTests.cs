@@ -357,6 +357,15 @@ public class GraphPageTests
     });
 
     [Fact]
+    public void A_deleted_set_is_gone_from_the_results_and_its_folder_from_the_disk() => OnPage(root => SetNote.Write(root, TestKind.Dust2, "tuned", "new BIOS"), async (w, g, root) =>
+    {
+        T Page<T>() => (T)(object)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; w.NavResults.IsChecked = true; ResultsPage p = Page<ResultsPage>(); p.Which.SelectedIndex = 0; await Task.Delay(300); Assert.False(p.Delete.IsEnabled);
+        p.Table.SelectedItem = p.Table.Items.OfType<ResultsPage.Line>().First(l => l.Label == "tuned"); Assert.True(p.Delete.IsEnabled); string folder = BenchPlan.Folder(root, TestKind.Dust2, "tuned"); Assert.True(Directory.Exists(folder));
+        Assert.Null(p.DeleteSet()); Assert.False(Directory.Exists(folder)); Assert.DoesNotContain(p.Table.Items.OfType<ResultsPage.Line>(), l => l.Label == "tuned"); Assert.Contains(p.Table.Items.OfType<ResultsPage.Line>(), l => l.Label == "baseline");
+        Assert.DoesNotContain(CsvTable.Read(BenchPlan.ResultsFile(root, TestKind.Dust2)).Rows, r => r["Label"] == "tuned"); Assert.False(p.Delete.IsEnabled);
+    });
+
+    [Fact]
     public void A_set_is_renamed_on_every_page_and_a_comparison_is_text() => OnPage(root => SetNote.Write(root, TestKind.Dust2, "tuned", "new BIOS"), async (w, g, root) =>
     {
         T Page<T>() => (T)(object)((System.Windows.Documents.AdornerDecorator)w.PageHost.Child).Child; w.NavResults.IsChecked = true; ResultsPage p = Page<ResultsPage>(); p.Which.SelectedIndex = 0; await Task.Delay(300); Assert.False(p.Rename.IsEnabled); string color = Saved(root).Colors["Dust2|tuned"];
