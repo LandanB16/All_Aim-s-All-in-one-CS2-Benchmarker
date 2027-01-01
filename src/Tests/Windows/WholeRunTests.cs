@@ -228,6 +228,14 @@ public class WholeRunTests
         List<CsvTable.Row> rows = CsvTable.Read(pc.Result("results.csv")).Rows; Assert.Equal(2, rows.Count); CsvTable.Row row = rows[0]; Assert.Equal(("my demo.dem", "1280x720", "3", "2", "True", "me"), (row["Demo"], row["Resolution"], row["Round"], row["Seconds"], row["OwnResolution"], row["Player"]));
         string told = $"play --demo {request.DemoFile} --from {row["StartTick"]} --to {row.Number("StartTick") + 4 * 64} --rate 64 --game {pc.At.Game} --settings {pc.At.DemoSettings} --width 1280 --height 720 --player 4"; Assert.Equal(2, Watched(pc).Length); Assert.All(Watched(pc), l => Assert.StartsWith(told, l));
         Assert.Contains($"cs2_user_keys_0_slot0.vcfg: my keys\ncs2_video.txt: {StandIns.Video}", File.ReadAllText(pc.Folder["settings-in-use.txt"])); Assert.Contains("Playback: 1280x720 fullscreen", pc.Log); Assert.DoesNotContain("CS Demo Manager", pc.Log); Assert.True(RunData.Load(RunCatalog.Load(request.Root, TestKind.Demo)[0].Runs[0]).Certain); pc.AssertCleanedUp();
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(pc.Log, "CS2 runs with fps_max -1")); // said once, not for every run
+    }
+
+    [Fact]
+    public void A_demo_test_says_when_CS2_made_another_limit_of_the_FPS()
+    {
+        using StandIns pc = new StandIns("other limit").WithoutManager(); Assert.True(pc.Run(OwnDemo(pc)) == EngineExit.Done, pc.Log);
+        Assert.Contains("CS2 was told fps_max -1 and made it fps_max 0", pc.Log); pc.AssertCleanedUp();
     }
 
     [Fact]
@@ -248,7 +256,7 @@ public class WholeRunTests
     [Fact]
     public void What_our_own_player_says_is_told_when_it_fails()
     {
-        using StandIns pc = new StandIns("player fails").WithoutManager(); Assert.True(pc.Run(OwnDemo(pc)) == EngineExit.Failed, pc.Log); Assert.Contains($"Error: cs2-demo did not finish the playback: The demo plays from tick {Watched(pc)[0].Split(' ').SkipWhile(a => a != "--from").ElementAt(1)} CS2 did not play the part to its end: Host_Error", pc.Log); Assert.Single(Watched(pc)); Assert.False(File.Exists(pc.Result("results.csv"))); pc.AssertCleanedUp();
+        using StandIns pc = new StandIns("player fails").WithoutManager(); Assert.True(pc.Run(OwnDemo(pc)) == EngineExit.Failed, pc.Log); Assert.Contains($"Error: cs2-demo did not finish the playback: The demo plays from tick {Watched(pc)[0].Split(' ').SkipWhile(a => a != "--from").ElementAt(1)} CS2 answered: fps_max = -1 CS2 did not play the part to its end: Host_Error", pc.Log); Assert.Single(Watched(pc)); Assert.False(File.Exists(pc.Result("results.csv"))); pc.AssertCleanedUp();
     }
 
     /// <summary>CS2 goes on without it then, and nobody has put away what CS2 has written into its folder.</summary>

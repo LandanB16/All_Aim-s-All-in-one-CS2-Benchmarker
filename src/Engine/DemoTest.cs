@@ -15,7 +15,7 @@ namespace Cs2Benchmark.Engine;
 /// </summary>
 sealed class DemoTest : BenchTest
 {
-    readonly DemoManager manager; readonly RecordingSettings own, played; DemoRound pick = new(); string arguments = ""; (string Width, string Height) ownSize; bool copied;
+    readonly DemoManager manager; readonly RecordingSettings own, played; DemoRound pick = new(); string arguments = ""; (string Width, string Height) ownSize; bool copied, limitSaid;
 
     public DemoTest(Installation at, EngineRequest request, Reporter report, StopSignal stop) : base(at, request, report, stop) { manager = new DemoManager(at); own = new RecordingSettings(at, true); played = new RecordingSettings(at); }
 
@@ -234,6 +234,11 @@ sealed class DemoTest : BenchTest
             if (said.IndexOf("Counter-Strike closed", StringComparison.OrdinalIgnoreCase) < 0) throw new InvalidOperationException($"{request.Tools.DemoProgram} did not finish the playback: {said}");
             if (focusAt == null || focusAt > total - t.DemoMeasured - t.DemoTail) throw new SpoiledRunException("CS2 was not in front during the whole measured part");
             if (game?.Tries > 0) report.Say("  CS2 started behind another window and was brought to the front");
+            // Our own program asks CS2 for its limit and passes the answer on. CS Demo Manager cannot ask, so nothing is known there.
+            if (!limitSaid && GameSettings.FpsLimitIn(new[] { said }) is string fps)
+            {
+                limitSaid = true; report.Say($"  {(fps == GameSettings.NoFpsLimitValue ? "CS2 runs with" : $"CS2 was told {GameSettings.NoFpsLimit} and made it")} fps_max {fps}");
+            }
             done = true;
             return new Playback(csv, total - gameAt, ended, recorder);
         }

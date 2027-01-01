@@ -39,7 +39,7 @@ static class DemoPlayer
         string settings = Path.Combine(Program.Value(args, "--settings"), "cfg"), profile = Path.Combine(Program.Home, @"steamapps\common\Counter-Strike Global Offensive\game\csgo\timedemo_profile.csv"); bool there = File.Exists(profile);
         File.AppendAllText(Path.Combine(Program.Home, "watched.txt"), string.Join(" ", args) + "\r\n"); File.AppendAllText(Path.Combine(Program.Home, "settings-in-use.txt"), string.Concat(Directory.GetFiles(settings).OrderBy(f => f, StringComparer.Ordinal).Select(f => $"{Path.GetFileName(f)}: {File.ReadAllText(f)}\n")));
         using Process game = Process.Start(new ProcessStartInfo(Program.Value(args, "--game"), "demo " + (Program.Behaves("player fails") ? "2" : "6")) { UseShellExecute = false });
-        Console.WriteLine($"The demo plays from tick {Program.Value(args, "--from")}"); File.WriteAllText(profile, "frames"); foreach (string f in Directory.GetFiles(settings)) File.WriteAllText(f, "saved by CS2");
+        Console.WriteLine($"The demo plays from tick {Program.Value(args, "--from")}"); Console.WriteLine("CS2 answered: fps_max = " + (Program.Behaves("other limit") ? "0" : "-1")); File.WriteAllText(profile, "frames"); foreach (string f in Directory.GetFiles(settings)) File.WriteAllText(f, "saved by CS2");
         game.WaitForExit(); if (Program.Behaves("player hangs")) Thread.Sleep(120000); if (!there) File.Delete(profile);
         if (game.ExitCode != 0 || Program.Behaves("player fails")) return Fail("CS2 did not play the part to its end: Host_Error"); // also when somebody else has ended the game
         Console.WriteLine("Counter-Strike closed"); return 0;

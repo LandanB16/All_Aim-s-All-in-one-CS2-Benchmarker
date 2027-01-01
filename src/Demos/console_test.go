@@ -184,9 +184,10 @@ func TestAGameThatClosesOrStaysSilentWhileItStartsIsNotWaitedFor(t *testing.T) {
 func (g *gameConsole) ready(at int) (commands []string) {
 	g.accept()
 	g.print("ChangeGameUIState: CSGO_GAME_UI_STATE_LOADINGSCREEN -> CSGO_GAME_UI_STATE_MAINMENU\n")
-	for len(commands) < 5 {
+	for len(commands) == 0 || !strings.HasPrefix(commands[len(commands)-1], "playdemo ") {
 		commands = append(commands, g.command())
 	}
+	g.print("fps_max = -1\n")
 	g.print("No such cvar\n")
 	g.print("Demo Skipping finished at tick 3\n") // the jump to the first tick comes before that to the part
 	g.print(fmt.Sprintf("Demo Skipping finished at tick %d\n", at))
@@ -198,7 +199,7 @@ func TestAPartIsPlayedFromTheViewOfThePlayer(t *testing.T) {
 	told := make(chan []string, 1)
 	go func() {
 		all := g.ready(1010)
-		for len(all) < 9 {
+		for len(all) < 10 {
 			all = append(all, g.command())
 		}
 		g.print("CL:  disconnect demo reached end tick\n")
@@ -211,7 +212,7 @@ func TestAPartIsPlayedFromTheViewOfThePlayer(t *testing.T) {
 	if err := direct(p, g.port(), gone); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"fps_max -1", "demo_ui_mode 0", "demo_pause_at_end 0", "demo_quitafterplayback 1", `playdemo "C:\Demos\my demo.dem" start=1100 end=1500`, "spec_mode 1", "spec_player 9", "spec_mode 1", "spec_player 9"} // the game counts players from 1 and begins 100 ticks early
+	want := []string{"fps_max -1", "fps_max", "demo_ui_mode 0", "demo_pause_at_end 0", "demo_quitafterplayback 1", `playdemo "C:\Demos\my demo.dem" start=1100 end=1500`, "spec_mode 1", "spec_player 9", "spec_mode 1", "spec_player 9"} // the game counts players from 1 and begins 100 ticks early
 	if got := <-told; strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the game was told %q", got)
 	}
@@ -238,5 +239,18 @@ func TestAPlaybackThatFailsSaysWhy(t *testing.T) {
 		if err := direct(p, g.port(), gone); err == nil || err.Error() != c.want {
 			t.Errorf("the error is %v instead of %s", err, c.want)
 		}
+	}
+}
+
+func TestTheLimitThatTheGameAnswersIsFound(t *testing.T) {
+	g, c := both(t)
+	if got := fpsLimit(c, c.mark()); got != "" {
+		t.Errorf("a limit was found before the game answered: %q", got)
+	}
+	from := c.mark()
+	g.print("[Console] fps_max -1\nfps_max = 0\n") // what was sent is repeated, and is no answer
+	c.wait(from, is("fps_max = 0"), time.Second)
+	if got := fpsLimit(c, from); got != "fps_max = 0" {
+		t.Errorf("the limit is %q", got)
 	}
 }
