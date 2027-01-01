@@ -25,11 +25,19 @@ sealed class RecordingSettings
     static readonly string[] OwnParts = { Path.Combine("local", "cfg"), "remote" };
     string About => Path.Combine(Backup, "about.json");
 
-    SortedDictionary<string, byte[]>? Files(string folder)
+    /// <param name="held">
+    /// Gets the files that CS2 shares with nobody while it runs, such as trustedlaunch.cfg. They are left out, because one file that cannot be read must not
+    /// keep all the others from being copied. Without this list such a file is an error.
+    /// </param>
+    SortedDictionary<string, byte[]>? Files(string folder, List<string>? held = null)
     {
         if (!Directory.Exists(folder)) return null; var all = new SortedDictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         foreach (string part in own ? OwnParts.Select(p => Path.Combine(folder, p)).Where(Directory.Exists) : new[] { folder })
-            foreach (string f in Directory.GetFiles(part, "*", SearchOption.AllDirectories)) if (!own || Path.GetFileName(f) != "cs2_video.txt") /* that one has a copy of its own */ all[f.Substring(folder.Length).TrimStart('\\', '/')] = SafeFile.Read(f);
+            foreach (string f in Directory.GetFiles(part, "*", SearchOption.AllDirectories))
+            {
+                if (own && Path.GetFileName(f) == "cs2_video.txt") continue; // that one has a copy of its own
+                string name = f.Substring(folder.Length).TrimStart('\\', '/'); if (held == null) all[name] = SafeFile.Read(f); else if (SafeFile.ReadShared(f) is byte[] read) all[name] = read; else held.Add(name);
+            }
         return all;
     }
 
@@ -48,10 +56,11 @@ sealed class RecordingSettings
     public bool IsPending => Directory.Exists(Backup);
 
     /// <summary>Copies the folder. A copy that an interrupted recording left behind is never replaced.</summary>
-    public void Keep(string folder)
+    /// <param name="held">Gets the files that a running CS2 shares with nobody. They are not in the copy and stay as they are.</param>
+    public void Keep(string folder, List<string>? held = null)
     {
         if (IsPending) throw new InvalidOperationException(Pending);
-        string fresh = Backup + ".new"; if (Directory.Exists(fresh)) SafeFile.Discard(fresh); SortedDictionary<string, byte[]>? files = Files(folder);
+        string fresh = Backup + ".new"; if (Directory.Exists(fresh)) SafeFile.Discard(fresh); SortedDictionary<string, byte[]>? files = Files(folder, held);
         Directory.CreateDirectory(fresh); if (files != null) Save(files, Path.Combine(fresh, "files"));
         SafeFile.Write(Path.Combine(fresh, Path.GetFileName(About)), Encoding.UTF8.GetBytes(new Json.Map { ["Folder"] = folder, ["Print"] = Print(files), ["None"] = files == null }.ToText()));
         SafeFile.MoveFolder(fresh, Backup); // from here on the copy is complete
@@ -61,7 +70,11 @@ sealed class RecordingSettings
     /// For the settings of the user: called when CS2 has just started. Steam has brought the settings from its cloud by then, perhaps newer ones from another PC, and
     /// CS2 only writes them later.
     /// </summary>
-    public void KeepOwn(Reporter report) => report.Safely("copying your own CS2 settings", () => { if (!IsPending && at.VideoSettings() is string video) Keep(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(video)!, "..", ".."))); });
+    public void KeepOwn(Reporter report) => report.Safely("copying your own CS2 settings", () =>
+    {
+        if (IsPending || at.VideoSettings() is not string video) return; var held = new List<string>(); Keep(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(video)!, "..", "..")), held);
+        if (held.Count > 0) report.Say($"  CS2 has {string.Join(", ", held.Select(Path.GetFileName))} open for itself alone, so {(held.Count == 1 ? "it is" : "they are")} not in the copy of your own CS2 settings");
+    });
 
     /// <summary>The copy, or null when a power cut has damaged it. Its files are null when there was no folder.</summary>
     (string Folder, SortedDictionary<string, byte[]>? Files)? Read()
