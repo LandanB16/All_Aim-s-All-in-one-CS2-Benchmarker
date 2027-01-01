@@ -74,6 +74,16 @@ public sealed class PlanTests : IDisposable
     }
 
     [Fact]
+    public void A_deleted_set_leaves_the_results_and_keeps_its_numbers_in_its_folder()
+    {
+        using var tmp = new TempFolder(); string file = BenchPlan.ResultsFile(tmp.Path, TestKind.Dust2); System.IO.File.WriteAllLines(file, new[] { "Label,Run,Date,AvgFps", "old one,1,2026-12-27T10:00:00,300", "other,1,2026-12-27T11:00:00,310", "old one,2,2026-12-27T10:03:00,301" });
+        SetNote.Write(tmp.Path, TestKind.Dust2, "old one", "stock"); string folder = BenchPlan.Folder(tmp.Path, TestKind.Dust2, "old one"); Assert.Contains("no results named", ResultFile.Remove(tmp.Path, TestKind.Dust2, "nobody"));
+        Assert.Null(ResultFile.Remove(tmp.Path, TestKind.Dust2, "OLD ONE")); Assert.Equal(new[] { "other" }, CsvTable.Read(file).Rows.Select(r => r["Label"])); Assert.False(System.IO.File.Exists(file + ".new"));
+        CsvTable kept = CsvTable.Read(System.IO.Path.Combine(folder, ResultFile.DeletedRows)); Assert.Equal(new[] { "300", "301" }, kept.Rows.Select(r => r["AvgFps"])); Assert.Equal(new[] { "Label", "Run", "Date", "AvgFps" }, kept.Columns); Assert.Equal("stock", SetNote.Read(tmp.Path, TestKind.Dust2, "old one")); // the folder is the caller's to move
+        Assert.Null(ResultFile.Remove(tmp.Path, TestKind.Dust2, "other")); Assert.Empty(CsvTable.ReadIfThere(file).Rows); Assert.Empty(ResultFile.Labels(CsvTable.ReadIfThere(file))); // a set without a folder, and the last one
+    }
+
+    [Fact]
     public void A_set_can_get_another_name()
     {
         using var tmp = new TempFolder(); string file = BenchPlan.ResultsFile(tmp.Path, TestKind.Dust2); System.IO.File.WriteAllLines(file, new[] { "Label,Run,Date,AvgFps", "old one,1,2026-12-27T10:00:00,300", "other,1,2026-12-27T11:00:00,310", "old one,2,2026-12-27T10:03:00,301" });

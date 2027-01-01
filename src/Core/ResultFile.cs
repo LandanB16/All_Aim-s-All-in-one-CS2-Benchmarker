@@ -61,6 +61,32 @@ public static class ResultFile
         }
     }
 
+    /// <summary>The lines of a deleted set, in its folder. Whoever takes the folder out of the Recycle Bin still has its numbers.</summary>
+    public const string DeletedRows = "deleted-results.csv";
+
+    /// <summary>
+    /// Takes a set out of the results. Its lines are written into its folder first, so they are never only in memory. The folder itself stays: the caller decides what
+    /// happens to it. Returns what is wrong, or null when the set is gone from the results.
+    /// </summary>
+    public static string? Remove(string root, TestKind test, string label)
+    {
+        string file = BenchPlan.ResultsFile(root, test), fresh = file + ".new";
+        try
+        {
+            CsvTable table = CsvTable.ReadIfThere(file); AddLeftBehind(table, fresh);
+            List<CsvTable.Row> rows = Runs(table, label); if (rows.Count == 0) return $"There are no results named '{label}' any more.";
+            string folder = BenchPlan.Folder(root, test, rows[0]["Label"]); // as the results spell the name
+            if (Directory.Exists(folder)) { var kept = new CsvTable(); foreach (CsvTable.Row r in rows) kept.Add(table.Columns.Select(c => new KeyValuePair<string, string>(c, r[c]))); kept.Write(Path.Combine(folder, DeletedRows)); }
+            foreach (CsvTable.Row r in rows) table.Rows.Remove(r);
+            table.Write(fresh); Replace(fresh, file); return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            try { File.Delete(fresh); } catch (Exception left) when (left is IOException or UnauthorizedAccessException) { }
+            return $"It could not be deleted. Close other programs that use its files. {e.Message}";
+        }
+    }
+
     /// <summary>When a results file stayed open for too long, its new row is still in the file beside it.</summary>
     static void AddLeftBehind(CsvTable table, string fresh)
     {

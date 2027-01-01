@@ -31,7 +31,7 @@ partial class ResultsPage : UserControl
         Which.SelectionChanged += delegate { SaveNote(); test = Which.SelectedIndex == 1 ? TestKind.Demo : TestKind.Dust2; Fill(); };
         Table.SelectionChanged += delegate { OpenGraphs.IsEnabled = Chosen.Any(r => r.HasRecording); ShowNote(); }; Search.TextChanged += delegate { Fill(); }; Note.LostKeyboardFocus += delegate { SaveNote(); }; Note.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; SaveNote(); } };
         Loaded += delegate { if (Window.GetWindow(this) is Window w) { w.Closing -= OnClosing; w.Closing += OnClosing; } }; Table.MouseDoubleClick += (_, e) => { if (Tables.RowOf(e.OriginalSource) != null) Open(Chosen); }; Table.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && Chosen.Count > 0) { e.Handled = true; Open(Chosen); } };
-        OpenGraphs.Click += delegate { Open(Chosen); }; averages.Chosen += set => Open(set.Runs); Copy.Click += delegate { CopyRuns(); }; Rename.Click += delegate { if (noted is { } n) new Dialogs.NameDialog(Window.GetWindow(this)!, $"Rename {n.Label}", "Its runs, its folder, its note and its color stay together.", n.Label, name => RenameTo(name)).ShowDialog(); }; OpenFolder.Click += delegate { Folders.Open(model.Root, model); }; model.ResultsChanged += Fill;
+        OpenGraphs.Click += delegate { Open(Chosen); }; averages.Chosen += set => Open(set.Runs); Copy.Click += delegate { CopyRuns(); }; Rename.Click += delegate { if (noted is { } n) new Dialogs.NameDialog(Window.GetWindow(this)!, $"Rename {n.Label}", "Its runs, its folder, its note and its color stay together.", n.Label, name => RenameTo(name)).ShowDialog(); }; OpenFolder.Click += delegate { Folders.Open(model.Root, model); }; Delete.Click += delegate { AskToDelete(); }; model.ResultsChanged += Fill;
         Which.SelectedIndex = model.Newest?.Test == nameof(TestKind.Demo) ? 1 : 0;
     }
 
@@ -48,7 +48,7 @@ partial class ResultsPage : UserControl
     void ShowNote()
     {
         SaveNote(); List<string> labels = Chosen.Select(r => r.Label).Distinct().ToList(); noted = null;
-        string text = labels.Count == 1 ? SetNote.Read(model.Root, test, labels[0]) : ""; Note.Text = text; Note.IsEnabled = Rename.IsEnabled = labels.Count == 1; if (labels.Count == 1) noted = (test, labels[0], text);
+        string text = labels.Count == 1 ? SetNote.Read(model.Root, test, labels[0]) : ""; Note.Text = text; Note.IsEnabled = Rename.IsEnabled = Delete.IsEnabled = labels.Count == 1; if (labels.Count == 1) noted = (test, labels[0], text);
     }
 
     /// <summary>Returns what is wrong, or null when the chosen set has the new name.</summary>
@@ -58,6 +58,25 @@ partial class ResultsPage : UserControl
         if (model.Recording) return "A video is being recorded. Wait until it is done.";
         SaveNote(); model.Forget(); if (ResultFile.Rename(model.Root, n.Test, n.Label, name) is string wrong) return wrong;
         noted = null; model.Settings.Renamed(n.Test, n.Label, name); model.SaveSettings(); model.Reload(); return null;
+    }
+
+    void AskToDelete()
+    {
+        if (noted is not { } n) return; int runs = model.Sets(n.Test).FirstOrDefault(s => s.Label == n.Label)?.Runs.Count ?? 0; Window owner = Window.GetWindow(this)!;
+        if (!Dialogs.QuestionDialog.Ask(owner, $"Delete {n.Label}?", $"Its {(runs == 1 ? "run leaves" : $"{runs} runs leave")} the results and the comparisons. Its folder with the recordings goes to the Recycle Bin of Windows, with a copy of its numbers in it.", "Delete", "Cancel")) return;
+        if (DeleteSet() is string wrong) Dialogs.QuestionDialog.Tell(owner, "Not everything was deleted", wrong);
+    }
+
+    /// <summary>Returns what is wrong, or null when the chosen set is gone from the results and its folder is in the Recycle Bin.</summary>
+    internal string? DeleteSet()
+    {
+        if (noted is not { } n) return null;
+        if (model.Recording) return "A video is being recorded. Wait until it is done.";
+        SaveNote(); model.Forget(); if (ResultFile.Remove(model.Root, n.Test, n.Label) is string wrong) return wrong;
+        noted = null; string folder = BenchPlan.Folder(model.Root, n.Test, n.Label); string? left = null;
+        try { if (System.IO.Directory.Exists(folder)) Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(folder, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); }
+        catch (System.Exception e) when (Errors.OfFile(e) || e is System.OperationCanceledException) { left = $"{n.Label} is gone from the results, but its folder could not be moved to the Recycle Bin: {e.Message} It is still here: {folder}"; }
+        model.Reload(); return left;
     }
 
     void SaveNote()
