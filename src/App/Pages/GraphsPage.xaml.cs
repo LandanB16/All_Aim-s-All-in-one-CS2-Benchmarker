@@ -136,7 +136,20 @@ partial class GraphsPage : UserControl
     }
 
     /// <summary>The color that the user gave this run alone, or else the color of its set in the brightness of the run.</summary>
-    Color ColorOf(SavedRun run) => OwnColor(run) is string own ? Look.FromHex(own) : Look.Shade(SetColor(run.Label), Shades[shades[run.Key] % Shades.Length]);
+    Color ColorOf(SavedRun run) => OwnColor(run) is string own ? Look.FromHex(own) : Shaded(SetColor(run.Label), Shades[shades[run.Key] % Shades.Length]);
+
+    /// <summary>
+    /// The color of a set in the brightness of one of its runs. A brighter run of a set that is bright already would be nearly white, like the text and the grid,
+    /// so the brighter shades of such a set end where they can still be told from the text, and keep their order.
+    /// </summary>
+    internal static Color Shaded(Color set, double amount)
+    {
+        if (amount <= 0) return Look.Shade(set, amount);
+        double most = Shades.Max(), limit = most; Color ink = Look.Color("Ink"); while (limit > 0.1 && Look.Contrast(Look.Shade(set, limit), ink) < ApartFromText) limit -= 0.02;
+        return Look.Shade(set, amount * limit / most);
+    }
+    /// <summary>How much a line has to differ from the text, as a contrast.</summary>
+    const double ApartFromText = 1.7;
     string? OwnColor(SavedRun run) => model.Settings.Colors.TryGetValue(AppSettings.ColorKey(run), out string? hex) && AppSettings.IsColor(hex) ? hex : null;
     static LineStyle StyleOf(GraphSetup setup) => new(setup.LineWidth, setup.FpsSeconds, setup.Band);
 

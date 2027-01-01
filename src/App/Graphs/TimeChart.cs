@@ -199,6 +199,10 @@ sealed class TimeChart : Chart
         PinnedNote? best = null; double nearest = NoteFlags.Size; foreach (PinnedNote n in state.Notes) { double away = Math.Abs(PixelX(n.Second) - p.X); if (n.Second >= state.From && n.Second <= state.To && away < nearest) { nearest = away; best = n; } }
         return best;
     }
+    /// <summary>The pixels at the upper edge that are kept free for the flags, so that a flag, the dot of a stutter and the ring of the chosen frame are not on top of each other.</summary>
+    const double FlagRoom = 26;
+    /// <summary>The value at the upper edge.</summary>
+    internal double Highest => axis.Top;
     /// <summary>How many flags of notes can be seen.</summary>
     internal int Flags => kind != PanelKind.FrameTime ? 0 : state.Notes.Count(n => n.Second >= state.From && n.Second <= state.To);
 
@@ -258,7 +262,10 @@ sealed class TimeChart : Chart
             if (kind == PanelKind.Fps && state.FpsTarget is double target) { high = Math.Max(high, target); low = Math.Min(low, target); }
             if (high <= 0) high = 1;
             double bottom = kind == PanelKind.Fps && low < double.MaxValue ? Math.Max(0, low - (high - low) * 0.15) : 0; if (kind == PanelKind.Fps && bottom < high * 0.35) bottom = 0;
-            axis = (bottom, bottom + (high - bottom) * 1.08 * shrink);
+            // A flag of a note stands at the upper edge, where the highest frame would be too. So with flags the lines end below them:
+            // the room is added to the usual one, because in a high graph the usual one is as much as a flag is high and the two would still meet.
+            double room = Flags > 0 && Area.Height > 4 * FlagRoom ? 1.08 * Area.Height / (Area.Height - FlagRoom) : 1.08;
+            axis = (bottom, bottom + (high - bottom) * room * shrink);
         }
         SetAxes(state.From, state.To, axis.Bottom, axis.Top); PlaceMarks();
     }
