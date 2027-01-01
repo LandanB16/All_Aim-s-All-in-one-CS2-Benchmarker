@@ -148,14 +148,6 @@ public sealed class AppSettings
     public AppChoice Background { get; set; } = new();
     /// <summary>The file could not be opened. It is left alone then, because saving would replace good settings with the normal ones.</summary>
     public bool Untouchable { get; private set; }
-    /// <summary>The key for PandaScore, encrypted by Windows. Empty means that it is not asked about professional matches.</summary>
-    public string PandaScoreKey { get; set; } = "";
-    /// <summary>The same for FACEIT.</summary>
-    public string FaceitKey { get; set; } = "";
-    /// <summary>The page of FACEIT that was looked at last, so that a ranking is there again the next time.</summary>
-    public string FaceitPage { get; set; } = "";
-    /// <summary>Which parts of the Pro events page are on.</summary>
-    public ProChoice Pro { get; set; } = new();
 
     public static string ColorKey(TestKind test, string label) => $"{test}|{label}";
     /// <summary>A run can have a color of its own. Without one it has the color of its set, in a brightness of its own.</summary>
@@ -218,7 +210,7 @@ public sealed class AppSettings
             ["AnimatedSky"] = AnimatedSky, ["WindowWidth"] = WindowWidth, ["WindowHeight"] = WindowHeight, ["Maximized"] = Maximized, ["LeetifyKey"] = LeetifyKey, ["UseLeetify"] = UseLeetify, ["Recording"] = Recording, ["Testing"] = Testing.ToMap(), ["Tools"] = Tools.ToMap(), ["OwnToolsOffered"] = OwnToolsOffered, ["HighPower"] = HighPower, ["Paces"] = paces, ["LatencyRuns"] = LatencyRuns, ["Forgiven"] = Forgiven, ["EndSound"] = EndSound, ["Watching"] = Watching.ToMap(), ["Background"] = Background.ToMap(), ["Graphs"] = Write(Graphs), ["Colors"] = colors,
             ["Views"] = new Json.List(Views.Select(v => (object?)new Json.Map { ["Name"] = v.Name, ["Test"] = v.Test.ToString(), ["Runs"] = new Json.List(v.Runs), ["Setup"] = Write(v.Setup) }))
         };
-        all["PandaScoreKey"] = PandaScoreKey; all["FaceitKey"] = FaceitKey; all["FaceitPage"] = FaceitPage; all["Pro"] = Pro.ToMap(); return all.ToText();
+        return all.ToText();
     }
 
     static Json.Map Write(GraphSetup s) => new()
@@ -239,7 +231,6 @@ public sealed class AppSettings
         };
         if (m.Child("Paces") is Json.Map paces) foreach (string key in paces.Keys) if (paces.Number(key) is > 0 and double p) s.Paces[key] = p;
         if (m.Child("Colors") is Json.Map colors) foreach (string key in colors.Keys) if (colors.Text(key) is string c && IsColor(c)) s.Colors[key] = c;
-        s.PandaScoreKey = m.Text("PandaScoreKey") ?? ""; s.FaceitKey = m.Text("FaceitKey") ?? ""; s.FaceitPage = m.Text("FaceitPage") ?? ""; s.Pro = ProChoice.From(m.Child("Pro"));
         foreach (Json.Map v in m.Items("Views").Maps)
             if (v.Text("Name") is { Length: > 0 } name)
                 s.Views.Add(new SavedView(name, ReadSetup(v.Child("Setup")), Read(v.Text("Test"), TestKind.Dust2), v.Items("Runs").Texts.ToList()));
