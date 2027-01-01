@@ -6,8 +6,7 @@
   <Target Name="Layout" AfterTargets="Build">
     <ItemGroup>
       <LayoutProgram Include="$(OutDir)CS2 Benchmark.exe;$(OutDir)CS2 Benchmark.exe.config" />
-      <LayoutLibrary Include="$(OutDir)*.dll" Exclude="$(OutDir)Microsoft.Web.WebView2.WinForms.dll" />
-      <LayoutLibrary Include="$(OutDir)runtimes/win-x64/native/WebView2Loader.dll" Condition="!Exists('$(OutDir)WebView2Loader.dll')" />
+      <LayoutLibrary Include="$(OutDir)*.dll" />
       <LayoutNative Include="$(OutDir)x64/lib*.dll" />
       <LayoutLicense Include="$(MSBuildThisFileDirectory)Licenses/*.txt" />
       <!-- with the libraries of these programs. They stay beside them, because some have the name of one in "bin" and another version -->

@@ -105,28 +105,6 @@
         <TextBlock x:Name="LeetifyNote" Style="{StaticResource Note}" Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
       </StackPanel></Border>
 
-      <TextBlock Text="Pro events" Style="{StaticResource Head}" Margin="0,18,0,8"/>
-      <Border Style="{StaticResource Row}"><DockPanel>
-        <CheckBox x:Name="ProShown" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Pro events page"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Pro events page" Style="{StaticResource Name}" theme:Help.Topic="Settings.Pro"/><TextBlock Style="{StaticResource Note}" Text="The page below Record with matches, events, FACEIT and pro demos. Off takes it out of the navigation, and nothing of it runs."/></StackPanel>
-      </DockPanel></Border>
-      <Border Style="{StaticResource Row}"><DockPanel>
-        <CheckBox x:Name="ProWeb" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Browser on the page"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Browser on the page" Style="{StaticResource Name}" theme:Help.Topic="Settings.ProWeb"/><TextBlock Style="{StaticResource Note}" Text="Shows the pages of HLTV and FACEIT in the app. Off never starts it. Demos can still be added from a file."/></StackPanel>
-      </DockPanel></Border>
-      <Border Style="{StaticResource Row}"><DockPanel>
-        <CheckBox x:Name="ProAds" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Block ads"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Block ads" Style="{StaticResource Name}" theme:Help.Topic="Settings.ProAds"/><TextBlock Style="{StaticResource Note}" Text="Asks the DNS of AdGuard which addresses only have ads. Only for this browser."/></StackPanel>
-      </DockPanel></Border>
-      <Border Style="{StaticResource Row}"><DockPanel>
-        <CheckBox x:Name="ProCookies" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Answer cookie banners"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Answer cookie banners" Style="{StaticResource Name}" theme:Help.Topic="Settings.ProCookies"/><TextBlock Style="{StaticResource Note}" Text="Accepts cookies, or refuses them if Windows is set to block them. Off leaves the banners to you."/></StackPanel>
-      </DockPanel></Border>
-      <Border Style="{StaticResource Row}"><DockPanel>
-        <CheckBox x:Name="ProTables" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Tables with your own keys"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Tables with your own keys" Style="{StaticResource Name}" theme:Help.Topic="Settings.ProTables"/><TextBlock Style="{StaticResource Note}" Text="Uses PandaScore and FACEIT with your keys instead of the web pages. Off keeps the keys, but asks nothing."/></StackPanel>
-      </DockPanel></Border>
-
       <TextBlock Text="About" Style="{StaticResource Head}" Margin="0,18,0,8"/>
       <Border Style="{StaticResource Row}"><DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><Button x:Name="LookForUpdate" Content="Look for a new version"/><Button x:Name="GetUpdate" Content="Open download page" Margin="8,0,0,0" Visibility="Collapsed"/></StackPanel>

@@ -41,21 +41,16 @@ sealed class AppModel
     /// <summary>The demos on this PC.</summary>
     public DemoLibrary Demos { get; }
     public Leetify Leetify { get; }
-    /// <summary>The events and results of professional matches.</summary>
-    public PandaScore PandaScore { get; }
-    public Faceit Faceit { get; }
-    /// <summary>Where the pages are that are shown, and where their cookies go.</summary>
+    /// <summary>Where the programs and files of this PC are, and how long the parts of a test take.</summary>
     public Installation At { get; }
-    /// <summary>The demos of them on this PC.</summary>
-    public ProDemos ProDemos { get; }
     /// <summary>Another page wants to test or record this round of a demo.</summary>
     public event Action<string, int, bool>? DemoWanted;
     /// <summary>CS2 plays a demo for a video, so no test can start.</summary>
     public bool Recording { get; set; }
 
-    public AppModel(string root, DemoLibrary? demos = null, Leetify? leetify = null, PandaScore? pandaScore = null, Faceit? faceit = null)
+    public AppModel(string root, DemoLibrary? demos = null, Leetify? leetify = null)
     {
-        Demos = demos ?? new DemoLibrary(root); Leetify = leetify ?? new Leetify(); PandaScore = pandaScore ?? new PandaScore(); Faceit = faceit ?? new Faceit(); At = Installation.For(root); ProDemos = new ProDemos(root);
+        Demos = demos ?? new DemoLibrary(root); Leetify = leetify ?? new Leetify(); At = Installation.For(root);
         Root = root; Settings = AppSettings.Load(root, out string? problem); FirstProblem = problem;
         foreach (TestKind test in new[] { TestKind.Dust2, TestKind.Demo }) Load(test);
     }
@@ -141,8 +136,6 @@ sealed class AppModel
 
     /// <summary>Another program measures from now on. Pages that name it have to say so.</summary>
     public event Action? ToolsChanged;
-    public event Action? ProChanged;
-    public void UsePro(ProChoice pro) { Settings.Pro = pro; SaveSettings(); ProChanged?.Invoke(); }
     public void Use(OwnTools tools) { Settings.Tools = tools; SaveSettings(); ToolsChanged?.Invoke(); }
 
     // ---------- recordings ----------

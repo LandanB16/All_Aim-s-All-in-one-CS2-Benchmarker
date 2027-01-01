@@ -160,6 +160,14 @@ public class GraphTests
         Directory.CreateDirectory(folder); File.WriteAllText(Path.Combine(folder, MomentNotes.FileName), "{ broken"); Assert.Empty(MomentNotes.Read(folder));
     }
 
+    [Fact]
+    public void Settings_of_a_version_with_the_Pro_events_page_still_load()
+    {
+        using var tmp = new TempFolder(); tmp.Write(AppSettings.FileName, "{\"LeetifyKey\":\"mine\",\"PandaScoreKey\":\"abc\",\"FaceitKey\":\"def\",\"FaceitPage\":\"https://www.faceit.com/en/cs2/rankings\",\"Pro\":{\"Shown\":true,\"Web\":false,\"BlockAds\":true,\"AnswerCookies\":true,\"Tables\":true}}");
+        AppSettings s = AppSettings.Load(tmp.Path, out string? problem); Assert.Null(problem); Assert.Equal("mine", s.LeetifyKey);
+        Assert.True(s.Save(tmp.Path)); string saved = File.ReadAllText(tmp[AppSettings.FileName]); Assert.Contains("\"LeetifyKey\": \"mine\"", saved); Assert.DoesNotContain("PandaScoreKey", saved); Assert.DoesNotContain("FaceitKey", saved); // the keys of the removed page are not kept
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("{\"Graphs\":")]

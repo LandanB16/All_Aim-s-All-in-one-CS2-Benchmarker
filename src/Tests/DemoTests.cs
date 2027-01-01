@@ -401,7 +401,7 @@ public sealed class DemoTests
         string all = string.Concat(Directory.GetFiles(pages, "*.xaml").Select(File.ReadAllText)); string[] asked = Regex.Matches(all, "Help\\.Topic=\"([^\"]+)\"").Cast<Match>().Select(m => m.Groups[1].Value).ToArray(); Assert.All(asked, t => Guide.Of(t));
         Assert.Empty(Guide.All.Where(e => e.Page != Guide.Options && !e.Topic.StartsWith("Value.") && !asked.Contains(e.Topic)).Select(e => e.Topic)); Assert.Equal(Guide.All.Count, Guide.All.Select(e => e.Topic).Distinct().Count()); Assert.All(Guide.All, e => Assert.InRange(e.Text.Length, 40, 460));
         // these are explained by the head above them, the text beside them or the page they are on
-        string[] together = { "Fps", "Recorder", "Runs", "Pieces", "Before", "After", "Tests", "Sky", "HighPower", "OwnLatency", "OwnSensors", "OwnFrames", "OwnDemos", "Forgiven", "EndSound", "WatchOverlay", "WatchWarn", "WatchOffered", "ShowLatency", "ShowCPU", "ShowGPU", "ShowFPS", "UseLeetify", "LatencyRuns", "ProShown", "ProWeb", "ProAds", "ProCookies", "ProTables" };
+        string[] together = { "Fps", "Recorder", "Runs", "Pieces", "Before", "After", "Tests", "Sky", "HighPower", "OwnLatency", "OwnSensors", "OwnFrames", "OwnDemos", "Forgiven", "EndSound", "WatchOverlay", "WatchWarn", "WatchOffered", "ShowLatency", "ShowCPU", "ShowGPU", "ShowFPS", "UseLeetify", "LatencyRuns" };
         Assert.Empty(Regex.Matches(all, "<(?:CheckBox|RadioButton|ComboBox) x:Name=\"(\\w+)\"(?! theme:Help)").Cast<Match>().Select(m => m.Groups[1].Value).Except(together));
         Assert.Contains(Guide.Find("stutter dpc"), e => e.Topic == "Value.Dpc"); Assert.Empty(Guide.Find("no such words")); Assert.Equal(Guide.All.Count, Guide.Find(" ").Count);
     }
