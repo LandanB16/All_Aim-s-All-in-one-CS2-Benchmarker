@@ -41,6 +41,18 @@ static class SafeFile
     public static byte[] Read(string file) { byte[] all = Array.Empty<byte>(); Again(() => all = File.ReadAllBytes(file)); return all; }
 
     /// <summary>
+    /// Reads a file that a running program may have open, such as CS2 its own files. Returns null when that program shares it with nobody, or when the file is gone by now:
+    /// such a file cannot be copied, and it is left alone.
+    /// </summary>
+    public static byte[]? ReadShared(string file)
+    {
+        for (int i = 1; ; i++)
+            try { using var from = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); using var all = new MemoryStream(); from.CopyTo(all); return all.ToArray(); }
+            catch (IOException) when (i < 5) { Thread.Sleep(100); }
+            catch (IOException) { return null; }
+    }
+
+    /// <summary>
     /// Whether somebody has changed a file long after its copy was made. No test and no recording takes six hours, so it was the user, and nobody wants the
     /// settings of last week back.
     /// </summary>

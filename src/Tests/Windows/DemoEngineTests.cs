@@ -121,6 +121,18 @@ public sealed class DemoEngineTests : IDisposable
         Assert.Contains($"Its video is now here: {now}. Only its first rounds were recorded", DemoVideo.Repair(pc.At)); Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(now)); Assert.False(Directory.Exists(work)); pc.AssertCleanedUp();
     }
 
+    /// <summary>Seen with the real CS2: it keeps trustedlaunch.cfg for itself alone while it runs, and the whole copy was given up for it.</summary>
+    [Fact]
+    public void A_file_that_CS2_shares_with_nobody_does_not_keep_the_own_settings_from_being_copied()
+    {
+        using StandIns pc = WithConfig(); string cfg = Path.GetDirectoryName(pc.VideoFile)!, alone = Path.Combine(cfg, "trustedlaunch.cfg"), written = Path.Combine(cfg, "written.cfg"); File.WriteAllText(alone, "held"); File.WriteAllText(written, "before"); string limit = File.ReadAllText(pc.LimitFile);
+        var said = new List<EngineMessage>(); var mine = new RecordingSettings(pc.At, true);
+        using (new FileStream(alone, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) using (new FileStream(written, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite)) mine.KeepOwn(new Reporter(said.Add)); // CS2 writes to the other one, and lets others read it
+        Assert.True(mine.IsPending); EngineMessage note = Assert.Single(said); Assert.Equal((MessageKind.Text, "  CS2 has trustedlaunch.cfg open for itself alone, so it is not in the copy of your own CS2 settings"), (note.Kind, note.Text));
+        File.WriteAllText(pc.LimitFile, "\"fps_max\" \"-1\""); File.WriteAllText(written, "after"); File.WriteAllText(alone, "by CS2"); mine.Restore(); // CS2 has closed and saved what the test made of its settings
+        Assert.Equal((limit, "before", "by CS2", false), (File.ReadAllText(pc.LimitFile), File.ReadAllText(written), File.ReadAllText(alone), mine.IsPending));
+    }
+
     [Fact]
     public void Single_parts_and_pictures_come_in_a_folder()
     {
